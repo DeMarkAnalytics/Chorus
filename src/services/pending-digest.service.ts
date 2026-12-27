@@ -21,6 +21,7 @@ import { prisma } from "@/lib/prisma";
 import { pendingDigestHour, startOfLocalDay } from "@/lib/digest-time";
 import logger from "@/lib/logger";
 import type { AuthContext } from "@/types/auth";
+import { SYSTEM_ACTOR } from "@/lib/system-actor";
 import * as notificationService from "@/services/notification.service";
 import type { NotificationCreateParams } from "@/services/notification.service";
 import { accessibleProjectUuids } from "@/services/project-access.service";
@@ -41,7 +42,7 @@ export const PENDING_DIGEST_LOCK_KEY = 7_265_340_101;
 const HOUR_MS = 60 * 60 * 1000;
 /** Long enough for a full digest pass; the lock is released when the transaction ends. */
 const LOCK_TRANSACTION_TIMEOUT_MS = 30 * 60 * 1000;
-const SYSTEM_ACTOR = { actorType: "system", actorUuid: "system", actorName: "Chorus" } as const;
+const DIGEST_ACTOR = { actorType: SYSTEM_ACTOR.type, actorUuid: SYSTEM_ACTOR.uuid, actorName: SYSTEM_ACTOR.name } as const;
 
 const TYPE_LABELS: Record<PendingItemType, [singular: string, plural: string]> = {
   proposal_pending: ["proposal awaiting approval", "proposals awaiting approval"],
@@ -254,7 +255,7 @@ async function digestForUser(
       projectName,
       action: PENDING_DIGEST_ACTION,
       message: buildDigestMessage(projectName, projectItems),
-      ...SYSTEM_ACTOR,
+      ...DIGEST_ACTOR,
     });
   }
   // Users only: a digest must never reach an agent recipient (no wake path).

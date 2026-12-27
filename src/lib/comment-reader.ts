@@ -1,4 +1,5 @@
 import type { CommentWithOwner } from "@/services/comment.service";
+import { SYSTEM_ACTOR } from "@/lib/system-actor";
 
 export const COMMENT_READ_TIMEOUT_MS = 15000;
 
@@ -31,7 +32,7 @@ function isComment(value: unknown): value is CommentWithOwner {
     Number.isFinite(Date.parse(value.createdAt)) &&
     typeof value.updatedAt === "string" &&
     Number.isFinite(Date.parse(value.updatedAt)) &&
-    (author.type === "user" || author.type === "agent") &&
+    (author.type === "user" || author.type === "agent" || author.type === SYSTEM_ACTOR.type) &&
     typeof author.uuid === "string" &&
     typeof author.name === "string" &&
     (author.owner === undefined ||

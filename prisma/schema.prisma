@@ -706,8 +706,8 @@ model Comment {
   targetType  String // idea | proposal | task | document
   targetUuid  String // UUID of target entity (idea/proposal/task/document)
   content     String
-  authorType  String // user | agent
-  authorUuid  String // User or Agent UUID
+  authorType  String // user | agent | system (written by Chorus itself; no route or tool can create one)
+  authorUuid  String // User or Agent UUID; "system" for a system comment
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

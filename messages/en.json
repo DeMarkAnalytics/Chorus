@@ -434,6 +434,7 @@
     "addComment": "Add a comment... (type @ to mention)",
     "roleAgent": "Agent",
     "roleHuman": "Human",
+    "roleSystem": "System",
     "onBehalfOf": "on behalf of {name}",
     "showMore": "Show more",
     "showLess": "Show less",

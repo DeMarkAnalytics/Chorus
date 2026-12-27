@@ -434,6 +434,7 @@
     "addComment": "댓글을 입력하세요... (@를 입력해 멘션)",
     "roleAgent": "에이전트",
     "roleHuman": "사람",
+    "roleSystem": "시스템",
     "onBehalfOf": "{name}님을 대신하여",
     "showMore": "더 보기",
     "showLess": "간략히 보기",

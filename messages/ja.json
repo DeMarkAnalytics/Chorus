@@ -434,6 +434,7 @@
     "addComment": "コメントを追加...（@ でメンション）",
     "roleAgent": "エージェント",
     "roleHuman": "人間",
+    "roleSystem": "システム",
     "onBehalfOf": "{name}の代理として",
     "showMore": "もっと見る",
     "showLess": "折りたたむ",

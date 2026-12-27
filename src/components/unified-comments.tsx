@@ -42,6 +42,7 @@ import { useCanEditProject } from "@/contexts/project-access-context";
 import { useUnsentText } from "@/contexts/unsent-text-context";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
 import { getAgentColor } from "@/lib/agent-color";
+import { SYSTEM_ACTOR } from "@/lib/system-actor";
 import { formatDateTime } from "@/lib/format-date";
 import { toast } from "sonner";
 import {
@@ -892,6 +893,8 @@ function CommentItem({
 }) {
   const [expanded, setExpanded] = useState(false);
   const isAgent = c.author.type === "agent";
+  // Written by Chorus itself. Nobody can answer it with a mention or delete it.
+  const isSystem = c.author.type === SYSTEM_ACTOR.type;
   const canDelete =
     !!currentUserUuid &&
     ((c.author.type === "user" && c.author.uuid === currentUserUuid) ||
@@ -905,7 +908,10 @@ function CommentItem({
 
   return (
     <div className={`flex ${gap} py-3 border-b border-[#F0EDE8] dark:border-[#26241f] last:border-b-0`}>
-      {isAgent ? (
+      {isSystem ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src="/chorus-icon.png" alt="" className={`${avatarSize} shrink-0 rounded-full`} />
+      ) : isAgent ? (
         <AgentAvatar
           name={c.author.name}
           size={compact ? 24 : 30}
@@ -931,13 +937,13 @@ function CommentItem({
                 isAgent ? "" : "bg-[#F0EDE8] dark:bg-[#1f1e1c] text-muted-foreground"
               }`}
             >
-              {isAgent ? t("comments.roleAgent") : t("comments.roleHuman")}
+              {isSystem ? t("comments.roleSystem") : isAgent ? t("comments.roleAgent") : t("comments.roleHuman")}
             </span>
             <span className="text-[11px] text-muted-foreground">
               {formatRelativeTime(c.createdAt, t)}
             </span>
           </div>
-          {canComment && (
+          {canComment && !isSystem && (
           <CommentActions
             author={{
               type: isAgent ? "agent" : "user",

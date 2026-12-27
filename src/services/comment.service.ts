@@ -7,8 +7,10 @@ import { computeProjectAccess, levelAtLeast, resolveEntityProjectUuid } from "@/
 import {
   batchResolveActorIdentities,
   validateTargetExists,
+  type ActorIdentity,
   type TargetType,
 } from "@/lib/uuid-resolver";
+import { SYSTEM_ACTOR } from "@/lib/system-actor";
 import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import { eventBus, type RealtimeEvent } from "@/lib/event-bus";
@@ -76,7 +78,7 @@ async function toCommentResponses(
   const identities = await batchResolveActorIdentities(companyUuid, rawComments.map(comment => ({ type: comment.authorType, uuid: comment.authorUuid })), true);
   return Promise.all(
     rawComments.map(async (c) => {
-      const author = identities.get(`${c.authorType}:${c.authorUuid}`);
+      const author: ActorIdentity | undefined = c.authorType === SYSTEM_ACTOR.type ? SYSTEM_ACTOR : identities.get(`${c.authorType}:${c.authorUuid}`);
       return {
         uuid: c.uuid,
         targetType: c.targetType,
@@ -237,7 +239,11 @@ async function listCommentsCursor(
   return { comments, total, nextCursor, hasMore };
 }
 
-type StoredCommentParams = Omit<CommentCreateParams, "targetType"> & { targetType: TargetType | "schedule" };
+type StoredCommentParams = Omit<CommentCreateParams, "targetType" | "authorType"> & {
+  targetType: TargetType | "schedule";
+  /** `system`: a comment that Chorus writes itself. No route or tool can ask for it. */
+  authorType: CommentCreateParams["authorType"] | typeof SYSTEM_ACTOR.type;
+};
 
 async function insertComment(
   db: Pick<typeof prisma, "comment">,
@@ -285,6 +291,20 @@ export async function dispatchCommentMentions(
 ): Promise<mentionService.MentionDelivery[]> {
   const { companyUuid, targetType, targetUuid, uuid, content, authorType, authorUuid, auth } = comment;
   return processCommentMentions(companyUuid, targetType, targetUuid, uuid, content, authorType, authorUuid, auth);
+}
+
+/**
+ * A comment from "Chorus" itself. The text is stored as it is: a mention in it notifies nobody.
+ * The caller validates the target in the same transaction and calls `publish` after the commit.
+ */
+export async function createSystemCommentInTx(
+  db: Pick<typeof prisma, "comment">,
+  params: Pick<CommentCreateParams, "companyUuid" | "targetType" | "targetUuid" | "content">,
+  projectUuid: string,
+) {
+  const comment = { ...params, authorType: SYSTEM_ACTOR.type, authorUuid: SYSTEM_ACTOR.uuid };
+  const { uuid } = await insertComment(db, comment);
+  return { uuid, publish: () => publishCommentChange(comment, projectUuid) };
 }
 
 export async function storeExternalCommentInTx(

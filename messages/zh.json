@@ -434,6 +434,7 @@
     "addComment": "添加评论...（输入 @ 提及他人）",
     "roleAgent": "Agent",
     "roleHuman": "用户",
+    "roleSystem": "系统",
     "onBehalfOf": "代表 {name}",
     "showMore": "展开更多",
     "showLess": "收起",
