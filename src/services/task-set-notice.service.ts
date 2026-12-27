@@ -44,7 +44,10 @@ async function recipientOf(db: ResearchDb, companyUuid: string, idea: { assignee
   const assignee = idea.assigneeType && idea.assigneeUuid
     ? await resolveLiveAssignee(companyUuid, { type: idea.assigneeType, uuid: idea.assigneeUuid }, db)
     : null;
-  const owner = assignee ?? await resolveLiveAssignee(companyUuid, { type: "user", uuid: idea.createdByUuid }, db);
+  // The creator has no type of its own: a person or an agent created the idea.
+  const owner = assignee
+    ?? await resolveLiveAssignee(companyUuid, { type: "user", uuid: idea.createdByUuid }, db)
+    ?? await resolveLiveAssignee(companyUuid, { type: "agent", uuid: idea.createdByUuid }, db);
   return owner && { type: owner.type, uuid: owner.uuid };
 }
 
@@ -126,7 +129,7 @@ type Outcome = "sent" | "stopped" | "changed";
 async function send(proposalUuid: string, { companyUuid, idea, projectName }: Plan, recipient: Recipient, notice: Notice): Promise<Outcome> {
   // In an object: the callback below changes it, which the compiler doesn't follow for a plain variable.
   const result: { outcome: Outcome; publish?: () => void } = { outcome: "stopped" };
-  const commit: CommitNotification = (write) => prisma.$transaction(async (tx) => {
+  const save: CommitNotification = (write) => prisma.$transaction(async (tx) => {
     // Every query in here must use `tx`: PGlite has one connection and would hang.
     await lockSets(tx, proposalUuid);
     const now = await plan(tx, proposalUuid);
@@ -145,9 +148,14 @@ async function send(proposalUuid: string, { companyUuid, idea, projectName }: Pl
     // A busy agent gets its waiting events together, and an installed daemon then shows only the newest mention on the idea.
     const comment = await createSystemCommentInTx(tx, { companyUuid, targetType: "idea", targetUuid: idea.uuid, content: notice.text }, idea.projectUuid);
     result.publish = comment.publish;
-    result.outcome = "sent";
     return stored;
   });
+  // Sent only once the transaction is committed: a commit can still fail after the last write.
+  const commit: CommitNotification = async (write) => {
+    const stored = await save(write);
+    if (stored) result.outcome = "sent";
+    return stored;
+  };
 
   const params: NotificationCreateParams = {
     companyUuid, projectUuid: idea.projectUuid, projectName,
@@ -165,7 +173,7 @@ async function send(proposalUuid: string, { companyUuid, idea, projectName }: Pl
     if (result.outcome !== "sent") throw err;
     log.error({ err, proposalUuid, kind: notice.kind }, "Set message saved, but its live delivery failed");
   }
-  result.publish?.();
+  if (result.outcome === "sent") result.publish?.();
   return result.outcome;
 }
 

@@ -27,6 +27,7 @@ import * as notificationService from "@/services/notification.service";
 import { setBranchName, suggestBranchName } from "@/services/idea-branches/branch-name";
 import { recordBranch, removeBranchRecord, updateBranchRecord } from "@/services/idea-branches/record.service";
 import { refreshSets } from "@/services/task-set-notice.service";
+import * as taskSetService from "@/services/task-set.service";
 import { allowSetToStart, evaluateSets } from "@/services/task-set.service";
 import { deleteTask, updateTask } from "@/services/task.service";
 
@@ -246,6 +247,15 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       expect(await notices()).toMatchObject([{ recipientType: "user", recipientUuid: w.person.actorUuid }]);
     });
 
+    it("goes to the agent that created the idea when nobody owns it", async () => {
+      // The creator has no type column: `chorus_pm_create_idea` stores the agent there.
+      await db.idea.update({ where: { uuid: ideaUuid }, data: { createdByUuid: homer.actorUuid } });
+      await finishFirst();
+      await tell();
+      expect(await notices()).toMatchObject([{ recipientType: "agent", recipientUuid: homer.actorUuid, action: "mentioned", message: CAN_START(2, "App") }]);
+      expect(await comments()).toHaveLength(1);
+    });
+
     it("is told again when it waited again and can start again, unless one of its tasks has started", async () => {
       await finishFirst();
       await tell();
@@ -439,6 +449,23 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       expect(await comments()).toHaveLength(1);
     });
 
+    it("a commit that fails after the last write has saved nothing and announces nothing, and the next pass sends the message", async () => {
+      await finishFirst();
+      // Every transaction runs to its end and then fails, as when the connection is lost at the commit.
+      state.db = new Proxy(db, { get: (client, key) => (key !== "$transaction" ? Reflect.get(client, key) : (run: (tx: unknown) => Promise<unknown>) =>
+        client.$transaction(async (tx) => { await run(tx); throw new Error("The commit failed"); })) });
+      await expect(tell()).rejects.toThrow("The commit failed");
+      state.db = db;
+      expect(await notices()).toEqual([]);
+      expect(await comments()).toEqual([]);
+      expect((await setRow(1)).openNotifiedAt).toBeNull();
+      // No page is told about a comment that doesn't exist.
+      expect(bus.emitChange).not.toHaveBeenCalled();
+      await refresh.runPullRequestRefresh();
+      expect(await messages()).toEqual([CAN_START(2, "App")]);
+      expect(await comments()).toHaveLength(1);
+    });
+
     it("a server that stops after the commit has saved everything, and the next pass sends nothing", async () => {
       await ownedBy(homer);
       await online(homer);
@@ -613,9 +640,8 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       expect(await messages()).toEqual([CLOSED(PR(2, API), 2, "App")]);
     });
 
-    it("a company whose sets can't be read doesn't stop the next one", async () => {
-      await finishFirst();
-      const first = { w, proposalUuid, ideaUuid };
+    /** A second company with two sets, of which the second can start. */
+    async function otherCompany() {
       const other = await createWorld(db);
       const otherIdea = await other.newIdea({ title: "Other" });
       await db.idea.update({ where: { uuid: otherIdea }, data: { useFeatureBranch: true } });
@@ -624,14 +650,39 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
         const { uuid } = await db.taskSet.create({ data: { companyUuid: other.companyUuid, proposalUuid: otherProposal, position, title: `Set ${position}`, reason: position > 1 ? "Later" : null } });
         await db.task.create({ data: { companyUuid: other.companyUuid, projectUuid: other.projectUuid, proposalUuid: otherProposal, title: "Task", status: position === 1 ? "done" : "open", createdByUuid: other.person.actorUuid, taskSetUuid: uuid } });
       }
+      return other.companyUuid;
+    }
+    const messagesOf = async (companyUuid: string) => (await db.notification.findMany({ where: { companyUuid } })).map(({ message }) => message);
+
+    it("a proposal whose message can't be saved doesn't stop the next one", async () => {
+      await finishFirst();
+      const other = await otherCompany();
       const real = commentService.createSystemCommentInTx;
       vi.spyOn(commentService, "createSystemCommentInTx").mockImplementation(async (tx, params, projectUuid) => {
-        if (params.targetUuid === first.ideaUuid) throw new Error("Unreadable");
+        if (params.targetUuid === ideaUuid) throw new Error("Unreadable");
         return real(tx, params, projectUuid);
       });
       await refresh.runPullRequestRefresh();
-      expect(await db.notification.findMany({ where: { companyUuid: other.companyUuid } })).toMatchObject([{ message: `Set 2 "Set 2" can start: every task in the earlier sets is finished and the recorded PRs are merged.\nIts branch starts from the updated main branch. Find its tasks with chorus_get_unblocked_tasks.` }]);
+      expect(await messagesOf(other)).toEqual([CAN_START(2, "Set 2")]);
       expect(await notices()).toEqual([]);
+    });
+
+    it("a company whose sets can't be read doesn't stop the next one", async () => {
+      await finishFirst();
+      const companies = [w.companyUuid, await otherCompany()];
+      // The order of the companies isn't fixed, so the first one that is looked at fails.
+      const real = taskSetService.findUnfinishedSets;
+      let unreadable: string | undefined;
+      vi.spyOn(taskSetService, "findUnfinishedSets").mockImplementation(async (client, companyUuid) => {
+        unreadable ??= companyUuid;
+        if (companyUuid === unreadable) throw new Error("Unreadable");
+        return real(client, companyUuid);
+      });
+      await refresh.runPullRequestRefresh();
+      expect(companies).toContain(unreadable);
+      const [readable] = companies.filter((uuid) => uuid !== unreadable);
+      expect(await messagesOf(unreadable!)).toEqual([]);
+      expect(await messagesOf(readable)).toHaveLength(1);
     });
   });
 });
