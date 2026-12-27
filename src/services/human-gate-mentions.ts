@@ -21,23 +21,25 @@ type Mention = {
 export async function loadHumanMentions(companyUuid: string, agentUuid: string): Promise<Mention[]> {
   const mentions = await prisma.mention.findMany({
     where: { companyUuid, actorType: "agent", actorUuid: agentUuid, mentionedType: "user" },
-    orderBy: [{ createdAt: "asc" }, { uuid: "asc" }],
     select: { uuid: true, sourceType: true, sourceUuid: true, mentionedUuid: true, createdAt: true },
   });
   const commentUuids = mentions.filter((m) => m.sourceType === "comment").map((m) => m.sourceUuid);
   const comments = commentUuids.length ? await prisma.comment.findMany({
     where: { companyUuid, uuid: { in: [...new Set(commentUuids)] }, authorType: "agent", authorUuid: agentUuid },
-    select: { uuid: true, targetType: true, targetUuid: true },
+    select: { uuid: true, targetType: true, targetUuid: true, createdAt: true },
   }) : [];
   const commentByUuid = new Map(comments.map((c) => [c.uuid, c]));
   return mentions.flatMap(({ sourceType, sourceUuid, ...mention }) => {
     if (sourceType === "comment") {
       const comment = commentByUuid.get(sourceUuid);
-      return comment ? [{ ...mention, targetType: comment.targetType, targetUuid: comment.targetUuid }] : [];
+      // Delivery and replies can precede the background mention write.
+      return comment
+        ? [{ ...mention, targetType: comment.targetType, targetUuid: comment.targetUuid, createdAt: comment.createdAt }]
+        : [];
     }
     return sourceType === "idea" || sourceType === "task"
       ? [{ ...mention, targetType: sourceType, targetUuid: sourceUuid }] : [];
-  });
+  }).sort((a, b) => +a.createdAt - +b.createdAt || a.uuid.localeCompare(b.uuid));
 }
 
 type Target = { type: QuestionTargetType; uuid: string; status?: string };
@@ -117,13 +119,14 @@ export async function unresolvedHumanMentions(
   }
   const legacySendBacks = new Map<string, { status: string; at: Date }>();
   for (const a of activities) {
-    const value = a.value as { from?: string; to?: string; status?: string; sentBackFromPending?: boolean } | null;
+    const value = a.value as { from?: string; to?: string; status?: string; sentBackFromPending?: boolean; answerRecorded?: boolean } | null;
+    if (value?.answerRecorded && (a.action === "questions_answered" || a.action === "elaboration_answered")) continue;
     const key = keyFor(a.targetType, a.targetUuid, a.actorUuid);
     if (a.action === "execution_started") {
       if (a.targetType !== "task") continue;
       legacySendBacks.delete(key);
       if (value?.from !== "to_verify") continue;
-      if ((value.to === "in_progress" || value.to === "open") && !value.sentBackFromPending) {
+      if ((value.to === "in_progress" || value.to === "open") && value.sentBackFromPending === undefined) {
         legacySendBacks.set(key, { status: value.to, at: a.createdAt });
       }
       if (value.to !== "done" &&

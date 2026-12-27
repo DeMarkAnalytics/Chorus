@@ -4,6 +4,8 @@ import { approveProposalFromPending, reopenTaskFromPending, verifyTaskFromPendin
 import { updateTaskStatusAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import { revokeProposalAction } from "@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions";
 import type { AuthContext } from "@/types/auth";
+import { QUESTION_ANSWER_RECORDED } from "@/types/question-round";
+import * as activityService from "../activity.service";
 import type { PrismaClient } from "../../generated/prisma/client";
 import { answerRequest, createRequest } from "../approval-request.service";
 import { createComment } from "../comment.service";
@@ -116,12 +118,14 @@ describe("human gate mentions with real reactions", () => {
   }
 
   async function mention(targetType: ItemType, {
-    recipient = personUuid, author = agentUuid, at = new Date(Date.now() - 1000),
+    recipient = personUuid, author = agentUuid, at = new Date(Date.now() - 1000), writeDelayMs = 0,
   } = {}) {
     const source = await comment(targetType, `@[Reader](user:${recipient}) Could you take a look?`, author, "agent");
     const where = { companyUuid, sourceUuid: source.uuid, mentionedUuid: recipient };
     await vi.waitFor(async () => expect(await db.mention.count({ where })).toBe(1));
-    return (await db.mention.updateManyAndReturn({ where, data: { createdAt: at } }))[0];
+    await db.comment.update({ where: { uuid: source.uuid }, data: { createdAt: at } });
+    const [row] = await db.mention.updateManyAndReturn({ where, data: { createdAt: new Date(+at + writeDelayMs) } });
+    return { ...row, createdAt: at };
   }
 
   async function gates(includeTask = true) {
@@ -253,6 +257,32 @@ describe("human gate mentions with real reactions", () => {
     expect(await mentions("task")).toEqual([]);
   });
 
+  it("keeps a mention posted after the answer write while its summary is still pending", async () => {
+    const target = { companyUuid, targetType: "task" as const, targetUuid: targets.task };
+    const round = await openRound({
+      ...target, actor: { type: "agent", uuid: agentUuid }, questions,
+    });
+    const createActivity = activityService.createActivity;
+    const delayedSummary = vi.spyOn(activityService, "createActivity").mockImplementation(async (activity) => {
+      if (activity.action === "questions_answered") {
+        const evidence = await db.activity.findFirstOrThrow({
+          where: { companyUuid, action: QUESTION_ANSWER_RECORDED, actorUuid: personUuid },
+        });
+        expect(evidence.projectUuid).toBe(projectUuid);
+        await mention("task", { at: new Date(+evidence.createdAt + 1) });
+      }
+      return createActivity(activity);
+    });
+    try {
+      await answerRound({
+        ...target, roundUuid: round.uuid, actor: { type: "user", uuid: personUuid }, answers,
+      });
+    } finally {
+      delayedSummary.mockRestore();
+    }
+    expect(await mentions("task")).toHaveLength(1);
+  });
+
   it("settles a mention through an elaboration answer", async () => {
     const open = await mention("idea");
     expect(await mentions("idea")).toMatchObject([{ uuid: open.uuid }]);
@@ -334,6 +364,13 @@ describe("human gate mentions with real reactions", () => {
     expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
   });
 
+  it("keeps a mention open after an ordinary status change from submitted work", async () => {
+    const task = await submittedTask();
+    const open = await mention("task");
+    expect(await updateTaskStatusAction(task.uuid, "in_progress")).toMatchObject({ success: true });
+    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+  });
+
   it("keeps a mention settled when a task verified by the person returns to To Do", async () => {
     const task = await submittedTask();
     const open = await mention("task");
@@ -352,17 +389,17 @@ describe("human gate mentions with real reactions", () => {
   });
 
   it.each([
-    ["linked account after the mention", true, 1, false, false],
-    ["unlinked account after the mention", false, 1, true, false],
-    ["linked account before the mention, delivered later", true, -1, true, false],
-    ["disabled linked account", true, 1, true, true],
-  ] as const)("processes a messenger reply with %s", async (_title, linked, offset, stillOpen, disabled) => {
+    ["linked account after the mention", true, 1, false, false, 0],
+    ["unlinked account after the mention", false, 1, true, false, 0],
+    ["linked account before the mention, delivered later", true, -1, true, false, 0],
+    ["disabled linked account", true, 1, true, true, 0],
+    ["linked account after the comment but before mention processing", true, 1, false, false, 50],
+  ] as const)("processes a messenger reply with %s", async (_title, linked, offset, stillOpen, disabled, writeDelayMs) => {
     // The inbound reply is stored even if its target has no agent to wake.
     await db.task.update({
       where: { uuid: targets.task }, data: { assigneeType: null, assigneeUuid: null },
     });
-    const open = await mention("task");
-    expect(await mentions("task")).toMatchObject([{ uuid: open.uuid }]);
+    const open = await mention("task", { writeDelayMs });
     const externalUser = "sender";
     if (linked) {
       await db.externalUserIdentity.create({ data: { provider: providerId, companyUuid, userUuid: personUuid, externalUser } });

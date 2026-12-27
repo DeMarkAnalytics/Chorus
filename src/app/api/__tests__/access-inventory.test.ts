@@ -213,6 +213,10 @@ const NON_PROJECT_ACTIONS: Record<string, string> = {
     "company-wide assignee candidates (caller's agents + company users); no project argument",
   "src/app/(dashboard)/pending/actions.ts#approveProposalFromPending":
     "viewer check in guardProposal/guardTask, then delegates to the detail-page action which enforces editor access",
+  "src/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions.ts#updateTaskStatusAction":
+    "delegates to changeTaskStatus or verifyTaskAction, each of which enforces task editor access",
+  "src/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions.ts#sendTaskBackFromPendingAction":
+    "delegates to changeTaskStatus, which enforces task editor access",
   "src/app/(dashboard)/pending/actions.ts#rejectProposalFromPending":
     "viewer check in guardProposal/guardTask, then delegates to the detail-page action which enforces editor access",
   "src/app/(dashboard)/pending/actions.ts#verifyTaskFromPending":

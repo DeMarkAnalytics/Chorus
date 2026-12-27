@@ -350,8 +350,19 @@ export async function releaseInProgressTaskAction(taskUuid: string, reason: stri
   }
 }
 
-export async function updateTaskStatusAction(taskUuid: string, newStatus: string, pendingSendBackVersion?: string) {
+export async function updateTaskStatusAction(taskUuid: string, newStatus: string) {
   if (newStatus === "done") return verifyTaskAction(taskUuid);
+  return changeTaskStatus(taskUuid, newStatus);
+}
+
+const STALE_PENDING_TASK = { success: false, code: "stale" } as const;
+
+export async function sendTaskBackFromPendingAction(taskUuid: string, expectedVersion: string) {
+  if (typeof expectedVersion !== "string") return STALE_PENDING_TASK;
+  return changeTaskStatus(taskUuid, "in_progress", expectedVersion);
+}
+
+async function changeTaskStatus(taskUuid: string, newStatus: string, pendingSendBackVersion?: string) {
   const auth = await getServerAuthContext();
   if (!auth) {
     return { success: false, error: "Unauthorized" };
@@ -363,7 +374,7 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
     // Validate task exists and belongs to this company
     const task = await getTaskByUuid(auth.companyUuid, taskUuid);
     if (!task) {
-      return { success: false, error: "Task not found" };
+      return pendingSendBackVersion !== undefined ? STALE_PENDING_TASK : { success: false, error: "Task not found" };
     }
 
     const actor = { actorType: auth.type, actorUuid: auth.actorUuid, auth };
@@ -399,7 +410,10 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
     };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
-    if (error instanceof ApiError && (error.code === "INVALID_STATUS_TRANSITION" || error.code === "CONFLICT")) return { success: false, error: error.message };
+    if (error instanceof ApiError && (error.code === "INVALID_STATUS_TRANSITION" || error.code === "CONFLICT")) {
+      if (pendingSendBackVersion !== undefined && error.code === "CONFLICT") return STALE_PENDING_TASK;
+      return { success: false, error: error.message };
+    }
     if (error instanceof UnresolvedDependenciesError) {
       return { success: false, error: error.message, blocked: true, blockers: error.blockers };
     }

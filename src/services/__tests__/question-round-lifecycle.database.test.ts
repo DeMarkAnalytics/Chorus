@@ -9,7 +9,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../generated/prisma/client";
-import type { Addressee, QuestionTargetType } from "@/types/question-round";
+import { QUESTION_ANSWER_RECORDED, type Addressee, type QuestionTargetType } from "@/types/question-round";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown, activities: [] as unknown[], controls: [] as string[] }));
@@ -69,7 +69,7 @@ describe("question-round lifecycle notifications and wakes", () => {
       .map((n) => `${n.recipientType}:${n.recipientUuid}`).sort();
   const turns = () => db.daemonSessionTurn.findMany({ where: { session: { companyUuid: company } }, include: { session: true } });
   const activities = (targetType: string) =>
-    db.activity.findMany({ where: { companyUuid: company, projectUuid: project, targetType }, orderBy: { createdAt: "asc" } });
+    db.activity.findMany({ where: { companyUuid: company, targetType, action: { not: QUESTION_ANSWER_RECORDED } }, orderBy: { createdAt: "asc" } });
 
   const open = async (targetType: QuestionTargetType, actor = agent(opener), addressees?: Addressee[]) => {
     const round = await svc.openRound({

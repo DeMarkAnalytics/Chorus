@@ -1102,13 +1102,15 @@ export async function recordTaskExecution(
   sentBackFromPending = false,
 ): Promise<() => void> {
   if (!EXECUTED_TASK_STATUSES.includes(to) && !EXECUTED_TASK_STATUSES.includes(task.status)) return () => {};
+  const isHumanReviewReturn = actorContext?.actorType === "user" && task.status === "to_verify" &&
+    (to === "in_progress" || to === "open");
   await tx.activity.create({ data: {
     companyUuid: task.companyUuid, projectUuid: task.projectUuid,
     targetType: "task", targetUuid: task.uuid, action: "execution_started",
     actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
-    value: { from: task.status, to, ...(sentBackFromPending && { sentBackFromPending: true }) },
+    value: { from: task.status, to, ...(isHumanReviewReturn && { sentBackFromPending }) },
     // The transaction may have waited for the task lock after it started.
-    ...(sentBackFromPending && { createdAt: new Date() }),
+    ...(isHumanReviewReturn && sentBackFromPending && { createdAt: new Date() }),
   } });
   return preserveIdeaExecution(tx, task, actorContext);
 }
@@ -1348,7 +1350,7 @@ async function applyTaskUpdate(
           data.ideaUuid !== undefined ? { ...current, ideaUuid: data.ideaUuid } : current,
           status,
           actorContext,
-          pendingSendBackVersion !== undefined && actorContext?.actorType === "user",
+          pendingSendBackVersion !== undefined,
         ));
       }
     }

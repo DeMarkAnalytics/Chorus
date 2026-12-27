@@ -297,6 +297,12 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
         actorUuid: w.person.actorUuid,
         value: { from: "to_verify", to: "open", sentBackFromPending: true },
       });
+    } else if (channel === "board" || channel === "REST") {
+      expect(execution).toMatchObject({
+        actorType: "user",
+        actorUuid: w.person.actorUuid,
+        value: { from: "to_verify", to: "open", sentBackFromPending: false },
+      });
     } else {
       expect(execution.value).not.toHaveProperty("sentBackFromPending");
     }
@@ -370,7 +376,7 @@ describe.skipIf(!databaseUrl)("a task whose owner is deleted or changes", { time
       }),
     );
 
-    expect(sendBack).toMatchObject({ value: { success: false } });
+    expect(sendBack).toEqual({ value: { success: false, code: "stale" } });
     expect(edit).toEqual(OK);
     expect(await taskRow(task)).toMatchObject({ status: "to_verify", title: "Changed during review" });
     expect(await db.activity.count({ where: { targetUuid: task, action: "execution_started" } })).toBe(0);

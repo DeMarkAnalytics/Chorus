@@ -459,7 +459,8 @@ export async function applyAnswers(
   round: RoundRow,
   answers: AnswerInput[],
   actor: QuestionActor,
-  openStatuses: string[]
+  openStatuses: string[],
+  projectUuid: string,
 ): Promise<boolean> {
   const now = new Date();
   const writes = answers.map((answer) => {
@@ -503,6 +504,7 @@ export async function applyAnswers(
       ...(actor.type === "user" ? [prisma.activity.create({
         data: {
           companyUuid: round.companyUuid,
+          projectUuid,
           targetType: round.targetType,
           targetUuid: round.targetUuid,
           actorType: actor.type,
@@ -810,11 +812,14 @@ export async function answerRound({
       throw new QuestionRoundError("INVALID_PARAM", `Question '${taken.questionId}' is already answered`);
     }
   }
-  const allRequiredAnswered = await applyAnswers(round, answers, actor, openStatusesFor(targetType));
-  const becameAnswered = allRequiredAnswered && (await markAnswered(round.uuid));
   const projectUuid = await projectUuidOf(companyUuid, targetType, targetUuid);
+  const allRequiredAnswered = await applyAnswers(round, answers, actor, openStatusesFor(targetType), projectUuid);
+  const becameAnswered = allRequiredAnswered && (await markAnswered(round.uuid));
   // markAnswered succeeds for exactly one caller, so the opener hears about the round once.
-  if (becameAnswered) await recordRoundActivity(companyUuid, round, "questions_answered", actor, projectUuid);
+  if (becameAnswered) {
+    await recordRoundActivity(companyUuid, round, "questions_answered", actor, projectUuid,
+      actor.type === "user" ? { answerRecorded: true } : {});
+  }
   await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid, projectUuid);
   return { round: formatQuestionRound(await loadRoundOrThrow(companyUuid, round.uuid)), becameAnswered };
 }

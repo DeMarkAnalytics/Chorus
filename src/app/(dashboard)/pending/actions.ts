@@ -22,8 +22,8 @@ import {
   rejectProposalAction,
 } from "@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions";
 import {
+  sendTaskBackFromPendingAction,
   verifyTaskAction,
-  updateTaskStatusAction,
 } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import { createCommentAction } from "@/app/(dashboard)/projects/comment-actions";
 import {
@@ -108,8 +108,8 @@ export async function reopenTaskFromPending(
 ): Promise<PendingActionResult> {
   const guard = await guardTask(taskUuid, expectedVersion);
   if (!guard.ok) return guard.result;
-  const result = await updateTaskStatusAction(taskUuid, "in_progress", expectedVersion);
-  if (!result.success) return normalize(result);
+  const result = await sendTaskBackFromPendingAction(taskUuid, expectedVersion);
+  if (!result.success) return "code" in result && result.code === "stale" ? STALE : normalize(result);
   const reopened: Extract<PendingActionResult, { success: true }> = { success: true };
   if ("needsAssignee" in result && result.needsAssignee) reopened.needsAssignee = true;
   if ("openItemsPreserved" in result && result.openItemsPreserved) reopened.openItemsPreserved = true;

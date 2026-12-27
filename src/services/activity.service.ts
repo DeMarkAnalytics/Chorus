@@ -8,6 +8,7 @@ import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { lockResearchProject } from "@/services/research-eligibility.service";
 import { activitiesForViewer } from "@/services/assignee-access.service";
 import type { AuthContext } from "@/types/auth";
+import { QUESTION_ANSWER_RECORDED } from "@/types/question-round";
 
 export type TargetType = "idea" | "task" | "proposal" | "document" | "project";
 
@@ -64,6 +65,7 @@ export async function listActivities({
   const where = {
     projectUuid,
     companyUuid,
+    action: { not: QUESTION_ANSWER_RECORDED },
     ...(targetType && { targetType }),
     ...(targetUuid && { targetUuid }),
   };

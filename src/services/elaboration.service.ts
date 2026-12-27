@@ -173,15 +173,13 @@ export async function answerIdeaRound({
     throw new ApiError("CONFLICT", `Round is '${round.status}', expected 'pending_answers'`, 409);
   }
 
+  const idea = await prisma.idea.findFirst({ where: { uuid: ideaUuid, companyUuid } });
+  if (!idea) throw new ApiError("NOT_FOUND", "Idea not found", 404);
+
   const allRequiredAnswered = await questionRounds.applyAnswers(round, answers, {
     type: actorType,
     uuid: actorUuid,
-  }, openStatusesFor("idea"));
-
-  // Load idea (needed for project UUID and the resolved-state guard below)
-  const idea = await prisma.idea.findFirst({
-    where: { uuid: ideaUuid, companyUuid },
-  });
+  }, openStatusesFor("idea"), idea.projectUuid);
 
   // Update round status if all answered; a round closed meanwhile stays closed.
   const becameAnswered = allRequiredAnswered && (await questionRounds.markAnswered(resolvedRoundUuid));
