@@ -1962,7 +1962,7 @@ export async function listAcceptanceCriteriaStatus(
   });
 }
 
-/** Refuses done while a required criterion has not passed; a task without criteria may finish. Call it under the task lock. */
+/** Call under the task lock. Proposal tasks need a criterion, and all required criteria must have passed. */
 export async function assertRequiredCriteriaPassed(
   companyUuid: string,
   taskUuid: string,
