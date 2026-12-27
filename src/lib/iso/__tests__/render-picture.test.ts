@@ -122,6 +122,33 @@ describe("drawPicture", () => {
     expect(strips(part.calls)).toBeGreaterThan(0);
     expect(strips(part.calls)).toBeLessThan(strips(whole.calls));
   });
+
+  it("draws in two steps what it draws in one: the floor and the order up to an item, then the order from that item on", async () => {
+    const assets = await makeAssets();
+    // Two agents close together, the first one seated behind its desk.
+    const order = mergeDrawables(statics, [seated(), standing("b", desk.gx + 0.6, desk.gy + 0.4)]);
+    const first = order.findIndex((item) => item.kind === "agent");
+    expect(first).toBeGreaterThan(0);
+    const input = { layout, view: zoomed, dpr: 1, assets, order, selected: new Set(["a"]), now: 500, cull: true, atlas: true };
+    const one = sceneCtx();
+    drawPicture({ ctx: one.ctx, ...input });
+    const two = sceneCtx();
+    drawPicture({ ctx: two.ctx, ...input, to: first });
+    const behind = two.calls.length;
+    drawPicture({ ctx: two.ctx, ...input, from: first });
+    expect(two.calls).toEqual(one.calls);
+    // The first step is the room behind the agents, the second has the agents and no floor.
+    expect(behind).toBeGreaterThan(0);
+    expect(two.calls.slice(0, behind).some(isStrip)).toBe(false);
+    expect(two.calls.slice(behind).filter(isStrip).length).toBe(one.calls.filter(isStrip).length);
+    expect(one.calls.filter(isStrip).length).toBeGreaterThan(1);
+    // The same from an item further on: the furniture between the two steps is drawn once, shadows and all.
+    const later = order.length - 3;
+    const again = sceneCtx();
+    drawPicture({ ctx: again.ctx, ...input, to: later });
+    drawPicture({ ctx: again.ctx, ...input, from: later });
+    expect(again.calls).toEqual(one.calls);
+  });
 });
 
 describe("drawItems onto a stretched picture of the room", () => {
