@@ -2683,7 +2683,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | proposalUuid | string | Yes | Proposal UUID |
 | reviewNote | string | No | Review note |
 
-**Output**: Updated Proposal JSON
+**Output**: Updated Proposal JSON. Approval by an agent can also return a [review warning](#review-warnings).
 
 ### chorus_admin_close_proposal
 
@@ -2744,7 +2744,13 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 
-**Output**: Updated Task JSON (or error if acceptance criteria gate blocks verification)
+**Output**: Updated Task JSON (or error if acceptance criteria gate blocks verification). Verification by an agent can also return a [review warning](#review-warnings).
+
+#### Review warnings
+
+When the Team that supplies reviewers has an eligible reviewer who did not author the work, an agent who approves or verifies without an independent PASS for the current version receives an optional `reviewWarning: { code, message }`. The code is `self_pass_only` when a current self-review passed, or `no_current_pass` when there is no current PASS or its reviewer is unknown. The action succeeds and the `approved` or `verified` activity stores the code under `value.reviewWarning`.
+
+This also applies to agent calls to `POST /api/proposals/:uuid/approve` and `PATCH /api/tasks/:uuid` when the PATCH moves the task to `done`. Human approvals and verifications omit the warning from the response and activity.
 
 ### chorus_admin_reopen_task
 

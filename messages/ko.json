@@ -1,4 +1,8 @@
 {
+  "reviewWarnings": {
+    "self_pass_only": "작성자만 이 작업을 검토하고 통과 판정을 내렸습니다.",
+    "no_current_pass": "현재 버전에 대한 독립적인 검토가 없습니다."
+  },
   "sessionLimit": {
     "title": "세션 한도",
     "company": "회사 기본값",

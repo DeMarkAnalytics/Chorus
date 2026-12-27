@@ -1,4 +1,8 @@
 {
+  "reviewWarnings": {
+    "self_pass_only": "この作業に合格の判定を出したのは作成者本人だけです。",
+    "no_current_pass": "現在のバージョンに対する独立したレビューはありません。"
+  },
   "sessionLimit": {
     "title": "セッション制限",
     "company": "会社の既定値",
