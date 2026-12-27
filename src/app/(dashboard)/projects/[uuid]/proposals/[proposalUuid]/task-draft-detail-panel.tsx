@@ -82,7 +82,7 @@ function formValues(draft: TaskDraft | null) {
 }
 
 /** The drafts of the proposal as a draft action answers them after it has stored a change. */
-export type StoredDrafts = Pick<ProposalResponse, "documentDrafts" | "taskDrafts">;
+export type StoredDrafts = Pick<ProposalResponse, "documentDrafts" | "taskDrafts" | "taskSetDrafts">;
 
 interface TaskDraftDetailPanelProps {
   taskDraft: TaskDraft | null; // null = create mode

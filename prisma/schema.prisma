@@ -480,6 +480,7 @@ model Task {
   assignedByUuid          String? // User or Agent UUID (polymorphic provenance)
   proposalUuid            String? // Source Proposal UUID (traceable, optional)
   ideaUuid                String? // Direct Idea link — Quick Tasks only (mutually exclusive with proposalUuid)
+  taskSetUuid             String? // TaskSet UUID. Null when the proposal has no sets, and for design and quick tasks
   createdByUuid           String // User or Agent UUID
   createdAt               DateTime              @default(now())
   updatedAt               DateTime              @updatedAt
@@ -497,6 +498,7 @@ model Task {
   @@index([projectUuid, status, completedAt])
   @@index([proposalUuid])
   @@index([ideaUuid])
+  @@index([taskSetUuid])
   @@index([assigneeUuid])
   @@index([status])
 }
@@ -641,6 +643,8 @@ model Proposal {
   // Container contents (can include both documents and tasks)
   documentDrafts Json? // Document draft list [{type, title, content}]
   taskDrafts     Json? // Task draft list [{title, description, storyPoints, priority, acceptanceCriteria}]
+  taskSetDrafts  Json? // Ordered sets of task drafts [{uuid, title, reason, taskDraftUuids}]; approval creates a TaskSet for each
+  taskSets       TaskSet[]
   repositories   Json? // Repositories this proposal changes [{hostId, repo, url}]; approval copies them to the idea
 
   // Status and approval
@@ -659,6 +663,29 @@ model Proposal {
   @@index([companyUuid])
   @@index([projectUuid])
   @@index([status])
+}
+
+// An ordered group of a proposal's tasks with its own branch and pull request per repository.
+// Positions are unique among a proposal's active sets, which is checked under a lock: a proposed set has no final position.
+model TaskSet {
+  uuid                String    @id @default(uuid())
+  companyUuid         String
+  proposalUuid        String
+  proposal            Proposal  @relation(fields: [proposalUuid], references: [uuid], onDelete: Cascade)
+  position            Int // 1, 2, 3...
+  title               String
+  reason              String? // Why it can't share the earlier pull request; null only for the first set
+  status              String    @default("active") // active | proposed | declined
+  plannedTaskUuids    Json? // Proposed sets only
+  approvalRequestUuid String?   @unique
+  openNotifiedAt      DateTime? // The idea's owner was told that the set can start; cleared when it waits again
+  allowedByUuid       String? // User UUID of the person who let it start early
+  allowedReason       String?
+  allowedAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([proposalUuid])
 }
 
 // Comment (can comment on Idea, Proposal, Task, Document)
@@ -1627,6 +1654,7 @@ model IdeaBranch {
   changedFiles   Int?
   mergedAt       DateTime?
   canMerge       Boolean? // Would the host allow the merge; null = not known
+  closedNotifiedAt DateTime? // The idea's owner was told that the pull request was closed without merging
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   tasks          IdeaBranchTask[]

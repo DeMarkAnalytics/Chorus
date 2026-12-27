@@ -12,6 +12,7 @@ import { assertFeatureBranchNameEditable } from "@/services/idea-branches/featur
 import { assertFeatureBranchEditable } from "@/services/idea-feature-branch.service";
 import * as proposalService from "@/services/proposal.service";
 import { TASK_DRAFT_KINDS } from "@/types/task-draft";
+import { MAX_SET_REASON, MAX_SET_TITLE, MAX_TASK_SETS } from "@/types/task-set";
 import * as documentService from "@/services/document.service";
 import * as taskService from "@/services/task.service";
 import { claimedTaskAnswer } from "@/mcp/tools/claimed-task-answer";
@@ -639,6 +640,36 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       } catch (error) {
         return {
           content: [{ type: "text", text: `Failed to set the repositories: ${error instanceof Error ? error.message : "Unknown error"}` }],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // chorus_pm_set_task_sets - Replace the ordered sets of a draft Proposal's tasks
+  registerPermissionedTool(
+    server,
+    auth,
+    "proposal:write",
+    "chorus_pm_set_task_sets",
+    {
+      description: "Split the task drafts of a draft Proposal into ordered sets. Each set gets its own branch and pull request per repository, and waits until the pull requests of the earlier sets are merged. Use sets only when tasks can't work until an earlier pull request is merged, for example because they need a published package; other dependent tasks stay in the same set. This replaces all sets; an empty list removes them. Every task draft must be in exactly one set. Check the result with chorus_pm_validate_proposal.",
+      inputSchema: z.object({
+        proposalUuid: z.string().describe("Proposal UUID"),
+        sets: zArray(z.object({
+          title: z.string().describe(`Title of the set (up to ${MAX_SET_TITLE} characters)`),
+          reason: z.string().optional().describe(`One line on why the set can't share the earlier pull request (up to ${MAX_SET_REASON} characters). Needed for every set after the first`),
+          taskDraftUuids: zArray(z.string()).describe("UUIDs of the task drafts in this set"),
+        })).describe(`The sets in order (up to ${MAX_TASK_SETS}). A proposal has at least two sets, or none`),
+      }),
+    },
+    async ({ proposalUuid, sets }) => {
+      try {
+        const proposal = await proposalService.setProposalTaskSets(proposalUuid, auth.companyUuid, sets);
+        return { content: [{ type: "text", text: JSON.stringify({ proposalUuid: proposal.uuid, taskSetDrafts: proposal.taskSetDrafts }, null, 2) }] };
+      } catch (error) {
+        return {
+          content: [{ type: "text", text: `Failed to set the task sets: ${error instanceof Error ? error.message : "Unknown error"}` }],
           isError: true,
         };
       }

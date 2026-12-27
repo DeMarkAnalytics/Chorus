@@ -23,7 +23,7 @@ import { usePresence, injectPresence } from "@/hooks/use-presence";
 import { useDarkClass } from "@/hooks/use-dark-class";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
 import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
-import { findNew, findDeleted, shouldRefresh, withGone } from "./draft-diff";
+import { findNew, findDeleted, shouldRefresh, withGone, withGoneInSets } from "./draft-diff";
 import { ExportDropdown } from "@/components/export-dropdown";
 import { getProposalDraftsAction } from "./actions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,6 +53,8 @@ import {
   updateTaskDraftAction,
 } from "./actions";
 import { TaskDraftDetailPanel, type StoredDrafts } from "./task-draft-detail-panel";
+import { TaskSetGroup } from "./task-set-group";
+import type { TaskSetDraft } from "@/types/task-set";
 import { clientLogger } from "@/lib/logger-client";
 import { useCanEditProject } from "@/contexts/project-access-context";
 
@@ -186,6 +188,8 @@ interface ProposalEditorProps {
   status: string;
   documentDrafts: DocumentDraft[] | null;
   taskDrafts: TaskDraft[] | null;
+  /** The ordered sets of the task drafts. Without sets the cards are one plain list. */
+  taskSetDrafts?: TaskSetDraft[];
   /** Rendered between the Document Drafts and Task Drafts cards. */
   designsSection?: ReactNode;
   onStatusChange?: (status: string) => void;
@@ -196,6 +200,7 @@ export function ProposalEditor({
   status,
   documentDrafts: initialDocDrafts,
   taskDrafts: initialTaskDrafts,
+  taskSetDrafts: initialTaskSets = [],
   designsSection,
   onStatusChange,
 }: ProposalEditorProps) {
@@ -211,6 +216,7 @@ export function ProposalEditor({
   // Realtime draft state (T2: component-level refresh)
   const [docs, setDocs] = useState(initialDocDrafts);
   const [tasks, setTasks] = useState(initialTaskDrafts);
+  const [taskSets, setTaskSets] = useState(initialTaskSets);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
 
   // Keep refs to latest state for SSE callback (avoids stale closure)
@@ -218,6 +224,8 @@ export function ProposalEditor({
   docsRef.current = docs;
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
+  // The sets as they were last stored, without the drafts that are fading out.
+  const storedSetsRef = useRef(initialTaskSets);
 
   // The drafts as the realtime refresh last saw them. One that came onto the page with an action's answer is still new to it.
   const refreshedDocsRef = useRef(docs);
@@ -264,6 +272,9 @@ export function ProposalEditor({
     // The drafts that stay show their stored values at once. Those that are gone keep their places until they have faded out.
     setDocs(withGone(shownDocs, storedDocs));
     setTasks(withGone(shownTasks, storedTasks));
+    const storedSets = stored.taskSetDrafts ?? [];
+    storedSetsRef.current = storedSets;
+    setTaskSets((shown) => withGoneInSets(shown, storedSets, gone));
     setDeletingIds(new Set(gone));
     const ending = new Set(gone.filter((uuid) => !fadingIdsRef.current.has(uuid)));
     if (ending.size === 0) return;
@@ -300,6 +311,8 @@ export function ProposalEditor({
       const oldTasks = tasksRef.current ?? [];
       const latestDocs = latest.documentDrafts ?? [];
       const latestTasks = latest.taskDrafts ?? [];
+      const latestSets = latest.taskSetDrafts ?? [];
+      const setsChanged = JSON.stringify(latestSets) !== JSON.stringify(storedSetsRef.current);
 
       // Inject sub-entity presence for newly created drafts
       const allNewIds = [...findNew(refreshedDocsRef.current ?? [], latestDocs), ...findNew(refreshedTasksRef.current ?? [], latestTasks)];
@@ -323,10 +336,10 @@ export function ProposalEditor({
         }
       }
 
-      showStoredDrafts({ documentDrafts: latestDocs, taskDrafts: latestTasks });
+      showStoredDrafts({ documentDrafts: latestDocs, taskDrafts: latestTasks, taskSetDrafts: latestSets });
 
-      // Refresh server components when status changes or draft count changes in draft status
-      if (shouldRefresh(status, latest.status, oldDocs.length, latestDocs.length, oldTasks.length, latestTasks.length)) {
+      // Refresh server components when status changes, or when the sets or the draft count change in draft status
+      if ((setsChanged && status === "draft") || shouldRefresh(status, latest.status, oldDocs.length, latestDocs.length, oldTasks.length, latestTasks.length)) {
         router.refresh();
       }
       onStatusChange?.(latest.status ?? status);
@@ -523,6 +536,79 @@ export function ProposalEditor({
   const hasDocuments = docs && docs.length > 0;
   const hasTasks = tasks && tasks.length > 0;
 
+  // One group per set, then the drafts that are in no set yet. The checklist asks to put those in a set.
+  const shownTasks = tasks ?? [];
+  const isInSet = new Set(taskSets.flatMap((set) => set.taskDraftUuids));
+  const taskGroups = [
+    ...taskSets.map((set, index) => ({
+      key: set.uuid, position: index + 1, title: set.title, reason: set.reason,
+      tasks: shownTasks.filter(({ uuid }) => set.taskDraftUuids.includes(uuid)),
+    })),
+    { key: "none", position: null, title: t("proposals.sets.none"), reason: null, tasks: shownTasks.filter(({ uuid }) => !isInSet.has(uuid)) },
+  ].filter(({ position, tasks: groupTasks }) => position !== null || groupTasks.length > 0);
+
+  const renderTaskCard = (task: TaskDraft) => {
+    const prio = priorityColors[task.priority || "medium"] || priorityColors.medium;
+    const depCount = task.dependsOnDraftUuids?.length || 0;
+    const acCount = (task.acceptanceCriteriaItems?.length || 0);
+    const isSelected = selectedTaskDraftUuid === task.uuid;
+    return (
+      <PresenceIndicator key={task.uuid} entityType="proposal" entityUuid={proposalUuid} subEntityType="draft" subEntityUuid={task.uuid}>
+      <div
+        onClick={() => {
+          setShowCreateTaskPanel(false);
+          setSelectedTaskDraftUuid(task.uuid);
+        }}
+        className={`cursor-pointer rounded-[10px] bg-card p-4 transition-all duration-500 flex flex-col gap-2.5 h-full ${
+          deletingIds.has(task.uuid) ? "opacity-0" : ""
+        } ${isSelected
+            ? "border-primary shadow-sm border"
+            : "border-[#E5E2DC] dark:border-[#2a2a2e] hover:border-primary/50 border"
+        }`}
+      >
+        {/* Top row: priority + story points */}
+        <div className="flex items-center justify-between">
+          {task.priority && (
+            <Badge className={`text-[10px] font-semibold border-0 ${prio.bg} ${prio.text}`}>
+              {t(`priority.${task.priority}`)}
+            </Badge>
+          )}
+          {task.storyPoints != null && task.storyPoints > 0 && (
+            <span className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground font-mono">
+              <Zap className="h-3 w-3 text-muted-foreground" />
+              {task.storyPoints} SP
+            </span>
+          )}
+        </div>
+
+        {/* Task title */}
+        <span className="text-[13px] font-semibold leading-snug text-foreground line-clamp-2">{task.title}</span>
+
+        {/* Task description */}
+        {task.description && (
+          <p className="text-[11px] leading-relaxed text-muted-foreground line-clamp-2">{task.description}</p>
+        )}
+
+        {/* Footer: AC count + dependencies */}
+        <div className="flex items-center gap-3 pt-0.5">
+          {acCount > 0 && (
+            <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+              <ClipboardCheck className="h-3 w-3 text-[#4CAF50] dark:text-[#6FD18A]" />
+              {t("proposals.acCount", { count: acCount })}
+            </span>
+          )}
+          {depCount > 0 && (
+            <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+              <GitBranch className="h-3 w-3" />
+              {t("proposals.depCount", { count: depCount })}
+            </span>
+          )}
+        </div>
+      </div>
+      </PresenceIndicator>
+    );
+  };
+
   // Show panel: either selected task or create mode
   const showPanel = selectedTaskDraftUuid !== null || showCreateTaskPanel;
 
@@ -702,69 +788,17 @@ export function ProposalEditor({
           {hasTasks ? (
             taskView === "cards" ? (
               /* Cards View */
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-5">
-                {tasks.map((task) => {
-                  const prio = priorityColors[task.priority || "medium"] || priorityColors.medium;
-                  const depCount = task.dependsOnDraftUuids?.length || 0;
-                  const acCount = (task.acceptanceCriteriaItems?.length || 0);
-                  const isSelected = selectedTaskDraftUuid === task.uuid;
-                  return (
-                    <PresenceIndicator key={task.uuid} entityType="proposal" entityUuid={proposalUuid} subEntityType="draft" subEntityUuid={task.uuid}>
-                    <div
-                      onClick={() => {
-                        setShowCreateTaskPanel(false);
-                        setSelectedTaskDraftUuid(task.uuid);
-                      }}
-                      className={`cursor-pointer rounded-[10px] bg-card p-4 transition-all duration-500 flex flex-col gap-2.5 h-full ${
-                        deletingIds.has(task.uuid) ? "opacity-0" : ""
-                      } ${isSelected
-                          ? "border-primary shadow-sm border"
-                          : "border-[#E5E2DC] dark:border-[#2a2a2e] hover:border-primary/50 border"
-                      }`}
-                    >
-                      {/* Top row: priority + story points */}
-                      <div className="flex items-center justify-between">
-                        {task.priority && (
-                          <Badge className={`text-[10px] font-semibold border-0 ${prio.bg} ${prio.text}`}>
-                            {t(`priority.${task.priority}`)}
-                          </Badge>
-                        )}
-                        {task.storyPoints != null && task.storyPoints > 0 && (
-                          <span className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground font-mono">
-                            <Zap className="h-3 w-3 text-muted-foreground" />
-                            {task.storyPoints} SP
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Task title */}
-                      <span className="text-[13px] font-semibold leading-snug text-foreground line-clamp-2">{task.title}</span>
-
-                      {/* Task description */}
-                      {task.description && (
-                        <p className="text-[11px] leading-relaxed text-muted-foreground line-clamp-2">{task.description}</p>
-                      )}
-
-                      {/* Footer: AC count + dependencies */}
-                      <div className="flex items-center gap-3 pt-0.5">
-                        {acCount > 0 && (
-                          <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                            <ClipboardCheck className="h-3 w-3 text-[#4CAF50] dark:text-[#6FD18A]" />
-                            {t("proposals.acCount", { count: acCount })}
-                          </span>
-                        )}
-                        {depCount > 0 && (
-                          <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                            <GitBranch className="h-3 w-3" />
-                            {t("proposals.depCount", { count: depCount })}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    </PresenceIndicator>
-                  );
-                })}
-              </div>
+              taskSets.length > 0 ? (
+                <div className="p-5">
+                  {taskGroups.map(({ key, tasks: groupTasks, ...group }) => (
+                    <TaskSetGroup key={key} {...group} count={groupTasks.length}>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">{groupTasks.map(renderTaskCard)}</div>
+                    </TaskSetGroup>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-5">{tasks.map(renderTaskCard)}</div>
+              )
             ) : (
               /* DAG View */
               <div className="h-[400px] relative">

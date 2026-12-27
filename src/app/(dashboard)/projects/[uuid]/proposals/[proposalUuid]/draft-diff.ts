@@ -41,6 +41,14 @@ export function withGone<T extends DraftBase>(shown: T[], current: T[]): T[] {
   return drafts;
 }
 
+/** The current sets, with the drafts that are gone kept in the set that showed them, for the time they take to fade out. */
+export function withGoneInSets<T extends DraftBase & { taskDraftUuids: string[] }>(shown: T[], current: T[], gone: string[]): T[] {
+  return current.map((set) => {
+    const before = shown.find(({ uuid }) => uuid === set.uuid)?.taskDraftUuids ?? [];
+    return { ...set, taskDraftUuids: [...new Set([...set.taskDraftUuids, ...before.filter((uuid) => gone.includes(uuid))])] };
+  });
+}
+
 /** Find doc drafts that exist in both but have changed (field-level comparison) */
 export function findChangedDocs(old: DocDraft[], current: DocDraft[]): string[] {
   const oldMap = new Map(old.map(d => [d.uuid, d]));

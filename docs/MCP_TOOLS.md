@@ -56,6 +56,7 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_pm_remove_document_draft` | `proposal:write` |
 | `chorus_pm_remove_task_draft` | `proposal:write` |
 | `chorus_pm_set_proposal_repositories` | `proposal:write` |
+| `chorus_pm_set_task_sets` | `proposal:write` |
 | `chorus_pm_reject_proposal` | `proposal:write` |
 | `chorus_pm_revoke_proposal` | `proposal:write` |
 | `chorus_pm_assign_task` | `proposal:write` |
@@ -559,7 +560,7 @@ Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 
 **Usage**: Start with `basic` to see what exists cheaply, then drill into `documents` or `tasks` using the same `proposalUuid`.
 
-**Output**: Proposal JSON sliced to the requested `section` (with a `section` discriminator field), `repositories[]` (`{ hostId, repo, url }`, the repositories the proposal changes) and `designWaiver` (`{ waivedBy, waivedAt, reason }`, or `null`), plus `questionRounds: { open, pendingRoundUuid }` (see [Question rounds](#question-rounds)).
+**Output**: Proposal JSON sliced to the requested `section` (with a `section` discriminator field), `repositories[]` (`{ hostId, repo, url }`, the repositories the proposal changes), `taskSetDrafts[]` (`{ uuid, title, reason, taskDraftUuids }`, the [sets](#chorus_pm_set_task_sets) of its task drafts in order, empty without sets) and `designWaiver` (`{ waivedBy, waivedAt, reason }`, or `null`), plus `questionRounds: { open, pendingRoundUuid }` (see [Question rounds](#question-rounds)).
 
 ### chorus_list_tasks
 
@@ -1776,18 +1777,26 @@ logical agent without emitting a duplicate `assigned` Activity.
 | E-DEP-UNKNOWN | error | Every dependency UUID must reference a task draft in this proposal |
 | E-DEP-SELF | error | A task draft must not depend on itself |
 | E-DEP-CYCLE | error | Task draft dependencies must be acyclic; reports the cycle path |
+| E-SET-COUNT | error | A proposal has at least two sets, or none |
+| E-SET-REASON | error | Every set after the first needs a reason |
+| E-SET-EMPTY | error | Every set needs at least one task |
+| E-SET-TASK | error | Every task draft must be in exactly one set, and a set can only name drafts of this proposal |
+| E-SET-ORDER | error | A task must not depend on a task in a later set |
+| E-SET-OTHER | error | Another submitted or approved proposal of the same idea (the first input idea) already has sets |
 | W1 | warning | At least one tech_design document draft recommended |
 | W2 | warning | Every task draft should have a description |
 | W3 | warning | Every task draft should have acceptance criteria |
 | W4 | warning | When >= 2 tasks, at least one should declare dependencies |
 | W5 | warning | Proposal description should be non-empty |
+| W-SET-NO-DEP | warning | No task in a later set depends on a task in an earlier set |
+| W-SET-OFF | warning | The first input idea doesn't use its own feature branch, so the sets have no effect |
 | W-IMPL | warning | Some drafts declare a kind, but none is `implementation` |
 | I1 | info | Every task draft should have priority set |
 | I2 | info | Every task draft should have storyPoints set |
 | I-DESIGN-WAIVED | info | A person waived the design; replaces E-DESIGN-MISSING, E-DESIGN-CAPTURE and E-DESIGN-IDEA-DELETED. Only a person can waive, with `POST /api/proposals/{uuid}/design-waiver`, and only on a draft whose project requires a design and whose input ideas include UI or were deleted; otherwise it answers 400. The reason is required and can have at most 2000 characters (422). The person must also be able to read every input idea that still exists, or it answers 404 "Idea not found"; undoing a waiver does not need that |
 | I-KIND | info | No task draft declares a kind, so implementation coverage cannot be checked |
 
-**Usage**: Call before `chorus_pm_submit_proposal` to preview issues. Errors will block submission; warnings and info are advisory. `submitProposal` also runs this validation internally and rejects if errors are found. Approval runs only the design checks again (E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE, E-DESIGN-IDEA-DELETED). The design issues carry `params` for the translated text: E-DESIGN-MISSING has the first UI idea's title in `field` and the number of other UI ideas in `params.more`; I-DESIGN-WAIVED has the person's name in `params.name`.
+**Usage**: Call before `chorus_pm_submit_proposal` to preview issues. Errors will block submission; warnings and info are advisory. `submitProposal` also runs this validation internally and rejects if errors are found. The `*-SET-*` checks run only for a proposal that has sets. Approval runs the design checks again (E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE, E-DESIGN-IDEA-DELETED), and for a proposal with sets the `E-SET-*` checks, where E-SET-OTHER counts only approved proposals. A refusal because of the sets has the code `TASK_SET_CHECK_FAILED` (409). The design issues carry `params` for the translated text: E-DESIGN-MISSING has the first UI idea's title in `field` and the number of other UI ideas in `params.more`; I-DESIGN-WAIVED has the person's name in `params.name`.
 
 **Stored inputs**: validation and submission read the proposal's stored inputs, so both refuse with `Idea not found` or `Document not found` while the caller cannot see one of them. An input idea that was deleted does not refuse: it is left out, and in a project with `requireDesign` the design checks count it as an idea that includes UI (E-DESIGN-IDEA-DELETED while no frame is linked). A deleted input document still refuses.
 
@@ -2013,6 +2022,28 @@ A repository named twice (upper and lower case are the same) or on an unknown Gi
 Approval copies the list to the Idea the proposal is based on. A repository the Idea has already keeps its origin. Revoking the approval removes the repositories it added that have no recorded branch. `chorus_pm_validate_proposal` gives the information issue `I-REPOSITORIES` for a proposal with tasks and an empty list; it never blocks submitting.
 
 **Output**: `{ proposalUuid, repositories: [{ hostId, repo, url }] }`
+
+### chorus_pm_set_task_sets
+
+**Description**: Split the task drafts of a draft Proposal into ordered sets. Use sets only when tasks can't work until an earlier pull request is merged, for example because they need a published package or a deployed service. Other dependent tasks stay in the same set.
+
+**Required Permission**: `proposal:write`
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| proposalUuid | string | Yes | Proposal UUID (must be a draft) |
+| sets | object[] | Yes | Up to 10 sets in order, each `{ title, reason?, taskDraftUuids }`. An empty list removes the sets |
+
+- `title`: up to 80 characters.
+- `reason`: up to 200 characters. One line on why the set can't share the earlier pull request. Every set after the first needs one.
+- `taskDraftUuids`: the task drafts in the set.
+
+The call replaces all sets, so the grouping is never half changed. A title or reason that is too long, an empty title or more than 10 sets is refused, and the sets stay as they were. Everything else about the grouping is checked by `chorus_pm_validate_proposal` (`E-SET-*` and `W-SET-*`), and an error there blocks submitting. Removing a task draft also removes it from its set.
+
+Only one proposal of an idea can have sets. Approval creates the sets together with the tasks. Revoking the approval deletes them and keeps the grouping in the draft.
+
+**Output**: `{ proposalUuid, taskSetDrafts: [{ uuid, title, reason, taskDraftUuids }] }`
 
 ### chorus_pm_assign_task
 
