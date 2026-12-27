@@ -6,6 +6,8 @@ const mockRedis = vi.hoisted(() => {
   const mockPublisher = {
     status: 'ready' as const,
     connect: vi.fn().mockResolvedValue(undefined),
+    on: vi.fn(),
+    off: vi.fn(),
     publish: vi.fn().mockResolvedValue(1),
     quit: vi.fn().mockResolvedValue(undefined),
     disconnect: vi.fn(),
@@ -31,7 +33,8 @@ const mockRedis = vi.hoisted(() => {
 });
 
 vi.mock('@/lib/redis', () => mockRedis);
-vi.mock('@/lib/logger', () => ({ default: { child: () => ({ error: vi.fn() }) } }));
+const mockLogger = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn() }));
+vi.mock('@/lib/logger', () => ({ default: { child: () => mockLogger } }));
 
 // Import after mocking
 import type { RealtimeEvent, PresenceEvent } from '../event-bus';
@@ -222,6 +225,7 @@ describe('eventBus', () => {
     const publisher = {
       status: 'wait',
       connect: vi.fn().mockRejectedValue(new Error('Connection is closed.')),
+      on: vi.fn(),
       publish: vi.fn().mockResolvedValue(1),
     };
     mockRedis.isRedisEnabled.mockReturnValue(true);
@@ -668,6 +672,223 @@ describe('eventBus', () => {
 
     await eventBus.connect();
     expect(subscriber.on).toHaveBeenCalledTimes(2);
+  });
+
+  describe('while the Redis publisher is not ready', () => {
+    const change = (entityUuid: string): RealtimeEvent => ({
+      companyUuid: 'comp-1',
+      projectUuid: 'proj-1',
+      entityType: 'task',
+      entityUuid,
+      action: 'updated',
+    });
+
+    const createPublisher = () => Object.assign(new EventEmitter(), {
+      status: 'connecting',
+      connect: vi.fn().mockResolvedValue(undefined),
+      publish: vi.fn().mockResolvedValue(1),
+      quit: vi.fn().mockResolvedValue(undefined),
+      disconnect: vi.fn(),
+    });
+
+    /** Imports a fresh event bus whose publisher is still connecting. */
+    const startBus = async (publisher = createPublisher()) => {
+      mockRedis.isRedisEnabled.mockReturnValue(true);
+      mockRedis.getRedisSubscriber.mockReturnValue(mockRedis.mockSubscriber);
+      mockRedis.getRedisPublisher.mockReturnValue(publisher);
+      const { eventBus } = await import('../event-bus');
+      return { eventBus, publisher };
+    };
+
+    const becomeReady = (publisher: ReturnType<typeof createPublisher>) => {
+      publisher.status = 'ready';
+      publisher.emit('ready');
+    };
+
+    const published = (publisher: ReturnType<typeof createPublisher>) =>
+      publisher.publish.mock.calls.map(([channel, message]) => {
+        expect(channel).toBe('chorus:events');
+        return JSON.parse(message as string) as { _origin: string; channel: string; data: Record<string, unknown> };
+      });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('sends a change made before the publisher is ready to the other instances once it is ready', async () => {
+      const { eventBus, publisher } = await startBus();
+      const listener = vi.fn();
+      eventBus.on('change', listener);
+
+      eventBus.emitChange(change('made-right-after-start'));
+
+      // Local delivery is immediate; nothing can be published yet.
+      expect(listener).toHaveBeenCalledExactlyOnceWith(change('made-right-after-start'));
+      expect(publisher.publish).not.toHaveBeenCalled();
+
+      becomeReady(publisher);
+
+      expect(published(publisher)).toEqual([
+        { _origin: expect.any(String), channel: 'change', data: change('made-right-after-start') },
+      ]);
+      // The kept event is not delivered locally a second time.
+      expect(listener).toHaveBeenCalledOnce();
+      expect(mockLogger.warn).not.toHaveBeenCalled();
+      eventBus.off('change', listener);
+    });
+
+    it('sends kept events in their order and before a new event', async () => {
+      const { eventBus, publisher } = await startBus();
+
+      eventBus.emitChange(change('first'));
+      eventBus.emit('notification:agent:agent-1', { type: 'new_notification', notificationUuid: 'second' });
+      eventBus.emitChange(change('third'));
+
+      // ioredis sets the status one tick before it emits "ready".
+      publisher.status = 'ready';
+      eventBus.emitChange(change('fourth'));
+
+      expect(published(publisher).map(({ data }) => data.entityUuid ?? data.notificationUuid))
+        .toEqual(['first', 'second', 'third', 'fourth']);
+
+      publisher.emit('ready');
+      expect(publisher.publish).toHaveBeenCalledTimes(4);
+    });
+
+    it('keeps at most 500 events and drops the oldest first', async () => {
+      const { eventBus, publisher } = await startBus();
+
+      for (let index = 0; index < 503; index++) eventBus.emitChange(change(`change-${index}`));
+      becomeReady(publisher);
+
+      const sent = published(publisher).map(({ data }) => data.entityUuid);
+      expect(sent).toHaveLength(500);
+      expect(sent[0]).toBe('change-3');
+      expect(sent[499]).toBe('change-502');
+      // One warning for the outage, not one per dropped event.
+      expect(mockLogger.warn).toHaveBeenCalledOnce();
+    });
+
+    it('does not send events that are older than 15 seconds', async () => {
+      vi.useFakeTimers({ now: Date.now() });
+      const { eventBus, publisher } = await startBus();
+
+      eventBus.emitChange(change('too-old'));
+      vi.advanceTimersByTime(10_000);
+      eventBus.emitChange(change('still-fresh'));
+      vi.advanceTimersByTime(5_001);
+      becomeReady(publisher);
+
+      expect(published(publisher).map(({ data }) => data.entityUuid)).toEqual(['still-fresh']);
+      expect(mockLogger.warn).toHaveBeenCalledOnce();
+    });
+
+    it('sends an event that is exactly 15 seconds old and drops old events while it keeps new ones', async () => {
+      vi.useFakeTimers({ now: Date.now() });
+      const { eventBus, publisher } = await startBus();
+
+      eventBus.emitChange(change('dropped-by-the-next-emit'));
+      vi.advanceTimersByTime(15_001);
+      eventBus.emitChange(change('at-the-limit'));
+      expect(mockLogger.warn).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(15_000);
+      becomeReady(publisher);
+
+      expect(published(publisher).map(({ data }) => data.entityUuid)).toEqual(['at-the-limit']);
+      expect(mockLogger.warn).toHaveBeenCalledOnce();
+    });
+
+    it('keeps only events that are still right a few seconds later', async () => {
+      const { eventBus, publisher } = await startBus();
+
+      // Not kept: a late interrupt or resume could hit a newer run.
+      eventBus.emit('control:conn-1', { type: 'control', command: 'interrupt', entityType: 'task', entityUuid: 'task-1' });
+      eventBus.emit('control:conn-1', { type: 'control', command: 'resume', entityType: 'task', entityUuid: 'task-1' });
+      eventBus.emit('control:conn-1', { type: 'control', command: 'browse_directory', requestUuid: 'request-1' });
+      eventBus.emit('control:conn-1', null);
+      eventBus.emit('presence', { agentUuid: 'agent-1' });
+      eventBus.emit('execution:conn-1', { rows: [] });
+      eventBus.emit('transcript:session-1', { text: 'transcript' });
+      eventBus.emit('session_activity', { sessionUuid: 'session-1' });
+      eventBus.emit('activity', { uuid: 'activity-1' });
+      // Kept.
+      eventBus.emit('control:conn-1', { type: 'control', command: 'deliver_turn', turnUuid: 'turn-1' });
+      eventBus.emit('notification:user:user-1', { type: 'count_update', unreadCount: 2 });
+      eventBus.emitProjectAccessChanged({ companyUuid: 'comp-1', projectUuid: 'proj-1', userUuids: ['user-1'] });
+      eventBus.emit('account_access_changed', { companyUuid: 'comp-1' });
+      eventBus.emitChange(change('task-1'));
+
+      becomeReady(publisher);
+
+      expect(published(publisher).map(({ channel, data }) => [channel, data.command ?? null])).toEqual([
+        ['control:conn-1', 'deliver_turn'],
+        ['notification:user:user-1', null],
+        ['project_access_changed', null],
+        ['account_access_changed', null],
+        ['change', null],
+      ]);
+      expect(mockLogger.warn).not.toHaveBeenCalled();
+    });
+
+    it('still sends every event type at once while the publisher is ready', async () => {
+      const { eventBus, publisher } = await startBus();
+      becomeReady(publisher);
+
+      eventBus.emit('control:conn-1', { type: 'control', command: 'interrupt', entityType: 'task', entityUuid: 'task-1' });
+      eventBus.emit('presence', { agentUuid: 'agent-1' });
+
+      expect(published(publisher).map(({ channel }) => channel)).toEqual(['control:conn-1', 'presence']);
+    });
+
+    it('keeps events again when a running instance loses Redis, and warns once per outage', async () => {
+      vi.useFakeTimers({ now: Date.now() });
+      const { eventBus, publisher } = await startBus();
+
+      // First outage: two drops, one warning.
+      eventBus.emitChange(change('first-outage-old'));
+      vi.advanceTimersByTime(15_001);
+      eventBus.emitChange(change('first-outage-older'));
+      vi.advanceTimersByTime(15_001);
+      eventBus.emitChange(change('first-outage-fresh'));
+      expect(mockLogger.warn).toHaveBeenCalledOnce();
+      becomeReady(publisher);
+      expect(published(publisher).map(({ data }) => data.entityUuid)).toEqual(['first-outage-fresh']);
+
+      // Second outage of the same publisher.
+      publisher.status = 'reconnecting';
+      eventBus.emitChange(change('second-outage-old'));
+      vi.advanceTimersByTime(15_001);
+      eventBus.emitChange(change('second-outage-fresh'));
+      expect(mockLogger.warn).toHaveBeenCalledTimes(2);
+      becomeReady(publisher);
+
+      expect(published(publisher).map(({ data }) => data.entityUuid))
+        .toEqual(['first-outage-fresh', 'second-outage-fresh']);
+    });
+
+    it('forgets kept events on disconnect and keeps nothing without a connection', async () => {
+      const { eventBus, publisher } = await startBus();
+
+      eventBus.emitChange(change('kept-before-disconnect'));
+      await eventBus.disconnect();
+      expect(publisher.listenerCount('ready')).toBe(0);
+
+      // After disconnect() the Redis module hands out a new client that nobody connects.
+      const idle = createPublisher();
+      mockRedis.getRedisPublisher.mockReturnValue(idle);
+      eventBus.emitChange(change('emitted-while-disconnected'));
+
+      await eventBus.connect();
+      becomeReady(idle);
+      becomeReady(publisher);
+
+      expect(idle.publish).not.toHaveBeenCalled();
+      expect(publisher.publish).not.toHaveBeenCalled();
+
+      eventBus.emitChange(change('after-reconnect'));
+      expect(published(idle).map(({ data }) => data.entityUuid)).toEqual(['after-reconnect']);
+      await eventBus.disconnect();
+    });
   });
 
   describe('emitPresence', () => {

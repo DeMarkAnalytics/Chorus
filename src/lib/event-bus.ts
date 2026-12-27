@@ -113,6 +113,35 @@ interface RedisEnvelope {
   data: unknown;
 }
 
+// While the publisher is not ready, events for other instances wait in a short list
+// instead of being dropped. Both limits keep a long Redis outage from filling memory.
+const KEPT_EVENTS_MAX = 500;
+const KEPT_EVENTS_MAX_AGE_MS = 15_000;
+
+/** A serialized envelope waiting for the publisher, with the time it was emitted. */
+interface KeptEvent {
+  message: string;
+  at: number;
+}
+
+/**
+ * Only small events that are still correct a few seconds later are kept.
+ * Everything else is dropped for other instances while the publisher is not ready:
+ * a late `interrupt` or `resume` could hit a newer run, `browse_directory` has its
+ * own deadline, presence is short-lived, an old execution snapshot could replace a
+ * newer one, and transcript or session activity events have no real size limit.
+ */
+function isKeptUntilPublisherReady(channel: string, data: unknown): boolean {
+  if (channel === "change" || channel === "project_access_changed" || channel === "account_access_changed") {
+    return true;
+  }
+  if (channel.startsWith("notification:")) return true;
+  if (channel.startsWith("control:")) {
+    return (data as { command?: unknown } | null | undefined)?.command === "deliver_turn";
+  }
+  return false;
+}
+
 async function closeRedisClient(client: Redis | null): Promise<void> {
   if (!client) return;
   // QUIT would wait behind pending commands on a disconnected client.
@@ -130,6 +159,10 @@ class ChorusEventBus extends EventEmitter {
     cancelStartup: () => void;
   } | null = null;
   private _disconnecting: Promise<unknown> | null = null;
+  /** Events emitted while the publisher was not ready, oldest first */
+  private _keptEvents: KeptEvent[] = [];
+  /** One warning per outage, not one per dropped event */
+  private _keptEventsDropWarned = false;
   /** Unique per-process ID to deduplicate own messages from Redis */
   private readonly _instanceId = randomUUID();
   /** Throttle map: key → last emit timestamp (ms) */
@@ -151,6 +184,7 @@ class ChorusEventBus extends EventEmitter {
     this._redisConnection = { sub, pub, cancelStartup: shutdown.resolve };
 
     sub.on("message", this._onRedisMessage);
+    pub?.on("ready", this._onPublisherReady);
     // ioredis logs publisher errors and retries even if the first connect rejects.
     const publisherReady = pub?.connect().catch(() => {});
     // SUBSCRIBE works with ElastiCache and stays queued through failed lazy connects.
@@ -176,19 +210,76 @@ class ChorusEventBus extends EventEmitter {
     }
   };
 
+  private readonly _onPublisherReady = () => {
+    const pub = this._redisConnection?.pub;
+    if (pub) this._sendKeptEvents(pub);
+  };
+
+  private _publish(pub: Redis, message: string) {
+    pub.publish(REDIS_CHANNEL, message).catch(() => {
+      // Silently fail — local emit still works
+    });
+  }
+
+  private _dropKeptEvents(count: number) {
+    this._keptEvents.splice(0, count);
+    if (this._keptEventsDropWarned) return;
+    this._keptEventsDropWarned = true;
+    ebLogger.warn(
+      { maxEvents: KEPT_EVENTS_MAX, maxAgeMs: KEPT_EVENTS_MAX_AGE_MS },
+      "Redis publisher not ready: dropping events for other instances that are too old or too many",
+    );
+  }
+
+  private _dropExpiredKeptEvents(now: number) {
+    const firstFresh = this._keptEvents.findIndex((kept) => now - kept.at <= KEPT_EVENTS_MAX_AGE_MS);
+    const expired = firstFresh === -1 ? this._keptEvents.length : firstFresh;
+    if (expired > 0) this._dropKeptEvents(expired);
+  }
+
+  private _keepEvent(message: string) {
+    const now = Date.now();
+    this._dropExpiredKeptEvents(now);
+    if (this._keptEvents.length >= KEPT_EVENTS_MAX) {
+      this._dropKeptEvents(this._keptEvents.length - KEPT_EVENTS_MAX + 1);
+    }
+    this._keptEvents.push({ message, at: now });
+  }
+
+  /** Sends what was kept, oldest first, once the publisher is ready. */
+  private _sendKeptEvents(pub: Redis) {
+    if (this._keptEvents.length > 0) {
+      this._dropExpiredKeptEvents(Date.now());
+      const kept = this._keptEvents;
+      this._keptEvents = [];
+      for (const { message } of kept) this._publish(pub, message);
+    }
+    // The next outage gets its own warning.
+    this._keptEventsDropWarned = false;
+  }
+
   // Override emit to publish to Redis when available
   emit(event: string | symbol, ...args: unknown[]): boolean {
     if (typeof event === "string" && isRedisEnabled()) {
       const pub = getRedisPublisher();
-      if (pub && pub.status === "ready") {
+      const ready = pub?.status === "ready";
+      // Events are only kept for the publisher that connect() listens to.
+      const keep = !ready && !!pub && pub === this._redisConnection?.pub && isKeptUntilPublisherReady(event, args[0]);
+      if (pub && (ready || keep)) {
         const envelope: RedisEnvelope = {
           _origin: this._instanceId,
           channel: event,
           data: args[0],
         };
-        pub.publish(REDIS_CHANNEL, JSON.stringify(envelope)).catch(() => {
-          // Silently fail — local emit still works
-        });
+        const message = JSON.stringify(envelope);
+        if (ready) {
+          // ioredis sets the status one tick before its "ready" event, so kept
+          // events may still be waiting here. They go first to keep the order.
+          this._sendKeptEvents(pub);
+          this._publish(pub, message);
+        } else {
+          this._keepEvent(message);
+        }
       }
     }
     // Always emit locally for same-process consumers
@@ -259,6 +350,9 @@ class ChorusEventBus extends EventEmitter {
     const { sub, pub, cancelStartup } = this._redisConnection;
     cancelStartup();
     sub.off("message", this._onRedisMessage);
+    pub?.off("ready", this._onPublisherReady);
+    this._keptEvents = [];
+    this._keptEventsDropWarned = false;
     // Retire clients whose retry loop or subscription queue may have been interrupted.
     resetRedisPubSub();
     this._disconnecting = Promise.all([closeRedisClient(sub), closeRedisClient(pub)]);
