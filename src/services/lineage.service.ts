@@ -25,6 +25,7 @@
 // null/not_found, never a thrown error: "no idea ancestor" is a legitimate,
 // successful outcome the daemon handles by falling back to a per-entity session.
 
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { getTaskByUuid } from "@/services/task.service";
 import { getProposalByUuid } from "@/services/proposal.service";
 import { getDocumentByUuid } from "@/services/document.service";
@@ -345,4 +346,27 @@ async function walkToRoot(
 export function normalizeUuidArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((v): v is string => typeof v === "string");
+}
+
+export async function ideaSourceProposalUuids(companyUuid: string, ideaUuid: string, db: Pick<ExtendedTransactionClient, "proposal" | "document"> = prisma): Promise<string[]> {
+  const proposals = await db.proposal.findMany({
+    where: { companyUuid, inputType: "idea", inputUuids: { array_contains: [ideaUuid] } },
+    select: { uuid: true },
+  });
+  const uuids = new Set(proposals.map((proposal) => proposal.uuid));
+  let pending = [...uuids];
+  // Document-input proposals inherit their source Ideas, including review fix tasks.
+  while (pending.length) {
+    const documents = await db.document.findMany({
+      where: { companyUuid, proposalUuid: { in: pending } }, select: { uuid: true },
+    });
+    if (!documents.length) break;
+    const descendants = await db.proposal.findMany({
+      where: { companyUuid, inputType: "document", OR: documents.map((document) => ({ inputUuids: { array_contains: [document.uuid] } })) },
+      select: { uuid: true },
+    });
+    pending = descendants.filter((proposal) => !uuids.has(proposal.uuid)).map((proposal) => proposal.uuid);
+    for (const uuid of pending) uuids.add(uuid);
+  }
+  return [...uuids];
 }

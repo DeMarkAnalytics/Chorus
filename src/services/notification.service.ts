@@ -4,6 +4,7 @@
 
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
+import logger from "@/lib/logger";
 import { AGENT_OWNER_ACCESS, computeAgentPermissions } from "@/lib/authz/permissions";
 import { RESOURCES } from "@/lib/authz/types";
 import type { Notification, Prisma } from "@/generated/prisma/client";
@@ -724,13 +725,19 @@ export interface BatchDelivery {
   sessionId: string | null;
 }
 
+type RecordWakeInTx = (
+  db: ExtendedTransactionClient,
+  delivery: { turnUuid: string; sessionId: string },
+) => Promise<() => void>;
+
 /**
  * createBatch, additionally reporting each recipient's queued wake turn. Fault tolerance
  * is identical (a failed turn is logged, never thrown); callers that must confirm a wake
  * was actually queued — structured review dispatch — inspect `turnUuid`/`sessionId`.
  */
 export async function createBatchWithTurns(
-  requested: NotificationCreateParams[]
+  requested: NotificationCreateParams[],
+  persistWake?: { agentUuid: string; record: RecordWakeInTx },
 ): Promise<BatchDelivery[]> {
   // Silently drop recipients without access to the notification's project (no row, no
   // SSE event, no wake turn). Fan-out callers treat a dropped recipient as a no-op.
@@ -750,17 +757,57 @@ export async function createBatchWithTurns(
   // is the path mentions take, so it is where the headline @mention misroute is fixed).
   // Each attempt is failure-isolated inside the bridge: a turn-creation/ping failure logs
   // and is swallowed, never aborting the notifications that were already created.
-  const wakes: Awaited<ReturnType<typeof createTurnAndResolveTarget>>[] = [];
+  const wakes: Partial<Awaited<ReturnType<typeof createTurnAndResolveTarget>>>[] = [];
   for (const [index, params] of notifications.entries()) {
-    const result = await createTurnAndResolveTarget({ ...params, wakeContext: createWakeContext(created[index]) });
-    wakes.push(result);
+    const context = { ...params, wakeContext: createWakeContext(created[index]) };
+    if (!persistWake || params.recipientType !== "agent" || params.recipientUuid !== persistWake.agentUuid) {
+      wakes.push(await createTurnAndResolveTarget(context));
+      continue;
+    }
+    const committed: { wake?: (typeof wakes)[number]; publish?: () => void } = {};
+    try {
+      const wake = await createTurnAndResolveTarget(context, async (writeWake) => {
+        const receipt = await prisma.$transaction(async (tx) => {
+          const stored = await writeWake(tx);
+          const { sessionId } = await tx.daemonSession.findUniqueOrThrow({
+            where: { uuid: stored.turn.sessionUuid },
+            select: { sessionId: true },
+          });
+          const publish = await persistWake.record(tx, { turnUuid: stored.turn.uuid, sessionId });
+          return { stored, sessionId, publish };
+        });
+        // A queued turn remains durable when the subsequent live-delivery check fails.
+        committed.wake = { turn: receipt.stored.turn, sessionId: receipt.sessionId, suppressWake: true };
+        committed.publish = receipt.publish;
+        return receipt.stored;
+      });
+      wakes.push(wake.turn ? wake : committed.wake ?? wake);
+    } catch (err) {
+      logger.error({ err, companyUuid: params.companyUuid, recipientUuid: params.recipientUuid }, "Review wake dispatch failed");
+      wakes.push(committed.wake ?? { suppressWake: true });
+    }
+    if (committed.wake?.turn) {
+      const { turn } = committed.wake;
+      publishTranscriptEvent({
+        companyUuid: params.companyUuid, sessionUuid: turn.sessionUuid, trigger: "turn_created",
+        turn, messages: [],
+      });
+      committed.publish?.();
+    }
   }
 
   const emittedRecipients = new Set<string>();
   for (const [index, matchParams] of notifications.entries()) {
     const { recipientType, recipientUuid, companyUuid } = matchParams;
 
-    const unreadCount = await getUnreadCount(companyUuid, recipientType, recipientUuid);
+    let unreadCount: number;
+    try {
+      unreadCount = await getUnreadCount(companyUuid, recipientType, recipientUuid);
+    } catch (err) {
+      if (!persistWake) throw err;
+      logger.warn({ err, companyUuid, recipientUuid }, "Could not publish the review notification unread count");
+      continue;
+    }
 
     const match = created[index];
     const wake = wakes[index];
@@ -772,7 +819,12 @@ export async function createBatchWithTurns(
     publishNotification(matchParams, match.uuid, unreadCount, wake, wakeRecoveryOnly);
   }
 
-  return (await formatNotifications(created)).map((notification, index) => ({
+  const formatted = await formatNotifications(created).catch((err) => {
+    if (!persistWake) throw err;
+    logger.warn({ err }, "Could not enrich queued review notifications");
+    return created.map((notification) => formatNotification(notification, null, null));
+  });
+  return formatted.map((notification, index) => ({
     notification,
     turnUuid: wakes[index]?.turn?.uuid ?? null,
     sessionId: wakes[index]?.turn ? wakes[index].sessionId ?? null : null,
