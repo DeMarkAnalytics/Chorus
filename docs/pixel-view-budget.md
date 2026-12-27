@@ -144,7 +144,7 @@ See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/9bcdcad981
 
 Since 2026-12-27 the scene can be zoomed and moved. The target (PRD NFR-3) is that steady zooming, and dragging at full zoom, keep at least 90% of the frame rate of walking agents with the whole scene showing. **These are software-rendering figures as well. The hardware check above is still pending.**
 
-- **Build:** a local production build at `adeb50ad5`, the last commit on this branch that changes code. The commit after it changes only this document.
+- **Build:** a local production build at `adeb50ad5`, the last commit on this branch that changes code. The commits after it change this document and bring in `demark/main`, which touches no file of the scene.
 - **Browser:** headless Chrome 156 with ANGLE on Vulkan 1.3.0 (SwiftShader Device, Subzero), 1920 × 1080, full size window.
 - **Host:** 32 cores, shared with other jobs. **A case begins only when the 1-minute load average is under 5.5.** The script waits until it is. A case during which the load rises above 8 is not counted and is run again. The load at the start of every run is in the second table.
 - **Scene:** 20 agents. One browser session per DPR, with the four cases in turn, three times. Each case counts `requestAnimationFrame` intervals over 10 seconds.
