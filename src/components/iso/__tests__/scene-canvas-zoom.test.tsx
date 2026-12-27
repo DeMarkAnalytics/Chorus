@@ -881,6 +881,71 @@ describe("dragging", () => {
     expect(onAgentsSelect).not.toHaveBeenCalled();
   });
 
+  it("counts a drag from where the pointer is when the scene gets room to move while the button is down", () => {
+    mount();
+    // The whole scene: a long press across it is no drag.
+    pointer("pointerDown", 300, 250);
+    pointer("pointerMove", 450, 250);
+    tick();
+    expectDrawn(null);
+    // The wheel gives the scene room. The pointer's next small move is not a drag yet, and moves nothing.
+    const v = zoomIn();
+    pointer("pointerMove", 451, 250);
+    tick();
+    expectDrawn(v);
+    expect(canvas().style.cursor).not.toBe("grabbing");
+    // 4 px or more from there is one, by that much and no more.
+    pointer("pointerMove", 460, 250);
+    tick();
+    expectDrawn(panBy(v, box, 10, 0));
+    expect(canvas().style.cursor).toBe("grabbing");
+    pointer("pointerUp", 460, 250);
+  });
+
+  it("drags with room on one axis only, whatever the direction of the press, and selects nobody", () => {
+    const onAgentsSelect = vi.fn();
+    // The whole scene with the details panel over its right part: it can move sideways, not up or down.
+    mount({ onAgentsSelect, covered: { right: 320, bottom: 0 } });
+    const before = lastView().camera;
+    const at = settledAt(layout, "workstation", 0);
+    const feet = gridToScreen(at.gx, at.gy, 0, before);
+    const [x, y] = [feet.sx, feet.sy - 10];
+    pointer("pointerDown", x, y);
+    pointer("pointerMove", x, y + 10);
+    expect(canvas().style.cursor).toBe("grabbing");
+    pointer("pointerUp", x, y + 10);
+    fireEvent.click(canvas(), { clientX: x, clientY: y + 10 });
+    tick();
+    expect(lastView().camera).toEqual(before);
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+    // Sideways it moves.
+    pointer("pointerDown", x, y);
+    pointer("pointerMove", x - 40, y);
+    pointer("pointerUp", x - 40, y);
+    tick();
+    expect(lastView().camera.originX).toBeLessThan(before.originX);
+  });
+
+  it("waits at an edge until the pointer is back: a drag past the edge and back ends where it began", () => {
+    mount();
+    const v = zoomIn();
+    pointer("pointerDown", 400, 300);
+    pointer("pointerMove", 430, 300);
+    tick();
+    expectDrawn(panBy(v, box, 30, 0));
+    pointer("pointerMove", 400 + 5000, 300);
+    tick();
+    const edge = lastView().camera.originX;
+    // Halfway back the scene still waits at the edge.
+    pointer("pointerMove", 400 + 2500, 300);
+    tick();
+    expect(lastView().camera.originX).toBe(edge);
+    pointer("pointerMove", 400, 300);
+    tick();
+    expectDrawn(v);
+    pointer("pointerUp", 400, 300);
+  });
+
   it("drags at an edge too, and selects nobody there: the scene can move, only not that way", () => {
     const onAgentsSelect = vi.fn();
     mount({ onAgentsSelect });

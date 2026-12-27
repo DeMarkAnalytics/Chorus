@@ -1030,9 +1030,9 @@ export function SceneCanvas({
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current;
     if (!drag || drag.id !== event.pointerId) return;
-    // The button came up and no event said so (the release went to a menu of the browser, or to another window): the
-    // drag is over, and the scene does not follow a pointer with no button held.
-    if ((event.buttons & (drag.button === 2 ? 2 : 1)) === 0) {
+    // Every button came up and no event said so (the release went to a menu of the browser, or to another window):
+    // the drag is over, and the scene does not follow a pointer with no button held.
+    if (event.buttons === 0) {
       endDrag(event, false);
       return;
     }
@@ -1044,8 +1044,13 @@ export function SceneCanvas({
       if (Math.hypot(dx, dy) < DRAG_START_PX) return;
       // Where the scene has no room to move on either axis there is nothing to drag: the press stays a click, and
       // selects on its release as it did before the scene could be moved. With room on one axis it is a drag, also
-      // at an edge and across the other axis.
-      if (!limitsRef.current.canPanX && !limitsRef.current.canPanY) return;
+      // at an edge and across the other axis. Should the scene get room while the button is still down (a wheel
+      // turn, a panel that opens), the drag counts from where the pointer is then, not from where it was pressed.
+      if (!limitsRef.current.canPanX && !limitsRef.current.canPanY) {
+        drag.x = event.clientX;
+        drag.y = event.clientY;
+        return;
+      }
       drag.moved = true;
       // Where the scene is now, should a slide have gone on under the press.
       drag.from = viewportAt(performance.now());
