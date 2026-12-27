@@ -45,6 +45,9 @@
 //     never swallowed into a silent success.
 //   • A failed report NEVER rejects: every method RESOLVES with `{ ok: false, ... }`
 //     so a fire-and-forget caller can `await` it safely.
+//   • A failed POST says whether sending it again can help (`retryable`: a network
+//     error, a 429 or a 5xx). The client itself sends once. The host decides what to
+//     send again, because for an execution snapshot that is the list of that moment.
 
 import { createWakeError, type WakeError } from "./wake-error.js";
 
@@ -103,16 +106,32 @@ export interface DaemonPendingTurn {
  * Structured result of every client call. Mirrors the CLI client's
  * `DaemonRestResult`: `ok` is true only on a 2xx (and, for reads, a well-formed
  * body); `error` carries the (also-logged) failure cause; `skipped` marks an
- * intentional non-call (e.g. no connection uuid yet); `data` holds parsed read
- * payloads.
+ * intentional non-call (e.g. no connection uuid yet); `retryable` marks a failed
+ * POST that can succeed when it is sent again; `data` holds parsed read payloads.
  */
 export interface DaemonRestResult<TData = unknown> {
   ok: boolean;
   status: number | null;
   error?: string;
   skipped?: boolean;
+  retryable?: boolean;
   data?: TData;
 }
+
+/**
+ * The same rule as the CLI client: a network error (no response), a 429 or a 5xx can
+ * succeed when sent again. Any other 4xx is the server's answer and stays the same.
+ */
+function isRetryableFailure(status: number | null): boolean {
+  return status === null || status === 429 || status >= 500;
+}
+
+/**
+ * How long an execution-state upload or an interrupt report may wait for its answer.
+ * The host sends these one at a time, so one request without an answer would hold back
+ * every later one. The CLI client's deadline (cli/delivery-request.mjs).
+ */
+const QUEUED_REQUEST_TIMEOUT_MS = 10_000;
 
 export interface CreateDaemonRestClientOptions {
   /** Chorus base URL (a trailing slash is normalized away). */
@@ -178,7 +197,8 @@ export function createDaemonRestClient(opts: CreateDaemonRestClientOptions): Dae
   /**
    * Issue one daemon report. Owns the transport + the no-silent-errors contract
    * IDENTICAL across all four POST endpoints; only the `op` label and the path
-   * differ. Never throws — returns a structured {@link DaemonRestResult}.
+   * differ. Never throws — returns a structured {@link DaemonRestResult}. One attempt:
+   * a caller that sends again decides what to send at that moment.
    */
   async function post<TData = unknown>(
     op: string,
@@ -187,25 +207,45 @@ export function createDaemonRestClient(opts: CreateDaemonRestClientOptions): Dae
     successLog?: string,
     context = "",
     readData = false,
+    timeoutMs?: number,
   ): Promise<DaemonRestResult<TData>> {
     let response: Response;
+    const deadline = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      response = await fetchImpl(`${url}${path}`, {
+      const request = fetchImpl(`${url}${path}`, {
         method: "POST",
         headers: jsonHeaders,
         body: JSON.stringify(body),
+        ...(timeoutMs ? { signal: deadline.signal } : {}),
       });
+      response = await (timeoutMs
+        ? Promise.race([
+            request,
+            // Rejects by itself, for a transport that does not react to the signal.
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(() => {
+                const error = new Error(`no answer within ${timeoutMs} ms`);
+                deadline.abort(error);
+                reject(error);
+              }, timeoutMs);
+              (timer as { unref?: () => void }).unref?.();
+            }),
+          ])
+        : request);
     } catch (err) {
       // Network-level failure (DNS, connection refused, abort, …). Surface WITH cause.
       const error = `${op} request failed${context}: ${err}`;
       logger.warn(`[Chorus] ${error}`);
-      return { ok: false, status: null, error };
+      return { ok: false, status: null, error, retryable: true };
+    } finally {
+      clearTimeout(timer);
     }
     if (!response.ok) {
       // Non-2xx. Surface WITH the status so a 4xx/5xx is debuggable.
       const error = `${op} returned ${response.status}${context}`;
       logger.warn(`[Chorus] ${error}`);
-      return { ok: false, status: response.status, error };
+      return { ok: false, status: response.status, error, retryable: isRetryableFailure(response.status) };
     }
     let data: TData | undefined;
     if (readData) {
@@ -304,6 +344,9 @@ export function createDaemonRestClient(opts: CreateDaemonRestClientOptions): Dae
         "/api/daemon/execution-state",
         { connectionUuid, executions },
         `execution-state uploaded (${executions.length} active)`,
+        "",
+        false,
+        QUEUED_REQUEST_TIMEOUT_MS,
       );
     },
 
@@ -324,6 +367,8 @@ export function createDaemonRestClient(opts: CreateDaemonRestClientOptions): Dae
         { connectionUuid, entityType, entityUuid, reason },
         `reported ${entityType}:${entityUuid} interrupted (reason=${reason})`,
         ` for ${entityType}:${entityUuid}`,
+        false,
+        QUEUED_REQUEST_TIMEOUT_MS,
       );
     },
 

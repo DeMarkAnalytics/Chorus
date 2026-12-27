@@ -33,6 +33,7 @@ import type {
 } from "openclaw/plugin-sdk/plugin-entry";
 import type {
   DaemonRestClient,
+  DaemonRestResult,
   DaemonExecutionRow,
   DaemonTranscriptMessage,
   DaemonPendingTurn,
@@ -46,6 +47,13 @@ export interface DaemonClientLogger {
 }
 
 const NOOP_LOGGER: DaemonClientLogger = { info() {}, warn() {}, error() {} };
+
+/**
+ * Waits before each repeat of a failed execution-state upload, and the wait before the
+ * extra upload after a recovery. The same values as the CLI host (cli/upload-hooks.mjs).
+ */
+const EXECUTION_RESEND_DELAYS_MS = [1_000, 5_000, 15_000, 30_000, 60_000];
+const EXECUTION_CONFIRM_DELAY_MS = 60_000;
 
 /** Resource kinds the server's DaemonExecution accepts (mirrors waker.mjs). */
 const EXECUTION_ENTITY_TYPES = new Set(["task", "idea", "proposal", "document", "daemon_session"]);
@@ -177,6 +185,18 @@ export class OpenClawDaemonClient {
    */
   private readonly seenTurns = new Set<string>();
 
+  /**
+   * One execution-state upload at a time and in order. Interrupt and crash reports go
+   * through it too, behind the snapshots sent before them. Never rejects.
+   */
+  private uploadChain: Promise<void> = Promise.resolve();
+  /** Number of the newest snapshot. Only the newest one is repeated. */
+  private latestSnapshot = 0;
+  /** The one waiting repeat, or the extra upload after a recovery. */
+  private resendTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The server can still store the list of a failed upload, even after a newer one. */
+  private unconfirmed = false;
+
   private runCounter = 0;
 
   constructor(opts: OpenClawDaemonClientOptions) {
@@ -302,6 +322,16 @@ export class OpenClawDaemonClient {
   /** Reconnect backfill: full connection-scoped pending-turns sweep (no single-turn filter). */
   async onReconnect(): Promise<void> {
     await this.deliverTurn();
+  }
+
+  /**
+   * Send the current execution snapshot. For each `connection_registered`: the server
+   * ended this connection's runs when the last stream dropped, and a run that started
+   * before the connection had an ID was not uploaded. The first registration of a
+   * process sends an empty list, which ends runs that a crashed process left behind.
+   */
+  onConnectionRegistered(): void {
+    this.emitExecutionSnapshot();
   }
 
   // ---------------------------------------------------------------------------
@@ -485,14 +515,16 @@ export class OpenClawDaemonClient {
     // Interrupt-vs-crash reporting (entity-keyed — only for a reportable resource).
     if (entity) {
       if (aborted) {
-        await this.report(entity, "user");
+        this.report(entity, "user");
       } else if (crashed) {
-        await this.report(entity, "crash");
+        this.report(entity, "crash");
       }
       // A clean completion reports nothing (mirrors waker.mjs).
     }
 
     // Drop the execution row + emit a fresh snapshot (absence == ended server-side).
+    // In the same step as the report: a snapshot that still had the run would set the
+    // reported row back to "running".
     if (key && this.executions.delete(key)) {
       this.emitExecutionSnapshot();
     }
@@ -541,9 +573,54 @@ export class OpenClawDaemonClient {
     }));
   }
 
-  /** Fire-and-forget execution-state snapshot. Never throws. */
-  private emitExecutionSnapshot(): void {
-    void this.restClient.executionState({ executions: this.buildExecutionSnapshot() });
+  /**
+   * Fire-and-forget execution-state snapshot, captured now and sent behind the uploads
+   * already waiting. Never throws and is never awaited by a wake.
+   *
+   * After a network error, a 429 or a 5xx the then-current snapshot is sent again: after
+   * 1, 5, 15, 30 and 60 seconds, then not until the next change or registration. The
+   * wait is a timer outside the chain, and any newer snapshot cancels it, so an older
+   * list is never sent after a newer one. The rules of the CLI host (cli/upload-hooks.mjs).
+   */
+  private emitExecutionSnapshot(attempt = 1): void {
+    const executions = this.buildExecutionSnapshot();
+    clearTimeout(this.resendTimer);
+    const own = ++this.latestSnapshot;
+    const run = async (): Promise<void> => {
+      let result: DaemonRestResult;
+      try {
+        result = await this.restClient.executionState({ executions });
+      } catch (err) {
+        // The client reports failures as results. A throw is a defect, not a failed upload.
+        this.logger.warn(`[Chorus] execution-state upload threw: ${err}`);
+        return;
+      }
+      if (result.retryable) this.unconfirmed = true;
+      // A newer snapshot is already behind this one in the chain.
+      if (own !== this.latestSnapshot) return;
+      if (result.ok && this.unconfirmed) {
+        this.later(EXECUTION_CONFIRM_DELAY_MS, () => {
+          this.unconfirmed = false;
+          this.emitExecutionSnapshot();
+        });
+      }
+      if (!result.retryable) return;
+      const delay = EXECUTION_RESEND_DELAYS_MS[attempt - 1];
+      if (delay === undefined) {
+        this.logger.warn(
+          `[Chorus] execution-state not sent after ${attempt} attempts; waiting for the next change or reconnect`,
+        );
+        return;
+      }
+      this.later(delay, () => this.emitExecutionSnapshot(attempt + 1));
+    };
+    this.uploadChain = this.uploadChain.then(run);
+  }
+
+  private later(delay: number, action: () => void): void {
+    this.resendTimer = setTimeout(action, delay);
+    // Node only: a waiting repeat must not keep the host process alive.
+    (this.resendTimer as { unref?: () => void }).unref?.();
   }
 
   private async advanceTurn(
@@ -585,7 +662,7 @@ export class OpenClawDaemonClient {
       this.logger.warn(`[Chorus] startup failure report skipped — no admitted turn UUID for session ${sessionId}`);
     }
     if (entity) {
-      if (turnUuid) await this.report(entity, "crash");
+      if (turnUuid) this.report(entity, "crash");
       if (this.executions.delete(execKey(entity.entityType, entity.entityUuid))) {
         this.emitExecutionSnapshot();
       }
@@ -600,21 +677,30 @@ export class OpenClawDaemonClient {
     }
   }
 
-  private async report(
+  /**
+   * Report an interrupted or crashed run. Snapshots sent earlier still have the run as
+   * running, so the report goes behind them in the upload chain: one that reached the
+   * server after the report would set the row back to "running". Not awaited, so a slow
+   * upload does not hold up the rest of the wake.
+   */
+  private report(
     entity: { entityType: string; entityUuid: string },
     reason: "user" | "crash",
-  ): Promise<void> {
-    try {
-      await this.restClient.reportInterrupt({
-        entityType: entity.entityType,
-        entityUuid: entity.entityUuid,
-        reason,
-      });
-    } catch (err) {
-      this.logger.warn(
-        `[Chorus] reportInterrupt failed for ${entity.entityType}:${entity.entityUuid} (${reason}): ${err}`,
-      );
-    }
+  ): void {
+    const send = async (): Promise<void> => {
+      try {
+        await this.restClient.reportInterrupt({
+          entityType: entity.entityType,
+          entityUuid: entity.entityUuid,
+          reason,
+        });
+      } catch (err) {
+        this.logger.warn(
+          `[Chorus] reportInterrupt failed for ${entity.entityType}:${entity.entityUuid} (${reason}): ${err}`,
+        );
+      }
+    };
+    this.uploadChain = this.uploadChain.then(send);
   }
 
   private nextRunId(contextKey: string): string {

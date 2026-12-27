@@ -181,8 +181,9 @@ export default definePluginEntry({
           logger,
           onEvent: (event) => eventRouter.dispatch(event),
           // Capture (and refresh on reconnect) the DaemonConnection identity the
-          // server reports post-handshake. NOT a wake — forked by the listener.
-          onConnectionId: createConnectionRegisteredHandler({ connectionState, logger }),
+          // server reports post-handshake, then send the current run list under it.
+          // NOT a wake — forked by the listener.
+          onConnectionId: createConnectionRegisteredHandler({ connectionState, daemonClient, logger }),
           // Reverse control channel. The handler does the double-check and routes
           // to the behavior hooks — NEVER the wake path.
           onControl,

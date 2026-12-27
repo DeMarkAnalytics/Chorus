@@ -267,7 +267,7 @@ async function buildHarness(apiKey: string): Promise<Harness> {
     apiKey,
     logger,
     onEvent: () => {},
-    onConnectionId: createConnectionRegisteredHandler({ connectionState, logger }),
+    onConnectionId: createConnectionRegisteredHandler({ connectionState, daemonClient, logger }),
     onControl,
     onReconnect: async () => {
       await daemonClient.onReconnect();

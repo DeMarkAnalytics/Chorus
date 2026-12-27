@@ -218,6 +218,59 @@ describe("createDaemonRestClient — no-silent-errors + connectionUuid guard", (
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("transcript upload request failed"));
   });
 
+  it.each([
+    [429, true], [500, true], [503, true], [400, false], [404, false], [409, false],
+  ])("marks a %i as retryable=%s", async (status, retryable) => {
+    const { fetchImpl } = makeFetch(() => new Response("nope", { status }));
+    const client = createDaemonRestClient({ ...BASE, getConnectionUuid: () => "c", fetchImpl });
+    const res = await client.executionState({ executions: [] });
+    expect(res).toMatchObject({ ok: false, status, retryable });
+  });
+
+  it("marks a network error as retryable, and neither a success nor a skipped call", async () => {
+    const failing = vi.fn(async () => {
+      throw new Error("ECONNREFUSED");
+    }) as unknown as typeof fetch;
+    const down = createDaemonRestClient({ ...BASE, getConnectionUuid: () => "c", fetchImpl: failing });
+    expect((await down.executionState({ executions: [] })).retryable).toBe(true);
+
+    const { fetchImpl } = makeFetch();
+    const up = createDaemonRestClient({ ...BASE, getConnectionUuid: () => "c", fetchImpl });
+    expect((await up.executionState({ executions: [] })).retryable).toBeUndefined();
+    const early = createDaemonRestClient({ ...BASE, getConnectionUuid: () => null, fetchImpl });
+    expect((await early.executionState({ executions: [] })).retryable).toBeUndefined();
+  });
+
+  it("gives up an execution-state upload and an interrupt report without an answer after 10 seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      const signals: Array<AbortSignal | null | undefined> = [];
+      const hanging = vi.fn((_url: string, init?: RequestInit) => {
+        signals.push(init?.signal);
+        return new Promise<Response>(() => {});
+      }) as unknown as typeof fetch;
+      const logger = makeLogger();
+      const client = createDaemonRestClient({ ...BASE, getConnectionUuid: () => "c", fetchImpl: hanging, logger });
+
+      const results: unknown[] = [];
+      void client.executionState({ executions: [] }).then((r) => results.push(r));
+      void client.reportInterrupt({ entityType: "task", entityUuid: "t", reason: "crash" }).then((r) => results.push(r));
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(results).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(results).toEqual([
+        expect.objectContaining({ ok: false, status: null, retryable: true }),
+        expect.objectContaining({ ok: false, status: null, retryable: true }),
+      ]);
+      // The request itself is cancelled too.
+      expect(signals.map((s) => s?.aborted)).toEqual([true, true]);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("no answer within 10000 ms"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("surfaces a missing turns array as a failure (no silent empty success)", async () => {
     const { fetchImpl } = makeFetch(() => new Response(JSON.stringify({ success: true, data: {} }), { status: 200 }));
     const logger = makeLogger();
