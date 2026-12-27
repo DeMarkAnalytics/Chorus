@@ -956,7 +956,7 @@ model Task {
 - `companyUuid`: Parent company UUID
 - `targetType`: `idea` | `proposal` | `task` | `document`
 - `targetUuid`: Target entity UUID
-- `authorType`: `user` | `agent`
+- `authorType`: `user` | `agent` | `system` (written by Chorus itself; no route or tool can create one)
 - `authorUuid`: Author UUID
 - `content`: Comment content
 

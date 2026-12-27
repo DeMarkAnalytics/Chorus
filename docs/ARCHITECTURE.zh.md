@@ -956,7 +956,7 @@ model Task {
 - `companyUuid`: 所属公司 UUID
 - `targetType`: `idea` | `proposal` | `task` | `document`
 - `targetUuid`: 目标实体 UUID
-- `authorType`: `user` | `agent`
+- `authorType`: `user` | `agent` | `system`（由 Chorus 自己写入；任何路由或工具都不能创建）
 - `authorUuid`: 作者 UUID
 - `content`: 评论内容
 
