@@ -9,7 +9,7 @@ vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.au
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth", async (original) => ({ ...await original<object>(), getAuthContext: async () => state.auth }));
 
-import { claimTaskToAgentAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
+import { claimTaskToAgentAction, setTaskBlockAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import { forceMoveTaskToColumnAction, moveTaskToColumnAction } from "@/app/(dashboard)/projects/[uuid]/tasks/actions";
 import { GET as availableWork } from "@/app/api/projects/[uuid]/available/route";
 import { eventBus } from "@/lib/event-bus";
@@ -127,6 +127,17 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
     const elsewhere = await createWorld(db);
     state.auth = elsewhere.person;
     expect(await callRoute(DELETE, { uuid }, undefined, "DELETE")).toMatchObject({ status: 404 });
+  });
+
+  it("tells the task panel why it refuses a block, and answers null for a cleared one", async () => {
+    const uuid = await newTask();
+    state.auth = world.person;
+    const outsider = { type: "user", uuid: world.outsider.actorUuid };
+    expect(await setTaskBlockAction(uuid, { reason: REASON, waitingOn: outsider })).toMatchObject({ success: false, reason: "recipientWithoutAccess" });
+    expect(await setTaskBlockAction(uuid, { reason: REASON, until: new Date(0).toISOString() })).toMatchObject({ success: false, reason: "endTimePast" });
+    expect(await setTaskBlockAction(await newTask({ status: "done" }), { reason: REASON })).toMatchObject({ success: false, reason: "finished" });
+    expect(await setTaskBlockAction(uuid, { reason: REASON })).toMatchObject({ success: true, data: { reason: REASON } });
+    expect(await setTaskBlockAction(uuid, null)).toEqual({ success: true, data: null });
   });
 
   it("notifies each new waiting-on actor once and keeps the block after that actor is deleted", async () => {

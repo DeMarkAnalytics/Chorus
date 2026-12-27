@@ -42,6 +42,7 @@ vi.mock("@/components/references-section", () => ({ ReferencesSection: () => nul
 vi.mock("@/components/markdown-content", () => ({ MarkdownContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/mention-renderer", () => ({ ContentWithMentions: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 
+import { formatDateTime } from "@/lib/format-date";
 import { TaskDetailPanel } from "../task-detail-panel";
 
 const task = {
@@ -117,5 +118,28 @@ describe("hand-offs and releases in the Activity list", () => {
 
     expect(await screen.findByText("Billie handed this task from Homer to Riker")).toBeTruthy();
     expect(screen.getByText("Billie: handed_off")).toBeTruthy();
+  });
+});
+
+describe("blocks in the Activity list", () => {
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("says who set, changed or cleared the flag, or that the end time was reached, in %s", async (locale, messages) => {
+    const until = "2030-01-05T08:00:00.000Z";
+    mocks.activities.mockResolvedValue({ activities: [
+      row("a-1", "blocked", { reason: "The new logo is missing", waitingOn: { type: "agent", uuid: "a-1", name: "Marvin" }, until }),
+      row("a-2", "block_changed", { reason: "The logo needs a dark version", waitingOn: null, until: null }),
+      row("a-3", "unblocked", { reason: "manual", previousReason: "Old reason" }),
+      { ...row("a-4", "unblocked", { reason: "end_time", previousReason: "Old reason" }), actorType: "system", actorName: "System" },
+    ] });
+    renderPanel(messages as typeof en, locale);
+
+    const texts = messages.activity;
+    expect(await screen.findByText(fill(texts.taskBlocked, { actor: "Billie" }))).toBeTruthy();
+    expect(screen.getByText(fill(texts.taskHandoffReason, { reason: "The new logo is missing" }))).toBeTruthy();
+    expect(screen.getByText(`${fill(texts.taskBlockWaitingOn, { name: "Marvin" })} · ${fill(texts.taskBlockUntil, { time: formatDateTime(until) })}`)).toBeTruthy();
+    expect(screen.getByText(fill(texts.taskBlockChanged, { actor: "Billie" }))).toBeTruthy();
+    expect(screen.getByText(fill(texts.taskHandoffReason, { reason: "The logo needs a dark version" }))).toBeTruthy();
+    expect(screen.getByText(fill(texts.taskUnblocked, { actor: "Billie" }))).toBeTruthy();
+    expect(screen.getByText(texts.taskUnblockedAtEndTime)).toBeTruthy();
+    expect(screen.queryByText(/Old reason|end_time|System/)).toBeNull();
   });
 });

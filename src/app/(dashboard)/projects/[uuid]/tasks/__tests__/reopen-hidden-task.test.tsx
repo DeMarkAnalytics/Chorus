@@ -82,6 +82,8 @@ vi.mock("../[taskUuid]/dependency-actions", () => ({
   removeTaskDependencyAction: vi.fn(),
   getProjectTasksForDependencyAction: vi.fn(async () => ({ tasks: [] })),
 }));
+// The open panel reads its task's flag itself. Only the reads of the page count here.
+vi.mock("../use-task-block", () => ({ useTaskBlock: () => ({ block: null, isFinished: true, showSaved: vi.fn() }) }));
 vi.mock("../assign-task-modal", () => ({ AssignTaskModal: () => null }));
 vi.mock("../dag-view", () => ({ DagView: () => null }));
 vi.mock("@/components/unified-comments", () => ({ UnifiedComments: () => null }));

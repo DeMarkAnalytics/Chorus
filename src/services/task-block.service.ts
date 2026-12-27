@@ -5,7 +5,7 @@ import { eventBus } from "@/lib/event-bus";
 import logger from "@/lib/logger";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { formatSessionAnchor } from "@/lib/session-anchor";
-import type { TaskBlock } from "@/lib/task-block";
+import { TASK_BLOCK_REASON_MAX, type TaskBlock, type TaskBlockRefusal } from "@/lib/task-block";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { hasPermission, isAgent } from "@/lib/auth";
 import type { AuthContext } from "@/types/auth";
@@ -17,7 +17,7 @@ import { FINISHED_TASK_STATUSES } from "./task-completion";
 import { liveAssigneeOf } from "./task.service";
 
 export const taskBlockInput = z.object({
-  reason: z.string().trim().min(1).max(500),
+  reason: z.string().trim().min(1).max(TASK_BLOCK_REASON_MAX),
   waitingOn: z.object({ type: z.enum(["user", "agent"]), uuid: z.string().uuid() }).nullish(),
   until: z.string().datetime({ offset: true }).nullish(),
 });
@@ -26,6 +26,12 @@ type Actor = { type: string; uuid: string };
 type BlockChange<T> = { value: T; publish?: () => void };
 
 class TaskChanged extends Error {}
+
+export class TaskBlockRefused extends ApiError {
+  constructor(public reason: TaskBlockRefusal, code: string, message: string, status: number) {
+    super(code, message, status);
+  }
+}
 
 function dateValue(date: Date | null) {
   return date?.getTime() ?? null;
@@ -160,13 +166,13 @@ export async function setTaskBlock(auth: AuthContext, taskUuid: string, input: u
       const current = await lockTask(tx, auth.companyUuid, taskUuid);
       if (!current || current.projectUuid !== projectUuid) throw taskNotFound();
       if (FINISHED_TASK_STATUSES.includes(current.status)) {
-        throw new ApiError("CONFLICT", "A finished task cannot be marked as blocked.", 409);
+        throw new TaskBlockRefused("finished", "CONFLICT", "A finished task cannot be marked as blocked.", 409);
       }
       if (!sameBlock(task, current) || (notify && current.title !== task.title)) {
         throw new TaskChanged();
       }
       if (until && !(until.getTime() > Date.now())) {
-        throw new ApiError("BAD_REQUEST", "The end time must be in the future.", 400);
+        throw new TaskBlockRefused("endTimePast", "BAD_REQUEST", "The end time must be in the future.", 400);
       }
       if (waitingOn) {
         const [live, allowed] = await Promise.all([
@@ -177,7 +183,7 @@ export async function setTaskBlock(auth: AuthContext, taskUuid: string, input: u
           canActorAccessProject(task.companyUuid, waitingOn, task.projectUuid, "viewer", tx),
         ]);
         if (!live || !allowed) {
-          throw new ApiError("BAD_REQUEST", "The recipient must be a person or agent who can view this project.", 400);
+          throw new TaskBlockRefused("recipientWithoutAccess", "BAD_REQUEST", "The recipient must be a person or agent who can view this project.", 400);
         }
       }
       if (current.blockedAt && current.blockedReason === reason && !recipientChanged && dateValue(current.blockedUntil) === dateValue(until)) {
@@ -197,7 +203,8 @@ export async function setTaskBlock(auth: AuthContext, taskUuid: string, input: u
       });
       const block = (await resolveBlock(updated, tx))!;
       const { publish } = await activity(tx, current, actor, current.blockedAt ? "block_changed" : "blocked", {
-        reason, waitingOn: block.waitingOn, until: block.until,
+        reason, until: block.until,
+        waitingOn: block.waitingOn && { type: block.waitingOn.type, uuid: block.waitingOn.uuid, name: block.waitingOn.name },
       });
       return { value: block, publish };
     });
