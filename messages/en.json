@@ -551,9 +551,28 @@
     "backToSettings": "Back to Settings",
     "tabsLabel": "Agent page sections",
     "capabilities": "Capabilities",
+    "queue": "Queue",
     "sessions": "Sessions",
     "limits": "Session limits",
     "asOf": "As of {time}"
+  },
+  "agentQueue": {
+    "now": "Now",
+    "inProgress": "In progress, not active",
+    "nextUp": "Next up",
+    "tasks": "{count, plural, one {# task} other {# tasks}}",
+    "waiting": "{count, number} waiting",
+    "waitingBlocked": "{count, number} waiting · {blocked, number} blocked",
+    "queued": "Queued",
+    "blocked": "Blocked",
+    "workedOnBy": "Worked on by {names}",
+    "more": "+{count, number} more",
+    "showFewer": "Show fewer",
+    "onlyFirst": "Only the first {shown, number} of {total, number} tasks are listed.",
+    "nowEmpty": "{name} isn't working on a task right now.",
+    "nextUpEmpty": "No tasks are waiting.",
+    "empty": "{name} has no tasks in its queue.",
+    "readFailed": "The queue couldn't be read. Reload the page to try again."
   },
   "agentsDashboard": {
     "title": "Agents",

@@ -551,9 +551,28 @@
     "backToSettings": "設定に戻る",
     "tabsLabel": "エージェントページのセクション",
     "capabilities": "機能",
+    "queue": "キュー",
     "sessions": "セッション",
     "limits": "セッション制限",
     "asOf": "{time} 時点"
+  },
+  "agentQueue": {
+    "now": "作業中",
+    "inProgress": "進行中（現在は作業なし）",
+    "nextUp": "次のタスク",
+    "tasks": "{count, number} 件のタスク",
+    "waiting": "{count, number} 件待機中",
+    "waitingBlocked": "{count, number} 件待機中 · {blocked, number} 件ブロック中",
+    "queued": "キュー待ち",
+    "blocked": "ブロック中",
+    "workedOnBy": "{names} が作業中",
+    "more": "他 {count, number} 件",
+    "showFewer": "折りたたむ",
+    "onlyFirst": "{total, number} 件のうち最初の {shown, number} 件のみ表示しています。",
+    "nowEmpty": "{name} は現在タスクに取り組んでいません。",
+    "nextUpEmpty": "待機中のタスクはありません。",
+    "empty": "{name} のキューにタスクはありません。",
+    "readFailed": "キューを読み込めませんでした。ページを再読み込みしてください。"
   },
   "agentsDashboard": {
     "title": "エージェント",

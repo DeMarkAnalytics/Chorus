@@ -551,9 +551,28 @@
     "backToSettings": "返回设置",
     "tabsLabel": "智能体页面分区",
     "capabilities": "能力",
+    "queue": "队列",
     "sessions": "会话",
     "limits": "会话限制",
     "asOf": "截至 {time}"
+  },
+  "agentQueue": {
+    "now": "当前",
+    "inProgress": "进行中，未在处理",
+    "nextUp": "接下来",
+    "tasks": "{count, number} 个任务",
+    "waiting": "{count, number} 个等待中",
+    "waitingBlocked": "{count, number} 个等待中 · {blocked, number} 个被阻塞",
+    "queued": "排队中",
+    "blocked": "被阻塞",
+    "workedOnBy": "{names} 正在处理",
+    "more": "还有 {count, number} 个",
+    "showFewer": "收起",
+    "onlyFirst": "仅列出 {total, number} 个任务中的前 {shown, number} 个。",
+    "nowEmpty": "{name} 当前没有在处理任务。",
+    "nextUpEmpty": "没有等待中的任务。",
+    "empty": "{name} 的队列中没有任务。",
+    "readFailed": "无法读取队列。请重新加载页面再试。"
   },
   "agentsDashboard": {
     "title": "智能体",
