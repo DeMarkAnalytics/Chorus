@@ -30,7 +30,7 @@ interface CreateAgentStepProps {
 
 export function CreateAgentStep({ onNext, onAgentCreated }: CreateAgentStepProps) {
   const t = useTranslations("onboarding.createAgent");
-  const [ownDesign, setOwnDesign] = useState<Permission[]>(["design:read"]);
+  const [ownDesign, setOwnDesign] = useState<Permission[] | null>(null);
 
   useEffect(() => {
     getOwnDesignPermissionsAction().then(setOwnDesign).catch((error) => {

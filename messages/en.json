@@ -2667,10 +2667,17 @@
       },
       "help": {
         "designer": "Read ideas, proposals and projects, edit documents and designs, and work on tasks.",
+        "designerViewOnly": "Read ideas, proposals and projects, edit documents, and work on tasks. It can only view designs, because you can only view them.",
         "admin": "Full access across all resources, including approve / verify / reopen. Recommended for administrative agents.",
+        "adminViewOnly": "Full access to ideas, proposals, documents, tasks and projects, including approve / verify / reopen. It can only view designs, because you can only view them.",
+        "adminDesignWrite": "Full access to ideas, proposals, documents, tasks and projects, including approve / verify / reopen. It can view and edit designs. It gets no admin access to them, because you have none.",
         "pm": "Plan and drive work: manage ideas, proposals, documents, tasks, and projects. No approval or verification authority.",
         "dev": "Execute work: read ideas, proposals, documents, projects, and designs; create and update tasks. Cannot approve or verify.",
         "custom": "Pick individual permissions. Admin-column actions (approve / verify / close) are only reachable in Custom mode."
+      },
+      "ownerLimit": {
+        "viewOnly": "Design Write and Admin are off because you can only view designs. An agent never has more design access than its owner.",
+        "designWrite": "Design Admin is off because you have no admin access to designs. An agent never has more design access than its owner."
       }
     }
   },

@@ -134,6 +134,7 @@ describe("editing an agent's role in settings", () => {
 
   it("keeps showing the owner's design access after a role is saved", async () => {
     const user = await openEditor(["developer_agent"], [], {});
+    expect(screen.getByRole("grid")).toHaveAccessibleDescription(en.agent.permissions.ownerLimit.viewOnly);
     await user.click(preset());
     await user.click(await screen.findByText(en.agent.permissions.presetAdmin, { selector: "span" }));
     expect(ticked()).toEqual(["read"]);
