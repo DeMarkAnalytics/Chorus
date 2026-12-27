@@ -732,17 +732,12 @@ export async function getAgentInstancesAction(agentUuid: string, projectUuid?: s
   return getAgentInstances(auth as UserAuthContext, agentUuid, projectUuid, taskUuid);
 }
 
+/** Pass null to clear the current block. */
 export async function setTaskBlockAction(taskUuid: string, input: unknown) {
-  return changeBlock(taskUuid, input);
-}
-
-export async function clearTaskBlockAction(taskUuid: string) {
-  return changeBlock(taskUuid, null);
-}
-
-async function changeBlock(taskUuid: string, input: unknown) {
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, error: "Unauthorized" };
+  const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
+  if (denied) return denied;
   try {
     const data = input === null
       ? await clearTaskBlock(auth, taskUuid)

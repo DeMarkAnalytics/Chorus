@@ -554,7 +554,7 @@ export async function formatTaskResponse(
     loadAssigneeInstances(task.companyUuid, viewer, [task]),
     formatCreatedBy(task.createdByUuid, undefined, task.companyUuid),
     linkFormatter(viewer, [task]),
-    batchResolveActorIdentities(task.companyUuid, taskBlockActors(task), false, prisma, true),
+    task.blockedAt ? batchResolveActorIdentities(task.companyUuid, taskBlockActors(task), false, prisma, true) : new Map(),
   ]);
 
   const { dependsOn, dependedBy } = linksOf(task);
