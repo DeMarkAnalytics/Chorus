@@ -149,6 +149,7 @@ export async function createTaskSets(
 /**
  * Revoking: deletes the proposal's sets and takes its tasks out of them. Call it while holding the locks of the idea and of
  * its tasks. A set that an agent asked for goes too, so its open approval request is withdrawn: an answer would change nothing.
+ * The idea's lock keeps an answer to that request out meanwhile, which locks the request before the tasks.
  * Returns whether a request was withdrawn.
  */
 export async function deleteTaskSets(tx: ExtendedTransactionClient, companyUuid: string, proposalUuid: string): Promise<boolean> {

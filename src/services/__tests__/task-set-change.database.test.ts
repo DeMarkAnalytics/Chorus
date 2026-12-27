@@ -1,5 +1,6 @@
 // Changing sets after approval: moving a task, the set of a new task and of a new dependency, and a new set that a person approves.
 // Runs the real services on PGlite, and on PostgreSQL when RESEARCH_DATABASE_URL is set.
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
 import type { PrismaClient } from "../../generated/prisma/client";
@@ -723,6 +724,26 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
       expect((await db.taskSet.findMany({ where: { proposalUuid: plain }, orderBy: { position: "asc" } })).map(({ status }) => status)).toEqual(["active", "active"]);
       expect(await db.taskSet.findMany({ where: { proposalUuid: rival } })).toMatchObject([{ uuid: second.taskSet.uuid, status: "declined" }]);
       expect(await setOf(late)).toBeNull();
+    });
+
+    it.runIf(concurrent)("the first approval doesn't wait in a circle with the deletion of an agent that has tasks of the proposal", async () => {
+      // The deletion releases the agent's tasks by uuid. The one that stays comes first, the one that moves second.
+      const [low, high] = [randomUUID(), randomUUID()].sort();
+      const lisa = await w.newAgent("Lisa", ["developer_agent"]);
+      const mine = { proposalUuid: plain, assigneeUuid: lisa.actorUuid };
+      await newTask({ ...mine, uuid: low, title: "Stays" });
+      await newTask({ ...mine, uuid: high, title: "Moves" });
+      const { request, taskSet } = await askPlain([high]);
+      const [deleted, answered] = await overlapCalls(
+        db, APP, (client) => { state.db = client; }, () => deleteAgent(w.person as never, lisa.actorUuid),
+        // The deletion has released the task that stays and not yet the one that moves.
+        { after: isOperation("Task", "update") }, () => answer(request.uuid),
+      ).finally(() => { state.db = db; });
+      expect(deleted.error).toBeUndefined();
+      expect(answered.error).toBeUndefined();
+      expect(await taskRow(high)).toMatchObject({ taskSetUuid: taskSet.uuid, status: "open", assigneeUuid: null });
+      expect(await taskRow(low)).toMatchObject({ taskSetUuid: expect.any(String), status: "open", assigneeUuid: null });
+      expect(await setOf(low)).not.toBe(taskSet.uuid);
     });
 
     it("is declined when another proposal of the idea got sets before the answer", async () => {

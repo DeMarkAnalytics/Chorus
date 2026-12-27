@@ -249,11 +249,15 @@ async function planNewSet(tx: Db, proposal: SetsProposal, taskUuids: string[], w
     throw invalid("Another proposal of this idea already has sets. Only one proposal of an idea can have sets");
   }
 
-  // In one order, so that two answers at the same moment can't wait for each other.
-  const rows = await tx.$queryRaw<{ uuid: string; status: string; projectUuid: string; isDesign: boolean }[]>`
+  // Approving the first set of a proposal changes every task of it, so all are locked, not only the ones that move.
+  const firstSet = whenApproved && !await tx.taskSet.count({ where: { companyUuid, proposalUuid: proposal.uuid, status: "active" } });
+  // By uuid, the order in which every other path locks tasks, so that none of them can wait for this one in a circle.
+  const locked = await tx.$queryRaw<{ uuid: string; status: string; projectUuid: string; isDesign: boolean }[]>`
     SELECT "uuid", "status", "projectUuid", "isDesign" FROM "Task"
-    WHERE "companyUuid" = ${companyUuid} AND "proposalUuid" = ${proposal.uuid} AND "uuid" IN (${Prisma.join(taskUuids)})
+    WHERE "companyUuid" = ${companyUuid} AND "proposalUuid" = ${proposal.uuid}
+      ${firstSet ? Prisma.empty : Prisma.sql`AND "uuid" IN (${Prisma.join(taskUuids)})`}
     ORDER BY "uuid" FOR UPDATE`;
+  const rows = locked.filter((row) => taskUuids.includes(row.uuid));
   if (!whenApproved) {
     const unknown = taskUuids.find((uuid) => !rows.some((row) => row.uuid === uuid));
     if (unknown) throw invalid(`Task "${unknown}" is not a task of this proposal`);
