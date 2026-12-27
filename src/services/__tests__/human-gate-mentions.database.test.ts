@@ -18,7 +18,7 @@ import { createInboundRouter } from "../external-comms/routing";
 import { DEFAULT_WATCHDOG } from "../external-comms/settings";
 import { getHumanGates, type HumanGate } from "../human-gates.service";
 import { rejectProposal } from "../proposal.service";
-import { answerRound, openRound } from "../question-round.service";
+import { answerRound, applyAnswers, findRoundWithQuestions, openRound } from "../question-round.service";
 import { updateTask } from "../task.service";
 
 const state = vi.hoisted(() => ({ db: null as unknown, auth: vi.fn() }));
@@ -257,19 +257,18 @@ describe("human gate mentions with real reactions", () => {
     expect(await mentions("task")).toEqual([]);
   });
 
-  it("keeps a mention posted after the answer write while its summary is still pending", async () => {
-    const target = { companyUuid, targetType: "task" as const, targetUuid: targets.task };
-    const round = await openRound({
-      ...target, actor: { type: "agent", uuid: agentUuid }, questions,
-    });
+  it.each(["task", "idea"] as const)("keeps a %s mention posted after the answer write but before its summary", async (targetType) => {
+    const target = { companyUuid, targetType, targetUuid: targets[targetType] };
+    const opener = { type: "agent", uuid: agentUuid };
+    const round = await openRound({ ...target, actor: opener, questions });
     const createActivity = activityService.createActivity;
     const delayedSummary = vi.spyOn(activityService, "createActivity").mockImplementation(async (activity) => {
-      if (activity.action === "questions_answered") {
+      if (activity.action === "questions_answered" || activity.action === "elaboration_answered") {
         const evidence = await db.activity.findFirstOrThrow({
           where: { companyUuid, action: QUESTION_ANSWER_RECORDED, actorUuid: personUuid },
         });
         expect(evidence.projectUuid).toBe(projectUuid);
-        await mention("task", { at: new Date(+evidence.createdAt + 1) });
+        await mention(targetType, { at: new Date(+evidence.createdAt + 1) });
       }
       return createActivity(activity);
     });
@@ -280,7 +279,22 @@ describe("human gate mentions with real reactions", () => {
     } finally {
       delayedSummary.mockRestore();
     }
-    expect(await mentions("task")).toHaveLength(1);
+    expect(await mentions(targetType)).toHaveLength(1);
+  });
+
+  it("rejects a human answer using the previous project after a task moves", async () => {
+    const round = await openRound({
+      companyUuid, targetType: "task", targetUuid: targets.task,
+      actor: { type: "agent", uuid: agentUuid }, questions,
+    });
+    const stored = (await findRoundWithQuestions(round.uuid))!;
+    const destination = await db.project.create({ data: { companyUuid, name: "Destination" } });
+    await db.task.update({ where: { uuid: targets.task }, data: { projectUuid: destination.uuid } });
+
+    await expect(applyAnswers(stored, answers, { type: "user", uuid: personUuid }, ["pending_answers"], projectUuid))
+      .rejects.toMatchObject({ code: "ROUND_NOT_FOUND" });
+    expect(await db.activity.count({ where: { companyUuid, action: QUESTION_ANSWER_RECORDED } })).toBe(0);
+    expect((await findRoundWithQuestions(round.uuid))?.questions[0].answeredAt).toBeNull();
   });
 
   it("settles a mention through an elaboration answer", async () => {

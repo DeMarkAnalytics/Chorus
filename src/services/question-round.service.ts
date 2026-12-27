@@ -10,6 +10,8 @@ import { isIdeaTeamProductDelegate } from "./idea-team.service";
 import { normalizeUuidArray } from "./lineage.service";
 import * as elaborationService from "./elaboration.service";
 import { findOpenRoundUuid } from "./question-round-gate";
+import { resolveEntityProjectUuid } from "./project-access.service";
+import { lockResearchProject } from "./research-eligibility.service";
 import { createActivity } from "./activity.service";
 import type {
   AnswerInput,
@@ -462,7 +464,6 @@ export async function applyAnswers(
   openStatuses: string[],
   projectUuid: string,
 ): Promise<boolean> {
-  const now = new Date();
   const writes = answers.map((answer) => {
     const question = round.questions.find((q) => q.questionId === answer.questionId);
     if (!question) {
@@ -485,11 +486,19 @@ export async function applyAnswers(
     return { uuid: question.uuid, answer };
   });
   try {
-    await prisma.$transaction([
-      // Locks the round while it is still open, so a concurrent resolve/withdraw cannot interleave with the writes.
-      prisma.questionRound.update({ where: { uuid: round.uuid, status: { in: openStatuses } }, data: { updatedAt: now } }),
-      ...writes.map(({ uuid, answer }) =>
-        prisma.question.update({
+    await prisma.$transaction(async (tx) => {
+      if (actor.type === "user") {
+        // Coordinate the answer activity with project moves and deletion.
+        await lockResearchProject(tx, round.companyUuid, projectUuid);
+        if (!projectUuid || await resolveEntityProjectUuid(round.companyUuid, round.targetType, round.targetUuid, tx) !== projectUuid) {
+          throw new QuestionRoundError("ROUND_NOT_FOUND", "The question target moved or was deleted");
+        }
+      }
+      const now = new Date();
+      // Locks the round while open so concurrent close/withdraw cannot interleave.
+      await tx.questionRound.update({ where: { uuid: round.uuid, status: { in: openStatuses } }, data: { updatedAt: now } });
+      for (const { uuid, answer } of writes) {
+        await tx.question.update({
           where: { uuid },
           data: {
             selectedOptionId: answer.selectedOptionId,
@@ -498,23 +507,25 @@ export async function applyAnswers(
             answeredByType: actor.type,
             answeredByUuid: actor.uuid,
           },
-        })
-      ),
-      // Keep answer attribution when a later answer replaces the current question row.
-      ...(actor.type === "user" ? [prisma.activity.create({
-        data: {
-          companyUuid: round.companyUuid,
-          projectUuid,
-          targetType: round.targetType,
-          targetUuid: round.targetUuid,
-          actorType: actor.type,
-          actorUuid: actor.uuid,
-          action: QUESTION_ANSWER_RECORDED,
-          value: { roundUuid: round.uuid },
-          createdAt: now,
-        },
-      })] : []),
-    ]);
+        });
+      }
+      // Keep the human attribution when a later answer replaces the question row.
+      if (actor.type === "user") {
+        await tx.activity.create({
+          data: {
+            companyUuid: round.companyUuid,
+            projectUuid,
+            targetType: round.targetType,
+            targetUuid: round.targetUuid,
+            actorType: actor.type,
+            actorUuid: actor.uuid,
+            action: QUESTION_ANSWER_RECORDED,
+            value: { roundUuid: round.uuid },
+            createdAt: now,
+          },
+        });
+      }
+    });
   } catch (error) {
     if ((error as { code?: string }).code !== "P2025") throw error;
     const current = await prisma.questionRound.findUnique({ where: { uuid: round.uuid }, select: { status: true } });

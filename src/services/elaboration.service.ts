@@ -173,13 +173,18 @@ export async function answerIdeaRound({
     throw new ApiError("CONFLICT", `Round is '${round.status}', expected 'pending_answers'`, 409);
   }
 
-  const idea = await prisma.idea.findFirst({ where: { uuid: ideaUuid, companyUuid } });
-  if (!idea) throw new ApiError("NOT_FOUND", "Idea not found", 404);
+  const target = await prisma.idea.findUnique({
+    where: { uuid: ideaUuid, companyUuid }, select: { projectUuid: true },
+  });
+  if (!target) throw new ApiError("NOT_FOUND", "Idea not found", 404);
 
   const allRequiredAnswered = await questionRounds.applyAnswers(round, answers, {
     type: actorType,
     uuid: actorUuid,
-  }, openStatusesFor("idea"), idea.projectUuid);
+  }, openStatusesFor("idea"), target.projectUuid);
+
+  const idea = await prisma.idea.findFirst({ where: { uuid: ideaUuid, companyUuid } });
+  if (!idea) throw new ApiError("NOT_FOUND", "Idea not found", 404);
 
   // Update round status if all answered; a round closed meanwhile stays closed.
   const becameAnswered = allRequiredAnswered && (await questionRounds.markAnswered(resolvedRoundUuid));
@@ -197,7 +202,7 @@ export async function answerIdeaRound({
   // Log activity
   await activityService.createActivity({
     companyUuid,
-    projectUuid: idea!.projectUuid,
+    projectUuid: idea.projectUuid,
     targetType: "idea",
     targetUuid: ideaUuid,
     actorType,
@@ -206,10 +211,11 @@ export async function answerIdeaRound({
     value: {
       roundNumber: round.roundNumber,
       answeredCount: answers.length,
+      ...(actorType === "user" && { answerRecorded: true }),
     },
   });
 
-  eventBus.emitChange({ companyUuid, projectUuid: idea!.projectUuid, entityType: "idea", entityUuid: ideaUuid, action: "updated" });
+  eventBus.emitChange({ companyUuid, projectUuid: idea.projectUuid, entityType: "idea", entityUuid: ideaUuid, action: "updated" });
 
   // Return updated round
   const updatedRound = await questionRounds.findRoundWithQuestions(resolvedRoundUuid);
