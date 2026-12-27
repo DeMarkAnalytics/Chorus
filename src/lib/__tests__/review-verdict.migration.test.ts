@@ -83,6 +83,12 @@ describe("review verdict migration", () => {
           'agent', 'draft-agent', NULL, 'draft', 'person', '${CREATED}', '${CREATED}'),
         ('empty-task', 'company', 'project', 'Empty', 'open', FALSE,
           'agent_instance', 'outside-instance', NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
+        ('reclaimed-task', 'company', 'project', 'Reclaimed', 'in_progress', FALSE,
+          'agent', 'agent-current', NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
+        ('unlogged-reassignment', 'company', 'project', 'Unlogged reassignment', 'assigned', FALSE,
+          'agent', 'agent-current', NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
+        ('later-claimed-task', 'company', 'project', 'Later claim', 'open', FALSE,
+          NULL, NULL, NULL, NULL, 'person', '${CREATED}', '${CREATED}'),
         ('released-task', 'company', 'project', 'Released', 'open', FALSE,
           NULL, NULL, NULL, NULL, 'person', '${CREATED}', '${CREATED}');
     `);
@@ -102,11 +108,26 @@ describe("review verdict migration", () => {
       targetType: "task", targetUuid: "quick-task", timestamp: "2026-12-24 10:00:45",
     });
     await insertComment("unknown", "VERDICT: PASS", { targetType: "task", targetUuid: "empty-task" });
+    await insertComment("before-next-claim", "VERDICT: PASS", {
+      targetType: "task", targetUuid: "reclaimed-task", authorUuid: "later-claimant", timestamp: "2026-12-24 10:02:00",
+    });
+    await insertComment("between-conflicting-owners", "VERDICT: PASS", {
+      targetType: "task", targetUuid: "unlogged-reassignment", authorUuid: "later-claimant", timestamp: "2026-12-24 10:02:00",
+    });
+    await insertComment("before-first-claim", "VERDICT: PASS", {
+      targetType: "task", targetUuid: "later-claimed-task", authorUuid: "later-claimant", timestamp: "2026-12-24 10:02:00",
+    });
     await insertComment("released-owner", "VERDICT: PASS", { targetType: "task", targetUuid: "released-task", authorUuid: "agent-old" });
     await insertComment("document", "VERDICT: PASS", { targetType: "document" });
     await insertComment("work-report", "Quoting this verdict in a report\nVERDICT: FAIL", { targetType: "task", targetUuid: "task" });
     await insertComment("identical-work-report", "Quoting this verdict in a report\nVERDICT: FAIL", {
       targetType: "task", targetUuid: "task", timestamp: "2026-12-24 10:00:30",
+    });
+    await insertComment("ambiguous-direct-verdict", "Quoting this verdict in a report\nVERDICT: FAIL", {
+      targetType: "task", targetUuid: "task", timestamp: "2026-12-24 10:00:40",
+    });
+    await insertComment("verdict-after-report", "Quoting this verdict in a report\nVERDICT: FAIL", {
+      targetType: "task", targetUuid: "task", timestamp: "2026-12-24 10:01:03",
     });
     await insertComment("relayed", "VERDICT: FAIL");
     await insertComment("generated", "Assigned to another agent\nVERDICT: FAIL", { targetType: "task", targetUuid: "task" });
@@ -122,6 +143,20 @@ describe("review verdict migration", () => {
       VALUES
         ('handoff', 'company', 'task', 'task', 'agent', 'agent-old', 'handed_off',
           '{"previousAssigneeType":"agent","previousAssigneeUuid":"agent-old","commentUuid":"generated"}', '2026-12-24 10:01:00'),
+        ('first-claim', 'company', 'task', 'reclaimed-task', 'agent', 'agent-old', 'assigned',
+          '{"assigneeType":"agent","assigneeUuid":"agent-old"}', '2026-12-24 10:01:00'),
+        ('next-claim', 'company', 'task', 'reclaimed-task', 'agent', 'later-claimant', 'assigned',
+          '{"assigneeType":"agent","assigneeUuid":"later-claimant"}', '2026-12-24 10:03:00'),
+        ('unlogged-first-owner', 'company', 'task', 'unlogged-reassignment', 'agent', 'agent-old', 'assigned',
+          '{"assigneeType":"agent","assigneeUuid":"agent-old"}', '2026-12-24 10:01:00'),
+        ('unlogged-owner-handoff', 'company', 'task', 'unlogged-reassignment', 'user', 'coordinator', 'handed_off',
+          '{"previousAssigneeType":"agent","previousAssigneeUuid":"later-claimant","assigneeType":"agent","assigneeUuid":"agent-current"}', '2026-12-24 10:04:00'),
+        ('claim-after-verdict', 'company', 'task', 'later-claimed-task', 'agent', 'later-claimant', 'assigned',
+          '{"assigneeType":"agent","assigneeUuid":"later-claimant"}', '2026-12-24 10:03:00'),
+        ('release-after-verdict', 'company', 'task', 'later-claimed-task', 'agent', 'later-claimant', 'released',
+          '{"previousAssigneeType":"agent","previousAssigneeUuid":"later-claimant"}', '2026-12-24 10:04:00'),
+        ('after-claim-handoff', 'company', 'task', 'reclaimed-task', 'user', 'coordinator', 'handed_off',
+          '{"previousAssigneeType":"agent","previousAssigneeUuid":"later-claimant","assigneeType":"agent","assigneeUuid":"agent-current"}', '2026-12-24 10:04:00'),
         ('release', 'company', 'task', 'released-task', 'user', 'coordinator', 'released',
           '{"from":"in_progress","previousAssigneeType":"agent","previousAssigneeUuid":"agent-old"}', '2026-12-24 10:01:00'),
         ('work-report-activity', 'company', 'task', 'task', 'agent', 'agent-reviewer', 'comment_added',
@@ -184,6 +219,11 @@ describe("review verdict migration", () => {
       authors: [{ type: "agent", uuid: "agent-current" }, { type: "agent", uuid: "agent-old" }, { type: "agent", uuid: "draft-agent" }, { type: "agent", uuid: "fix-agent" }, { type: "user", uuid: "quick-author" }],
     });
     expect(rows.get("unknown")).toMatchObject({ relation: "unknown", authors: [] });
+    expect(rows.get("before-next-claim")).toMatchObject({
+      startedByUuid: "later-claimant", relation: "independent", authors: [{ type: "agent", uuid: "agent-old" }],
+    });
+    expect(rows.get("between-conflicting-owners")).toMatchObject({ relation: "unknown", authors: [] });
+    expect(rows.get("before-first-claim")).toMatchObject({ relation: "unknown", authors: [] });
     expect(rows.get("released-owner")).toMatchObject({
       relation: "self", authors: [{ type: "agent", uuid: "agent-old" }],
     });
@@ -205,8 +245,9 @@ describe("review verdict migration", () => {
   });
 
   it("skips work reports, relays, request and hand-off comments, and other targets", () => {
-    for (const excluded of ["work-report", "identical-work-report", "relayed", "generated", "release-comment", "request-envelope", "schedule-skip", "document"]) {
+    for (const excluded of ["work-report", "identical-work-report", "ambiguous-direct-verdict", "relayed", "generated", "release-comment", "request-envelope", "schedule-skip", "document"]) {
       expect(rows.has(excluded), excluded).toBe(false);
     }
+    expect(rows.get("verdict-after-report")).toMatchObject({ verdict: "fail" });
   });
 });

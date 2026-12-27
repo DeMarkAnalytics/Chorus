@@ -23,31 +23,6 @@ CREATE UNIQUE INDEX "ReviewVerdict_reviewRequestUuid_key"
 CREATE INDEX "ReviewVerdict_companyUuid_targetType_targetUuid_createdAt_idx"
     ON "ReviewVerdict"("companyUuid", "targetType", "targetUuid", "createdAt");
 
--- Old work-report activities lacked a comment UUID. Match each to one prior
--- comment, newest activity first, so duplicate reports cannot reuse a comment.
-CREATE TEMP TABLE review_verdict_legacy_reports (uuid TEXT PRIMARY KEY) ON COMMIT DROP;
-DO $$
-DECLARE
-    report record;
-BEGIN
-    FOR report IN
-        SELECT a."companyUuid", a."targetUuid", a."actorType", a."actorUuid", a."createdAt", a.value->>'report' AS content
-        FROM "Activity" a
-        WHERE a."targetType" = 'task' AND a.action = 'comment_added' AND strpos(a.value->>'report', 'VERDICT: ') > 0
-        ORDER BY a."createdAt" DESC, a.id DESC
-    LOOP
-        INSERT INTO review_verdict_legacy_reports
-        SELECT c.uuid
-        FROM "Comment" c
-        WHERE c."companyUuid" = report."companyUuid" AND c."targetType" = 'task' AND c."targetUuid" = report."targetUuid"
-          AND c."authorType" = report."actorType" AND c."authorUuid" = report."actorUuid"
-          AND c.content = report.content AND c."createdAt" <= report."createdAt"
-          AND NOT EXISTS (SELECT 1 FROM review_verdict_legacy_reports r WHERE r.uuid = c.uuid)
-        ORDER BY c."createdAt" DESC, c.id DESC
-        LIMIT 1;
-    END LOOP;
-END $$;
-
 -- Match JavaScript's multiline anchors and ASCII word boundary. Keep the final
 -- matching line, including a plain PASS followed by other words.
 WITH RECURSIVE parsed AS (
@@ -92,10 +67,23 @@ WITH RECURSIVE parsed AS (
                 )
             )
       )
+), legacy_reports AS (
+    -- A legacy report activity lacks a comment UUID. An earlier identical
+    -- comment by that actor could be the report, so suppress ambiguous matches.
+    SELECT a."companyUuid", a."targetUuid", a."actorType", a."actorUuid", a.value->>'report' AS content,
+        max(a."createdAt") AS "lastReportAt"
+    FROM "Activity" a
+    WHERE a."targetType" = 'task' AND a.action = 'comment_added' AND strpos(a.value->>'report', 'VERDICT: ') > 0
+    GROUP BY a."companyUuid", a."targetUuid", a."actorType", a."actorUuid", a.value->>'report'
 ), candidates AS (
     SELECT p.*
     FROM parsed p
-    WHERE NOT EXISTS (SELECT 1 FROM review_verdict_legacy_reports r WHERE r.uuid = p.uuid)
+    WHERE NOT EXISTS (
+        SELECT 1 FROM legacy_reports r
+        WHERE p."targetType" = 'task' AND r."companyUuid" = p."companyUuid" AND r."targetUuid" = p."targetUuid"
+          AND r."actorType" = p."authorType" AND r."actorUuid" = p."authorUuid"
+          AND r.content = p.content AND p."createdAt" <= r."lastReportAt"
+    )
 ), idea_proposals AS (
     SELECT c.uuid AS "commentUuid", p."companyUuid", p.uuid AS "proposalUuid"
     FROM candidates c
@@ -111,14 +99,14 @@ WITH RECURSIVE parsed AS (
     JOIN "Proposal" p ON p."companyUuid" = origin."companyUuid"
         AND p."inputType" = 'document' AND p."inputUuids" @> jsonb_build_array(d.uuid)
 ), work_tasks AS (
-    SELECT c.uuid AS "commentUuid", t."companyUuid", t.uuid AS "taskUuid", t."assigneeType", t."assigneeUuid", c."createdAt" AS "commentAt"
+    SELECT c.uuid AS "commentUuid", t."companyUuid", t.uuid AS "taskUuid", t."assigneeType", t."assigneeUuid", t."assignedAt", c."createdAt" AS "commentAt"
     FROM candidates c
     JOIN "Task" t ON t."companyUuid" = c."companyUuid" AND t.uuid = c."targetUuid"
     WHERE c."targetType" = 'task'
 
     UNION ALL
 
-    SELECT c.uuid, t."companyUuid", t.uuid, t."assigneeType", t."assigneeUuid", c."createdAt" AS "commentAt"
+    SELECT c.uuid, t."companyUuid", t.uuid, t."assigneeType", t."assigneeUuid", t."assignedAt", c."createdAt" AS "commentAt"
     FROM candidates c
     JOIN "Task" t ON t."companyUuid" = c."companyUuid" AND t."ideaUuid" = c."targetUuid"
     WHERE c."targetType" = 'idea' AND NOT t."isDesign" AND t.status <> 'closed'
@@ -126,28 +114,55 @@ WITH RECURSIVE parsed AS (
 
     UNION ALL
 
-    SELECT c.uuid, t."companyUuid", t.uuid, t."assigneeType", t."assigneeUuid", c."createdAt" AS "commentAt"
+    SELECT c.uuid, t."companyUuid", t.uuid, t."assigneeType", t."assigneeUuid", t."assignedAt", c."createdAt" AS "commentAt"
     FROM candidates c
     JOIN idea_proposals p ON p."commentUuid" = c.uuid
     JOIN "Task" t ON t."companyUuid" = p."companyUuid" AND t."proposalUuid" = p."proposalUuid"
     WHERE c."targetType" = 'idea' AND NOT t."isDesign" AND t.status <> 'closed'
       AND t."createdAt" <= c."createdAt"
-), task_owners AS (
-    -- The next recorded owner change can identify who was assigned at posting.
-    -- Where older transitions lack this history, fall back to today's assignee.
+), owner_at_posting AS (
+    -- Use the assignment known at posting. A later claim does not identify its
+    -- predecessor, so it also bounds how far back a handoff can explain ownership.
+    -- Conflicting recorded owners on either side indicate an unlogged change.
     SELECT w."commentUuid", w."companyUuid", w."taskUuid",
-        CASE WHEN next_owner.id IS NULL THEN w."assigneeType" ELSE next_owner.value->>'previousAssigneeType' END AS type,
-        CASE WHEN next_owner.id IS NULL THEN w."assigneeUuid" ELSE next_owner.value->>'previousAssigneeUuid' END AS uuid
+        CASE
+            WHEN w."assignedAt" <= w."commentAt" THEN w."assigneeType"
+            WHEN last_owner.id IS NOT NULL THEN last_owner.value->>'assigneeType'
+            WHEN next_owner.id IS NOT NULL THEN next_owner.value->>'previousAssigneeType'
+            WHEN w."assignedAt" IS NULL THEN w."assigneeType"
+        END AS type,
+        CASE
+            WHEN w."assignedAt" <= w."commentAt" THEN w."assigneeUuid"
+            WHEN last_owner.id IS NOT NULL THEN last_owner.value->>'assigneeUuid'
+            WHEN next_owner.id IS NOT NULL THEN next_owner.value->>'previousAssigneeUuid'
+            WHEN w."assignedAt" IS NULL THEN w."assigneeUuid"
+        END AS uuid,
+        coalesce((w."assignedAt" IS NULL OR w."assignedAt" > w."commentAt")
+            AND last_owner.value->>'assigneeUuid' IS NOT NULL AND next_owner.value->>'previousAssigneeUuid' IS NOT NULL
+            AND (last_owner.value->>'assigneeType', last_owner.value->>'assigneeUuid')
+                IS DISTINCT FROM (next_owner.value->>'previousAssigneeType', next_owner.value->>'previousAssigneeUuid'), FALSE) AS ambiguous
     FROM work_tasks w
     LEFT JOIN LATERAL (
-        SELECT a.id, a.value
+        SELECT a.id, CASE WHEN a.action <> 'released' THEN a.value END AS value
         FROM "Activity" a
         WHERE a."companyUuid" = w."companyUuid" AND a."targetType" = 'task' AND a."targetUuid" = w."taskUuid"
-          AND a.action IN ('handed_off', 'released') AND a.value ? 'previousAssigneeType'
-          AND a."createdAt" > w."commentAt"
+          AND (a.action = 'released' OR (a.action IN ('assigned', 'handed_off') AND a.value ? 'assigneeUuid'))
+          AND a."createdAt" <= w."commentAt"
+        ORDER BY a."createdAt" DESC, a.id DESC
+        LIMIT 1
+    ) last_owner ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT a.id, CASE WHEN a.action <> 'assigned' THEN a.value END AS value
+        FROM "Activity" a
+        WHERE a."companyUuid" = w."companyUuid" AND a."targetType" = 'task' AND a."targetUuid" = w."taskUuid"
+          AND a.action IN ('assigned', 'handed_off', 'released') AND a."createdAt" > w."commentAt"
         ORDER BY a."createdAt", a.id
         LIMIT 1
     ) next_owner ON TRUE
+), task_owners AS (
+    SELECT "commentUuid", "companyUuid", "taskUuid", type, uuid
+    FROM owner_at_posting
+    WHERE NOT ambiguous
 
     UNION ALL
 
@@ -192,6 +207,8 @@ WITH RECURSIVE parsed AS (
     FROM authors a JOIN candidates c ON c.uuid = a."commentUuid"
     WHERE a.type IN ('agent', 'user') AND a.uuid <> ''
     GROUP BY a."commentUuid"
+), ambiguous_reviews AS (
+    SELECT DISTINCT "commentUuid" FROM owner_at_posting WHERE ambiguous
 )
 INSERT INTO "ReviewVerdict" (
     "commentUuid", "companyUuid", "targetType", "targetUuid", "verdict",
@@ -200,12 +217,13 @@ INSERT INTO "ReviewVerdict" (
 SELECT c.uuid, c."companyUuid", c."targetType", c."targetUuid", c.verdict,
     c."authorType", c."authorUuid", FALSE, COALESCE(snapshot.authors, '[]'::jsonb),
     CASE
-        WHEN snapshot.authors IS NULL THEN 'unknown'
         WHEN snapshot.is_self THEN 'self'
+        WHEN snapshot.authors IS NULL OR uncertainty."commentUuid" IS NOT NULL THEN 'unknown'
         ELSE 'independent'
     END, version.uuid, c."createdAt"
 FROM candidates c
 LEFT JOIN author_snapshots snapshot ON snapshot."commentUuid" = c.uuid
+LEFT JOIN ambiguous_reviews uncertainty ON uncertainty."commentUuid" = c.uuid
 LEFT JOIN LATERAL (
     SELECT a.uuid
     FROM "Activity" a

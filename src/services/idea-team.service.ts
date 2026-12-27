@@ -17,6 +17,7 @@
 import { rankByCapabilities } from "./agent-capabilities.service";
 import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/api-handler";
+import { parseVerdict } from "@/lib/review-verdict";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { getAgentTeamRoleEligibility } from "@/lib/agent-team-roles";
 import { buildMentionMarker } from "@/lib/mention-format";
@@ -274,7 +275,7 @@ export async function recommendIdeaTeamRole(auth: AuthContext, ideaUuid: string,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { authorUuid: true, content: true },
     });
-    const previousReviewer = comments.find((comment) => /^VERDICT: (PASS WITH NOTES|PASS|FAIL)\b/m.test(comment.content))?.authorUuid;
+    const previousReviewer = comments.find((comment) => parseVerdict(comment.content) !== null)?.authorUuid;
     const preferred = online.find((member) => member.agentUuid === previousReviewer);
     if (preferred) return result("recommended", "rereview_affinity", [preferred], preferred.agentUuid);
     if (previousReviewer && previousReviewer === state.orchestratorUuid) return result("recommended", "rereview_affinity", [], previousReviewer);
