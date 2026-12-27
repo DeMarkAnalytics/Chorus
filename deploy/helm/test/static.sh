@@ -109,7 +109,7 @@ validate() {
       sleep "$((2 ** attempt))"
     fi
   done
-  echo "FAIL schema download: $variant / Kubernetes $version (unavailable after 6 attempts)"
+  echo "FAIL schema unavailable: $variant / Kubernetes $version (after 6 attempts, the resource kind or API version may not exist)"
   print_schema_diagnostics
   return 1
 }
@@ -154,6 +154,26 @@ render default chorus
 for values in "$test_dir"/values/*.yaml; do
   render "$(basename "$values" .yaml)" chorus -f "$values"
 done
+render uppercase-https chorus --set-string publicUrl=HTTPS://chorus.example.com
+if ! python3 - "$tmp/rendered.yaml" <<'PYTHON'
+import sys
+from pathlib import Path
+
+import yaml
+
+for document in yaml.safe_load_all(Path(sys.argv[1]).read_text()):
+    if document and document.get("kind") == "Deployment":
+        for container in document["spec"]["template"]["spec"]["containers"]:
+            if any(env["name"] == "COOKIE_SECURE" and env.get("value") == "true"
+                   for env in container.get("env", [])):
+                sys.exit(0)
+sys.exit(1)
+PYTHON
+then
+  echo 'FAIL uppercase HTTPS enables secure cookies'
+  exit 1
+fi
+echo 'PASS uppercase HTTPS enables secure cookies'
 render longest-release "$long_release"
 render longest-release-with-suffix "otherx${long_release:6}"
 render longest-release-existing-secret "$long_release" \
@@ -169,3 +189,25 @@ reject 'extraEnv cannot redefine DEFAULT_PASSWORD' chorus --set 'extraEnv[0].nam
 reject 'extraEnv cannot redefine FEATURE_FLAG' chorus \
   --set 'extraEnv[0].name=FEATURE_FLAG,extraEnv[1].name=FEATURE_FLAG'
 reject 'The release name must start with a lowercase letter' 1chorus
+
+# shellcheck source=deploy/helm/registry-errors.sh
+source "$test_dir/../registry-errors.sh"
+tags='GET "https://registry.example/v2/charts/chorus/tags/list"'
+manifest='GET "https://registry.example/v2/charts/chorus/manifests/0.1.0"'
+root_token='POST "https://auth.example/?scope=repository:charts/chorus:pull"'
+token='"https://auth.example/token?scope=repository:charts/chorus:pull"'
+if ! registry_version_missing "Error: $manifest: 404 Not Found" ||
+    ! registry_no_published_version_from_latest "Error: $tags: response status code 403: denied" ||
+    registry_no_published_version_from_latest "Error: $tags: GET $token: response status code 404: Not Found" ||
+    registry_no_published_version_from_latest "Error: $tags: POST $token: response status code 403: denied" ||
+    registry_no_published_version_from_latest "Error: $tags: POST $token: response status code 404: Not Found" ||
+    registry_no_published_version_from_latest "Error: $tags: $root_token: response status code 404: Not Found" ||
+    registry_no_published_version_from_latest "Error: $tags: POST $tags: response status code 404: Not Found" ||
+    registry_no_published_version_from_latest "Error: $tags: POST $tags: response status code 403: denied" ||
+    registry_no_published_version "Error: $manifest: GET $token: response status code 403: denied" ||
+    registry_version_missing "Error: $manifest: $manifest: response status code 404: Not Found" ||
+    registry_version_missing "Error: failed to perform \"FetchReference\" on source: $manifest: GET $token: response status code 404: Not Found"; then
+  echo 'FAIL registry error classification'
+  exit 1
+fi
+echo 'PASS registry lookup errors stay distinct from authentication failures'

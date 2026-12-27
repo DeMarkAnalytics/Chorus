@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getTranslations } from "next-intl/server";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, assertReplacementCriteria, type LoadedTask } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
@@ -202,19 +203,7 @@ export async function releaseTaskAction(taskUuid: string) {
       return { success: false, error: "Task is not in assigned status" };
     }
 
-    // Release task
-    await releaseTask(task);
-
-    // Record activity
-    await createActivity({
-      companyUuid: auth.companyUuid,
-      projectUuid: task.projectUuid,
-      targetType: "task",
-      targetUuid: taskUuid,
-      actorType: auth.type,
-      actorUuid: auth.actorUuid,
-      action: "released",
-    });
+    await releaseTask(task, { actorType: auth.type, actorUuid: auth.actorUuid });
 
     revalidatePath(`/projects/${task.projectUuid}/tasks/${taskUuid}`);
     revalidatePath(`/projects/${task.projectUuid}/tasks`);
@@ -433,6 +422,10 @@ export async function verifyTaskAction(taskUuid: string) {
 
     return { success: true };
   } catch (error) {
+    if (error instanceof ApiError && error.code === "MISSING_ACCEPTANCE_CRITERIA") {
+      const t = await getTranslations("acceptanceCriteria");
+      return { success: false, error: t("atLeastOneRequired") };
+    }
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
     if (error instanceof UnmetCriteriaError) return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to verify task");

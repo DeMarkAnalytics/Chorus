@@ -112,6 +112,7 @@ export async function createCommentAction(
       targetType,
       targetUuid,
       content: content.trim(),
+      mayBeVerdict: true,
       authorType: auth.type,
       authorUuid: auth.actorUuid,
       auth,

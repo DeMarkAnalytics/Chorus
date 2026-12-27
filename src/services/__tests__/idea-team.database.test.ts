@@ -289,6 +289,7 @@ describe("Idea Team (derived, zero-schema) against isolated PostgreSQL", () => {
     await proposals.approveProposal(pending.uuid, owner.companyUuid, product.actorUuid, null);
     expect((await db.proposal.findUniqueOrThrow({ where: { uuid: pending.uuid } })).status).toBe("approved");
     const task = await db.task.create({ data: { companyUuid: owner.companyUuid, projectUuid, title: "Task", status: "to_verify", proposalUuid: pending.uuid, createdByUuid: owner.actorUuid } });
+    await db.acceptanceCriterion.create({ data: { taskUuid: task.uuid, description: "Work verified", status: "passed" } });
     await tasks.updateTask(task.uuid, { status: "done" }, actor(developer));
   });
 

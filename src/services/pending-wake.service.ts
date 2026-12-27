@@ -369,7 +369,7 @@ function isStillQueued(
     return (!processStart || row.updatedAt >= processStart)
       && (isEffectivelyOnline(connection.status, lastSeenAt, now.getTime()) || withinHour(lastSeenAt));
   }
-  // A disconnect ends the row, but the same daemon keeps the wake and reports its runs only when something changes.
+  // A disconnect ends the row, but the same daemon keeps the wake and reports it again after it reconnects.
   const { streamLostAt } = row;
   return row.status === "ended" && !row.startedAt && !!streamLostAt && streamLostAt > sentAt && withinHour(streamLostAt)
     && !!processStart && processStart < sentAt;

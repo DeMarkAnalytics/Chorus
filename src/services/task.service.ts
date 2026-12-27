@@ -6,7 +6,7 @@ import { prisma, TransactionClient } from "@/lib/prisma";
 import { completionPatch, FINISHED_TASK_STATUSES, TASK_STATUS_TRANSITIONS } from "./task-completion";
 import { lockProposalForLinkedWrite } from "./proposal-write-lock";
 import { hasTaskStarted, lockResearchProject, EXECUTED_TASK_STATUSES, type ResearchDb } from "@/services/research-eligibility.service";
-import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchResolveAssignmentActors, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
+import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchResolveAssignmentActors, resolveAssigneeAgentUuid, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
 import type { Prisma } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
@@ -1201,6 +1201,7 @@ async function applyTaskUpdate(
   let needsAssignee = false;
   let openItemsPreserved = false;
   let publishForcedStart: (() => void) | undefined;
+  let publishRelease: (() => void) | undefined;
   const publishFixedIdeas: (() => void)[] = [];
   const task = await prisma.$transaction(async (tx) => {
     const anchor = locks
@@ -1394,7 +1395,10 @@ async function applyTaskUpdate(
       return tx.task.findUniqueOrThrow({ where: { uuid }, include });
     }
 
-    if (clearAssignee && current) openItemsPreserved = await withdrawTaskOwnerQuestions(tx, current);
+    if (clearAssignee && current) {
+      openItemsPreserved = await withdrawTaskOwnerQuestions(tx, current);
+      if (current.assigneeUuid && actorContext) publishRelease = await recordQuietTaskRelease(tx, current, actorContext);
+    }
 
     // Returning to Assigned must not make a pending delivery from an earlier assignment wake again.
     const endAssignmentDelivery = moveToTodo && status === "assigned";
@@ -1421,6 +1425,7 @@ async function applyTaskUpdate(
 
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.project.uuid, entityType: "task", entityUuid: task.uuid, action: "updated" });
   publishForcedStart?.();
+  publishRelease?.();
   for (const publish of publishFixedIdeas) publish();
 
   // Process new @mentions in description (append-only: only new mentions)
@@ -1546,12 +1551,33 @@ export async function claimTaskInTx(db: ResearchDb, {
   }
 }
 
+/** Snapshots the outgoing owner for activity history without notifying them. */
+async function recordQuietTaskRelease(
+  tx: ResearchDb,
+  task: AssigneeColumns & { uuid: string; projectUuid: string },
+  { actorType, actorUuid }: Pick<TaskActorContext, "actorType" | "actorUuid">,
+): Promise<() => void> {
+  const { companyUuid, projectUuid, uuid, assigneeType, assigneeUuid } = task;
+  const agentUuid = await resolveAssigneeAgentUuid(companyUuid, assigneeType, assigneeUuid, tx)
+    ?? (assigneeType === "agent_instance" && assigneeUuid ? await retiredInstanceOwner(tx, task, assigneeUuid) : null);
+  const previousAssigneeUuid = assigneeType === "user" ? assigneeUuid : agentUuid;
+  const previousAssigneeType = previousAssigneeUuid ? (assigneeType === "user" ? "user" : "agent") : null;
+  const { publish } = await activityService.createActivityInTx(tx, {
+    companyUuid, projectUuid, targetType: "task", targetUuid: uuid, actorType, actorUuid, action: "released",
+    value: { previousAssigneeType, previousAssigneeUuid, notifyPreviousOwner: false },
+  });
+  return publish;
+}
+
 // Releases an assigned task and withdraws what its owner has open on it.
 // `checked` is the task as the caller loaded it; if someone else owns it by now, the release is refused.
-export async function releaseTask(checked: { uuid: string } & Omit<AssigneeColumns, "companyUuid">): Promise<TaskResponse> {
+export async function releaseTask(
+  checked: { uuid: string } & Omit<AssigneeColumns, "companyUuid">,
+  actor?: Pick<TaskActorContext, "actorType" | "actorUuid">,
+): Promise<TaskResponse> {
   const { uuid } = checked;
   try {
-    const task = await prisma.$transaction(async (tx) => {
+    const { task, publishRelease } = await prisma.$transaction(async (tx) => {
       // The task row is locked before its owner is read, for the reasons given in `claimTaskInTx`.
       const [held] = await tx.$queryRaw<Array<AssigneeColumns & { status: string }>>`
         SELECT "companyUuid", "status", "assigneeType", "assigneeUuid" FROM "Task" WHERE "uuid" = ${uuid} FOR UPDATE`;
@@ -1569,10 +1595,12 @@ export async function releaseTask(checked: { uuid: string } & Omit<AssigneeColum
         },
       });
       await withdrawTaskOwnerQuestions(tx, { ...held, uuid });
-      return released;
+      const publishRelease = actor ? await recordQuietTaskRelease(tx, { ...held, uuid, projectUuid: released.project.uuid }, actor) : undefined;
+      return { task: released, publishRelease };
     });
 
     eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.project.uuid, entityType: "task", entityUuid: task.uuid, action: "updated" });
+    publishRelease?.();
 
     return formatTaskResponse(task);
   } catch (e: unknown) {
@@ -1962,7 +1990,7 @@ export async function listAcceptanceCriteriaStatus(
   });
 }
 
-/** Refuses done while a required criterion has not passed; a task without criteria may finish. Call it under the task lock. */
+/** Call under the task lock. Proposal tasks need a criterion, and all required criteria must have passed. */
 export async function assertRequiredCriteriaPassed(
   companyUuid: string,
   taskUuid: string,
@@ -1970,10 +1998,13 @@ export async function assertRequiredCriteriaPassed(
 ): Promise<void> {
   const task = await db.task.findFirst({
     where: { uuid: taskUuid, companyUuid },
-    select: { acceptanceCriteriaItems: { orderBy: { sortOrder: "asc" } } },
+    select: { proposalUuid: true, acceptanceCriteriaItems: { orderBy: { sortOrder: "asc" } } },
   });
   if (!task) throw new ApiError("NOT_FOUND", "Task not found", 404);
   const rows = task.acceptanceCriteriaItems;
+  if (task.proposalUuid && rows.length === 0) {
+    throw new ApiError("MISSING_ACCEPTANCE_CRITERIA", "Add at least one acceptance criterion before marking this proposal task as Done.", 400);
+  }
   const unresolved = rows.filter((r) => r.required && r.status !== "passed");
   if (unresolved.length === 0) return;
 
@@ -2298,10 +2329,28 @@ export interface BlockerInfo {
 export type TaskBlocker = BlockerInfo | HiddenTaskLink;
 type StoredBlocker = BlockerInfo & { projectUuid: string };
 
+/** Matches the dependencies that keep a task from starting. */
+const UNRESOLVED_DEPENDENCY = {
+  dependsOn: { status: { notIn: FINISHED_TASK_STATUSES } },
+} satisfies Prisma.TaskDependencyWhereInput;
+
+/** The tasks among `taskUuids` that cannot start because of an unfinished dependency. */
+export async function findTasksWithUnresolvedDependencies(
+  companyUuid: string,
+  taskUuids: string[],
+): Promise<Set<string>> {
+  if (taskUuids.length === 0) return new Set();
+  const rows = await prisma.taskDependency.findMany({
+    where: { taskUuid: { in: taskUuids }, task: { companyUuid }, ...UNRESOLVED_DEPENDENCY },
+    select: { taskUuid: true },
+  });
+  return new Set(rows.map((row) => row.taskUuid));
+}
+
 /** The unfinished tasks that `taskUuid` depends on. Runs in the caller's transaction. */
 function findUnresolvedDependencies(taskUuid: string, db: Pick<typeof prisma, "taskDependency">) {
   return db.taskDependency.findMany({
-    where: { taskUuid, dependsOn: { status: { notIn: FINISHED_TASK_STATUSES } } },
+    where: { taskUuid, ...UNRESOLVED_DEPENDENCY },
     orderBy: { id: "asc" },
     select: {
       dependsOn: {

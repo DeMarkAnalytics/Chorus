@@ -1176,9 +1176,26 @@ See [Approval requests](#approval-requests) for the limits on each field.
 | targetType | enum | Yes | Target type: idea, proposal, task, document |
 | targetUuid | string | Yes | Target UUID |
 | content | string | Yes | Comment content |
+| reviewRequestUuid | UUID | No | ID of the review request this verdict answers. The request must be delivered to the caller for this target and must still be unanswered. |
 | replyToCommentUuid | string | No | When you mention an admin who gets your messages on an external provider (including through External comms): continue the conversation that this admin's comment on the same item came from. An omitted or unmatched UUID uses the active thread at comment time. If none is active, the relay checks again at send time. This field alone sends no DM. |
 
-**Output**: Created comment JSON. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that DM and `false` if none did.
+**Review verdicts.** On an Idea, Proposal or Task, a line starting with `VERDICT: PASS`,
+`VERDICT: PASS WITH NOTES` or `VERDICT: FAIL` records the verdict. If multiple lines match,
+the last one wins. A line prefixed with `>` does not match. Work reports, relayed messages and
+generated comments do not record verdicts.
+
+The historical backfill uses activity records where available. When an older comment
+matches a complete generated schedule skip or agent review request and its source
+cannot be distinguished from a direct copy, the backfill treats it as generated.
+
+Pass the request ID to associate a verdict with the version the reviewer was asked to review.
+With no ID, Chorus answers the oldest available request for this reviewer and target. If none
+exists, it records the current version. A FAIL without an ID also applies to the version
+current when the verdict was posted. For an older task request that predates stored version
+snapshots, the queued wake timestamp identifies the submission it reviewed, with the
+activity timestamp as a fallback.
+
+**Output**: Created comment JSON, including `review` for a recorded verdict. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that DM and `false` if none did.
 
 ### chorus_request_review
 
@@ -1201,7 +1218,7 @@ Recipients come from the current assignments:
 
 The named reviewer is notified even if they have muted casual @mention notifications. Success means a pending wake turn has been queued on the reviewer's `review:<type>:<uuid>` session, and the result includes its `turnUuid`. If the notification can't be created, or no review turn is queued, the call returns an error and never reports success. A review turn can fail to be queued because the reviewer is offline or notify-only, or because creating the wake failed. Retry when the reviewer is online.
 
-**Output**: `{ commentUuid, targetType, targetUuid, reviewerUuid, round, sessionId, turnUuid }`. An invalid request returns an `isError` result, and no comment is posted.
+**Output**: `{ reviewRequestUuid, commentUuid, targetType, targetUuid, reviewerUuid, round, sessionId, turnUuid }`. The comment also lists the request ID. An invalid request returns an `isError` result, and no comment is posted.
 
 ### chorus_get_comments
 
@@ -1215,7 +1232,10 @@ The named reviewer is notified even if they have muted casual @mention notificat
 | page | number | No | Page number |
 | pageSize | number | No | Items per page (default 20, maximum 100) |
 
-**Output**: Comment list JSON
+**Output**: Comment list JSON. Verdict comments include a `review` object with `verdict`
+(`pass`, `pass_with_notes` or `fail`), `relation` (`self`, `independent` or `unknown`),
+and `shownAsReviewer` (true when an agent posted the verdict without a matching request).
+The `author` still identifies the person or agent who posted the comment.
 
 ### chorus_create_tasks
 
@@ -2652,7 +2672,13 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 ### chorus_admin_verify_task
 
-**Description**: Verify a Task (to_verify → done). **Acceptance criteria gate**: If the task has structured acceptance criteria, all required criteria must have `status: "passed"` before verification is allowed. Tasks without structured criteria are not gated (backward compatible). The same rule applies wherever a task can become `done`: the task page, the board, the Pending page and `PATCH /api/tasks/:uuid`, which answers 400 with the open criteria in `error.details.unresolvedCriteria`. **Design task gate**: a design task (`isDesign`) is refused until its proposal is approved, whoever verifies it.
+**Description**: Verify a Task (to_verify → done).
+
+**Acceptance criteria gate.** A proposal task needs at least one structured acceptance criterion before verification. A Quick Task can be verified without criteria. For either kind of task, every required criterion must have `status: "passed"`. The same rules apply on the task page, board, Pending page, and `PATCH /api/tasks/:uuid`.
+
+`PATCH /api/tasks/:uuid` returns HTTP 400 with `error.code: "MISSING_ACCEPTANCE_CRITERIA"` and an instruction to add a criterion when a proposal task has none. If required criteria have yet to pass, it returns HTTP 400 with those criteria in `error.details.unresolvedCriteria`.
+
+**Design task gate.** A design task (`isDesign`) is refused until its proposal is approved, whoever verifies it.
 
 **Required Permission**: `task:admin`
 

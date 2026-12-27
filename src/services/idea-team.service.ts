@@ -17,6 +17,7 @@
 import { rankByCapabilities } from "./agent-capabilities.service";
 import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/api-handler";
+import { parseVerdict } from "@/lib/review-verdict";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { getAgentTeamRoleEligibility } from "@/lib/agent-team-roles";
 import { buildMentionMarker } from "@/lib/mention-format";
@@ -98,7 +99,7 @@ async function resolveState(companyUuid: string, ideaUuid: string, client: Proje
   // Only assignments made after the owner bound a Team opt into automation; earlier
   // assignments (and every Idea once the Team is unbound) keep the legacy workflow.
   if (!binding || idea.assignedAt < binding.createdAt) return unmanaged;
-  const team = await getProjectAgentTeam({ type: "user", companyUuid, actorUuid: ownerUuid }, idea.projectUuid, client);
+  const team = await getProjectAgentTeam({ type: "user", companyUuid, actorUuid: ownerUuid }, idea.projectUuid, client, { missingAccess: "ignore" });
   if (!team) return unmanaged;
 
   const eligible = await agentEligibleForIdea(companyUuid, orchestratorUuid, idea.projectUuid, client);
@@ -156,8 +157,7 @@ export async function getIdeaTeamProductDelegate(companyUuid: string, ideaUuid: 
   return state?.active ? state.productAgentUuid : null;
 }
 
-/** Current orchestrators of the managed Ideas behind an idea/proposal/task (for lifecycle handoff wakes). */
-export async function getIdeaTeamOrchestrators(companyUuid: string, targetType: string, targetUuid: string, client: ProjectTeamClient = prisma): Promise<{ ideaUuid: string; agentUuid: string }[]> {
+async function targetTeamIdeaUuids(companyUuid: string, targetType: string, targetUuid: string, client: ProjectTeamClient): Promise<string[]> {
   let ideaUuids: string[] = [];
   if (targetType === "idea") ideaUuids = [targetUuid];
   else {
@@ -176,6 +176,21 @@ export async function getIdeaTeamOrchestrators(companyUuid: string, targetType: 
       ideaUuids = [task.ideaUuid];
     } else return [];
   }
+  return ideaUuids;
+}
+
+/** The effective private Team behind a review target. */
+export async function getManagingIdeaTeam(companyUuid: string, targetType: string, targetUuid: string, client: ProjectTeamClient = prisma) {
+  for (const ideaUuid of await targetTeamIdeaUuids(companyUuid, targetType, targetUuid, client)) {
+    const state = await resolveState(companyUuid, ideaUuid, client);
+    if (state?.managed && state.team) return state.team;
+  }
+  return null;
+}
+
+/** Current orchestrators of the managed Ideas behind an idea/proposal/task (for lifecycle handoff wakes). */
+export async function getIdeaTeamOrchestrators(companyUuid: string, targetType: string, targetUuid: string, client: ProjectTeamClient = prisma): Promise<{ ideaUuid: string; agentUuid: string }[]> {
+  const ideaUuids = await targetTeamIdeaUuids(companyUuid, targetType, targetUuid, client);
   const result: { ideaUuid: string; agentUuid: string }[] = [];
   for (const ideaUuid of ideaUuids) {
     const state = await resolveState(companyUuid, ideaUuid, client);
@@ -260,7 +275,7 @@ export async function recommendIdeaTeamRole(auth: AuthContext, ideaUuid: string,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { authorUuid: true, content: true },
     });
-    const previousReviewer = comments.find((comment) => /^VERDICT: (PASS WITH NOTES|PASS|FAIL)\b/m.test(comment.content))?.authorUuid;
+    const previousReviewer = comments.find((comment) => parseVerdict(comment.content) !== null)?.authorUuid;
     const preferred = online.find((member) => member.agentUuid === previousReviewer);
     if (preferred) return result("recommended", "rereview_affinity", [preferred], preferred.agentUuid);
     if (previousReviewer && previousReviewer === state.orchestratorUuid) return result("recommended", "rereview_affinity", [], previousReviewer);

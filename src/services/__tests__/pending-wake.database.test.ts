@@ -633,7 +633,7 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
       expect(await resumeTurns(sessionUuid)).toMatchObject([{ status: "merged" }]);
     });
 
-    /** The stream drops while the wake is queued. The same daemon returns, and reports nothing by itself. */
+    /** The stream drops while the wake is queued. The same daemon returns, and its run list does not arrive. */
     const reconnect = async () => {
       await snapshot([taskRun("queued")]);
       await executions.reconcileOffline(w.companyUuid, connectionUuid);

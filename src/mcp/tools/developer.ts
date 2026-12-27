@@ -106,17 +106,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
       }
 
       try {
-        const updated = await taskService.releaseTask(task);
-
-        await activityService.createActivity({
-          companyUuid: auth.companyUuid,
-          projectUuid: task.projectUuid,
-          targetType: "task",
-          targetUuid: task.uuid,
-          actorType: "agent",
-          actorUuid: auth.actorUuid,
-          action: "released",
-        });
+        const updated = await taskService.releaseTask(task, { actorType: "agent", actorUuid: auth.actorUuid });
 
         return {
           content: [{ type: "text", text: JSON.stringify({ uuid: updated.uuid, status: updated.status }, null, 2) }],
