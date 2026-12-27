@@ -350,7 +350,7 @@ export async function releaseInProgressTaskAction(taskUuid: string, reason: stri
   }
 }
 
-export async function updateTaskStatusAction(taskUuid: string, newStatus: string) {
+export async function updateTaskStatusAction(taskUuid: string, newStatus: string): Promise<TaskStatusChangeResult> {
   if (newStatus === "done") return verifyTaskAction(taskUuid);
   return changeTaskStatus(taskUuid, newStatus);
 }
@@ -431,7 +431,7 @@ async function changeTaskStatus(taskUuid: string, newStatus: string, pendingSend
 }
 
 // Verify task (to_verify -> done) - Human only
-export async function verifyTaskAction(taskUuid: string) {
+export async function verifyTaskAction(taskUuid: string): Promise<TaskStatusChangeResult> {
   const auth = await getServerAuthContext();
   if (!auth || auth.type !== "user") {
     return { success: false, error: "Only humans can verify tasks" };
