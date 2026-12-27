@@ -77,9 +77,10 @@ export interface DrawOptions {
 // Whether a rectangle in CSS px lies entirely outside the view's canvas.
 const outside = (view: SceneView, x: number, y: number, w: number, h: number): boolean => x >= view.width || y >= view.height || x + w <= 0 || y + h <= 0;
 
-// Room around an agent's feet that covers its sprite in every clip and facing, its shadow and its selection ring, in
-// art px (scene scale 1): the atlas frame reaches 112 px to each side of the anchor and 310 px above it.
-const AGENT_REACH = { side: 130, up: 340, down: 60 };
+// Room around an agent's feet that holds its sprite in every clip and facing, its shadow and its selection ring, in
+// art px (scene scale 1): the atlas frame reaches 112 px to each side of the anchor, 310 px above it and 44 px below.
+// The shadow and the ring are smaller. Kept tight: this is how much is drawn again when an agent's look changes.
+const AGENT_REACH = { side: 114, up: 312, down: 46 };
 
 function drawSprite(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, sy: number, scale: number): void {
   if (!sprite.src && !sprite.flip) {
@@ -321,6 +322,13 @@ interface FrameInput extends DrawOptions {
   // Whether the characters draw from the atlases. Only read for an agent that `cull` leaves out: its name tag is
   // still placed, at the head height it would be drawn with, so tags do not jump at the edge of the view.
   atlas?: boolean;
+  // The canvas already holds a picture of the room without its agents that is being stretched (see `drawPicture`).
+  // The agents are drawn onto it inside these rectangles, and only furniture that stands in front of an agent is drawn
+  // again, over it: nothing else sharp is drawn next to the soft picture. Everything still goes in the one draw order,
+  // so an agent stays behind the desk it sits at.
+  over?: readonly ScreenRect[];
+  // The canvas already holds the walls, props and agents of this very frame: only name tags and labels are drawn.
+  drawn?: boolean;
 }
 
 // Agents do not animate in lockstep: each clip starts at an offset from the agent's key.
@@ -346,43 +354,20 @@ function drawLeaders(ctx: CanvasRenderingContext2D, tags: Iterable<PlacedTag>): 
  * Walls, props, agents, name tags, then zone labels above everything. The floor is drawn by the caller.
  * Returns each agent's name tag rectangle as drawn, so hit tests target exactly what is on screen.
  */
-export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected, now, tags, spriteDpr = sceneSpriteDpr(view, dpr), cull = false, atlas = false }: FrameInput): Map<string, PlacedTag> {
-  const scale = sceneScale(view);
-  const heads = new Map<string, number>();
-  // Furniture drawn over something else: a seat over its occupant, a desk over the chair and the agent pulled up to it.
-  // It casts its shadow before what it covers is drawn, or the shadow would lie across the occupant's legs.
-  const props = new Map<string, StaticItem>();
-  for (const item of order) if (item.kind !== "agent") props.set(item.id, item);
-  const shadowed = new Set<string>();
-  // Walls and furniture standing on the floor cast a contact shadow; flat rugs, floors and what hangs on a wall do not.
-  const shadow = (item: StaticItem) => {
-    if (item.kind !== "prop" || item.mounted || !item.w || !item.d || shadowed.has(item.id)) return;
-    const at = gridToScreen(item.gx, item.gy, 0, view.camera);
-    // Once only: not again when its own turn comes, over what it covers.
-    shadowed.add(item.id);
-    if (cull) {
-      const { rx, ry } = footprintRadii(item.w, item.d, view.camera);
-      if (outside(view, at.sx - rx, at.sy - ry, 2 * rx, 2 * ry)) return;
+export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected, now, tags, spriteDpr = sceneSpriteDpr(view, dpr), cull = false, atlas = false, over, drawn = false }: FrameInput): Map<string, PlacedTag> {
+  let heads: Map<string, number>;
+  if (drawn) {
+    heads = new Map();
+    for (const item of order) if (item.kind === "agent") heads.set(item.id, agentHeadM(item, atlas));
+  } else {
+    if (over) {
+      ctx.save();
+      ctx.beginPath();
+      for (const r of over) ctx.rect(r.x, r.y, r.w, r.h);
+      ctx.clip();
     }
-    drawContactShadow(ctx, item.w, item.d, view.camera, at.sx, at.sy);
-  };
-  for (const item of order) {
-    const cover = item.under === undefined ? undefined : props.get(item.under);
-    if (cover) shadow(cover);
-    if (item.kind === "agent") {
-      // Before the sprite is asked for: a character that is not drawn must not build its tinted frames either.
-      if (cull && agentOutside(view, item, scale)) heads.set(item.id, agentHeadM(item, atlas));
-      else heads.set(item.id, drawAgent(ctx, view, item, selected.has(item.id), assets.actors, spriteDpr, scale, now));
-      continue;
-    }
-    shadow(item);
-    const at = gridToScreen(item.gx, item.gy, 0, view.camera);
-    const sprite = assets.props.get(item.assetId, item.facing, spriteDpr);
-    if (cull) {
-      const r = spriteDrawRect(sprite, at.sx, at.sy, scale);
-      if (outside(view, r.x, r.y, r.w, r.h)) continue;
-    }
-    drawSprite(ctx, sprite, at.sx, at.sy, scale);
+    heads = drawOrder({ ctx, view, assets, order, selected, now, spriteDpr, cull, atlas, front: over !== undefined });
+    if (over) ctx.restore();
   }
   const boxes = zoneLabelBoxes(layout, view, labels, zoneLabelMeasure(ctx));
   const placed = tags ?? placeNameTags(order.filter((item): item is AgentItem => item.kind === "agent"), view, assets.actors, dpr, boxes, heads);
@@ -395,15 +380,201 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
   return placed;
 }
 
-// Whether nothing of an agent can show in the view: its sprite, shadow and ring all lie within AGENT_REACH of its feet.
-function agentOutside(view: SceneView, agent: AgentItem, scale: number): boolean {
+interface PictureInput extends DrawOptions {
+  ctx: CanvasRenderingContext2D;
+  layout: IsoLayout;
+  view: SceneView;
+  dpr: number;
+  assets: Assets;
+  // Walls and props in back-to-front order, with or without agents among them.
+  order: readonly (StaticItem | AgentItem)[];
+  selected?: ReadonlySet<string>;
+  now?: number;
+  atlas?: boolean;
+  // Stop before this item of `order`: the picture holds the floor and what is drawn before it.
+  to?: number;
+  // Go on from this item of `order`, on a canvas that holds a picture drawn `to` the same item.
+  from?: number;
+}
+
+/**
+ * The scene in `view` without name tags and labels: the floor, then the walls, props and agents of `order`. What
+ * `drawFloor` and `drawItems` put on a canvas together, for a picture that is kept (see room-picture.ts): of the room
+ * without its agents, which changes only with the layout, the camera and the sprites, or of a part of the scene with
+ * the agents in it. A picture can be drawn in two steps, `to` an item and `from` it: the first step is the same for
+ * every frame in which the items before that one do not change.
+ */
+export function drawPicture({ ctx, layout, view, dpr, assets, order, selected = NOBODY, now, spriteDpr = sceneSpriteDpr(view, dpr), cull = false, atlas = false, to, from }: PictureInput): void {
+  if (from === undefined) drawFloor(ctx, layout, view, dpr, assets, { spriteDpr, cull });
+  drawOrder({ ctx, view, assets, order, selected, now, spriteDpr, cull, atlas, front: false, from, to });
+}
+
+const NOBODY: ReadonlySet<string> = new Set();
+
+/** Where an agent can change the picture of the room, whether any of that shows in the view, and its place in the order. */
+export interface AgentArea {
+  id: string;
+  rect: ScreenRect;
+  inView: boolean;
+  index: number;
+}
+
+/**
+ * The rectangle of each agent in `order` outside which the frame is the same as the room without that agent: around
+ * the agent, widened by the shadow of the furniture drawn over it, which is cast before the agent is drawn and so lies
+ * differently in a room without it. On whole device pixels, so a part drawn again meets the picture without a seam.
+ */
+export function agentAreas(view: SceneView, order: readonly (StaticItem | AgentItem)[], dpr: number): AgentArea[] {
+  const scale = sceneScale(view);
+  const props = new Map<string, StaticItem>();
+  for (const item of order) if (item.kind !== "agent") props.set(item.id, item);
+  const areas: AgentArea[] = [];
+  for (const [index, item] of order.entries()) {
+    if (item.kind !== "agent") continue;
+    const reach = agentReach(view, item, scale);
+    let left = reach.x;
+    let top = reach.y;
+    let right = reach.x + reach.w;
+    let bottom = reach.y + reach.h;
+    const cover = item.under === undefined ? undefined : props.get(item.under);
+    if (cover && castsShadow(cover)) {
+      const at = gridToScreen(cover.gx, cover.gy, 0, view.camera);
+      const { rx, ry } = footprintRadii(cover.w, cover.d, view.camera);
+      left = Math.min(left, at.sx - rx);
+      top = Math.min(top, at.sy - ry);
+      right = Math.max(right, at.sx + rx);
+      bottom = Math.max(bottom, at.sy + ry);
+    }
+    left = Math.floor(left * dpr) / dpr;
+    top = Math.floor(top * dpr) / dpr;
+    const rect = { x: left, y: top, w: Math.ceil(right * dpr) / dpr - left, h: Math.ceil(bottom * dpr) / dpr - top };
+    areas.push({ id: item.id, rect, inView: !outside(view, rect.x, rect.y, rect.w, rect.h), index });
+  }
+  return areas;
+}
+
+/** Whether two rectangles share any area. */
+export const rectsTouch = (a: ScreenRect, b: ScreenRect): boolean => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+/**
+ * Everything that decides how an agent is drawn at one scale, and where among the furniture: two frames in which an
+ * agent has the same look draw it alike. Its clip advances a few times a second, so the look lasts many frames.
+ */
+export function agentLook(agent: AgentItem, selected: boolean, actors: AssetProvider, spriteDpr: number, now: number | undefined): string {
+  const { pose } = agent;
+  const sprite = agentSprite(agent, actors, spriteDpr, now);
+  return [
+    agent.id,
+    agent.name,
+    pose.gx,
+    pose.gy,
+    pose.gz,
+    pose.facing,
+    pose.walking ? pose.step : "",
+    pose.sit ?? 0,
+    pose.under ?? "",
+    (pose.over ?? []).join("+"),
+    sprite.source,
+    agentClip(agent),
+    sprite.src?.x ?? 0,
+    sprite.w,
+    sprite.h,
+    sprite.dpr,
+    selected ? 1 : 0,
+  ].join(",");
+}
+
+// Walls and furniture standing on the floor cast a contact shadow; flat rugs, floors and what hangs on a wall do not.
+const castsShadow = (item: StaticItem): item is StaticItem & { w: number; d: number } => item.kind === "prop" && !item.mounted && !!item.w && !!item.d;
+
+interface OrderInput {
+  ctx: CanvasRenderingContext2D;
+  view: SceneView;
+  assets: Assets;
+  order: readonly (StaticItem | AgentItem)[];
+  selected: ReadonlySet<string>;
+  now: number | undefined;
+  spriteDpr: number;
+  cull: boolean;
+  atlas: boolean;
+  // Onto a picture of the room: furniture is drawn again only over an agent.
+  front: boolean;
+  // Draw the items from `from` up to `to` only. The ones before `from` are on the canvas already, and are gone
+  // through for the shadows they cast early.
+  from?: number;
+  to?: number;
+}
+
+/** Walls, props and agents in their order. Returns the head height of each agent, where its name tag goes. */
+function drawOrder({ ctx, view, assets, order, selected, now, spriteDpr, cull, atlas, front, from = 0, to = order.length }: OrderInput): Map<string, number> {
+  const scale = sceneScale(view);
+  const heads = new Map<string, number>();
+  // Onto a picture of the room, a piece of furniture is drawn again only over an agent that was drawn before it: these
+  // are the places of the agents drawn so far.
+  const behind: ScreenRect[] = [];
+  // Furniture drawn over something else: a seat over its occupant, a desk over the chair and the agent pulled up to it.
+  // It casts its shadow before what it covers is drawn, or the shadow would lie across the occupant's legs.
+  const props = new Map<string, StaticItem>();
+  for (const item of order) if (item.kind !== "agent") props.set(item.id, item);
+  const shadowed = new Set<string>();
+  const shadow = (item: StaticItem, drawn: boolean) => {
+    // The picture of the room has every shadow already, and an agent is drawn over them as it is here.
+    if (front || !castsShadow(item) || shadowed.has(item.id)) return;
+    const at = gridToScreen(item.gx, item.gy, 0, view.camera);
+    // Once only: not again when its own turn comes, over what it covers.
+    shadowed.add(item.id);
+    if (!drawn) return;
+    if (cull) {
+      const { rx, ry } = footprintRadii(item.w, item.d, view.camera);
+      if (outside(view, at.sx - rx, at.sy - ry, 2 * rx, 2 * ry)) return;
+    }
+    drawContactShadow(ctx, item.w, item.d, view.camera, at.sx, at.sy);
+  };
+  for (let i = 0; i < to; i++) {
+    const item = order[i];
+    const drawn = i >= from;
+    const cover = item.under === undefined ? undefined : props.get(item.under);
+    if (cover) shadow(cover, drawn);
+    if (item.kind === "agent") {
+      if (!drawn) continue;
+      // Before the sprite is asked for: a character that is not drawn must not build its tinted frames either.
+      if (cull && agentOutside(view, item, scale)) heads.set(item.id, agentHeadM(item, atlas));
+      else {
+        heads.set(item.id, drawAgent(ctx, view, item, selected.has(item.id), assets.actors, spriteDpr, scale, now));
+        if (front) behind.push(agentReach(view, item, scale));
+      }
+      continue;
+    }
+    shadow(item, drawn);
+    if (!drawn) continue;
+    const at = gridToScreen(item.gx, item.gy, 0, view.camera);
+    const sprite = assets.props.get(item.assetId, item.facing, spriteDpr);
+    if (cull || front) {
+      const r = spriteDrawRect(sprite, at.sx, at.sy, scale);
+      if (cull && outside(view, r.x, r.y, r.w, r.h)) continue;
+      if (front && !behind.some((b) => rectsTouch(b, r))) continue;
+    }
+    drawSprite(ctx, sprite, at.sx, at.sy, scale);
+  }
+  return heads;
+}
+
+// The rectangle that holds everything of an agent: its sprite, shadow and ring all lie within AGENT_REACH of its feet.
+function agentReach(view: SceneView, agent: AgentItem, scale: number): ScreenRect {
   const { pose } = agent;
   const foot = gridToScreen(pose.gx, pose.gy, 0, view.camera);
-  // A body lifted onto a seat reaches higher than one on the floor.
+  // A body lifted onto a seat reaches higher than one on the floor, and one sunk into a seat reaches lower.
   const lift = foot.sy - gridToScreen(pose.gx, pose.gy, Math.max(0, pose.gz), view.camera).sy;
+  const sink = gridToScreen(pose.gx, pose.gy, Math.min(0, pose.gz), view.camera).sy - foot.sy;
   const side = AGENT_REACH.side * scale;
   const up = AGENT_REACH.up * scale + lift;
-  return outside(view, foot.sx - side, foot.sy - up, 2 * side, up + AGENT_REACH.down * scale);
+  return { x: foot.sx - side, y: foot.sy - up, w: 2 * side, h: up + AGENT_REACH.down * scale + sink };
+}
+
+// Whether nothing of an agent can show in the view.
+function agentOutside(view: SceneView, agent: AgentItem, scale: number): boolean {
+  const r = agentReach(view, agent, scale);
+  return outside(view, r.x, r.y, r.w, r.h);
 }
 
 /** The clip an agent plays: a place can name its own (a watcher at a whiteboard stands); otherwise the activity picks it. */
@@ -420,6 +591,12 @@ export function agentHeadM(agent: AgentItem, atlas: boolean): number {
   return (atlas ? CLIP_HEAD_M[agentClip(agent)] : AGENT_HEIGHT_M) + pose.gz - sit;
 }
 
+// The frame of an agent's clip that shows at `now`.
+function agentSprite(agent: AgentItem, actors: AssetProvider, spriteDpr: number, now: number | undefined): Sprite {
+  const timeMs = now === undefined ? 0 : now + (hashKey(agent.id) % CLIP_PHASE_MS);
+  return actors.get("character", agent.pose.facing, spriteDpr, { tint: getAgentColor(agent.name), clip: agentClip(agent), timeMs });
+}
+
 /** Draw one agent and return the height of its head in metres, where its name tag goes. */
 function drawAgent(
   ctx: CanvasRenderingContext2D,
@@ -432,9 +609,7 @@ function drawAgent(
   now: number | undefined,
 ): number {
   const { pose } = agent;
-  const clip = agentClip(agent);
-  const timeMs = now === undefined ? 0 : now + (hashKey(agent.id) % CLIP_PHASE_MS);
-  const sprite = actors.get("character", pose.facing, spriteDpr, { tint: getAgentColor(agent.name), clip, timeMs });
+  const sprite = agentSprite(agent, actors, spriteDpr, now);
   const atlas = sprite.source === "character";
   // The atlas walk cycle carries its own bob; the placeholder block hops instead.
   const bob = !atlas && pose.walking && pose.step === 1 ? 0.04 : 0;

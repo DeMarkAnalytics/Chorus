@@ -6,12 +6,19 @@ import type { PlacedTag } from "@/lib/iso/render";
 import type { SceneView } from "@/lib/iso/scene";
 
 // Zoom and position of the scene. jsdom has no layout, so the scene box is stubbed to 900 x 500 CSS px with its top
-// left at the page's origin: a client position is a box position. What a frame drew is read from the renderer's two
-// entry points, which are wrapped to record the view they were given.
+// left at the page's origin: a client position is a box position. What a frame drew is read from the renderer's
+// entry points, which are wrapped to record the view they were given, and from the copies of one canvas onto another.
 
 const drawn = vi.hoisted(() => ({
   floors: [] as Array<{ view: SceneView; cull?: boolean; spriteDpr?: number }>,
-  items: [] as Array<{ view: SceneView; cull?: boolean; spriteDpr?: number; reused: boolean; tags: Map<string, PlacedTag> }>,
+  items: [] as Array<{ view: SceneView; cull?: boolean; spriteDpr?: number; reused: boolean; tags: Map<string, PlacedTag>; over?: readonly unknown[]; drawn?: boolean }>,
+  // Pictures the scene keeps: of the room (no agents in `order`), or of the scene around an agent.
+  pictures: [] as Array<{ view: SceneView; cull?: boolean; spriteDpr?: number; agents: number; to?: number; from?: number }>,
+  // Copies of a kept picture: its size, and where it went on the scene's canvas or on another picture.
+  copies: [] as Array<{ w: number; h: number; at: number[] }>,
+  // The canvases the scene drew a picture into, by their contexts.
+  kept: new Set<unknown>(),
+  canvasOf: new WeakMap<object, unknown>(),
 }));
 vi.mock("@/lib/iso/render", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/iso/render")>();
@@ -23,8 +30,13 @@ vi.mock("@/lib/iso/render", async (importOriginal) => {
     },
     drawItems: (input: Parameters<typeof actual.drawItems>[0]) => {
       const tags = actual.drawItems(input);
-      drawn.items.push({ view: input.view, cull: input.cull, spriteDpr: input.spriteDpr, reused: input.tags !== undefined, tags });
+      drawn.items.push({ view: input.view, cull: input.cull, spriteDpr: input.spriteDpr, reused: input.tags !== undefined, tags, over: input.over, drawn: input.drawn });
       return tags;
+    },
+    drawPicture: (input: Parameters<typeof actual.drawPicture>[0]) => {
+      drawn.kept.add(drawn.canvasOf.get(input.ctx));
+      drawn.pictures.push({ view: input.view, cull: input.cull, spriteDpr: input.spriteDpr, agents: input.order.filter((item) => item.kind === "agent").length, to: input.to, from: input.from });
+      return actual.drawPicture(input);
     },
   };
 });
@@ -50,6 +62,7 @@ import { SceneCanvas, resetSceneAssetsForTests, type SceneCanvasProps } from "@/
 import { buildLayout } from "@/lib/iso/layout";
 import { settledAt } from "@/lib/iso/__tests__/settled";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
+import { onDevicePixels, pieceCount, pieceSide, piecesInView, piecesPerFrame, wholeRect } from "@/lib/iso/room-picture";
 import { limits, panBy, reveal, viewFor, viewTop, zoomAt, type ViewBox, type Viewport } from "@/lib/iso/viewport";
 
 const labels = { desks: "Desks", waiting: "Waiting", library: "Library", whiteboards: "Whiteboards", arcade: "Arcade" };
@@ -60,16 +73,35 @@ const boxOf = (right = 0): ViewBox => ({ bounds: layout.bounds, floors: layout.f
 const box = boxOf();
 const MIDDLE = { sx: BOX.width / 2, sy: BOX.height / 2 };
 
-const ctx = new Proxy({} as Record<string, unknown>, {
-  get(target, name: string) {
-    if (!(name in target)) target[name] = () => (name === "measureText" ? { width: 40 } : undefined);
-    return target[name];
-  },
-  set(target, name: string, value) {
-    target[name] = value;
-    return true;
-  },
-});
+// A context for each canvas that does nothing but note the copies of kept pictures.
+function contextFor(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  const made = new Proxy({} as Record<string, unknown>, {
+    get(target, name: string) {
+      if (!(name in target)) {
+        target[name] = (...args: unknown[]) => {
+          if (name === "drawImage" && drawn.kept.has(args[0])) {
+            const from = args[0] as HTMLCanvasElement;
+            drawn.copies.push({ w: from.width, h: from.height, at: args.slice(1) as number[] });
+          }
+          return name === "measureText" ? { width: 40 } : undefined;
+        };
+      }
+      return target[name];
+    },
+    set(target, name: string, value) {
+      target[name] = value;
+      return true;
+    },
+  });
+  drawn.canvasOf.set(made, canvas);
+  return made as unknown as CanvasRenderingContext2D;
+}
+const contexts = new WeakMap<HTMLCanvasElement, CanvasRenderingContext2D>();
+function getContext(this: HTMLCanvasElement) {
+  let made = contexts.get(this);
+  if (!made) contexts.set(this, (made = contextFor(this)));
+  return made;
+}
 
 let frame: FrameRequestCallback;
 let time: number;
@@ -78,12 +110,16 @@ let reducedMotion: boolean;
 beforeEach(() => {
   drawn.floors.length = 0;
   drawn.items.length = 0;
+  drawn.pictures.length = 0;
+  drawn.copies.length = 0;
+  copiesBefore = 0;
   assetState.loads.length = 0;
   time = 0;
   reducedMotion = false;
   resetSceneAssetsForTests();
   vi.spyOn(performance, "now").mockImplementation(() => time);
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+  drawn.kept.clear();
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(getContext as unknown as typeof HTMLCanvasElement.prototype.getContext);
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => BOX.width);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => BOX.height);
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => ((frame = cb), 1));
@@ -104,7 +140,10 @@ const roster = [agent("a", 0), agent("b", 1)];
 
 function tick(ms = 16) {
   time += ms;
+  const copies = drawn.copies.length;
+  const frames = drawn.items.length;
   act(() => frame(time));
+  if (drawn.items.length > frames) copiesBefore = copies;
 }
 
 function mount(props: Partial<SceneCanvasProps> = {}) {
@@ -120,9 +159,12 @@ const button = (name: string) => screen.getByRole("button", { name });
 const lastView = () => drawn.items[drawn.items.length - 1].view;
 const scaleOf = (view: SceneView) => view.camera.pxPerM / PX_PER_M;
 
+/** The view a state is drawn with: zoomed or moved, the camera sits on a whole device pixel. */
+const drawnFor = (v: Viewport, at: ViewBox = box): SceneView => (v === null ? viewFor(v, at) : onDevicePixels(viewFor(v, at), window.devicePixelRatio));
+
 /** The camera the scene last drew with, against the one a state gives. */
 function expectDrawn(v: Viewport, at: ViewBox = box) {
-  const want = viewFor(v, at);
+  const want = drawnFor(v, at);
   const got = lastView();
   expect(got.camera.pxPerM).toBeCloseTo(want.camera.pxPerM, 6);
   expect(got.camera.originX).toBeCloseTo(want.camera.originX, 6);
@@ -134,6 +176,26 @@ const wheel = (deltaY: number, at = MIDDLE, init: WheelEventInit = {}) => fireEv
 const pointer = (type: "pointerDown" | "pointerMove" | "pointerUp" | "pointerCancel", x: number, y: number, init: PointerEventInit = {}) =>
   fireEvent[type](canvas(), { pointerId: 1, pointerType: "mouse", button: 0, clientX: x, clientY: y, ...init });
 const key = (name: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(sceneBox(), { key: name, ...init });
+
+/** Lets the zoom rest until the room is drawn sharp at the new scale: 150 ms, and the frames that draw its pieces. */
+function rest() {
+  tick(200);
+  for (let i = 0; i < 20 && drawn.items[drawn.items.length - 1].over; i++) tick();
+  expect(drawn.items[drawn.items.length - 1].drawn).toBe(true);
+}
+
+let copiesBefore = 0;
+/** The copies of kept canvases that the last frame made. */
+const lastCopies = () => drawn.copies.slice(copiesBefore);
+const isPiece = (copy: { w: number; h: number }) => copy.w === pieceSide(window.devicePixelRatio) && copy.h === copy.w;
+
+/** The pieces of the room picture that show in a view of the 900 x 500 box at DPR 1. */
+function pieceKeys(view: SceneView): string[] {
+  const range = piecesInView(view, viewFor(null, box), 1);
+  const keys: string[] = [];
+  for (let iy = range.y0; iy <= range.y1; iy++) for (let ix = range.x0; ix <= range.x1; ix++) keys.push(`${ix},${iy}`);
+  return keys;
+}
 
 /** A state zoomed in far enough to move on both axes. */
 function zoomIn(times = 6): Viewport {
@@ -152,7 +214,11 @@ describe("the whole scene", () => {
     const view = viewFor(null, box);
     expect(lastView()).toEqual(view);
     expect(drawn.items[0].cull).toBe(false);
-    expect(drawn.floors[0].cull).toBe(false);
+    expect(drawn.floors[0].cull).toBeFalsy();
+    expect(drawn.floors[0].view).toEqual(view);
+    // No picture of the room is made for it, and nothing is left to a picture.
+    expect(drawn.pictures).toHaveLength(0);
+    expect([drawn.items[0].over, drawn.items[0].drawn]).toEqual([undefined, undefined]);
     expect([canvas().width, canvas().height]).toEqual([view.width, view.height]);
     expect(canvas().style.top).toBe(`${viewTop(view, box)}px`);
   });
@@ -217,44 +283,293 @@ describe("the wheel", () => {
 });
 
 describe("a move", () => {
-  it("redraws the floor, the agents and the name tags with the one new camera", () => {
+  it("redraws the room, the agents and the name tags with the one new camera", () => {
     mount();
     const v = zoomIn();
+    rest();
     const before = drawn.items[drawn.items.length - 1];
     const tagBefore = before.tags.get("a")!.rect;
+    const piecesBefore = lastCopies().filter(isPiece);
+    const keysBefore = pieceKeys(before.view);
     pointer("pointerDown", 400, 300);
     pointer("pointerMove", 370, 320);
     tick();
     const moved = panBy(v, box, -30, 20);
     expectDrawn(moved);
     const frameNow = drawn.items[drawn.items.length - 1];
-    const floor = drawn.floors[drawn.floors.length - 1];
-    expect(floor.view.camera).toEqual(frameNow.view.camera);
     // Placed again for the new camera, not reused: the tag moved with its agent.
     expect(frameNow.reused).toBe(false);
     const tag = frameNow.tags.get("a")!.rect;
     expect(tag.x - tagBefore.x).toBeCloseTo(-30, 6);
     expect(tag.y - tagBefore.y).toBeCloseTo(20, 6);
     // Zoomed, what lies outside the canvas is left out.
-    expect([floor.cull, frameNow.cull]).toEqual([true, true]);
+    expect(frameNow.cull).toBe(true);
+    // The room moved with them: the same pieces, 30 px to the left and 20 px down, on whole pixels.
+    const pieces = lastCopies().filter(isPiece);
+    expect(pieces.length).toBeGreaterThan(0);
+    for (const piece of pieces) expect(piece.at.every(Number.isInteger)).toBe(true);
+    const was = new Set(piecesBefore.map((piece) => piece.at.join(",")));
+    const stayed = pieceKeys(frameNow.view).filter((piece) => keysBefore.includes(piece));
+    expect(stayed.length).toBeGreaterThan(0);
+    expect(pieces.filter((piece) => was.has([piece.at[0] + 30, piece.at[1] - 20].join(","))).length).toBe(stayed.length);
   });
 
-  it("keeps the floor as a bitmap once the camera rests, and reuses the tags", () => {
+  it("reuses the name tags while nothing moves", () => {
     const view = mount();
     zoomIn();
-    // The zoom has rested: the frame that takes the new sprite scale still draws its tiles straight onto the scene.
-    tick(200);
-    const floors = drawn.floors.length;
-    // The next frame at the same camera builds the bitmap; the ones after it draw no floor tiles at all.
+    rest();
     view.update({ selectedKeys: ["a"] });
-    tick();
-    expect(drawn.floors.length).toBe(floors + 1);
-    view.update({ selectedKeys: ["b"] });
     tick();
     view.update({ selectedKeys: [] });
     tick();
-    expect(drawn.floors.length).toBe(floors + 1);
     expect(drawn.items[drawn.items.length - 1].reused).toBe(true);
+    // No floor is drawn straight onto a zoomed scene: it is in the pictures of the room.
+    expect(drawn.floors.filter((floor) => floor.cull)).toHaveLength(0);
+  });
+});
+
+describe("the room picture", () => {
+  const roomPictures = () => drawn.pictures.filter((picture) => picture.agents === 0);
+  const piecePictures = () => roomPictures().filter((picture) => picture.cull);
+  const areaPictures = () => drawn.pictures.filter((picture) => picture.agents > 0);
+
+  it("stretches a picture of the whole scene under the agents while the zoom moves, so no part of the view is empty", () => {
+    mount();
+    const fit = viewFor(null, box);
+    wheel(-100);
+    wheel(-100);
+    tick();
+    // The room at its fitted scale, with nothing left out and no agents in it.
+    expect(drawn.pictures).toEqual([{ view: fit, cull: false, spriteDpr: drawn.items[0].spriteDpr, agents: 0, to: undefined, from: undefined }]);
+    const view = lastView();
+    const at = wholeRect(view, fit);
+    expect(lastCopies()).toEqual([{ w: fit.width, h: fit.height, at: [at.x, at.y, at.w, at.h] }]);
+    expect(at.x + at.w).toBeGreaterThanOrEqual(BOX.width);
+    // The agents are drawn over it, each inside its own rectangle.
+    const frame = drawn.items[drawn.items.length - 1];
+    expect(frame.over).toHaveLength(2);
+    expect(frame.drawn).toBeUndefined();
+    // The picture is kept: the next frames of the zoom stretch it again.
+    wheel(-100);
+    tick();
+    wheel(100);
+    wheel(100);
+    tick();
+    expect(drawn.pictures).toHaveLength(1);
+    expect(lastCopies()).toHaveLength(1);
+  });
+
+  it("draws the room sharp once the zoom has rested for 150 ms, a few pieces per frame, and then only copies them", () => {
+    BOX.width = 1800;
+    BOX.height = 1000;
+    try {
+      const large: ViewBox = { ...box, ...BOX };
+      const view = mount();
+      for (let i = 0; i < 8; i++) wheel(-100, { sx: 900, sy: 500 });
+      tick();
+      const shown = lastView();
+      const count = pieceCount(piecesInView(shown, viewFor(null, large), 1));
+      expect(count).toBeGreaterThan(piecesPerFrame(1));
+      tick(100);
+      expect(piecePictures()).toHaveLength(0);
+      // Rested: the first pieces are drawn, and the stretched picture stays up until all of them are there.
+      tick(60);
+      expect(piecePictures()).toHaveLength(piecesPerFrame(1));
+      expect(drawn.items[drawn.items.length - 1].over).toBeDefined();
+      expect(lastCopies().filter(isPiece)).toHaveLength(0);
+      let frames = 1;
+      while (drawn.items[drawn.items.length - 1].over) {
+        tick();
+        frames++;
+        expect(frames).toBeLessThan(20);
+      }
+      expect(frames).toBe(Math.ceil(count / piecesPerFrame(1)));
+      expect(piecePictures()).toHaveLength(count);
+      for (const piece of piecePictures()) {
+        expect(piece.view.camera.pxPerM).toBe(shown.camera.pxPerM);
+        expect([piece.view.width, piece.view.height]).toEqual([256, 256]);
+      }
+      // That frame is all copies: every piece once, in its place on whole pixels, and the agents' areas over them.
+      const last = drawn.items[drawn.items.length - 1];
+      expect([last.drawn, last.over]).toEqual([true, undefined]);
+      const copied = lastCopies().filter(isPiece);
+      expect(copied).toHaveLength(count);
+      expect(new Set(copied.map((piece) => piece.at.join(","))).size).toBe(count);
+      for (const piece of copied) expect(piece.at.length === 2 && piece.at.every(Number.isInteger)).toBe(true);
+      expect(Math.min(...copied.map((piece) => piece.at[0]))).toBeLessThanOrEqual(0);
+      expect(Math.max(...copied.map((piece) => piece.at[0])) + 256).toBeGreaterThanOrEqual(BOX.width);
+      expect(Math.min(...copied.map((piece) => piece.at[1]))).toBeLessThanOrEqual(0);
+      expect(Math.max(...copied.map((piece) => piece.at[1])) + 256).toBeGreaterThanOrEqual(BOX.height);
+      // Later frames at the same camera draw no piece again.
+      view.update({ selectedKeys: ["a"] });
+      tick();
+      expect(piecePictures()).toHaveLength(count);
+      expect(lastCopies().filter(isPiece)).toHaveLength(count);
+    } finally {
+      BOX.width = 900;
+      BOX.height = 500;
+    }
+  });
+
+  it("draws only the pieces that a drag brings into view, and keeps the agents' areas", () => {
+    mount();
+    const v = zoomIn(8);
+    rest();
+    const before = pieceKeys(lastView());
+    const pieces = piecePictures().length;
+    const areas = areaPictures().length;
+    expect(pieces).toBe(before.length);
+    pointer("pointerDown", 400, 300);
+    pointer("pointerMove", 100, 200);
+    tick();
+    expectDrawn(panBy(v, box, -300, -100));
+    const fresh = pieceKeys(lastView()).filter((piece) => !before.includes(piece));
+    expect(fresh.length).toBeGreaterThan(0);
+    expect(piecePictures()).toHaveLength(pieces + fresh.length);
+    expect(areaPictures()).toHaveLength(areas);
+    expect(drawn.items[drawn.items.length - 1].drawn).toBe(true);
+    // Back where it was: the pieces of a moment ago are still there.
+    pointer("pointerMove", 400, 300);
+    tick();
+    expectDrawn(v);
+    expect(piecePictures()).toHaveLength(pieces + fresh.length);
+  });
+
+  it("keeps the scene around each agent, and draws it again only when that agent's look changes", () => {
+    const view = mount();
+    // Not so far in that an agent is outside the view.
+    zoomIn(2);
+    rest();
+    // For each of the two agents: the area up to its first agent, and the area from there on.
+    expect(areaPictures().filter((picture) => picture.to !== undefined && picture.from === undefined)).toHaveLength(2);
+    expect(areaPictures().filter((picture) => picture.from !== undefined && picture.to === undefined)).toHaveLength(2);
+    for (const picture of areaPictures()) expect(picture.cull).toBe(true);
+    const behind = () => areaPictures().filter((picture) => picture.to !== undefined).length;
+    const lastArea = () => lastCopies().filter((copy) => !isPiece(copy)).pop()!;
+    let made = areaPictures().length;
+    const pieces = piecePictures().length;
+    // Agent a is selected: its area is drawn again from what lies behind it, and copied last.
+    view.update({ selectedKeys: ["a"] });
+    tick();
+    expect(areaPictures()).toHaveLength((made += 1));
+    const overA = lastArea();
+    // Agent b as well: only b's area.
+    view.update({ selectedKeys: ["a", "b"] });
+    tick();
+    expect(areaPictures()).toHaveLength((made += 1));
+    const overB = lastArea();
+    expect(overB.at).not.toEqual(overA.at);
+    view.update({ selectedKeys: ["b"] });
+    tick();
+    expect(areaPictures()).toHaveLength((made += 1));
+    expect(lastArea().at).toEqual(overA.at);
+    // A frame in which nothing changed draws nothing again, and copies both areas.
+    view.update({ selectedKeys: ["b"], countText: "2 agents" });
+    tick();
+    expect(areaPictures()).toHaveLength(made);
+    expect(behind()).toBe(2);
+    expect(piecePictures()).toHaveLength(pieces);
+    // Each area is copied in place of the room: cleared first, then put there whole.
+    expect(lastCopies().filter((copy) => !isPiece(copy) && copy.at.length === 2)).toHaveLength(2);
+  });
+
+  it("shows the pieces it has, stretched, when the zoom moves again, with the whole scene under them when they do not cover the view", () => {
+    mount();
+    zoomIn(8);
+    rest();
+    const fit = viewFor(null, box);
+    const isWhole = (copy: { w: number; h: number }) => copy.w === fit.width && copy.h === fit.height;
+    // One notch further in: every piece 1.2 times as large, sharing its edges with the next one.
+    wheel(-100);
+    tick();
+    const larger = lastCopies().filter(isPiece);
+    expect(larger.length).toBeGreaterThan(0);
+    for (const piece of larger) {
+      expect(piece.at.every(Number.isInteger)).toBe(true);
+      expect(Math.abs(piece.at[2] - 256 * 1.2)).toBeLessThanOrEqual(1);
+    }
+    expect(drawn.items[drawn.items.length - 1].over).toBeDefined();
+    // Zooming out quickly: the pieces get smaller than the view, and the whole scene is drawn first, under them.
+    wheel(100);
+    wheel(100);
+    wheel(100);
+    tick();
+    const copies = lastCopies();
+    expect(isWhole(copies[0])).toBe(true);
+    expect(copies.slice(1).every(isPiece)).toBe(true);
+    expect(copies.length).toBeGreaterThan(1);
+    // Below half their size the pieces are left out: the picture of the whole scene is as sharp there.
+    wheel(100);
+    wheel(100);
+    wheel(100);
+    tick();
+    expect(scaleOf(lastView())).toBeGreaterThan(scaleOf(fit));
+    expect(lastCopies()).toHaveLength(1);
+    expect(isWhole(lastCopies()[0])).toBe(true);
+  });
+
+  it("lets the pieces go with the whole scene, and draws them again for the next zoom", () => {
+    mount();
+    zoomIn();
+    rest();
+    const pieces = piecePictures().length;
+    const wholes = roomPictures().length - pieces;
+    key("0");
+    tick();
+    tick(300);
+    expectDrawn(null);
+    const whole = drawn.items[drawn.items.length - 1];
+    expect([whole.over, whole.drawn, whole.cull]).toEqual([undefined, undefined, false]);
+    zoomIn();
+    rest();
+    expect(piecePictures().length).toBe(2 * pieces);
+    // The picture of the whole scene was kept for it.
+    expect(roomPictures().length - piecePictures().length).toBe(wholes);
+  });
+
+  it("is drawn again for another device pixel ratio and for another room", async () => {
+    const view = mount();
+    zoomIn();
+    rest();
+    expect(lastCopies().filter(isPiece).length).toBeGreaterThan(0);
+    const pieces = piecePictures().length;
+    vi.stubGlobal("devicePixelRatio", 2);
+    view.update({ selectedKeys: ["a"] });
+    tick();
+    await act(async () => {});
+    for (let i = 0; i < 12; i++) tick();
+    expect(piecePictures().length).toBeGreaterThan(pieces);
+    expect(drawn.items[drawn.items.length - 1].drawn).toBe(true);
+    // Pieces of twice as many device pixels now.
+    expect(pieceSide(2)).toBe(512);
+    expect(lastCopies().filter(isPiece).length).toBeGreaterThan(0);
+    const before = piecePictures().length;
+    view.update({ agents: Array.from({ length: 30 }, (_, i) => agent(`n${i}`, i)) });
+    tick();
+    for (let i = 0; i < 40; i++) tick(40);
+    expect(piecePictures().length).toBeGreaterThan(before);
+  });
+
+  it("draws the frame directly when a picture cannot be made", () => {
+    mount();
+    // No context for a canvas of the size of the whole scene's picture, or of a piece.
+    const fit = viewFor(null, box);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
+      const picture = this.dataset.testid !== "pixel-canvas" && ((this.width === fit.width && this.height === fit.height) || (this.width === 256 && this.height === 256));
+      return picture ? null : getContext.call(this);
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext);
+    const v = zoomIn();
+    // While the zoom moves, and at rest: the floor and everything in view, straight onto the scene.
+    for (const wait of [0, 200]) {
+      if (wait) tick(wait);
+      expectDrawn(v);
+      const frame = drawn.items[drawn.items.length - 1];
+      expect([frame.over, frame.drawn, frame.cull]).toEqual([undefined, undefined, true]);
+      const floor = drawn.floors[drawn.floors.length - 1];
+      expect(floor.cull).toBe(true);
+      expect(floor.view).toEqual(frame.view);
+    }
+    expect(lastCopies()).toHaveLength(0);
   });
 });
 
@@ -793,7 +1108,8 @@ describe("a picked agent", () => {
     tick(1);
     const at = boxOf(right);
     const shown = drawn.items[drawn.items.length - 1].tags.get(rightmost[0])!.rect;
-    expect(shown.x + shown.w).toBeLessThanOrEqual(BOX.width - right - 16 + 1e-6);
+    // 16 px clear of the panel, less the half pixel the camera may move onto a whole one.
+    expect(shown.x + shown.w).toBeLessThanOrEqual(BOX.width - right - 16 + 0.5);
     // At the fitted scale: only the position changed.
     expect(scaleOf(lastView())).toBeCloseTo(scaleOf(viewFor(null, at)), 9);
     expect(reveal(null, at, { x: tag.x, y: tag.y, w: tag.w, h: tag.h })).not.toBeNull();
