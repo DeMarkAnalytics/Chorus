@@ -100,6 +100,34 @@ describe("a theme in the verified and assigned wakes", () => {
   });
 });
 
+// The server tells the idea's owner about a set of tasks with a `mentioned` wake from "Chorus", so that daemons
+// installed before the feature show it without a change.
+describe("a message from Chorus about a set of tasks", () => {
+  const TEXT =
+    'Set 2 "App" can start: every task in the earlier sets is finished and the recorded PRs are merged.\n' +
+    "Its branch starts from the updated main branch. Find its tasks with chorus_get_unblocked_tasks.\n" +
+    "No PR was recorded for: acme/api. If an earlier set changed one of them, record that PR before you start.";
+  const notice = mk({
+    action: "mentioned", entityType: "idea", entityUuid: "idea-1", entityTitle: "CSV export", message: TEXT,
+    actorType: "system", actorUuid: "system", actorName: "Chorus",
+  });
+
+  it("shows the full text on one line, and takes it for neither a comment nor an approval answer", () => {
+    const prompt = buildPrompt(notice);
+    expect(prompt).toContain(`in idea 'CSV export' (entityType: idea, entityUuid: idea-1, projectUuid: proj-1): ${TEXT.replaceAll("\n", " ")}\n`);
+    expect(prompt).not.toContain("Treat this as a comment");
+    expect(prompt).not.toContain("Approval answer");
+  });
+
+  it("is replaced by a later mention on the same idea when the agent was busy, and the prompt points to the idea's comments", () => {
+    const later = mk({ ...notice, uuid: "n-1", message: 'Alice mentioned you: "hello"', actorType: "user", actorUuid: "user-1", actorName: "Alice" });
+    const prompt = buildBatchPrompt([notice, later]);
+    expect(prompt).not.toContain("can start");
+    expect(prompt).toContain("(2 mentioned events on this idea arrived — showing the newest below");
+    expect(prompt).toContain('use chorus_get_comments (targetType: "idea", targetUuid: "idea-1") to see the conversation');
+  });
+});
+
 describe("conditional sender mention guidance", () => {
   it.each(["user", "agent"])("mentions a %s sender only when they must act, never to acknowledge", (actorType) => {
     const prompt = buildPrompt(mk({ action: "mentioned", actorType }));

@@ -16,6 +16,7 @@ import { startRefresh } from "./refresh";
 import { parseRepository, type RepositoryRefusal } from "./repositories";
 import { isFinished, shownStatus } from "./shown-status";
 import { assertRecordNotInUse } from "@/services/task-set.service";
+import { startIdeaSetRefresh } from "@/services/task-set-notice.service";
 import { branchViews, type TaskBranchView } from "./view.service";
 
 const branchName = z.string().refine(isValidBranchName, "This is not a valid git branch name");
@@ -157,6 +158,7 @@ export async function recordBranch(auth: AuthContext, target: RecordTarget, inpu
   });
 
   publish?.();
+  if (publish) startIdeaSetRefresh(companyUuid, idea.uuid);
   if (row.prNumber !== null) startRefresh(companyUuid, [row.uuid]);
   return (await branchViews(companyUuid, [row]))[0];
 }
@@ -166,6 +168,7 @@ const NO_FACTS = {
   reportedStatus: null, reportedByType: null, reportedByUuid: null, reportedAt: null,
   hostStatus: null, hostReadAt: null, hostCheckedAt: null, hostError: null,
   headSha: null, additions: null, deletions: null, changedFiles: null, mergedAt: null, canMerge: null,
+  closedNotifiedAt: null,
 };
 
 /** Corrects the branch, pull request or status of a record. */
@@ -212,6 +215,7 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
   });
 
   publish();
+  startIdeaSetRefresh(companyUuid, idea.uuid);
   if (row.prNumber !== null) startRefresh(companyUuid, [row.uuid]);
   return (await branchViews(companyUuid, [row]))[0];
 }
@@ -233,6 +237,7 @@ export async function removeBranchRecord(auth: AuthContext, ideaUuid: string, br
     }, stored.tasks);
   });
   publish();
+  startIdeaSetRefresh(companyUuid, idea.uuid);
 }
 
 /** Removes a repository that has no records. */

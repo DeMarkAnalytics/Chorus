@@ -1883,7 +1883,9 @@
       "agent_checkin": "Agent 已成功连接",
       "report_created": "新报告",
       "approval_requested": "请求你做出决定",
-      "pending_digest": "每日待处理摘要"
+      "pending_digest": "每日待处理摘要",
+      "task_set_can_start": "一个任务组可以开始了",
+      "task_set_pr_closed": "某个任务组等待的拉取请求已关闭，未合并"
     },
     "preferences": {
       "title": "通知偏好",

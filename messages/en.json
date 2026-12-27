@@ -1883,7 +1883,9 @@
       "agent_checkin": "Agent connected successfully",
       "report_created": "New report",
       "approval_requested": "Decision requested",
-      "pending_digest": "Daily pending digest"
+      "pending_digest": "Daily pending digest",
+      "task_set_can_start": "A set of tasks can start",
+      "task_set_pr_closed": "A pull request that a set waits for was closed without merging"
     },
     "preferences": {
       "title": "Notification Preferences",

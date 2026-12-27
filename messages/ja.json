@@ -1883,7 +1883,9 @@
       "agent_checkin": "エージェントが正常に接続しました",
       "report_created": "新しいレポート",
       "approval_requested": "判断の依頼",
-      "pending_digest": "毎日の保留中ダイジェスト"
+      "pending_digest": "毎日の保留中ダイジェスト",
+      "task_set_can_start": "タスクのセットを開始できます",
+      "task_set_pr_closed": "セットが待っているプルリクエストがマージされずにクローズされました"
     },
     "preferences": {
       "title": "通知設定",

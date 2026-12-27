@@ -12,6 +12,7 @@ import { directIdeaUuidOfProposal } from "@/services/lineage.service";
 import { ProjectNotFoundError, requireEntityAccess } from "@/services/project-access.service";
 import { EXECUTED_TASK_STATUSES, findStartedTasks, hasTaskStarted, lockResearchProject, type ResearchDb } from "@/services/research-eligibility.service";
 import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
+import { startSetRefresh } from "@/services/task-set-notice.service";
 
 /** A task of an earlier set that isn't finished. */
 export interface AwaitedTask {
@@ -60,9 +61,12 @@ export interface SetState {
 
 interface LoadedSet extends Omit<SetState, "state"> {
   proposalUuid: string;
+  /** null: the idea has no branch of its own, so no set of the proposal waits. */
+  ideaUuid: string | null;
   tasks: AwaitedTask[];
-  recordUuids: string[];
+  records: SetRecord[];
   isDone: boolean;
+  openNotifiedAt: Date | null;
 }
 
 const isAwaited = ({ waitingFor }: Pick<SetState, "waitingFor">) => waitingFor.tasks.length + waitingFor.pullRequests.length > 0;
@@ -72,6 +76,7 @@ interface SetRecord {
   pullRequest: AwaitedPullRequest;
   repositoryUuid: string;
   taskUuids: string[];
+  closedNotifiedAt: Date | null;
 }
 
 /**
@@ -102,6 +107,7 @@ async function recordsOfIdeas(db: ResearchDb, companyUuid: string, projectOfIdea
     result.set(ideaUuid, [...(result.get(ideaUuid) ?? []), {
       repositoryUuid: row.repositoryUuid,
       taskUuids: row.tasks.map(({ taskUuid }) => taskUuid),
+      closedNotifiedAt: row.closedNotifiedAt,
       pullRequest: {
         uuid: row.uuid, projectUuid: projectOfIdea.get(ideaUuid)!, repository: repo, branch: row.branch, number: row.prNumber, url: row.prUrl,
         status: row.prNumber === null ? null : countedStatus(row, { connected: connected.has(hostId) }),
@@ -161,9 +167,11 @@ async function loadSets(db: ResearchDb, companyUuid: string, proposalUuids: stri
       for (const { pullRequest } of awaited) earlier.records.set(pullRequest.uuid, pullRequest);
       return {
         proposalUuid: proposal.uuid,
+        ideaUuid: idea?.ideaUuid ?? null,
         set: { uuid: row.uuid, position: row.position, title: row.title, reason: row.reason },
-        waitingFor, allowed, tasks: ownTasks, recordUuids: ownRecords.map(({ pullRequest }) => pullRequest.uuid),
+        waitingFor, allowed, tasks: ownTasks, records: ownRecords,
         isDone: !unfinished.length && !awaited.length,
+        openNotifiedAt: row.openNotifiedAt,
       };
     });
   });
@@ -175,10 +183,81 @@ export async function evaluateSets(db: ResearchDb, proposalUuid: string): Promis
   if (!proposal) return [];
   const sets = await loadSets(db, proposal.companyUuid, [proposalUuid]);
   const started = await findStartedTasks(db, proposal, sets.flatMap((set) => (set.isDone || isAwaited(set) ? [] : set.tasks)));
-  return sets.map(({ set, waitingFor, allowed, isDone, tasks }) => ({
+  return sets.map((set) => stateOf(set, started));
+}
+
+function stateOf({ set, waitingFor, allowed, isDone, tasks }: LoadedSet, started: Set<string>): SetState {
+  return {
     set, waitingFor, allowed,
     state: isDone ? "done" : isAwaited({ waitingFor }) ? "waiting" : tasks.some(({ uuid }) => started.has(uuid)) ? "in_progress" : "can_start",
-  }));
+  };
+}
+
+// ===== What the messages to the idea's owner are decided from =====
+
+export interface NotifiedSet extends SetState {
+  /** One of its tasks has started. A set that waits again keeps what was said about it then. */
+  hasStarted: boolean;
+  /** When the idea's owner was told that the set can start. */
+  openNotifiedAt: Date | null;
+  /** The repositories in which the set has a pull request on record. */
+  repositoryUuids: string[];
+}
+
+export interface NotifiedSets {
+  companyUuid: string;
+  projectUuid: string;
+  ideaUuid: string;
+  sets: NotifiedSet[];
+  /** The records about which the idea's owner was told that they were closed, and whether each still counts as closed. */
+  toldClosed: { uuid: string; isClosed: boolean }[];
+  /** The closed records of the sets about which nobody was told yet. */
+  untoldClosed: Set<string>;
+}
+
+/** The sets of a proposal as `evaluateSets` gives them, with what was said about them. null when its idea has no branch of its own: no set waits then. */
+export async function loadNotifiedSets(db: ResearchDb, proposalUuid: string): Promise<NotifiedSets | null> {
+  const proposal = await db.proposal.findUnique({ where: { uuid: proposalUuid }, select: { companyUuid: true, projectUuid: true } });
+  if (!proposal) return null;
+  const sets = await loadSets(db, proposal.companyUuid, [proposalUuid]);
+  const ideaUuid = sets[0]?.ideaUuid;
+  if (!ideaUuid) return null;
+  const started = await findStartedTasks(db, proposal, sets.flatMap((set) => (set.isDone ? [] : set.tasks)));
+  const records = new Map(sets.flatMap((set) => set.records).map((record) => [record.pullRequest.uuid, record]));
+  const isClosed = ({ pullRequest }: SetRecord) => pullRequest.status === "closed";
+  return {
+    ...proposal, ideaUuid,
+    sets: sets.map((set) => ({
+      ...stateOf(set, started),
+      hasStarted: set.tasks.some(({ uuid }) => started.has(uuid)),
+      openNotifiedAt: set.openNotifiedAt,
+      repositoryUuids: [...new Set(set.records.filter(({ pullRequest }) => pullRequest.number !== null).map((record) => record.repositoryUuid))],
+    })),
+    toldClosed: [...records.values()].filter((record) => record.closedNotifiedAt).map((record) => ({ uuid: record.pullRequest.uuid, isClosed: isClosed(record) })),
+    untoldClosed: new Set([...records.values()].filter((record) => !record.closedNotifiedAt && isClosed(record)).map(({ pullRequest }) => pullRequest.uuid)),
+  };
+}
+
+/** Serialises what is said about the sets of one proposal. Lock order: project, idea, this lock, task rows. */
+export async function lockSets(tx: ResearchDb, proposalUuid: string): Promise<void> {
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`task-sets:${proposalUuid}`}, 0))`;
+}
+
+/** The proposals of a company with a later set that isn't finished, each with the pull requests that hold back one of its sets. */
+export async function findUnfinishedSets(db: ResearchDb, companyUuid: string): Promise<{ proposalUuid: string; heldBackBy: string[] }[]> {
+  const later = await db.taskSet.findMany({
+    where: { companyUuid, status: "active", position: { gt: 1 } }, select: { proposalUuid: true }, distinct: ["proposalUuid"],
+  });
+  if (!later.length) return [];
+  const sets = await loadSets(db, companyUuid, later.map(({ proposalUuid }) => proposalUuid));
+  const unfinished = new Map<string, Set<string>>();
+  for (const { proposalUuid, ideaUuid, set, isDone, waitingFor } of sets) {
+    if (!ideaUuid || set.position === 1 || isDone) continue;
+    const heldBackBy = unfinished.get(proposalUuid) ?? new Set();
+    for (const { uuid, number } of waitingFor.pullRequests) if (number !== null) heldBackBy.add(uuid);
+    unfinished.set(proposalUuid, heldBackBy);
+  }
+  return [...unfinished].map(([proposalUuid, heldBackBy]) => ({ proposalUuid, heldBackBy: [...heldBackBy] }));
 }
 
 type TaskOfSet = { uuid: string; status: string; projectUuid: string; taskSetUuid: string | null };
@@ -253,6 +332,7 @@ export async function allowSetToStart(auth: AuthContext, setUuid: string, reason
     return { state: (await stateNow())!, publish };
   });
   publish();
+  startSetRefresh(row.proposalUuid);
   return state;
 }
 
@@ -271,7 +351,7 @@ export async function assertRecordNotInUse(tx: ResearchDb, auth: AuthContext, id
   });
   if (!proposals.length) return;
   const sets = await loadSets(tx, companyUuid, proposals.map(({ uuid }) => uuid));
-  const isUsed = sets.some((owner) => owner.recordUuids.includes(recordUuid)
+  const isUsed = sets.some((owner) => owner.records.some(({ pullRequest }) => pullRequest.uuid === recordUuid)
     && sets.some((later) => later.proposalUuid === owner.proposalUuid && later.set.position > owner.set.position && !later.isDone));
   if (!isUsed) return;
   throw new ApiError(

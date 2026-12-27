@@ -84,7 +84,9 @@ function getTypeIcon(action: string) {
       return { Icon: UserCheck, color: "text-primary" }; // terracotta
     case "proposal_approved":
     case "task_verified":
+    case "task_set_can_start":
       return { Icon: CheckCircle2, color: "text-green-600" };
+    case "task_set_pr_closed":
     case "at_job_missed":
     case "proposal_rejected":
     case "task_reopened":

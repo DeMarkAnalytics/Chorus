@@ -21,6 +21,7 @@ import { assertNoOpenRound } from "@/services/question-round-gate";
 import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInstanceOwner, tryLockLiveAgent, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { findWaitingSet, findWaitingTasks, type WaitingSet } from "@/services/task-set.service";
+import { startSetRefresh } from "@/services/task-set-notice.service";
 import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
@@ -1234,6 +1235,7 @@ async function applyTaskUpdate(
   let openItemsPreserved = false;
   let publishForcedStart: (() => void) | undefined;
   let publishRelease: (() => void) | undefined;
+  let statusBefore: string | undefined;
   const publishFixedIdeas: (() => void)[] = [];
   const task = await prisma.$transaction(async (tx) => {
     const anchor = locks
@@ -1342,6 +1344,7 @@ async function applyTaskUpdate(
         }
       }
       if (current) previous = { projectUuid: anchor.projectUuid, status: current.status };
+      statusBefore = current?.status;
       const waiting = current && EXECUTED_TASK_STATUSES.includes(status) ? await findWaitingSet(tx, current) : null;
       if (status === "to_verify" && current && current.status !== "to_verify" && !waiting) {
         await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
@@ -1464,6 +1467,11 @@ async function applyTaskUpdate(
   publishForcedStart?.();
   publishRelease?.();
   for (const publish of publishFixedIdeas) publish();
+  // A later set can start when the last task before it is finished, and waits again when one is reopened.
+  if (task.taskSetUuid && task.proposalUuid && statusBefore !== undefined
+      && FINISHED_TASK_STATUSES.includes(statusBefore) !== FINISHED_TASK_STATUSES.includes(task.status)) {
+    startSetRefresh(task.proposalUuid);
+  }
 
   // Process new @mentions in description (append-only: only new mentions)
   if (data.description !== undefined && actorContext && data.description) {
@@ -1667,6 +1675,8 @@ export async function deleteTask(uuid: string) {
   });
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: task.uuid, action: "deleted" });
   publishFixedIdeas();
+  // The later sets no longer wait for a deleted task.
+  if (task.taskSetUuid && task.proposalUuid) startSetRefresh(task.proposalUuid);
   return task;
 }
 
