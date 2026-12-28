@@ -50,6 +50,14 @@ const eslintConfig = [
       "no-console": "off",
     },
   },
+  {
+    // The Helm chart's Node scripts are plain CommonJS files that run as they
+    // are, so `require` is how they load modules. Everything else still applies.
+    files: ["deploy/helm/**/*.cjs"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
 ];
 
 export default eslintConfig;
