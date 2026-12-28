@@ -382,6 +382,7 @@
   "activity": {
     "taskCreated": "{actor} 创建了此任务",
     "taskAssigned": "{actor} 被分配到此任务",
+    "taskAssignedBy": "{actor} 分配了此任务",
     "taskClaimed": "{actor} 认领了此任务",
     "taskStarted": "{actor} 开始处理此任务",
     "taskSubmitted": "{actor} 提交了此任务待审核",

@@ -7,9 +7,9 @@ export interface ActivityText {
   color: string;
 }
 
-/** What happened, by stored action code. The Activity page and "Recent activity" on the Overview page both read it. */
 const DEFAULT_ACTION_COLOR = "text-[#1976D2] dark:text-[#5AA9F0]";
 
+/** Shared labels for stored actions on Activity and Overview. */
 export const ACTIVITY_ACTIONS = {
   created: { i18nKey: "activity.actionCreated", color: "text-[#5A9E6F] dark:text-[#6FD19A]" },
   updated: { i18nKey: "activity.actionUpdated", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
@@ -106,4 +106,11 @@ export function activityAction(action: string): ActivityText {
 /** The kind of item, shown after the action, whose text can end in "on" or "for". */
 export function activityEntity(targetType: string): ActivityText {
   return ACTIVITY_ENTITIES[targetType] ?? ACTIVITY_ENTITIES.project;
+}
+
+export function activityActorName(
+  activity: { actorType: string; actorName: string },
+  t: (key: "common.system") => string,
+): string {
+  return activity.actorType === "system" ? t("common.system") : activity.actorName;
 }

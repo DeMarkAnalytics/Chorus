@@ -382,6 +382,7 @@
   "activity": {
     "taskCreated": "{actor}がこの課題を作成しました",
     "taskAssigned": "{actor}がこの課題に割り当てられました",
+    "taskAssignedBy": "{actor}がこの課題を割り当てました",
     "taskClaimed": "{actor}がこの課題を担当しました",
     "taskStarted": "{actor}がこの課題の作業を開始しました",
     "taskSubmitted": "{actor}がこの課題をレビューに提出しました",

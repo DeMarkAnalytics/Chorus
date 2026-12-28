@@ -226,9 +226,8 @@ export async function createActivity(params: ActivityCreateParams) {
   return activity;
 }
 
-// Create an Activity inside the caller's transaction, so the audited change and
-// its audit row commit (or roll back) together. Call publish() AFTER the
-// transaction commits — listeners read through the global client.
+// Store the audit row in the caller's transaction. Call publish() after commit
+// so listeners see the row through the global client.
 export async function createActivityInTx(tx: ActivityDb, params: ActivityCreateParams) {
   const activity = await insertActivity(tx, buildActivityWrite(params));
   return { activity, publish: () => publishActivity(params, activity.uuid) };

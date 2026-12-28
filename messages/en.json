@@ -382,6 +382,7 @@
   "activity": {
     "taskCreated": "{actor} created this task",
     "taskAssigned": "{actor} was assigned to this task",
+    "taskAssignedBy": "{actor} assigned this task",
     "taskClaimed": "{actor} claimed this task",
     "taskStarted": "{actor} started working on this task",
     "taskSubmitted": "{actor} submitted this task for review",
