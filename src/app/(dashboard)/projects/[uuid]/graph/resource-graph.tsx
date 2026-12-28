@@ -215,6 +215,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // reacts to a change by centering. (The canvas centering itself is wired in a
   // sibling task; here we only own + pass the signal.)
   const [centerNodeId, setCenterNodeId] = useState<string | null>(null);
+  const searchCenterTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Control-panel collapse (D5, q6=a). On a narrow viewport the top-right card
   // (search + type filter + expand-all) would overlay the canvas — which now
@@ -227,6 +228,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // its cursor/camera reset only on the trailing edge (search just ended), not
   // on every keystroke.
   const wasSearchingRef = useRef(false);
+  const lastSearchReveal = useRef<{ query: string; visible: VisibleTypes } | null>(null);
 
   // Track the most recent in-flight fetch so a slower stale response can't
   // overwrite a fresher one. Each call bumps the token; only the call that
@@ -305,6 +307,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     setCurrentMatchIndex(0);
     setCenterNodeId(null);
     wasSearchingRef.current = false;
+    lastSearchReveal.current = null;
     void reloadGraph();
     return () => {
       abortRef.current?.abort();
@@ -369,6 +372,8 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
       }
     }
     setClosed({ ideas, proposals });
+    if (searchCenterTimer.current !== null) clearTimeout(searchCenterTimer.current);
+    setCenterNodeId(null);
     setFitRequest((request) => request + 1);
   }, [anyClosed, graph]);
 
@@ -442,7 +447,13 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   currentMatchIndexRef.current = currentMatchIndex;
 
   useEffect(() => {
-    if (!chains || !matchIds?.size) return;
+    if (!chains) return;
+    // Only a new search or type filter can reveal closed hubs. Incoming data
+    // can change the matches without cancelling a manual closure.
+    const query = searchQuery.trim().toLowerCase();
+    if (lastSearchReveal.current?.query === query && lastSearchReveal.current.visible === visible) return;
+    lastSearchReveal.current = { query, visible };
+    if (!matchIds?.size) return;
     setClosed((previous) => {
       const { ideaUuids, proposalUuids } = expandAncestorsForMatches(
         chains, matchIds, previous.ideas, previous.proposals,
@@ -453,7 +464,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
         proposals: new Set([...previous.proposals].filter((id) => !proposalUuids.has(id))),
       };
     });
-  }, [chains, matchIds]);
+  }, [chains, matchIds, searchQuery, visible]);
 
   // Sticky expand on search-clear (Q3=a, D6). Search auto-expansion is add-only
   // (the effect above never removes a hub), and clearing a search now KEEPS
@@ -489,8 +500,9 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // than snapping the camera back to #0 (avoids a camera/ring desync).
   // Highlight/dim + count update immediately (above); only the camera move waits.
   useEffect(() => {
-    if (matchIds === null) return; // not searching
+    if (!isSearching) return;
     const handle = setTimeout(() => {
+      searchCenterTimer.current = null;
       const list = orderedMatchIdsRef.current;
       if (list.length === 0) {
         setCenterNodeId(null);
@@ -501,8 +513,12 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
         list.length;
       setCenterNodeId(list[idx]);
     }, 200);
-    return () => clearTimeout(handle);
-  }, [searchQuery, matchIds]);
+    searchCenterTimer.current = handle;
+    return () => {
+      clearTimeout(handle);
+      searchCenterTimer.current = null;
+    };
+  }, [searchQuery, isSearching, visible]);
 
   // Step the current-match cursor by ±1 with wrap-around, and signal the
   // renderers to bring the new current match into view. Reads latest via refs.

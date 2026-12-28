@@ -245,6 +245,12 @@ const SCALE_MAX = 2.5;
 // deltas) zooms, and panning is via drag — the wheel never pans. No device
 // inference. A ctrlKey wheel (pinch / Ctrl-⌘) uses the finer pinch sensitivity;
 // a plain notch uses the mouse-notch feel.
+function boundedZoom(current: number, factor: number, minimum: number) {
+  // A filter can raise the floor while the view stays at its previous scale.
+  // In that case, a zoom-out stops at the current scale.
+  return Math.min(SCALE_MAX, Math.max(Math.min(current, minimum), current * factor));
+}
+
 const ZOOM_WHEEL_SENSITIVITY = 0.0015; // mouse-notch zoom feel
 const ZOOM_PINCH_SENSITIVITY = 0.01; // pinch/ctrl+wheel deltas are fine pixels — a larger factor keeps them responsive without over-zooming
 
@@ -276,10 +282,7 @@ export function pinchTransform(
   live: { midpoint: { x: number; y: number }; dist: number },
   minScale = SCALE_MIN,
 ): ViewTransform {
-  const nextScale = Math.min(
-    SCALE_MAX,
-    Math.max(minScale, start.view.scale * (live.dist / start.dist)),
-  );
+  const nextScale = boundedZoom(start.view.scale, live.dist / start.dist, minScale);
   // Graph point under the START midpoint — kept under the LIVE midpoint so the
   // pan-follow is folded into the anchor math (no separate translation term).
   const gx = (start.midpoint.x - start.view.tx) / start.view.scale;
@@ -1219,10 +1222,7 @@ export function MindMapCanvas({
   const zoomAround = useCallback(
     (scaleFactor: number, sx: number, sy: number) => {
       const v = viewRef.current;
-      const nextScale = Math.min(
-        SCALE_MAX,
-        Math.max(minScale, v.scale * scaleFactor),
-      );
+      const nextScale = boundedZoom(v.scale, scaleFactor, minScale);
       const gx = (sx - v.tx) / v.scale;
       const gy = (sy - v.ty) / v.scale;
       viewRef.current = {
@@ -1492,18 +1492,6 @@ function paintNode(
   const left = center.x - CARD_W / 2;
   const top = center.y - CARD_H / 2;
 
-  if (opts.simplified) {
-    ctx.fillStyle = color;
-    ctx.fillRect(left, top, CARD_W, CARD_H);
-    if (isSelected || isCurrentMatch) {
-      ctx.strokeStyle = isCurrentMatch ? CURRENT_MATCH_RING_COLOR : surface.title;
-      ctx.lineWidth = 4;
-      ctx.strokeRect(left, top, CARD_W, CARD_H);
-    }
-    ctx.restore();
-    return;
-  }
-
   // Presence ring (view = dashed, mutate = solid) — same convention as
   // PresenceIndicator. Painted first so the card sits on top of its glow.
   //
@@ -1552,6 +1540,18 @@ function paintNode(
     ctx.textBaseline = "middle";
     ctx.fillText(label, pillX + padX, pillY + pillH / 2 + 0.5);
     ctx.restore();
+  }
+
+  if (opts.simplified) {
+    ctx.fillStyle = color;
+    ctx.fillRect(left, top, CARD_W, CARD_H);
+    if (isSelected || isCurrentMatch) {
+      ctx.strokeStyle = isCurrentMatch ? CURRENT_MATCH_RING_COLOR : surface.title;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(left, top, CARD_W, CARD_H);
+    }
+    ctx.restore();
+    return;
   }
 
   // Soft type-colored glow behind the card on hover/selection.
@@ -1848,10 +1848,7 @@ function paintLinks(ctx: CanvasRenderingContext2D, opts: PaintLinksOpts) {
       const inFocus = !focusLineage || (focusLineage.has(source) && focusLineage.has(target));
       ctx.strokeStyle = inFocus ? base : hexWithAlpha(base, 0.35);
       ctx.lineWidth = Math.max(minWidth, focusId && (source === focusId || target === focusId) ? 2.4 : 1.5);
-      drawElbow(ctx, a, b);
-      ctx.stroke();
-      const tip = { x: b.x - CARD_W / 2, y: b.y };
-      drawArrowHead(ctx, { x: (a.x + b.x) / 2, y: tip.y }, tip, ctx.strokeStyle as string);
+      drawSolidLink(ctx, a, b, ctx.strokeStyle as string);
     }
     ctx.restore();
   }
@@ -1861,22 +1858,20 @@ function paintLinks(ctx: CanvasRenderingContext2D, opts: PaintLinksOpts) {
 // Geometry helpers
 // ============================================================================
 
-// Solid tree connector: leaves the right edge of the source card and enters the
-// left edge of the target card with a horizontal bezier elbow (left → right
-// mind-map). Falls back to a plain curve if the target is to the left.
-function drawElbow(
-  ctx: CanvasRenderingContext2D,
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-) {
-  const sx = a.x + CARD_W / 2;
-  const sy = a.y;
-  const tx = b.x - CARD_W / 2;
-  const ty = b.y;
-  const midX = sx + (tx - sx) / 2;
+// Leave and enter through the facing sides when there is room between
+// columns. Connect on the right when the cards overlap horizontally.
+function drawSolidLink(ctx: CanvasRenderingContext2D, a: Point, b: Point, color: string) {
+  const delta = b.x - a.x;
+  const startX = a.x + (delta < -CARD_W ? -1 : 1) * CARD_W / 2;
+  const tip = { x: b.x + (delta > CARD_W ? -1 : 1) * CARD_W / 2, y: b.y };
+  const controlX = Math.abs(delta) > CARD_W
+    ? (startX + tip.x) / 2
+    : Math.max(startX, tip.x) + 36;
   ctx.beginPath();
-  ctx.moveTo(sx, sy);
-  ctx.bezierCurveTo(midX, sy, midX, ty, tx, ty);
+  ctx.moveTo(startX, a.y);
+  ctx.bezierCurveTo(controlX, a.y, controlX, tip.y, tip.x, tip.y);
+  ctx.stroke();
+  drawArrowHead(ctx, { x: controlX, y: tip.y }, tip, color);
 }
 
 // Paint a lucide icon (stroke-based, 24×24 viewBox) into a square chip via
@@ -1909,8 +1904,7 @@ function paintLucideIcon(
   ctx.restore();
 }
 
-// Dashed overlay connector: a center-to-center quadratic curve, bowed so it
-// reads as separate from the straight tree elbows.
+// Draw an arrowhead at the target border along the connector’s incoming angle.
 function drawArrowHead(
   ctx: CanvasRenderingContext2D,
   a: { x: number; y: number },
@@ -1992,17 +1986,7 @@ function hasActivePresence(
   return false;
 }
 
-// --- Camera fit -------------------------------------------------------------
-//
-// One-time: frame the whole forest with a small margin, centered. Writes into
-// the shared viewRef. Never called again on expand/collapse (Tech Design:
-// "do not auto-refit").
-/**
- * The view transform that frames the WHOLE tree in `dims` (the one-time
- * first-load fit, and the double-tap reset target). Pure — returns the
- * transform or null when the layout is empty — so the double-tap toggle can
- * read the fit transform without mutating the view.
- */
+/** Calculate the centered view for the complete graph with a viewport margin. */
 export function fitTransformFor(
   layout: ReturnType<typeof computeTreeLayout>,
   dims: { width: number; height: number },

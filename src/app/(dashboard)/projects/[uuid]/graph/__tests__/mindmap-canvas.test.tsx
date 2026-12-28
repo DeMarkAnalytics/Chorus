@@ -24,12 +24,12 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, fireEvent, act, waitFor, screen } from "@testing-library/react";
 import { buildResourceGraphChains } from "@/lib/resource-graph-chains";
 import { computeTreeLayout } from "@/lib/resource-graph-tree-layout";
+import type { PresenceEntry } from "@/hooks/use-presence";
 import type { AgentPresenceValue, ActiveIdeaSession } from "@/contexts/agent-presence-context";
 
-// usePresence: the canvas calls getPresence per node; stub to an empty array so
-// the presence ring branch is inert and the steady-repaint loop short-circuits.
+const presenceEntries = new Map<string, PresenceEntry[]>();
 vi.mock("@/hooks/use-presence", () => ({
-  usePresence: () => ({ getPresence: () => [] }),
+  usePresence: () => ({ getPresence: (_type: string, id: string) => presenceEntries.get(id) ?? [] }),
 }));
 
 const agentPresence = vi.hoisted(() => ({
@@ -60,6 +60,8 @@ class StubResizeObserver {
 }
 
 const paintedAlpha = new Map<string, number>();
+const paintedCurves: number[][] = [];
+const paintedDashes: number[][] = [];
 
 function stubCanvas2D(): CanvasRenderingContext2D {
   // Every method the painter calls — record nothing, return reasonable values
@@ -77,7 +79,7 @@ function stubCanvas2D(): CanvasRenderingContext2D {
     beginPath: () => {},
     moveTo: () => {},
     lineTo: () => {},
-    bezierCurveTo: () => {},
+    bezierCurveTo: (...points: number[]) => { paintedCurves.push(points); },
     quadraticCurveTo: () => {},
     arcTo: () => {},
     closePath: () => {},
@@ -88,7 +90,7 @@ function stubCanvas2D(): CanvasRenderingContext2D {
     arc: () => {},
     fillText: (text: string) => { paintedAlpha.set(text, ctx.globalAlpha); },
     measureText: (text: string) => ({ width: text.length * 6 }) as TextMetrics,
-    setLineDash: () => {},
+    setLineDash: (pattern: number[]) => { paintedDashes.push(pattern); },
     clearRect: () => {},
     drawImage: () => {},
     fillStyle: "",
@@ -109,6 +111,9 @@ function stubCanvas2D(): CanvasRenderingContext2D {
 beforeEach(() => {
   tCalls.length = 0;
   paintedAlpha.clear();
+  paintedCurves.length = 0;
+  paintedDashes.length = 0;
+  presenceEntries.clear();
   vi.restoreAllMocks();
   agentPresence.value = null;
 
@@ -473,4 +478,42 @@ it("fits every card even when the view requires a scale below 20 percent", () =>
     expect((y - 23) * view.scale + view.ty).toBeGreaterThanOrEqual(0);
     expect((y + 23) * view.scale + view.ty).toBeLessThanOrEqual(dims.height);
   }
+});
+
+it("curves a secondary same-column source outside the cards", async () => {
+  const nodes: ForceNode[] = [
+    { id: "parent", type: "idea", title: "Trail" },
+    { id: "source", type: "idea", title: "Fork", parentId: "parent" },
+    { id: "target", type: "proposal", title: "Map", parentId: "parent" },
+  ];
+  const layout = computeTreeLayout(nodes);
+  const { x, y } = layout.positions.get("target")!;
+  render(<MindMapCanvas
+    nodes={nodes}
+    links={[{ source: "source", target: "target", kind: "derive" }]}
+    layout={layout}
+    selectedId={null}
+    onNodeClick={vi.fn()}
+  />);
+
+  await waitFor(() => {
+    const curve = paintedCurves.find((points) => points[5] === y);
+    expect(curve?.[4]).toBe(x + 100);
+    expect(curve?.[2]).toBeGreaterThan(x + 100);
+  });
+});
+
+it("keeps agent presence visible on plain blocks at low zoom", async () => {
+  presenceEntries.set("idea-0", [{
+    agentUuid: "worker-1", agentName: "River", action: "view", timestamp: Date.now(),
+  }]);
+  const nodes: ForceNode[] = Array.from({ length: 32 }, (_, index) => ({
+    id: `idea-${index}`, type: "idea", title: `Trail ${index}`,
+  }));
+  const layout = computeTreeLayout(nodes);
+  expect(fitTransformFor(layout, { width: 800, height: 600 })!.scale).toBeLessThan(0.4);
+  render(<MindMapCanvas nodes={nodes} links={[]} layout={layout} selectedId={null} onNodeClick={vi.fn()} />);
+  await waitFor(() => expect(paintedDashes).toContainEqual([5, 4]));
+  expect(paintedAlpha.has("River")).toBe(true);
+  expect(paintedAlpha.has("Trail 0")).toBe(false);
 });

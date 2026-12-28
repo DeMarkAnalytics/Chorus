@@ -82,11 +82,11 @@ expand affordance. Child ideas SHALL stay visible when their parent idea closes.
 
 ### Requirement: Type-based node styling and entity-type filtering
 
-Each node SHALL encode its entity type by color and icon and a type label, and SHALL display a status indicator drawn from the node's status value. The status indicator SHALL show: for an Idea, Proposal, or Task, a label and color reflecting the entity's status; for a Document, a label and color reflecting its document type. The status indicator's labels and colors SHALL reuse the application's existing status/type vocabulary (the idea tracker's pipeline-status labels and colors for Ideas; the established proposal, task, and document-type labels and colors for the others) so a node reads consistently with the rest of the app. The status indicator SHALL be placed so it does not overflow the card or obscure the node's title (a long label may be truncated). The graph SHALL provide a filter that toggles the visibility of each of the four entity types.
+Every node SHALL encode its entity type by color. At 40% zoom and above, the node SHALL also display its type icon and label and a status indicator drawn from the node's status value. The status indicator SHALL show: for an Idea, Proposal, or Task, a label and color reflecting the entity's status; for a Document, a label and color reflecting its document type. The status indicator's labels and colors SHALL reuse the application's existing status/type vocabulary (the idea tracker's pipeline-status labels and colors for Ideas; the established proposal, task, and document-type labels and colors for the others) so a node reads consistently with the rest of the app. The status indicator SHALL be placed so it does not overflow the card or obscure the node's title (a long label may be truncated). The graph SHALL provide a filter that toggles the visibility of each of the four entity types.
 
 #### Scenario: Node shows type and status
 
-- **WHEN** the graph renders a node
+- **WHEN** the graph renders a node at 40% zoom or above
 - **THEN** the node shows a type-specific color, icon, and label, plus a status indicator whose label and color reflect the entity's status (or, for a Document, its document type)
 
 #### Scenario: Status indicator updates live on entity change
@@ -156,10 +156,15 @@ Clicking a node SHALL open its detail view. An Idea node SHALL open the existing
 - **WHEN** a user clicks an Idea node
 - **THEN** the existing Idea detail panel opens for that idea while the graph stays mounted
 
-#### Scenario: Clicking a Proposal node opens the Proposal tab
+#### Scenario: Clicking a Proposal with a project-local source idea
 
-- **WHEN** a user clicks a Proposal node
-- **THEN** the idea tracker opens focused on the Proposal tab for that proposal's source idea
+- **WHEN** a user clicks a Proposal that has a project-local source idea
+- **THEN** the idea tracker opens focused on that source idea’s Proposal tab
+
+#### Scenario: Clicking a Proposal without a project-local source idea
+
+- **WHEN** a user clicks a Proposal that has no project-local source idea
+- **THEN** the proposal page opens
 
 #### Scenario: Clicking a Task node opens the Task panel
 
@@ -182,8 +187,10 @@ The toolbar SHALL offer Expand all when anything is closed and Collapse all
 when everything is open.
 
 The camera SHALL support pointer and touch pan and zoom. The minimum scale
-SHALL be the smaller of 20% and the fit scale. Below 40%, cards SHALL render as
-plain blocks in their type colors, and lines SHALL stay at least 1 px wide in
+SHALL be the smaller of 20% and the fit scale. If the layout changes while the camera is below its new minimum,
+Zoom out SHALL preserve the current scale. Below 40%, cards SHALL render as
+plain blocks in their type colors, with agent presence still shown around
+active cards. Lines SHALL stay at least 1 px wide in
 screen space. A double-tap zoom-in SHALL reach at least 40%.
 
 #### Scenario: Several source ideas

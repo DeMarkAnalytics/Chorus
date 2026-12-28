@@ -95,7 +95,7 @@ interface ForestDatum {
 export function computeTreeLayout(nodes: readonly TreeLayoutNode[]): TreeLayoutResult {
   const ids = new Set(nodes.map(({ id }) => id));
   const orderedNodes = [...nodes].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  // --- 2. Build the forest (children indexed by parent, input order kept) ---
+  // Index children by their resolved parent.
   const childrenByParent = new Map<string, TreeLayoutNode[]>();
   const treeParentById = new Map<string, string>();
   const rootNodes: TreeLayoutNode[] = [];

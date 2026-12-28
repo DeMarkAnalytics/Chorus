@@ -275,3 +275,24 @@ describe("MindMapCanvas — on-screen zoom / fit control cluster (Q4=a)", () => 
     expect(setTransformScales.at(-1)!).toBeCloseTo(scaleAfterFit, 5);
   });
 });
+
+it("does not zoom in when Zoom out is used after the visible layout shrinks", () => {
+  const manyIdeas: ForceNode[] = Array.from({ length: 60 }, (_, index) => ({
+    id: `idea-${index}`, type: "idea", title: "Trail",
+  }));
+  const onNodeClick = vi.fn();
+  const view = render(<MindMapCanvas nodes={manyIdeas} links={[]} selectedId={null} onNodeClick={onNodeClick} />);
+  act(() => { vi.advanceTimersByTime(350); });
+  const fitScale = setTransformScales.at(-1)!;
+  expect(fitScale).toBeLessThan(0.2);
+
+  view.rerender(<MindMapCanvas nodes={manyIdeas.slice(0, 1)} links={[]} selectedId={null} onNodeClick={onNodeClick} />);
+  act(() => { vi.advanceTimersByTime(350); });
+  expect(setTransformScales.at(-1)!).toBeCloseTo(fitScale);
+
+  act(() => {
+    fireEvent.click(view.getByTestId("graph-zoom-out"));
+    vi.advanceTimersByTime(50);
+  });
+  expect(setTransformScales.at(-1)!).toBeCloseTo(fitScale);
+});
