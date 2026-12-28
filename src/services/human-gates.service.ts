@@ -43,7 +43,7 @@ const approvalSelect = {
 type Item = HumanGate["item"];
 type Recipient = HumanGate["waitingFor"][number];
 type Assignment = { assigneeType: string | null; assigneeUuid: string | null };
-type GateDraft = Omit<HumanGate, "waitingFor"> & { recipients: Addressee[] };
+type GateDraft = Omit<HumanGate, "waitingFor" | "questionCount"> & { recipients: Addressee[] };
 
 function assigneeAgent(row: Assignment, instances: ReadonlyMap<string, string>): string | undefined {
   if (!row.assigneeUuid) return undefined;
@@ -223,7 +223,7 @@ export async function getHumanGates(
         companyUuid, status: "pending_answers",
         OR: [onGivenTasks, { createdByType: "agent", createdByUuid: agentUuid }],
       },
-      select: { ...questionSelect, _count: { select: { questions: { where: { answeredAt: null } } } } },
+      select: questionSelect,
     }),
     prisma.approvalRequest.findMany({
       where: { companyUuid, status: "open", OR: [onGivenTasks, { createdByUuid: agentUuid }] },
@@ -329,11 +329,11 @@ export async function getHumanGates(
   const drafts: GateDraft[] = [];
   const taskStatus = new Map(tasks.map((t) => [t.uuid, t.status]));
   function add(
-    kind: HumanGateKind, uuid: string, { type, projectUuid, title, uuid: itemUuid }: Item, since: Date, recipients: Addressee[], questionCount: number | null = null,
+    kind: HumanGateKind, uuid: string, { type, projectUuid, title, uuid: itemUuid }: Item, since: Date, recipients: Addressee[],
   ) {
     drafts.push({
       kind, uuid, item: { type, uuid: itemUuid, projectUuid, title },
-      since: since.toISOString(), recipients, questionCount,
+      since: since.toISOString(), recipients,
       holdsStart: type === "task" && holdsTaskStart(taskByUuid.get(itemUuid)?.status ?? taskStatus.get(itemUuid), kind),
     });
   }
@@ -347,7 +347,7 @@ export async function getHumanGates(
       round.addressees, round.createdByType === "agent" ? round.createdByUuid : undefined,
       task && assigneeAgent(task, instances),
     );
-    if (recipients) add("questions", round.uuid, item, round.createdAt, recipients, round._count.questions);
+    if (recipients) add("questions", round.uuid, item, round.createdAt, recipients);
   }
   for (const request of approvals) {
     const target = approvalTargets.get(approvalTargetKey(request));
@@ -357,7 +357,20 @@ export async function getHumanGates(
     }, request.createdAt, readAddressees(request.addressees).filter((a) => a.type === "user"));
   }
 
-  const openMentions = await unresolvedHumanMentions(companyUuid, mentions, targets, ideaByUuid);
+  const countRounds = [
+    ...drafts.filter((draft) => draft.kind === "questions" && options.visibleItemTypes?.has(draft.item.type) !== false)
+      .map((draft) => draft.uuid),
+    ...(options.visibleItemTypes?.has("idea") === false ? [] : latestIdeaRoundUuids),
+  ];
+  const [openMentions, unanswered] = await Promise.all([
+    unresolvedHumanMentions(companyUuid, mentions, targets, ideaByUuid),
+    countRounds.length ? prisma.question.groupBy({
+      by: ["roundUuid"],
+      where: { roundUuid: { in: countRounds }, answeredAt: null },
+      _count: { _all: true },
+    }) : [],
+  ]);
+  const unansweredByRound = new Map(unanswered.map((round) => [round.roundUuid, round._count._all]));
 
   const userUuids = new Set(drafts.flatMap((draft) => draft.kind === "approval_request"
     ? []
@@ -393,7 +406,7 @@ export async function getHumanGates(
     if (!latestIdeaRoundUuids.has(round.uuid) || isSelfOnlyQuestionAddressees(round.addressees)) continue;
     const item = targets.get(approvalTargetKey(round));
     if (!item || item.status === "closed") continue;
-    add("questions", round.uuid, item, round.createdAt, asUsers(ideaRequesterUuids(item.uuid, lookups)), round._count.questions);
+    add("questions", round.uuid, item, round.createdAt, asUsers(ideaRequesterUuids(item.uuid, lookups)));
   }
   const submittedAt = submissionTimes(activities);
   for (const proposal of proposals) {
@@ -417,7 +430,11 @@ export async function getHumanGates(
         return person ? [[`${a.type}:${a.uuid}`, person] as const] : [];
       })).values()];
     if (!waitingFor.length && owner && draft.kind !== "approval_request" && draft.kind !== "verification") waitingFor.push(owner);
-    gates.push({ ...draft, waitingFor });
+    gates.push({
+      ...draft,
+      waitingFor,
+      questionCount: draft.kind === "questions" ? unansweredByRound.get(draft.uuid) ?? 0 : null,
+    });
     const key = `${draft.item.type}:${draft.item.uuid}`;
     const usersForItem = occupied.get(key) ?? new Set<string>();
     for (const recipient of waitingFor) if (recipient.type === "user") usersForItem.add(recipient.uuid);

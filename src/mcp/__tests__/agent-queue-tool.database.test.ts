@@ -318,6 +318,10 @@ describe("chorus_get_my_queue", () => {
     expect(restricted.nextUp[0].ready).toBe(false);
     expect(direct).toMatchObject({ kind: "dependency", task: { uuid: review, state: "waits_for_review" } });
     expect(direct).not.toHaveProperty("task.reviewers");
+    expect(nested).toMatchObject({
+      kind: "dependency", task: { uuid: intermediate, state: "waiting" },
+      clearFirst: [{ uuid: review, state: "waits_for_review" }],
+    });
     expect(nested).not.toHaveProperty("clearFirst.0.reviewers");
   });
 
@@ -496,10 +500,23 @@ describe("chorus_get_my_queue", () => {
     expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_COLLECTION_JSON_BYTES);
     expect(queue.nextUp.map((entry: AgentQueue["nextUp"][number]) => entry.taskUuid)).toEqual([blocked, ready]);
     const task = queue.nextUp[0].blockers[0].task;
-    expect(task.reviewers.length).toBeGreaterThan(0);
+    expect(task.reviewers).toHaveLength(32);
     expect(task.reviewersLeftOut).toBeGreaterThan(0);
     expect(task.reviewers.length + task.reviewersLeftOut).toBe(reviewers.length);
     expect(task.reviewers[0].name).toBe(`${"界".repeat(61)}...`);
+
+    // Reusing one large reviewer list across many queue entries must still keep the ready task in the response.
+    const moreBlocked = await Promise.all(Array.from({ length: 10 }, (_, i) => newTask(`Also blocked ${i}`, { priority: "high" })));
+    await db.taskDependency.createMany({ data: moreBlocked.map((taskUuid) => ({ taskUuid, dependsOnUuid: review })) });
+    const trimmed = await call(worker);
+    expect(Buffer.byteLength(trimmed.text)).toBeLessThanOrEqual(MAX_COLLECTION_JSON_BYTES);
+    const trimmedNextUp: Array<{ taskUuid: string; blockers: Array<{ task: typeof task }> }> = JSON.parse(trimmed.text).nextUp;
+    expect(trimmedNextUp.map((entry) => entry.taskUuid).sort()).toEqual([blocked, ...moreBlocked, ready].sort());
+    for (const entry of trimmedNextUp.filter((entry) => entry.taskUuid !== ready)) {
+      const { reviewers: kept, reviewersLeftOut } = entry.blockers[0].task;
+      expect(kept.length).toBeLessThan(32);
+      expect(kept.length + reviewersLeftOut).toBe(reviewers.length);
+    }
   });
 
   it("keeps queue entries when agent and recipient names and many flag reasons are long", async () => {

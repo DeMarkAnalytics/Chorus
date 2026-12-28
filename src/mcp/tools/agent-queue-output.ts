@@ -6,19 +6,23 @@ import { MAX_COLLECTION_JSON_BYTES, serializeBoundedGroups, truncateCodePoints, 
 
 const TASK_GROUPS = ["nextUp", "inProgress", "now"] as const;
 const MAX_STANDALONE_RECIPIENTS = 32;
+const MAX_BLOCKING_TASK_REVIEWERS = 32;
+const OVER_BUDGET = Symbol("queue payload over budget");
 
 const shortenName = <T extends { name: string }>(actor: T): T =>
   ({ ...actor, name: truncateCodePoints(actor.name, 64) });
 
 function shortenBlockingTask(task: BlockingTask | HiddenTaskLink) {
-  return "title" in task
-    ? {
-      ...task,
-      title: truncateSummaryText(task.title),
-      assignee: task.assignee && shortenName(task.assignee),
-      ...(task.reviewers && { reviewers: task.reviewers.map(shortenName) }),
-    }
-    : task;
+  if (!("title" in task)) return task;
+  const reviewers = task.reviewers?.slice(0, MAX_BLOCKING_TASK_REVIEWERS).map(shortenName);
+  const reviewersLeftOut = (task.reviewers?.length ?? 0) - (reviewers?.length ?? 0);
+  return {
+    ...task,
+    title: truncateSummaryText(task.title),
+    assignee: task.assignee && shortenName(task.assignee),
+    ...(reviewers && { reviewers }),
+    ...(reviewersLeftOut > 0 && { reviewersLeftOut }),
+  };
 }
 
 function shortenGate(gate: HumanGate, maxRecipients = gate.waitingFor.length) {
@@ -71,7 +75,11 @@ function shortenEntry<T extends QueueEntry>(entry: T): OutputEntry<T> {
 
 function trimReviewers(task: ReturnType<typeof shortenBlockingTask>, limit: number) {
   if (!("title" in task) || !task.reviewers || task.reviewers.length <= limit) return task;
-  return { ...task, reviewers: task.reviewers.slice(0, limit), reviewersLeftOut: task.reviewers.length - limit };
+  return {
+    ...task,
+    reviewers: task.reviewers.slice(0, limit),
+    reviewersLeftOut: (task.reviewersLeftOut ?? 0) + task.reviewers.length - limit,
+  };
 }
 
 function trimEntry<T extends OutputEntry<QueueEntry>>(entry: T, limit: number): T {
@@ -92,6 +100,24 @@ function trimEntry<T extends OutputEntry<QueueEntry>>(entry: T, limit: number): 
   return { ...entry, blockers, ...(leftOut > 0 && { blockersLeftOut: leftOut }) };
 }
 
+/** Stop once even the unescaped contents exceed the budget. Check exact JSON bytes for payloads that might fit. */
+function serializeIfFits(value: object): string | null {
+  let minimumBytes = 0;
+  try {
+    const text = JSON.stringify(value, function (key, item: unknown) {
+      if (item === undefined) return item;
+      if (!Array.isArray(this)) minimumBytes += Buffer.byteLength(key);
+      minimumBytes += typeof item === "string" ? Buffer.byteLength(item) : 1;
+      if (minimumBytes > MAX_COLLECTION_JSON_BYTES) throw OVER_BUDGET;
+      return item;
+    }, 2);
+    return Buffer.byteLength(text) <= MAX_COLLECTION_JSON_BYTES ? text : null;
+  } catch (error) {
+    if (error === OVER_BUDGET) return null;
+    throw error;
+  }
+}
+
 export function serializeAgentQueue(queue: AgentQueue): string {
   const full = {
     ...queue,
@@ -104,9 +130,7 @@ export function serializeAgentQueue(queue: AgentQueue): string {
   };
 
   const withoutWaits = { ...full, waiting: [] };
-  const fits = (payload: typeof full): boolean =>
-    Buffer.byteLength(JSON.stringify(payload, null, 2)) <= MAX_COLLECTION_JSON_BYTES;
-  if (fits(withoutWaits)) return serializeBoundedGroups(full, ["waiting"]);
+  if (serializeIfFits(withoutWaits) !== null) return serializeBoundedGroups(full, ["waiting"]);
 
   // Standalone waits have already yielded. Keep shrinking task detail before dropping any task.
   let trimmed = withoutWaits;
@@ -117,7 +141,8 @@ export function serializeAgentQueue(queue: AgentQueue): string {
       inProgress: full.inProgress.map((entry) => trimEntry(entry, limit)),
       now: full.now.map((entry) => trimEntry(entry, limit)),
     };
-    if (fits(trimmed)) return JSON.stringify(trimmed, null, 2);
+    const text = serializeIfFits(trimmed);
+    if (text !== null) return text;
   }
   return serializeBoundedGroups(trimmed, TASK_GROUPS);
 }
