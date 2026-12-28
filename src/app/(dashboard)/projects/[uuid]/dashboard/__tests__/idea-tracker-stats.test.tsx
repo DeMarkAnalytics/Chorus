@@ -73,6 +73,16 @@ describe.each(Object.entries({ en, zh, ja, ko }))("%s Overview page: recent acti
     ]);
   });
 
+  it("identifies project group audit events", () => {
+    expect(sentences(locale, messages, [
+      { action: "group_updated", targetType: "project_group" },
+      { action: "group_deleted", targetType: "project_group" },
+    ])).toEqual([
+      `Dana Reyes ${text.actionGroupUpdated} ${text.entityProjectGroup}`,
+      `Dana Reyes ${text.actionDeleted} ${text.entityProjectGroup}`,
+    ]);
+  });
+
   it("shows an unknown action or kind of item with a neutral text, never the raw code", () => {
     expect(sentences(locale, messages, [
       { action: "constructor" },

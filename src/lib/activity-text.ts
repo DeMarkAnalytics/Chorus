@@ -75,7 +75,7 @@ export const ACTIVITY_ACTIONS = {
   project_reordered: { i18nKey: "activity.actionProjectReordered", color: DEFAULT_ACTION_COLOR },
   project_group_changed: { i18nKey: "activity.actionProjectGroupChanged", color: DEFAULT_ACTION_COLOR },
   group_updated: { i18nKey: "activity.actionGroupUpdated", color: DEFAULT_ACTION_COLOR },
-  group_deleted: { i18nKey: "activity.actionGroupDeleted", color: DEFAULT_ACTION_COLOR },
+  group_deleted: { i18nKey: "activity.actionDeleted", color: DEFAULT_ACTION_COLOR },
   report_created: { i18nKey: "activity.actionReportCreated", color: DEFAULT_ACTION_COLOR },
   session_limit_set: { i18nKey: "activity.actionSessionLimitSet", color: DEFAULT_ACTION_COLOR },
   session_limit_changed: { i18nKey: "activity.actionSessionLimitChanged", color: DEFAULT_ACTION_COLOR },
@@ -93,6 +93,7 @@ const ACTIVITY_ENTITIES: Record<string, ActivityText> = {
   task: { i18nKey: "activity.entityTask", color: "bg-[#E3F2FD] dark:bg-[#13253a] text-[#1976D2] dark:text-[#5AA9F0]" },
   document: { i18nKey: "activity.entityDocument", color: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#5A9E6F] dark:text-[#6FD19A]" },
   project: { i18nKey: "activity.entityProject", color: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]" },
+  project_group: { i18nKey: "activity.entityProjectGroup", color: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]" },
 };
 
 /** The text of an action; an action without its own text reads "updated". */
