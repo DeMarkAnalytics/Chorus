@@ -181,6 +181,66 @@ describe("Codex App Server client", () => {
     expect((await client.failure).code).toBe("RESPONSE_TIMEOUT");
   });
 
+  it.each([
+    ["a late answer", { result: { data: [] } }], ["a late error", { error: { code: -32603, message: "late" } }], ["no late answer", null],
+  ])("fatal: false gives up one request and keeps the connection, with %s", async (_, late) => {
+    vi.useFakeTimers();
+    const onDiagnostic = vi.fn();
+    const { client, writes, send } = setup({ onDiagnostic });
+    const turn = client.request("turn/start", {});
+    const listing = client.request("mcpServerStatus/list", {}, { timeoutMs: 7, fatal: false }).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(7);
+    expect(await listing).toMatchObject({ name: "CodexAppServerError", code: "RESPONSE_TIMEOUT" });
+    expect(client.closed).toBe(false);
+    expect(client.pendingCount).toBe(1);
+    if (late) send({ id: writes[1].id, ...late });
+    send({ id: writes[0].id, result: { turn: { id: "turn-1" } } });
+    expect(await turn).toEqual({ turn: { id: "turn-1" } });
+    const next = client.request("other", {});
+    await flush();
+    send({ id: writes[2].id, result: "ok" });
+    expect(await next).toBe("ok");
+    expect(vi.getTimerCount()).toBe(0);
+    expect(onDiagnostic).not.toHaveBeenCalled();
+  });
+
+  it("fatal: false still rejects when the connection closes first", async () => {
+    vi.useFakeTimers();
+    const { client } = setup();
+    const listing = client.request("skills/list", {}, { timeoutMs: 7, fatal: false }).catch((e) => e);
+    client.close();
+    expect((await listing).code).toBe("CLOSED");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    ["in one chunk", (big, next) => [big + next]],
+    ["in small chunks", (big, next) => (big + next).match(/[^]{1,50}/g)],
+    ["after its timeout", (big, next) => [big + next], true],
+  ])("fatal: false drops an oversized answer %s and keeps the connection", async (_, chunks, late) => {
+    vi.useFakeTimers();
+    const { client, child, writes } = setup({ limits: { maxFrameBytes: 128 } });
+    const turn = client.request("turn/start");
+    const listing = client.request("mcpServerStatus/list", {}, { timeoutMs: 7, fatal: false }).catch((e) => e);
+    await flush();
+    if (late) await vi.advanceTimersByTimeAsync(7);
+    const next = `${JSON.stringify({ id: writes[0].id, result: "turn" })}\n`;
+    for (const chunk of chunks(`${JSON.stringify({ id: writes[1].id, result: "x".repeat(500) })}\n`, next)) child.stdout.write(chunk);
+    expect((await listing).code).toBe(late ? "RESPONSE_TIMEOUT" : "FRAME_LIMIT");
+    expect(await turn).toBe("turn");
+    expect(client.closed).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("an oversized answer to any other request still closes the connection", async () => {
+    const { client, child, writes } = setup({ limits: { maxFrameBytes: 128 } });
+    const turn = client.request("turn/start").catch((e) => e);
+    client.request("mcpServerStatus/list", {}, { fatal: false }).catch(() => {});
+    child.stdout.write(`${JSON.stringify({ id: writes[0].id, result: "x".repeat(500) })}\n`);
+    expect((await turn).code).toBe("FRAME_LIMIT");
+    expect(client.closed).toBe(true);
+  });
+
   it("discards an already queued turn on fatal reverse request before flushing the negative reply", async () => {
     vi.useFakeTimers();
     const { client, child, writes, callbacks, send } = setup({ blocked: true });

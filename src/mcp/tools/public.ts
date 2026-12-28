@@ -659,7 +659,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
   server.registerTool(
     "chorus_report_capabilities",
     {
-      description: 'Replace your capability inventory at session start. Send identifiers only, never secrets, values or contents. Use source "builtin" for Claude Code.',
+      description: 'Replace your capability inventory at session start. Send identifiers only, never secrets, values or contents. Use source "builtin" for items that ship with the agent itself. claude_code_version is the Claude Code version, or "codex-<version>" for Codex.',
       inputSchema: capabilityReport,
     },
     async (report) => ({

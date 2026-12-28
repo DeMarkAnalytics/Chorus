@@ -103,6 +103,7 @@ export class CodexAppServerClient {
   #nextId = 1n;
   #frame = Buffer.alloc(0);
   #frameLength = 0;
+  #skipping = false;
   #stderr = Buffer.alloc(0);
   #queue = [];
   #queuedBytes = 0;
@@ -161,7 +162,8 @@ export class CodexAppServerClient {
     return () => this.#subscribers.delete(listener);
   }
 
-  request(method, params, { timeoutMs = this.#timeout(method), signal } = {}) {
+  /** `fatal: false`: a timeout or an answer over the frame limit rejects only this request. */
+  request(method, params, { timeoutMs = this.#timeout(method), signal, fatal = true } = {}) {
     if (this.closed) return Promise.reject(this.#error);
     if (this.#fatalReply) return Promise.reject(fault("HEADLESS_REQUEST_UNSUPPORTED"));
     if (!positive(timeoutMs) || typeof method !== "string" || !method
@@ -181,12 +183,18 @@ export class CodexAppServerClient {
     const id = `chorus-${this.#nextId++}`;
     return new Promise((resolve, reject) => {
       const abort = () => this.#stop(fault("CANCELLED"));
-      const timer = setTimeout(() => this.#stop(fault("RESPONSE_TIMEOUT")), timeoutMs);
+      const timer = setTimeout(() => {
+        const error = fault("RESPONSE_TIMEOUT");
+        if (fatal) { this.#stop(error); return; }
+        this.#pending.delete(id);
+        cleanup();
+        reject(error);
+      }, timeoutMs);
       const cleanup = () => {
         clearTimeout(timer);
         signal?.removeEventListener("abort", abort);
       };
-      this.#pending.set(id, { resolve, reject, cleanup, method });
+      this.#pending.set(id, { resolve, reject, cleanup, method, fatal });
       signal?.addEventListener("abort", abort, { once: true });
       this.#send({ id, method, ...(params === undefined ? {} : { params }) })
         .catch((error) => {
@@ -294,8 +302,14 @@ export class CodexAppServerClient {
     while (offset < bytes.length && !this.closed) {
       const newline = bytes.indexOf(10, offset);
       const end = newline < 0 ? bytes.length : newline;
+      if (this.#skipping) {
+        this.#skipping = newline < 0;
+        offset = end + 1;
+        continue;
+      }
       const length = end - offset;
       if (this.#frameLength + length > this.#limits.maxFrameBytes) {
+        if (this.#skipAnswer(bytes.subarray(offset, end))) continue;
         this.#stop(fault("FRAME_LIMIT"));
         return;
       }
@@ -319,6 +333,22 @@ export class CodexAppServerClient {
       }
       offset = end + 1;
     }
+  }
+
+  /** Drops an oversized answer to a `fatal: false` request, also a late one. */
+  #skipAnswer(rest) {
+    const start = Buffer.concat([this.#frame.subarray(0, Math.min(this.#frameLength, 64)), rest.subarray(0, 64)]);
+    const id = /^\{"id":"(chorus-\d+)"/.exec(start.toString("latin1"))?.[1];
+    const pending = this.#pending.get(id);
+    // Only a request that is not fatal can end without an answer while the connection is open.
+    if (!id || pending?.fatal) return false;
+    this.#pending.delete(id);
+    pending?.cleanup();
+    pending?.reject(fault("FRAME_LIMIT"));
+    this.#frame = Buffer.alloc(0);
+    this.#frameLength = 0;
+    this.#skipping = true;
+    return true;
   }
 
   #validRpcError(error) {

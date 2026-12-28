@@ -12,7 +12,7 @@ const identifier = z.string().min(1).max(256)
 const capability = z.looseObject({
   type: z.enum(["skill", "workflow", "plugin", "mcp_server", "subagent", "hook", "setting", "tool"]),
   name: identifier,
-  source: identifier.describe('Use "builtin" for Claude Code, otherwise the plugin or file identifier'),
+  source: identifier.describe('Use "builtin" for items that ship with the agent itself, otherwise the plugin or file identifier'),
 }).refine(item => item.type !== "setting" || /^[\w.-]+$/.test(item.name));
 
 // Include unknown collector fields in the byte budget, then discard them.

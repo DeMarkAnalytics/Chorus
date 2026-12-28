@@ -277,11 +277,16 @@ At session start, a collector may call this public tool separately from check-in
 It replaces only the authenticated agent’s previous snapshot and returns `{reportedAt}`.
 Send `{claude_code_version, items: [{type, name, source}]}`. An empty array clears the inventory.
 The normalized JSON request arguments must fit in 1 MiB including unknown fields. Use plain setting keys and omit URLs and assignments. The version is limited to 64 characters. Send at most 1,000 items, with names and sources up to 256 characters each.
+`claude_code_version` is the Claude Code version. Codex sends `codex-<version>` there, for example `codex-0.172.0`.
 
 Use `skill`, `workflow`, `plugin`, `mcp_server`, `subagent`, `hook`, `setting` or `tool` as the type.
-Use `builtin` for Claude Code itself and a plugin or file identifier otherwise.
+Use `builtin` as the source for items that ship with the agent itself, and a plugin or file identifier otherwise.
 Never include secrets, settings values or file contents. Dashboard reads hide known built-ins
 for the reported version and deduplicate identical triples. Unknown versions keep all distinct items.
+
+The Chorus daemon sends this report for Claude Code and Codex. For Codex it sends skills, plugins, hooks and
+MCP servers that are turned on, without hooks that wait for a person's trust. Codex older than 0.159 can't list
+its MCP servers without starting a second copy of each, so the daemon leaves them out for those versions.
 
 ### chorus_checkin
 
