@@ -1,6 +1,6 @@
 // moveIdea against calls that change its tasks, delete the idea or a project, move another idea back, or reorder projects.
 // Needs several real connections, which the in-memory database cannot give.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { PrismaClient } from "../../generated/prisma/client";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
@@ -119,12 +119,12 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
     const waiting = await newTask();
     await db.taskDependency.create({ data: { taskUuid: waiting, dependsOnUuid: dependency } });
     const emitted = vi.spyOn(eventBus, "emitDependencyChanged");
+    onTestFinished(() => emitted.mockRestore());
     const remove = () => what === "task" ? deleteTask(dependency) : deleteProposal(proposalUuid, w.companyUuid).then(() => true);
     expect(await overlap(move(), { after: isOperation("Task", "findMany") }, remove)).toEqual([OK, OK]);
     expect(emitted.mock.calls).toEqual([[{
       companyUuid: w.companyUuid, projectUuid: target, waitingTasks: [{ uuid: waiting, projectUuid: source }],
     }]]);
-    emitted.mockRestore();
   });
 
   it("refuses the move when the idea is deleted first, and unlinks its task", async () => {
