@@ -34,6 +34,8 @@ These are first steps, not a full recovery guide.
 - **A secret or password from the server's configuration:** replace it, set a new `NEXTAUTH_SECRET` on every
   server and restart. Changes that an attacker already made stay in place, so review all user accounts, agent
   API keys and single sign-on settings, including the ones that look familiar.
-- **A token stored in Chorus, or the key that encrypts it:** revoke the token at the service that issued it.
+- **A token from another service, stored in Chorus or set in its configuration:** revoke it at the service that
+  issued it. If the key that encrypts stored tokens was exposed, revoke all of those tokens, and replace the key
+  before you save new ones.
 
 Removing the file does not undo the exposure. The value stays in the Git history, in forks and in logs.
