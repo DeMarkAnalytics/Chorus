@@ -86,6 +86,7 @@ it("reveals a tapped agent and moves the zoom buttons above the phone details pa
   render(<PixelCanvasWidget defaultScope={{ kind: "all" }} />);
   await act(() => vi.advanceTimersByTimeAsync(0));
   await act(() => vi.advanceTimersByTimeAsync(32));
+  const scene = screen.getByRole("group", { name: "scene" });
   const canvas = screen.getByTestId("pixel-canvas") as HTMLCanvasElement;
   const buttons = screen.getByTestId("pixel-zoom-buttons");
   const canvasTop = () => Number.parseFloat(canvas.style.top);
@@ -107,9 +108,13 @@ it("reveals a tapped agent and moves the zoom buttons above the phone details pa
   }));
 
   const touch = { pointerId: 1, pointerType: "touch", isPrimary: true, button: 0, clientX: x, clientY: y };
+  const setPointerCapture = vi.fn();
+  Object.assign(scene, { setPointerCapture });
   fireEvent.pointerDown(canvas, { ...touch, buttons: 1 });
-  fireEvent.pointerUp(canvas, { ...touch, buttons: 0 });
-  fireEvent.click(canvas, { clientX: x, clientY: y });
+  expect(setPointerCapture).toHaveBeenCalledWith(touch.pointerId);
+  // A captured touch releases on the scene group, which also receives the browser’s follow-up click.
+  fireEvent.pointerUp(scene, { ...touch, buttons: 0 });
+  fireEvent.click(scene, { clientX: x, clientY: y });
 
   const panel = screen.getByRole("complementary", { name: "details" });
   expect(within(panel).getByText("Wren")).toBeTruthy();
