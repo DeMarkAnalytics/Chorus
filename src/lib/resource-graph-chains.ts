@@ -70,8 +70,9 @@ export function buildResourceGraphChains(
       if (parent) parents.set(uuid, parent);
     }
 
-    // Malformed cycles still get laid out. Cut the oldest member's parent
-    // (the service supplies creation order) and attach it to its container.
+    // Break a malformed cycle at its oldest member (the service supplies
+    // creation order). A task falls back to its container when it has one.
+    // Otherwise, drop the parent.
     const visited = new Set<string>();
     for (const { uuid } of nodes) {
       const path = new Set<string>();

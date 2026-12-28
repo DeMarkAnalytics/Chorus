@@ -58,8 +58,8 @@ export interface TreeLayoutResult {
   /** Deterministic coordinates per node, keyed by node id. */
   positions: Map<string, PositionedNode>;
   /**
-   * Pre-order DFS ordering of the whole forest (roots in stable order, then
-   * each root's subtree pre-order). Each entry carries its depth.
+   * Pre-order DFS for idea roots and chains in ID order, followed by the grid
+   * of single non-idea roots in ID order. Each entry carries its depth.
    */
   outline: OutlineEntry[];
   /**
@@ -99,7 +99,7 @@ export function computeTreeLayout(nodes: readonly TreeLayoutNode[]): TreeLayoutR
   const childrenByParent = new Map<string, TreeLayoutNode[]>();
   const treeParentById = new Map<string, string>();
   const rootNodes: TreeLayoutNode[] = [];
-  // Use stable ID order for siblings and roots.
+  // Collect siblings and roots in ID order before splitting out the grid.
   for (const n of orderedNodes) {
     const parent = n.parentId && ids.has(n.parentId) ? n.parentId : undefined;
     if (parent === undefined) {

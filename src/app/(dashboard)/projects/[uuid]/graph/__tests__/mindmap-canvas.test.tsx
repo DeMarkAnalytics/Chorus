@@ -475,6 +475,50 @@ it("lights both origins on hover and selection and dims the sibling proposal", a
   fireEvent.pointerLeave(canvas);
   view.rerender(<MindMapCanvas {...props} selectedId="survey" />);
   await waitFor(expectChain);
+
+  view.rerender(<MindMapCanvas {...props} selectedId="survey" dimSelection={false} />);
+  await waitFor(() => expect(paintedAlpha.get("Notes")).toBe(1));
+});
+
+it("fits into the measured area above the chain bar", async () => {
+  const nodes: ForceNode[] = Array.from({ length: 8 }, (_, i) => ({
+    id: `ridge-${i}`, type: "idea", title: `Ridge ${i}`,
+  }));
+  const layout = computeTreeLayout(nodes);
+  const props = { nodes, layout, links: [], selectedId: null, onNodeClick: vi.fn() };
+  const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.dataset.testid === "chain-bar"
+        ? new DOMRect(160, 488, 480, 100)
+        : new DOMRect(0, 0, 800, 600);
+    });
+  const fitBarRef = { current: null as HTMLDivElement | null };
+  const renderView = (focused: boolean) => (
+    <>
+      <MindMapCanvas
+        {...props}
+        fitRequest={focused ? 1 : 0}
+        fitBarRef={focused ? fitBarRef : undefined}
+      />
+      <div ref={fitBarRef} data-testid="chain-bar" />
+    </>
+  );
+  const view = render(renderView(false));
+  const fullFit = fitTransformFor(layout, { width: 800, height: 600 })!;
+  await waitFor(() => expect(paintedText.get("Ridge 0")?.scale).toBeCloseTo(fullFit.scale));
+
+  const chainFit = fitTransformFor(layout, { width: 800, height: 488 })!;
+  view.rerender(renderView(true));
+  await waitFor(() => expect(paintedText.get("Ridge 0")?.scale).toBeCloseTo(chainFit.scale));
+
+  rect.mockImplementation(function (this: HTMLElement) {
+    return this.dataset.testid === "chain-bar"
+      ? new DOMRect(160, 538, 480, 50)
+      : new DOMRect(0, 0, 800, 600);
+  });
+  view.rerender(renderView(false));
+  fireEvent.click(screen.getByTestId("graph-zoom-fit"));
+  await waitFor(() => expect(paintedText.get("Ridge 0")?.scale).toBeCloseTo(fullFit.scale));
 });
 
 it("fits every card even when the view requires a scale below 20 percent", () => {

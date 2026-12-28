@@ -67,3 +67,93 @@ describe("resource graph chains", () => {
     ]));
   });
 });
+
+describe("show only this chain", () => {
+  const project: ResourceGraphResult = {
+    nodes: [
+      node("ridge", "idea"),
+      ...graph.nodes.map((item) => item.uuid === "north" || item.uuid === "south"
+        ? { ...item, parentIdeaUuid: "ridge" }
+        : item),
+      node("archive", "task", { proposalUuid: "survey" }),
+    ],
+    edges: [...graph.edges, { from: "publish", to: "archive", kind: "depends" }],
+  };
+  const fullChains = buildResourceGraphChains(project);
+  const open = new Set<string>();
+  const scopedChains = (id: string) => buildResourceGraphChains(project, fullChains.chainOf(id));
+  const ridgeNorth = { from: "ridge", to: "north", kind: "lineage" };
+  const ridgeSouth = { from: "ridge", to: "south", kind: "lineage" };
+  const northSurvey = { from: "north", to: "survey", kind: "derive" };
+  const southSurvey = { from: "south", to: "survey", kind: "derive" };
+  const surveyRecord = { from: "survey", to: "record", kind: "derive" };
+  const surveyTasks = [
+    { from: "survey", to: "measure", kind: "derive" },
+    { from: "survey", to: "sample", kind: "derive" },
+    { from: "measure", to: "publish", kind: "depends" },
+    { from: "publish", to: "archive", kind: "depends" },
+    { from: "sample", to: "publish", kind: "depends" },
+  ];
+
+  it.each([
+    {
+      selection: "south",
+      ids: ["ridge", "south", "survey", "record", "measure", "sample", "publish", "archive"],
+      parents: {
+        south: "ridge", survey: "south", record: "survey", measure: "survey",
+        sample: "survey", publish: "measure", archive: "publish",
+      },
+      edges: [ridgeSouth, southSurvey, surveyRecord, ...surveyTasks],
+    },
+    {
+      selection: "survey",
+      ids: ["ridge", "north", "south", "survey", "record", "measure", "sample", "publish", "archive"],
+      parents: {
+        north: "ridge", south: "ridge", survey: "north", record: "survey",
+        measure: "survey", sample: "survey", publish: "measure", archive: "publish",
+      },
+      edges: [ridgeNorth, ridgeSouth, northSurvey, southSurvey, surveyRecord, ...surveyTasks],
+    },
+    {
+      selection: "record",
+      ids: ["ridge", "north", "south", "survey", "record"],
+      parents: { north: "ridge", south: "ridge", survey: "north", record: "survey" },
+      edges: [ridgeNorth, ridgeSouth, northSurvey, southSurvey, surveyRecord],
+    },
+    {
+      selection: "publish",
+      ids: ["ridge", "north", "south", "survey", "measure", "sample", "publish", "archive"],
+      parents: {
+        north: "ridge", south: "ridge", survey: "north", measure: "survey",
+        sample: "survey", publish: "measure", archive: "publish",
+      },
+      edges: [ridgeNorth, ridgeSouth, northSurvey, southSurvey, ...surveyTasks],
+    },
+  ])("keeps exactly the members, parents, and edges for $selection", ({ selection, ids, parents, edges }) => {
+    const result = computeVisibleSet(scopedChains(selection), open, open);
+    expect(result.visibleNodeUuids).toEqual(new Set(ids));
+    expect(Object.fromEntries(result.parentById)).toEqual(parents);
+    expect(new Set(result.edges)).toEqual(new Set(edges));
+  });
+
+  it("can close the second source and its proposal even when the first source is open outside the chain", () => {
+    const secondSource = scopedChains("south");
+    const ideaClosed = computeVisibleSet(secondSource, new Set(["south"]), open);
+    expect(ideaClosed.visibleNodeUuids).toEqual(new Set(["ridge", "south"]));
+    expect(ideaClosed.edges).toEqual([ridgeSouth]);
+    expect(ideaClosed.childCountByHub.get("south")).toBe(1);
+
+    const proposalClosed = computeVisibleSet(secondSource, open, new Set(["survey"]));
+    expect(proposalClosed.visibleNodeUuids).toEqual(new Set(["ridge", "south", "survey"]));
+    expect(proposalClosed.edges).toEqual([ridgeSouth, southSurvey]);
+    expect(proposalClosed.childCountByHub.get("survey")).toBe(5);
+  });
+
+  it("bridges a switched-off proposal only to the ideas in the chain", () => {
+    const result = computeVisibleSet(scopedChains("south"), open, open, { proposal: false });
+    expect(result.parentById.get("record")).toBe("south");
+    expect(result.edges.filter(({ to }) => to === "record")).toEqual([
+      { from: "south", to: "record", kind: "derive" },
+    ]);
+  });
+});

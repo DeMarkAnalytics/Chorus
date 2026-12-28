@@ -3122,6 +3122,11 @@
       "open": "Show graph controls",
       "close": "Hide graph controls"
     },
+    "chain": {
+      "showOnly": "Show only this chain",
+      "showAll": "Show all",
+      "showingOnly": "Showing only the chain of"
+    },
     "search": {
       "placeholder": "Search nodes…",
       "clear": "Clear search",

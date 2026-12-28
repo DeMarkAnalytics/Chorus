@@ -3122,6 +3122,11 @@
       "open": "그래프 컨트롤 표시",
       "close": "그래프 컨트롤 숨기기"
     },
+    "chain": {
+      "showOnly": "이 연결 관계만 표시",
+      "showAll": "모두 표시",
+      "showingOnly": "다음 항목의 연결 관계만 표시 중"
+    },
     "search": {
       "placeholder": "노드 검색…",
       "clear": "검색 지우기",

@@ -23,7 +23,8 @@
 
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, waitFor, act, fireEvent } from "@testing-library/react";
+import { render, waitFor, act, fireEvent, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 const realtimeCallbacks = new Map<string, () => void>();
 vi.mock("@/contexts/realtime-context", () => ({
@@ -54,12 +55,14 @@ function MockCanvas({
   matchIds,
   currentMatchId,
   centerNodeId,
+  fitRequest,
   onNodeClick,
 }: {
   nodes: { id: string; type: string; title: string; hasAffordance?: boolean }[];
   matchIds?: ReadonlySet<string> | null;
   currentMatchId?: string | null;
   centerNodeId?: string | null;
+  fitRequest: number;
   onNodeClick: (id: string, type: string, onAffordance: boolean) => void;
 }) {
   return (
@@ -70,6 +73,7 @@ function MockCanvas({
       data-match-count={matchIds ? matchIds.size : "null"}
       data-current-match={currentMatchId ?? ""}
       data-center-node={centerNodeId ?? ""}
+      data-fit-request={fitRequest}
     >
       {nodes.map((n) => (
         <button
@@ -592,6 +596,51 @@ it("re-activates the same camera target when its hub closes and reopens within t
     fireEvent.click(view.getByTestId("expand-prop-1"));
     await act(async () => { vi.advanceTimersByTime(250); });
     expect(canvas.getAttribute("data-center-node")).toBe("task-1");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("reaches the current search match's chain action by Tab and activates it with Enter", async () => {
+  const user = userEvent.setup();
+  const view = renderGraph();
+  const search = await view.findByTestId("graph-search-input");
+  await user.type(search, "find me");
+  const bar = within(view.getByTestId("graph-chain-bar"));
+  expect(bar.getByText("Find me one")).toBeTruthy();
+
+  await user.keyboard("{Enter}");
+  expect(bar.getByText("Find me two")).toBeTruthy();
+  await user.tab();
+  expect(document.activeElement).toBe(view.getByRole("button", { name: "graph.chain.showOnly" }));
+
+  await user.keyboard("{Enter}");
+  expect(visibleIds(view)).toEqual(["idea-1", "prop-1", "task-2"]);
+  expect(view.getByRole("button", { name: "graph.chain.showAll" })).toBeTruthy();
+
+  fireEvent.change(search, { target: { value: "standalone" } });
+  expect(view.getByTestId("graph-search-no-matches")).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "graph.chain.showAll" }));
+  expect(view.getByTestId("force-canvas").getAttribute("data-current-match")).toBe("task-solo");
+});
+
+it("gives entering and leaving the chain priority over a pending search center", async () => {
+  const view = renderGraph();
+  const search = await view.findByTestId("graph-search-input");
+  const canvas = view.getByTestId("force-canvas");
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(search, { target: { value: "find me" } });
+    fireEvent.click(view.getByRole("button", { name: "graph.chain.showOnly" }));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(canvas.getAttribute("data-fit-request")).toBe("1");
+    expect(canvas.getAttribute("data-center-node")).toBe("");
+
+    fireEvent.change(search, { target: { value: "alpha proposal" } });
+    fireEvent.click(view.getByRole("button", { name: "graph.chain.showAll" }));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(canvas.getAttribute("data-fit-request")).toBe("2");
+    expect(canvas.getAttribute("data-center-node")).toBe("");
   } finally {
     vi.useRealTimers();
   }
