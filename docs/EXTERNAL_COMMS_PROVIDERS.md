@@ -90,9 +90,13 @@ to several enabled providers gets messages from the first one only. An answer to
   routine, and then deliver what was missed. The adapter can resume such a session itself and not report it. When the service
   refuses, or it takes more than a few seconds, call `disconnected()`: only then does core reconnect and replay what was missed.
   `disconnect()` must also end an attempt to resume.
-- **`disconnected()` notifies people.** When the connection was healthy, every workspace admin gets "inbound is unhealthy", and
-  "inbound recovered" once a new connection has lasted as long as the watchdog's short-session setting. More losses before that send
-  no further "unhealthy" notice. Nobody is notified while neither an ops entity nor a default DM entity is set.
+- **An outage of five minutes notifies people.** It starts with the first `disconnected()` or failed `connect()`, and ends once
+  a new connection has lasted as long as the watchdog's short-session setting. Shorter connections in between don't end it. When
+  there is still no connection after five minutes, every workspace admin gets "inbound is unhealthy" once, and "inbound
+  recovered" when the outage ends. "Failed to rebuild three times" never comes before "unhealthy". A shorter outage is only
+  logged, with its length, but `chorus_external_health` shows it at once. A restart of Chorus neither starts the five minutes
+  again nor loses the "recovered", but turning the provider off ends an outage that was not reported yet. Nobody is notified
+  while neither an ops entity nor a default DM entity is set.
 - `disconnect()` can be called when nothing is connected.
 - `configure(values)` brings new credentials. Sends and reads use them at once, the live connection from the next `connect()`.
 - `health().lastInboundAt` is the time of the last event from the service. `chorus_external_health` reports its age.
@@ -167,8 +171,9 @@ Core calls these methods again each time, so an adapter that always asks the ser
 | `errorMark` | No input. The sign in front of an error. |
 
 `body` must not take quadratic time, because a comment has no length limit. It also decides what to do with Markdown that the
-service can't show. For Slack it turns a table into a list with one line per row. With `mentions`, a table that mentions a user in a
-column name stays as it was typed, because the list doesn't show every column name in full.
+service can't show. For Slack it turns a table into a list with one line per row, and leaves out the `Claude-Session`, `Codex-Session`
+and `Session-Origin` lines at the end of a comment. With `mentions`, a table that mentions a user in a column name stays as it was typed,
+because the list doesn't show every column name in full.
 
 **Chorus's own words are not escaped.** Core puts plain text and line breaks between the parts that the helpers build, such as
 `" on task "`, `"(3 hours ago)"` or `"Reply to this message to answer "`, also inside `bold`, `italic` and the label of `link`.

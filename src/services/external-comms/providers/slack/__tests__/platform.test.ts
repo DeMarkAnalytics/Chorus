@@ -226,6 +226,41 @@ describe("Markdown for Slack", () => {
     });
   });
 
+  describe("session lines", () => {
+    const lines = "Claude-Session: 11111111-1111-4111-8111-111111111111\nSession-Origin: dev@devbox";
+
+    it.each([
+      ["at the end", `Done.\n\n${lines}`],
+      ["with empty lines around and between them", `Done.\n\n\nCodex-Session: https://a.test/1\n \n${lines}\n\n`],
+      ["with Windows line ends", "Done.\r\n\r\nClaude-Session: a\r\nSession-Origin: b\r\n"],
+      ["directly under the text", "Done.\nCodex-Session: a"],
+    ])("are hidden %s", (_, text) => {
+      expect(body(text)).toBe("Done.");
+    });
+
+    it.each([
+      ["before other text", `${lines}\n\nDone.`],
+      ["inside a line", "The last line is Claude-Session: a"],
+      ["in a quote", "Done.\n> Claude-Session: a"],
+      ["in code", `Done.\n\`\`\`\n${lines}\n\`\`\``],
+      ["in code that is never closed", `Done.\n\`\`\`\nx\n${lines}`],
+      ["without a value", "Done.\n\nClaude-Session:"],
+      ["as the whole text", lines],
+      ["as the whole text, with empty lines", `\n${lines}\n`],
+    ])("stay %s", (_, text) => {
+      expect(body(text)).toBe(text.replace(/^>/gm, "&gt;"));
+    });
+
+    it("are hidden after a code block", () => {
+      expect(body(`\`\`\`\na\n\`\`\`\n\n${lines}`)).toBe("```\na\n```");
+      expect(body(`Done. \`\`\`a\`\`\`\n${lines}\n`)).toBe("Done. ```a```");
+    });
+
+    it("hides only the last ones", () => {
+      expect(body(`Claude-Session: a\nDone.\n\n${lines}`)).toBe("Claude-Session: a\nDone.");
+    });
+  });
+
   const expectQuick = (text: string) => {
     const started = performance.now();
     body(text);
@@ -244,7 +279,7 @@ describe("Markdown for Slack", () => {
       expectQuick(text);
       expect(body(text).length).toBeLessThan(20_000 * 80);
     }
-    for (const unit of ["| ", "a | b\n", "| a |\n|---|\n", "|-", "\\|"]) expectQuick(unit.repeat(200_000 / unit.length));
+    for (const unit of ["Claude-Session: a\n", "Claude-Session:\n", " \n", "| ", "a | b\n", "| a |\n|---|\n", "|-", "\\|"]) expectQuick(unit.repeat(200_000 / unit.length));
     const wide = "| a ".repeat(50_000) + "|\n";
     expectQuick(wide + "|---".repeat(50_000) + "|\n" + wide);
   });

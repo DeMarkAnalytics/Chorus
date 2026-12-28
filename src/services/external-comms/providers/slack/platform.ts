@@ -85,6 +85,19 @@ function closingLength(line: string, fence: string): number | undefined {
   if (line.trimEnd().endsWith(fence)) return line.length;
 }
 
+const SESSION_LINE = /^(?:Claude-Session|Codex-Session|Session-Origin):\s*\S/;
+
+/** Agents end a comment with lines that name their session. They mean nothing to a reader in Slack. */
+function withoutSessionLines(prose: string): string {
+  const lines = prose.split("\n");
+  let kept = lines.length;
+  for (let index = lines.length - 1; index >= 0; index--) {
+    if (SESSION_LINE.test(lines[index])) kept = index;
+    else if (lines[index].trim()) break;
+  }
+  return kept === lines.length ? prose : lines.slice(0, kept).join("\n").trimEnd();
+}
+
 /** Convert Markdown to Slack mrkdwn: Chorus mentions become names, and code keeps its own Markdown. */
 export function slackText(content: string, { mentions = false } = {}): string {
   const text = content.replace(CHORUS_MENTION, "@$1");
@@ -113,8 +126,9 @@ export function slackText(content: string, { mentions = false } = {}): string {
     block = line.slice(opening.start);
     fence = opening.fence;
   }
-  // A block that is never closed runs to the end of the text.
-  return converted + proseToSlack(prose, mentions) + escape(block);
+  const shown = withoutSessionLines(prose);
+  // A text that has nothing but session lines stays. A block that is never closed runs to the end of the text.
+  return converted + proseToSlack(converted || shown ? shown : prose, mentions) + escape(block);
 }
 
 const AGENT_EMOJI = [
