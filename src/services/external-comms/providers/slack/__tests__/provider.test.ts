@@ -325,14 +325,14 @@ describe("Slack-specific behavior", () => {
     });
     const post = Object.fromEntries(calls.at(-1)!.params);
     expect(post).toMatchObject({ channel, thread_ts: root, username: "Agent", icon_url: "https://example.com/avatar.png" });
-    expect(JSON.parse(post.metadata)).toEqual({ event_type: "chorus_post", event_payload: { agentUuid: "agent-1", entityType: "", entityUuid: "", relayUuid: "send-1" } });
+    expect(JSON.parse(post.metadata)).toEqual({ event_type: "chorus_post", event_payload: { agentUuid: "agent-1", entityType: "", entityUuid: "", relayUuid: "send-1", textLength: expect.any(String) } });
   });
 
   it("recognizes its own user notice as a thread root and as a receipt", async () => {
     const { provider, messages, calls } = slackFixture();
     await provider.send({ destination: { channel }, text: "notice", sendId: "notice-1" });
     const metadata = JSON.parse(Object.fromEntries(calls.at(-1)!.params).metadata);
-    expect(metadata).toEqual({ event_type: "chorus_notice", event_payload: { relayUuid: "notice-1" } });
+    expect(metadata).toEqual({ event_type: "chorus_notice", event_payload: { relayUuid: "notice-1", textLength: "6" } });
     messages.push({ channel, ts: root, user: alice, text: "forged", metadata });
     expect(await provider.ownThreadRoute({ channel, thread: root })).toBeUndefined();
     messages[0] = { channel, ts: root, user: botUser, text: "notice", metadata };

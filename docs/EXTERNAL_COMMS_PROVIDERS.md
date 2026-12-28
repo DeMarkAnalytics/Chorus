@@ -115,6 +115,7 @@ Never return `false` as a guess. Every `ExternalMessage` also carries `directMes
 - `ownThreadRoute` is only asked about a message without such a record, for example when a reply comes before the send is confirmed.
   Answer for each part with the route or `sendId` of the whole message. When it is not certain which message a part belongs to,
   return nothing, or a `sendId` that no notice has when it may be a notice: replies there then never count as approvals.
+  `providers/slack/split.ts` shows how Slack's parts are recognized.
 - Throw `ReplayRateLimited` with the time to try again when the service limits the rate, and `ExternalThreadUnavailable` when a
   thread is gone. Core counts both as certain rejections, and names the provider when it passes them to an agent.
 
@@ -197,6 +198,10 @@ lose the line breaks. For such a service:
 - **Lost replies.** A reply sent while Chorus is offline is lost when it answers a message that is not linked to a Chorus item,
   because the replay reads only the threads that Chorus knows. In Slack this needs a reply in the thread of such a message.
   Without direct message threads it is more common: there every reply quotes a message.
+- **Replies under a later part of a split Slack message, before the send is confirmed.** If Slack does not copy the metadata to every
+  part, and the same agent sent another split message within ten seconds, such a reply is handled like one to an unknown message.
+- **Later parts of Slack messages from before parts were recorded.** They are recognized only when Slack copied the metadata to them.
+  Otherwise a reply under such a part is handled like one to an unknown message, and never as an approval if it may be a notice.
 - **Name and icon are always passed.** Core gives `send` the agent's name and icon for every service. A provider without
   `agentIdentity` must ignore `displayName` and `iconUrl`.
 - **Very short text limits.** When `maxTextLength` is below about 110 to 170 characters, depending on the length of
