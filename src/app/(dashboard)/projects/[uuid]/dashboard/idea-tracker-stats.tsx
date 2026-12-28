@@ -30,6 +30,7 @@ interface ActivityItem {
   targetType: string;
   action: string;
   actorName: string;
+  actorType: string;
   createdAt: string;
 }
 
@@ -237,7 +238,7 @@ export function IdeaTrackerStats({ projectUuid, initialData }: IdeaTrackerStatsP
                     <div className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotColor}`} />
                     <div className="min-w-0 flex-1">
                       <p className="text-[13px] text-foreground">
-                        {activity.actorName} {tRoot(activityAction(activity.action).i18nKey)} {tRoot(activityEntity(activity.targetType).i18nKey)}
+                        {activity.actorType === "system" ? tRoot("common.system") : activity.actorName} {tRoot(activityAction(activity.action).i18nKey)} {tRoot(activityEntity(activity.targetType).i18nKey)}
                       </p>
                       <span className="text-[11px] text-muted-foreground">
                         {formatRelativeTime(activity.createdAt, tRoot)}

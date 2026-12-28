@@ -2,6 +2,7 @@
 // Generic question rounds keyed by (targetType, targetUuid): the single owner of
 // QuestionRound/Question rows. Idea rounds keep their elaboration semantics.
 
+import type { ActivityAction } from "@/lib/activity-text";
 import { randomUUID } from "node:crypto";
 import { didUpdate } from "@/lib/conditional-update";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
@@ -519,7 +520,7 @@ export async function applyAnswers(
             "value", "createdAt", "visibleDescriptionRevision"
           ) VALUES (
             ${randomUUID()}, ${round.companyUuid}, ${projectUuid}, ${round.targetType}, ${round.targetUuid},
-            ${actor.type}, ${actor.uuid}, ${QUESTION_ANSWER_RECORDED}, jsonb_build_object('roundUuid', ${round.uuid}::text),
+            ${actor.type}, ${actor.uuid}, ${QUESTION_ANSWER_RECORDED satisfies ActivityAction}, jsonb_build_object('roundUuid', ${round.uuid}::text),
             ${now.toISOString()}::timestamptz AT TIME ZONE 'UTC',
             (SELECT "descriptionMentionRevision" FROM "Task"
               WHERE ${round.targetType} = 'task' AND "uuid" = ${round.targetUuid} AND "companyUuid" = ${round.companyUuid}

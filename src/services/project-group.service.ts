@@ -1,3 +1,4 @@
+import type { ActivityAction } from "@/lib/activity-text";
 import { prisma } from "@/lib/prisma";
 import { QUESTION_ANSWER_RECORDED } from "@/types/question-round";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
@@ -417,7 +418,7 @@ export async function moveProjectPosition(
     await tx.activity.create({ data: {
       companyUuid, projectUuid, targetType: "project", targetUuid: projectUuid,
       actorType: actor.type === "agent" ? "agent" : "user", actorUuid: actor.actorUuid,
-      action: "project_reordered", value: { groupUuid },
+      action: "project_reordered" satisfies ActivityAction, value: { groupUuid },
     } });
     if (groupUuid) await auditGroup(tx, actor, groupUuid, [], "project_reordered", { projectUuid, afterProjectUuid });
   }, { timeout: 15000 }));
@@ -490,7 +491,7 @@ export async function moveProjectToGroup(
     await tx.activity.create({ data: {
       companyUuid, projectUuid, targetType: "project", targetUuid: projectUuid,
       actorType: actor.type === "agent" ? "agent" : "user", actorUuid: actor.actorUuid,
-      action: "project_group_changed", value: { groupUuid: targetGroupUuid, visibility: preview.visibility },
+      action: "project_group_changed" satisfies ActivityAction, value: { groupUuid: targetGroupUuid, visibility: preview.visibility },
     } });
     return updated;
   }));

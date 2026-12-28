@@ -1,3 +1,4 @@
+import type { ActivityAction } from "@/lib/activity-text";
 import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { ApiError } from "@/lib/api-handler";
@@ -73,11 +74,11 @@ export async function auditGroup(
     authorType: auth.type === "agent" ? "agent" : "user", authorUuid: auth.actorUuid,
     content: JSON.stringify({ action, ...value }),
   } });
-  if (!["group_updated", "group_deleted"].includes(action)) return;
+  if (action !== "group_updated" && action !== "group_deleted") return;
   for (const projectUuid of projectUuids) {
     await tx.activity.create({ data: {
       companyUuid: auth.companyUuid, projectUuid, targetType: "project_group", targetUuid: groupUuid,
-      actorType: auth.type === "agent" ? "agent" : "user", actorUuid: auth.actorUuid, action, value: value as Prisma.InputJsonObject,
+      actorType: auth.type === "agent" ? "agent" : "user", actorUuid: auth.actorUuid, action: action satisfies ActivityAction, value: value as Prisma.InputJsonObject,
     } });
   }
 }

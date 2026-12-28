@@ -2,6 +2,7 @@
 // Activity Service Layer (ARCHITECTURE.md §3.1 Service Layer)
 // UUID-Based Architecture: All operations use UUIDs
 
+import type { ActivityAction } from "@/lib/activity-text";
 import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
@@ -30,7 +31,7 @@ export interface ActivityCreateParams {
   targetUuid: string;
   actorType: string;
   actorUuid: string;
-  action: string;
+  action: ActivityAction;
   /** Keys that hold an instance, host or folder must match `RUN_TARGET_KEY` in assignee-access.service. */
   value?: unknown;
   /** Revision observed by a transition that reports its activity after the write. */
@@ -116,7 +117,7 @@ export async function listActivitiesWithActorNames(
         targetUuid: activity.targetUuid,
         action: activity.action,
         actorType: activity.actorType,
-        actorName: actor?.name || "Unknown",
+        actorName: activity.actorType === "system" ? "System" : actor?.name || "Unknown",
         actorUuid: activity.actorUuid,
         ...(activity.actorType === "user" ? { actorAvatarSeed: actor?.avatarSeed ?? null } : {}),
         value: activity.value,

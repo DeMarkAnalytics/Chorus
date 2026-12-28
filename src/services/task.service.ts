@@ -2,6 +2,7 @@
 // Task Service Layer (ARCHITECTURE.md §3.1 Service Layer)
 // UUID-Based Architecture: All operations use UUIDs
 
+import type { ActivityAction } from "@/lib/activity-text";
 import { confirmDescriptionVisible } from "./description-mention-revision";
 import { prisma, TransactionClient } from "@/lib/prisma";
 import { formatTaskBlock, taskBlockActors, taskBlockSelect, type TaskBlockFields } from "./task-block-fields";
@@ -1097,7 +1098,7 @@ async function preserveIdeaExecution(
     : { taskUuid: task.uuid, ideaUuid: task.ideaUuid };
   await tx.activity.createMany({ data: ideas.map((idea) => ({
     companyUuid: task.companyUuid, projectUuid: task.projectUuid,
-    targetType: "idea", targetUuid: idea.uuid, action: "execution_started",
+    targetType: "idea", targetUuid: idea.uuid, action: "execution_started" satisfies ActivityAction,
     actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
     value,
   })) });
@@ -1120,7 +1121,7 @@ export async function recordTaskExecution(
     (to === "in_progress" || to === "open");
   await tx.activity.create({ data: {
     companyUuid: task.companyUuid, projectUuid: task.projectUuid,
-    targetType: "task", targetUuid: task.uuid, action: "execution_started",
+    targetType: "task", targetUuid: task.uuid, action: "execution_started" satisfies ActivityAction,
     actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
     value: { from: task.status, to, ...(isHumanReviewReturn && { sentBackFromPending }) },
     ...(actorContext?.actorType === "user" && task.status === "to_verify" &&
@@ -1440,7 +1441,7 @@ async function applyTaskUpdate(
         projectUuid: current.projectUuid,
         targetType: "task",
         targetUuid: uuid,
-        action: "acceptance_criteria_replaced",
+        action: "acceptance_criteria_replaced" satisfies ActivityAction,
         actorType: actorContext?.actorType ?? "system",
         actorUuid: actorContext?.actorUuid ?? "",
         value: { previousCriteria },

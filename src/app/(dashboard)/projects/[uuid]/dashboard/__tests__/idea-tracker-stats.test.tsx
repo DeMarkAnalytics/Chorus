@@ -13,7 +13,7 @@ import zh from "../../../../../../../messages/zh.json";
 
 vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: () => undefined }));
 
-import { ACTIVITY_ACTIONS } from "@/lib/activity-text";
+import { ACTIVITY_ACTIONS, activityAction } from "@/lib/activity-text";
 import { IdeaTrackerStats } from "../idea-tracker-stats";
 
 afterEach(cleanup);
@@ -26,10 +26,10 @@ const stats = {
 };
 
 /** The sentence of each row. A missing message is an error here, not a key on the screen. */
-function sentences(locale: string, messages: typeof en, rows: { action: string; targetType?: string }[]) {
+function sentences(locale: string, messages: typeof en, rows: { action: string; targetType?: string; actorType?: string }[]) {
   const errors: unknown[] = [];
-  const recentActivities = rows.map(({ action, targetType = "task" }, index) => ({
-    uuid: `activity-${index}`, action, targetType, actorName: "Dana Reyes", createdAt: new Date().toISOString(),
+  const recentActivities = rows.map(({ action, targetType = "task", actorType = "user" }, index) => ({
+    uuid: `activity-${index}`, action, targetType, actorType, actorName: actorType === "system" ? "System" : "Dana Reyes", createdAt: new Date().toISOString(),
   }));
   const { container } = render(
     <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC" onError={(error) => errors.push(error)}>
@@ -62,14 +62,20 @@ describe.each(Object.entries({ en, zh, ja, ko }))("%s Overview page: recent acti
     const actions = Object.keys(ACTIVITY_ACTIONS);
     const texts = messages as unknown as Record<string, Record<string, string>>;
     expect(sentences(locale, messages, actions.map((action) => ({ action })))).toEqual(actions.map((action) => {
-      const [namespace, key] = ACTIVITY_ACTIONS[action].i18nKey.split(".");
+      const [namespace, key] = activityAction(action).i18nKey.split(".");
       return `Dana Reyes ${texts[namespace][key]} ${text.entityTask}`;
     }));
   });
 
+  it("localizes the system actor and names a stored status change", () => {
+    expect(sentences(locale, messages, [{ action: "status_changed", actorType: "system" }])).toEqual([
+      `${messages.common.system} ${text.actionStatusChanged} ${text.entityTask}`,
+    ]);
+  });
+
   it("shows an unknown action or kind of item with a neutral text, never the raw code", () => {
     expect(sentences(locale, messages, [
-      { action: "status_changed" },
+      { action: "constructor" },
       { action: "something_new", targetType: "new_kind" },
     ])).toEqual([
       `Dana Reyes ${text.actionUpdated} ${text.entityTask}`,
@@ -79,8 +85,7 @@ describe.each(Object.entries({ en, zh, ja, ko }))("%s Overview page: recent acti
 });
 
 it("uses every action text of the message file", () => {
-  const wired = Object.values(ACTIVITY_ACTIONS).map(({ i18nKey }) => i18nKey.replace("activity.", ""));
-  // "revoked" is stored, but both pages still show it as "updated".
-  const written = Object.keys(en.activity).filter((key) => key.startsWith("action") && key !== "actionRevoked");
+  const wired = [...new Set(Object.values(ACTIVITY_ACTIONS).map(({ i18nKey }) => i18nKey.replace("activity.", "")))];
+  const written = Object.keys(en.activity).filter((key) => key.startsWith("action"));
   expect(wired.sort()).toEqual(written.sort());
 });

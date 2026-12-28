@@ -1,3 +1,4 @@
+import type { ActivityAction } from "@/lib/activity-text";
 import { z } from "zod";
 import type { AgentSessionLimit } from "@/generated/prisma/client";
 import { canViewAgentDashboard } from "@/lib/agent-dashboard-access";
@@ -22,7 +23,7 @@ const builtin: SessionLimit = {
   weeklySlowPercent: 70, weeklyStopPercent: 90,
 };
 
-export const SESSION_LIMIT_ACTIONS = ["session_limit_set", "session_limit_changed", "session_limit_cleared"] as const;
+export const SESSION_LIMIT_ACTIONS = ["session_limit_set", "session_limit_changed", "session_limit_cleared"] as const satisfies readonly ActivityAction[];
 export type SessionLimitAction = typeof SESSION_LIMIT_ACTIONS[number];
 
 const THRESHOLDS = [
