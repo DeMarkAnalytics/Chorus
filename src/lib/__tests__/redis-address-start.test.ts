@@ -37,10 +37,13 @@ registerHooks({
   },
 });
 const redis = await import(pathToFileURL(path.join(src, "lib/redis.ts")).href);
+// A second copy of the module in the same process, as a hot reload or a second bundle gives.
+const again = await import(pathToFileURL(path.join(src, "lib/redis.ts")).href + "?again");
 const publisher = redis.getRedisPublisher();
 const options = publisher?.options;
 console.log("RESULT " + JSON.stringify({
   enabled: redis.isRedisEnabled(),
+  enabledAgain: again.isRedisEnabled(),
   client: publisher !== null,
   host: options?.host, port: options?.port, username: options?.username, password: options?.password, tls: !!options?.tls,
 }));
@@ -52,11 +55,11 @@ process.exit(0);
 interface Started {
   stdout: string;
   stderr: string;
-  result: { enabled: boolean; client: boolean; host?: string; port?: number; username?: string; password?: string; tls: boolean };
+  result: { enabled: boolean; enabledAgain: boolean; client: boolean; host?: string; port?: number; username?: string; password?: string; tls: boolean };
   logLines: { level: number; module?: string; msg: string }[];
 }
 
-function start(variables: Record<string, string>, withoutAddressCheck = false): Promise<Started> {
+function start(variables: Record<string, string>, withoutAddressCheck = false, nodeFlags: string[] = []): Promise<Started> {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     NODE_ENV: "production",
@@ -67,7 +70,7 @@ function start(variables: Record<string, string>, withoutAddressCheck = false): 
   return new Promise((resolve, reject) => {
     execFile(
       process.execPath,
-      ["--experimental-strip-types", "--input-type=module", "-e", CHILD, SRC],
+      [...nodeFlags, "--experimental-strip-types", "--input-type=module", "-e", CHILD, SRC],
       { env, timeout: 20_000 },
       (error, stdout, stderr) => {
         if (error) return reject(new Error(`the child process failed: ${error.message}`));
@@ -118,13 +121,14 @@ describe.skipIf(!canStart)("start with a Redis address, in a process of its own"
   // For these, ioredis throws when a client is created. For the host name, the error carries the address.
   it.each([
     ["a % in the password that starts no escape", "redis://default:made-up%pass@redis.example:6379"],
-    ["a host name that cannot be converted", "redis://default:made-up-pass@xn--a.redis.example:6379"],
+    // A full-width "/" in the host name: converted, it is a reserved character.
+    ["a host name that cannot be converted", "redis://default:made-up-pass@redis\uff0fexample:6379"],
   ])("prints neither the password nor the address for %s", async (_what, address) => {
     const { stdout, stderr, result, logLines } = await start({ REDIS_URL: address });
 
     for (const output of [stdout, stderr]) {
       expect(output).not.toContain("made-up");
-      expect(output).not.toContain("redis.example");
+      expect(output).not.toContain("example");
     }
     expect(logLines).toHaveLength(1);
     expect(logLines[0].msg).toMatch(/^REDIS_URL is not valid, so Chorus runs without Redis\./);
@@ -158,7 +162,25 @@ describe.skipIf(!canStart)("start with a Redis address, in a process of its own"
     expect(stderr).not.toContain("DEP0170");
     expect(logLines).toHaveLength(1);
     expect(logLines[0].msg).toMatch(/^REDIS_URL is not valid, so Chorus runs without Redis\./);
-    expect(result).toMatchObject({ enabled: false, client: false });
+    // Node raises its warning once in a process, so the second copy of the module cannot
+    // find the address out again: it has to keep the refusal of the first.
+    expect(result).toMatchObject({ enabled: false, enabledAgain: false, client: false });
+  }, 30_000);
+
+  // Node has a second warning for the old parser (DEP0169), which says nothing about the address.
+  // This flag makes Node 22 raise it; later versions raise it without a flag for a bundled ioredis.
+  it("does not take another warning of Node for a broken address", async () => {
+    const flags = ["--pending-deprecation"];
+    const valid = await start({ REDIS_URL: "redis://default:made-up-pass@redis.example:6380" }, false, flags);
+    expect(valid.result).toMatchObject({ enabled: true, enabledAgain: true, client: true, host: "redis.example", port: 6380 });
+    expect(valid.logLines).toEqual([]);
+    expect(valid.stderr).not.toContain("made-up");
+
+    // And the address warning is still taken when both are raised.
+    const broken = await start({ REDIS_URL: "redis://default:made-up/pass@redis.example:6379" }, true, flags);
+    expect(broken.result).toMatchObject({ enabled: false, enabledAgain: false, client: false });
+    expect(broken.logLines).toHaveLength(1);
+    for (const output of [broken.stdout, broken.stderr]) expect(output).not.toContain("made-up");
   }, 30_000);
 
   it("prints neither the password nor the address for a port that is not a number", async () => {
@@ -218,7 +240,7 @@ describe.skipIf(!canStart)("start with a Redis address, in a process of its own"
 describe("an address that is not valid, inside Chorus", () => {
   const PASSWORD = "made-up/pass";
   const ADDRESS = `redis://default:${PASSWORD}@redis.example:6379`;
-  const state = globalThis as { redisAddressRefused?: boolean; chorusEventBus?: unknown };
+  const state = globalThis as { redisAddressRefused?: string; chorusEventBus?: unknown };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -254,7 +276,7 @@ describe("an address that is not valid, inside Chorus", () => {
   });
 
   it("is refused when ioredis cannot create a client from it", async () => {
-    vi.stubEnv("REDIS_URL", "redis://default:made-up-pass@xn--a.redis.example:6379");
+    vi.stubEnv("REDIS_URL", "redis://default:made-up-pass@redis\uff0fexample:6379");
 
     const redis = await import("../redis");
 

@@ -34,7 +34,8 @@ const globalForRedis = globalThis as unknown as {
   redisPub: Redis | undefined;
   redisSub: Redis | undefined;
   redisGeneral: Redis | undefined;
-  redisAddressRefused: boolean | undefined;
+  /** The address that was refused, so that it is refused and reported once in a process. */
+  redisAddressRefused: string | undefined;
 };
 
 /**
@@ -43,16 +44,22 @@ const globalForRedis = globalThis as unknown as {
  * - it throws: a "%" in the sign-in part that starts no escape, or a host name that
  *   cannot be converted. Such an error can carry the whole address, so it is caught
  *   here and never logged.
- * - Node warns about an address the old parser cannot read, and the warning repeats
- *   the address. The check above is there to refuse these first. Should it miss one,
- *   the warning is taken here instead of being printed.
+ * - Node warns about an address the old parser cannot read (DEP0170), and the warning
+ *   repeats the address. The check above is there to refuse these first. Should it miss
+ *   one, the warning is taken here instead of being printed. Any other warning is passed
+ *   on: Node may raise one for a valid address too (DEP0169, about the old parser itself).
  */
 function canCreateClient(url: string): boolean {
   const emitWarning = process.emitWarning;
   let warned = false;
-  process.emitWarning = () => {
-    warned = true;
-  };
+  process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
+    const code = typeof rest[0] === "object" ? (rest[0] as { code?: string } | null)?.code : rest[1];
+    if (code === "DEP0170" || String(warning).includes(url)) {
+      warned = true;
+      return;
+    }
+    (emitWarning as (...args: unknown[]) => void).call(process, warning, ...rest);
+  }) as typeof process.emitWarning;
   try {
     new Redis(url, { lazyConnect: true });
   } catch {
@@ -70,19 +77,21 @@ function canCreateClient(url: string): boolean {
  */
 function getUsableRedisUrl(): string | undefined {
   const url = getRedisUrl();
-  if (url === undefined || (isUsableRedisAddress(url) && canCreateClient(url))) return url;
-  if (!globalForRedis.redisAddressRefused) {
-    globalForRedis.redisAddressRefused = true;
-    redisLogger.error(
-      process.env.REDIS_URL?.trim()
-        ? "REDIS_URL is not valid, so Chorus runs without Redis. Reserved characters in the user name and the password " +
-          "(such as / ? # @ : % and \\) must be percent-encoded, the host must be a valid host name and the port a number. " +
-          "The address is not shown because it holds the password."
-        : "The Redis address from REDIS_HOST, REDIS_PORT and REDIS_USERNAME is not valid, so Chorus runs without Redis. " +
-          "REDIS_HOST must be a host name and REDIS_PORT a number, and reserved characters in REDIS_USERNAME " +
-          "(such as / ? # @ : % and \\) must be percent-encoded. The address is not shown because it holds the password.",
-    );
-  }
+  if (url === undefined) return undefined;
+  // Refused before, by another copy of this module: Node raises its warning once in a
+  // process, so a second trial would not see it.
+  if (url === globalForRedis.redisAddressRefused) return undefined;
+  if (isUsableRedisAddress(url) && canCreateClient(url)) return url;
+  globalForRedis.redisAddressRefused = url;
+  redisLogger.error(
+    process.env.REDIS_URL?.trim()
+      ? "REDIS_URL is not valid, so Chorus runs without Redis. Reserved characters in the user name and the password " +
+        "(such as / ? # @ : % and \\) must be percent-encoded, the host must be a valid host name and the port a number. " +
+        "The address is not shown because it holds the password."
+      : "The Redis address from REDIS_HOST, REDIS_PORT and REDIS_USERNAME is not valid, so Chorus runs without Redis. " +
+        "REDIS_HOST must be a host name and REDIS_PORT a number, and reserved characters in REDIS_USERNAME " +
+        "(such as / ? # @ : % and \\) must be percent-encoded. The address is not shown because it holds the password.",
+  );
   return undefined;
 }
 

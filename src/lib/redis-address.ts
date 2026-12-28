@@ -23,6 +23,8 @@ export function isUsableRedisAddress(address: string): boolean {
   if (/^\/(?![/\\])/.test(address)) return true;
   // The old parser reads a "\" before the query as a "/".
   if (address.split("?", 1)[0].includes("\\")) return false;
+  // The one scheme after which the old parser reads no host part: the sign-in would end up in a path.
+  if (/^javascript:/i.test(address)) return false;
 
   // What the old parser takes for a scheme. It may start with a digit or a sign, which the
   // standard parser does not take, so the scheme is cut off here and "redis:" stands in for it.
