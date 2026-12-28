@@ -397,17 +397,16 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
     it("uses the same number of queries to list one or ten deliveries through proposals and inherited settings", async () => {
       const theme = await newIdea("Theme", true, { isContainer: true });
       const instanceUuid = await online(homer, "/batch");
-      const rows = [];
+      const expected: Delivery[] = [];
       for (let n = 0; n < 10; n++) {
         const child = await newIdea(`Child ${n}`, null, { parentUuid: theme });
         const childBranch = suggestBranchName(child, `Child ${n}`);
         const proposalUuid = await w.newProposal([child]);
         const uuid = await newTask({ proposalUuid, ...ownedBy(homer), assigneeType: "agent_instance", assigneeUuid: instanceUuid });
         await record({ branch: childBranch, pullRequestUrl: PR(n + 10), status: "open" }, { taskUuid: uuid });
-        rows.push({
-          uuid,
-          expected: { mode: "idea_branch", branch: childBranch, taskBranch: taskBranchName(uuid),
-            repositories: [{ repository: WEB, target: "idea_branch", pullRequestUrl: PR(n + 10), status: "open" }] },
+        expected.push({
+          mode: "idea_branch", branch: childBranch, taskBranch: taskBranchName(uuid),
+          repositories: [{ repository: WEB, target: "idea_branch", pullRequestUrl: PR(n + 10), status: "open" }],
         });
         await db.notification.create({ data: {
           companyUuid: w.companyUuid, projectUuid: w.projectUuid, projectName: "project",
@@ -425,7 +424,7 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
         const withDelivery = queries;
         queries = 0;
         await list(take, false);
-        expect(listed.map(({ delivery }) => delivery)).toEqual(rows.toReversed().slice(0, take).map(({ expected }) => expected));
+        expect(listed.map(({ delivery }) => delivery)).toEqual(expected.toReversed().slice(0, take));
         return withDelivery - queries;
       };
       const single = await deliveryQueries(1);
