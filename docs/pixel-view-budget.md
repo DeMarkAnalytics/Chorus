@@ -235,7 +235,7 @@ Since 2026-12-28 the scene can be pinched and dragged with fingers on phones and
 
 - **Build:** a local production build at `6be64fa61`, the commit that holds the code of this change.
 - **Browser:** headless Chrome 156 with ANGLE on Vulkan 1.3.0 (SwiftShader Device, Subzero), with the device emulation of a phone or tablet: touch input, a coarse pointer, and the window sizes and pixel ratios below. Full size view.
-- **Devices:** a phone of 390 × 844 CSS px at pixel ratio 3, and a tablet of 820 × 1180 CSS px at pixel ratios 2 and 3, both upright. An iPad of this size has ratio 2. Ratio 3 on the tablet is measured as the upper end.
+- **Devices:** a phone of 390 × 844 CSS px at pixel ratio 3, and a tablet of 820 × 1180 CSS px at pixel ratios 2 and 3, both upright. An iPad of this size has ratio 2, and no tablet of this size with ratio 3 is known to us. Ratio 3 on the tablet is measured as the upper end.
 - **Host, load rule and scene:** as in the section above. 32 cores shared with other jobs, 20 agents, one browser session per device and ratio with the four cases in turn, three times, 10 seconds each. A case begins only at a 1-minute load of 5.5 or lower, and a case during which the load rises above 8 is not counted.
 - **Fingers:** pointer events of type `touch` on the scene box, sent from inside the page before each frame. So every frame has a new place of the fingers to draw. The browser's own handling of a touch (hit test, `touch-action`) is not in these figures.
 - **Walking:** the whole scene shows, and agents change zones every 3.5 seconds.
@@ -315,9 +315,12 @@ Memory of the kept bitmaps at 4 bytes per pixel, counted as in the section above
 | Added while zoomed: the pieces | 67.5 MiB (30 pieces, the limit there) | 54.0 MiB (54 pieces; the limit is 56) | 121.5 MiB (54 pieces; the limit is 56) |
 | Added while zoomed: the areas around the agents in view, two bitmaps each | 41.7 MiB | 26.5 MiB | 59.5 MiB |
 | **Highest total at one moment, without the floor bitmap** | **95.8 MiB** | **77.5 MiB** | **174.2 MiB** |
+| The same with the floor bitmap | 98.4 MiB | 82.9 MiB | 186.4 MiB |
 
-- **The limit of the pieces counts pieces, not bytes.** A piece is 1 MiB at ratio 2 and 2.25 MiB at ratio 3. So the same view keeps 2.25 times the memory at ratio 3.
-- **On a phone at ratio 3 the pieces stay under the 77 MiB of the mouse build** (1920 × 1080 at ratio 2), because a phone's view needs fewer pieces. On a tablet at ratio 3 they go above it.
+- **The limit of the pieces counts pieces, not bytes, so their memory grows with the square of the pixel ratio.** A piece is 1 MiB at ratio 2 and 2.25 MiB at ratio 3. So the same view keeps 2.25 times the memory at ratio 3.
+- **Some phones have a ratio above 3.** At 3.5 a piece is 896 × 896 px, and the phone's 30 pieces would take about 92 MiB. This is calculated, not measured.
+- **On a phone at ratio 3 the pieces stay under the 77 MiB of the mouse build** (1920 × 1080 at ratio 2), because a phone's view needs fewer pieces, and the total stays under its 133.9 MiB. **On a tablet at ratio 3 both go above it:** 121.5 MiB of pieces and 174.2 MiB in total.
+- **A device short of memory cannot be simulated here.** The device test before the merge looks for it: zoomed in fully, the scene is dragged around the whole room for about half a minute, and the view is closed and opened again a few times. Empty patches in the room, or a page that reloads by itself, would show it.
 - **At rest at the zoom limit** the pieces take 18.0 MiB on the phone, 20.0 MiB on the tablet at ratio 2 and 45.0 MiB at ratio 3.
 - **An agent's area is as large on a phone as on a tablet at the same ratio,** because at the zoom limit an agent is drawn at the art's own size on both. The tablet's view held up to 8 agents in these runs, the phone's up to 5.
 
