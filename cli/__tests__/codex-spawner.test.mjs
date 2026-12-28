@@ -861,8 +861,8 @@ describe("capability report", () => {
   const listed = (child) => methods(child).filter((m) => LISTS.includes(m));
   const startup = (threadId, name, status) => ({ method: "mcpServer/startupStatus/updated", params: { threadId, name, environmentId: null, status } });
   /** A Codex that lists one item per type. `skip` methods never answer; the turn ends on `finish()`. */
-  function codex({ skip = [], userAgent = "chorus/0.172.0 (Linux)", threadId = TID, handler, starting = [] } = {}) {
-    const child = appServerChild({ threadId, autoComplete: false, handler(req, c) {
+  function codex({ skip = [], userAgent = "chorus/0.172.0 (Linux)", threadId = TID, handler, starting = [], ...options } = {}) {
+    const child = appServerChild({ threadId, autoComplete: false, ...options, handler(req, c) {
       if (handler?.(req, c) === true) return true;
       if (skip.includes(req.method)) return true;
       if (req.method === "initialize") { c.reply(req, { userAgent }); return true; }
@@ -886,11 +886,15 @@ describe("capability report", () => {
   const REPORT = { claude_code_version: "codex-0.172.0", items: [
     { type: "mcp_server", name: "docs", source: "codex.config" }, { type: "skill", name: "ship", source: "project.skills" },
   ] };
-  const setup = (child, opts) => {
+  /** `child` runs the thread, `lists` is the second app server. */
+  const setup = (child, { lists = codex(), ...opts } = {}) => {
     const callTool = vi.fn(async () => ({}));
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    return { callTool, logger, running: wake(makeSpawner(child, { capabilityClient: { callTool }, logger, ...opts })) };
+    const spawnImpl = vi.fn().mockReturnValueOnce(child).mockReturnValueOnce(lists);
+    const running = wake(makeSpawner(child, { capabilityClient: { callTool }, logger, spawnImpl, ...opts }));
+    return { callTool, logger, lists, spawnImpl, running };
   };
+  const CATALOG = LISTS.slice(0, 3);
 
   it.each(["fresh", "resumed", "fallback"])("is sent once for a %s thread, with the running version", async (mode) => {
     const child = codex({ handler(req, c) {
@@ -898,12 +902,16 @@ describe("capability report", () => {
       c.send({ id: req.id, error: { code: -32600, message: "no rollout found for thread id old-thread" } });
       return true;
     } });
-    const { callTool, running } = setup(child, { getThreadIdFn: () => ({ resumed: TID, fallback: "old-thread" })[mode] ?? null });
+    const { callTool, lists, spawnImpl, running } = setup(child, { getThreadIdFn: () => ({ resumed: TID, fallback: "old-thread" })[mode] ?? null });
     await until(() => callTool.mock.calls.length);
     child.terminal();
     expect((await running).exitCode).toBe(0);
     expect(callTool).toHaveBeenCalledExactlyOnceWith("chorus_report_capabilities", REPORT);
-    expect(listed(child).sort()).toEqual([...LISTS].sort());
+    expect(listed(child)).toEqual(["mcpServerStatus/list"]);
+    expect(methods(lists)).toEqual(["initialize", "initialized", ...CATALOG]);
+    expect(spawnImpl).toHaveBeenCalledTimes(2);
+    expect(spawnImpl.mock.calls[1]).toEqual(spawnImpl.mock.calls[0]);
+    await until(() => lists.exitCode === 0);
     expect(child.requests.find((r) => r.method === "mcpServerStatus/list").params)
       .toEqual({ threadId: TID, detail: "toolsAndAuthOnly", serverName: "docs" });
   });
@@ -911,23 +919,27 @@ describe("capability report", () => {
   it.each([
     ["the MCP server list never answers", { skip: ["mcpServerStatus/list"] }],
     ["an MCP server never finishes starting", { starting: ["slow"] }],
-    ["no list ever answers", { skip: LISTS }],
-  ])("never holds up or fails a wake when %s", async (_, options) => {
+    ["no other list ever answers", {}, { skip: CATALOG }],
+    ["the second app server never answers", {}, { skip: ["initialize"] }],
+    ["the second app server does not exit", {}, { skip: CATALOG, closeOnEnd: false }],
+  ])("never holds up or fails a wake when %s", async (_, options, listOptions) => {
     const unhandled = vi.fn();
     process.on("unhandledRejection", unhandled);
     try {
       const child = codex(options);
-      const { callTool, logger, running } = setup(child);
-      await until(() => methods(child).includes("turn/start"));
-      // The turn is on the wire first and is answered while the lists are open.
-      expect(methods(child).findIndex((m) => LISTS.includes(m))).not.toBeLessThan(methods(child).indexOf("turn/start"));
+      const lists = codex(listOptions);
+      const { callTool, logger, running } = setup(child, { lists });
+      await until(() => methods(listOptions ? lists : child).some((m) => (listOptions?.skip ?? options.skip ?? ["turn/start"]).includes(m)));
+      // The turn is on the wire before the first list, and the thread's app server gets no slow list.
+      expect(listed(child).filter((m) => m !== "mcpServerStatus/list")).toEqual([]);
+      expect(methods(child).slice(0, 4)).toEqual(["initialize", "initialized", "thread/start", "turn/start"]);
       child.terminal();
       expect(await running).toMatchObject({ exitCode: 0 });
       await new Promise((done) => setTimeout(done, 20));
       expect(callTool).not.toHaveBeenCalled();
-      expect(logger.warn).not.toHaveBeenCalled();
       expect(logger.error).not.toHaveBeenCalled();
       expect(logger.info).toHaveBeenCalledWith("[Chorus] Codex capability report skipped");
+      expect(lists.stdin.writableEnded).toBe(Boolean(listOptions)); // The wake's end closes it.
       expect(unhandled).not.toHaveBeenCalled();
     } finally { process.off("unhandledRejection", unhandled); }
   });
@@ -955,6 +967,22 @@ describe("capability report", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it.each(["throws", "fails later"])("goes on when the second app server can't start (%s)", async (mode) => {
+    const child = codex();
+    const broken = codex({ skip: ["initialize"] });
+    const spawnImpl = vi.fn().mockReturnValueOnce(child).mockImplementationOnce(() => {
+      if (mode === "throws") throw new Error("PRIVATE");
+      setImmediate(() => broken.emit("error", new Error("PRIVATE")));
+      return broken;
+    });
+    const { callTool, logger, running } = setup(child, { spawnImpl });
+    await until(() => logger.info.mock.calls.flat().includes("[Chorus] Codex capability report skipped"));
+    child.terminal();
+    expect((await running).exitCode).toBe(0);
+    expect(callTool).not.toHaveBeenCalled();
+    expect(JSON.stringify(Object.values(logger).map((l) => l.mock.calls))).not.toContain("PRIVATE");
+  });
+
   it("logs one fixed warning when sending fails", async () => {
     const child = codex();
     const callTool = vi.fn().mockRejectedValue(new Error("PRIVATE"));
@@ -962,7 +990,8 @@ describe("capability report", () => {
     await until(() => logger.warn.mock.calls.length);
     child.terminal();
     expect((await running).exitCode).toBe(0);
-    expect(logger.warn.mock.calls).toEqual([["[Chorus] Capability report failed"]]);
+    expect(logger.warn.mock.calls.flat().filter((m) => m.includes("apability"))).toEqual(["[Chorus] Capability report failed"]);
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain("PRIVATE");
     expect(callTool).toHaveBeenCalledTimes(1);
   });
 
@@ -978,32 +1007,37 @@ describe("capability report", () => {
 
   it("is off without a capability client", async () => {
     const child = codex();
-    const running = wake(makeSpawner(child));
+    const spawner = makeSpawner(child);
+    const running = wake(spawner);
     await until(() => methods(child).includes("turn/start"));
     child.terminal();
     expect((await running).exitCode).toBe(0);
     expect(listed(child)).toEqual([]);
+    expect(spawner.spawnImpl).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("capability report wiring in the daemon", () => {
   it.each([["codex", true], ["trae", false]])("%s reports: %s", async (agentType, reports) => {
-    const child = appServerChild({ autoComplete: false, handler(req, c) {
+    // Codex 0.158 lists no MCP servers, so the lists open at once.
+    const start = () => appServerChild({ autoComplete: false, handler(req, c) {
       if (req.method !== "initialize") return;
-      c.reply(req, { userAgent: "chorus/0.172.0" });
+      c.reply(req, { userAgent: "chorus/0.158.0" });
       return true;
     } });
+    const children = [];
     const callTool = vi.fn(async () => ({}));
     const daemon = buildDaemon({ url: "http://chorus.test", apiKey: "cho_x" }, {
       agentType, env: { PATH: "/bin" }, logger: silent, browseRoots: ["/work"], mcpClient: { callTool }, lineage: {}, sseListener: {},
-      spawnerOptions: { codexPath: "/fake/cli", spawnImpl: () => child, getThreadIdFn: () => null, setThreadIdFn() {}, getUsageSnapshotFn: () => null,
+      spawnerOptions: { codexPath: "/fake/cli", spawnImpl: () => { children.push(start()); return children.at(-1); }, getThreadIdFn: () => null, setThreadIdFn() {}, getUsageSnapshotFn: () => null,
         setUsageSnapshotFn() {}, hasChorusMcpServerFn: () => true, cleanupTimeoutMs: 40, stdioGraceMs: 5 },
     });
     const running = wake(daemon.spawner);
-    await until(() => methods(child).includes("turn/start"));
+    await until(() => children.length && methods(children[0]).includes("turn/start"));
     await new Promise((done) => setTimeout(done, 20));
-    child.terminal();
+    children[0].terminal();
     expect((await running).exitCode).toBe(0);
-    expect(methods(child).some((m) => /list|installed/.test(m))).toBe(reports);
+    expect(children).toHaveLength(reports ? 2 : 1);
+    expect(children.flatMap(methods).some((m) => /list|installed/.test(m))).toBe(reports);
   });
 });

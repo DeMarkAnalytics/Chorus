@@ -171,16 +171,42 @@ export class CodexSpawner {
     this.writerConflictIntervalMs = opts.writerConflictIntervalMs ?? 2_000;
   }
 
-  /** Best effort: never awaited by the wake, never rejects. */
-  async #reportCapabilities(source, log) {
-    let report;
-    try { report = await collectCodexCapabilities(source); } catch { /* Keep the last report. */ }
+  /**
+   * Best effort: never awaited by the wake, never rejects. `launch` starts the second
+   * app server for the lists. It ends with the lists or with the wake.
+   */
+  async #reportCapabilities({ launch, ...source }, log) {
+    let report, child, lists;
+    try {
+      report = await collectCodexCapabilities({ ...source, openLists: async () => {
+        if (source.client.closed) throw source.client.error;
+        child = launch();
+        lists = new CodexAppServerClient(child, { limits: this.rpcLimits, displayName: this.profile.displayName });
+        source.client.failure.then(() => lists.close());
+        await this.#initialize(lists);
+        return lists;
+      } });
+    } catch { /* Keep the last report. */ }
+    if (child) {
+      const unregister = registerProcessStopHook(child, () => lists?.close());
+      void this.killProcessTreeFn(child, {
+        ...this.killOptions, platform: this.platform, logger: this.logger, sigintTimeoutMs: this.stdioGraceMs, reason: "cleanup",
+      }).catch(() => log("warn", "[Chorus] Capability list process could not be stopped")).finally(unregister);
+    }
     if (!report) {
       log("info", `[Chorus] ${this.profile.displayName} capability report skipped`);
       return;
     }
     try { await this.capabilityClient.callTool("chorus_report_capabilities", report); }
     catch { log("warn", "[Chorus] Capability report failed"); }
+  }
+
+  async #initialize(client) {
+    const initialized = await client.request("initialize", {
+      clientInfo: { name: "chorus", version: CLIENT_VERSION }, capabilities: { experimentalApi: false },
+    });
+    await client.notify("initialized");
+    return initialized;
   }
 
   /** One real stdio child and one authoritative turn per wake. */
@@ -293,11 +319,12 @@ export class CodexSpawner {
         if (this.creds.agentUuid || this.creds.agentName)
           childEnv.CHORUS_AGENT_PROFILE = this.creds.agentUuid || this.creds.agentName;
       }
+      const launch = () => this.spawnImpl(command, argv, {
+        cwd, stdio: ["pipe", "pipe", "pipe"], env: childEnv,
+        shell: false, detached: this.platform !== "win32", windowsHide: true,
+      });
       try {
-        child = this.spawnImpl(command, argv, {
-          cwd, stdio: ["pipe", "pipe", "pipe"], env: childEnv,
-          shell: false, detached: this.platform !== "win32", windowsHide: true,
-        });
+        child = launch();
       } catch (error) {
         log("error", `[Chorus] ${name} startup: ${safeSpawnError(error)}`);
         diagnostics.fail(`Cannot spawn ${this.profile.binaries.posix[0]}: ${safeSpawnError(error)}`, "startup");
@@ -365,11 +392,7 @@ export class CodexSpawner {
       });
       try { onChild?.(child); } catch { log("warn", `[Chorus] ${name} onChild callback failed`); }
       ensureRunning();
-      const initialized = await client.request("initialize", {
-        clientInfo: { name: "chorus", version: CLIENT_VERSION }, capabilities: { experimentalApi: false },
-      });
-      ensureRunning();
-      await client.notify("initialized");
+      const initialized = await this.#initialize(client);
       ensureRunning();
       const setup = { cwd, approvalPolicy: "never", sandbox: fullAccess ? "danger-full-access" : "read-only" };
       // Chorus posture: the read-only sandbox gates every MCP tool on approval and
@@ -442,7 +465,7 @@ export class CodexSpawner {
       });
       // After turn/start, so the turn is first in the write queue.
       if (this.capabilityClient) {
-        void this.#reportCapabilities({ client, threadId, cwd, userAgent: initialized?.userAgent, mcpStartups }, log);
+        void this.#reportCapabilities({ launch, client, threadId, cwd, userAgent: initialized?.userAgent, mcpStartups }, log);
       }
       const started = await turnStart;
       adapter.confirmTurn(started?.turn?.id);

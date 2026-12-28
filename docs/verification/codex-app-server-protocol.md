@@ -81,7 +81,8 @@ must be awaited/caught; the client's own background handlers consume their error
 
 `fatalTimeout: false` is the one exception for a timeout: it rejects only that
 request with `RESPONSE_TIMEOUT`, keeps the connection and ignores a late answer.
-Only the capability report uses it. `signal` always closes the connection.
+Only the capability report uses it. `signal`, a write timeout and a frame over the
+limit always close the connection.
 
 After settlement only payload-blind late-error guards remain on still-open
 streams/processes; each removes itself on that emitter's `close`. They protect
@@ -149,17 +150,24 @@ persisted baseline, or seed/omit usage on a resumed thread without one.
 Verified with 0.157.1, 0.159.0, 0.172.0 and 0.179.0 on 2026-12-28. All methods work with
 `experimentalApi: false`.
 
-| Method | Parameters |
-| --- | --- |
-| `plugin/installed`, `hooks/list`, `skills/list` | `{cwds:[cwd]}` |
-| `mcpServerStatus/list` | `{threadId,detail:"toolsAndAuthOnly",serverName}`, once per server |
+| Method | Parameters | App server |
+| --- | --- | --- |
+| `mcpServerStatus/list` | `{threadId,serverName,detail:"toolsAndAuthOnly"}`, one server at a time | the one that runs the thread |
+| `plugin/installed`, `hooks/list`, `skills/list` | `{cwds:[cwd]}` | a second one without a thread |
+
+After stdin closes, Codex waits up to 30 seconds for open requests before it exits.
+With a ChatGPT login `plugin/installed` waits for the network, up to 60 seconds. On
+the thread's app server that turns a finished wake into a failed one, because the
+cleanup kills the process after 10 seconds. An app server without a thread starts
+no MCP server. It is stopped when the lists are complete or the wake ends.
 
 `mcpServerStatus/list` **without** `serverName` starts a second copy of each server
 that is not connected at that moment, also with `threadId`. With both, Codex reads
 the thread's own server in every state. `serverName` is new in 0.159; older versions
 ignore it, so their MCP servers are not listed. The names come from the
 `mcpServer/startupStatus/updated` notifications: a new process announces all servers
-it starts for a thread as `starting` before the first one is `ready`.
+it starts for a thread as `starting` before the first one is `ready`. A server that
+is announced only after the list was made makes the report fail.
 
 ## Headless server requests
 

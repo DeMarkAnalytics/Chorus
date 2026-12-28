@@ -40,19 +40,20 @@ function setup({ plugins = [], skills = [], hooks = [], servers = [], answers = 
       data: servers.filter(s => serverName === undefined || s.name === serverName), nextCursor: null,
     }),
   };
-  const client = {
-    failure: new Promise(done => { stop = done; }),
-    request: vi.fn(async (method, params) => {
-      let answer = Object.hasOwn(answers, method) ? answers[method] : defaults[method];
-      if (typeof answer === "function") answer = answer(params);
-      if (answer instanceof Error) throw answer;
-      return answer;
-    }),
+  const answer = async (method, params) => {
+    let result = Object.hasOwn(answers, method) ? answers[method] : defaults[method];
+    if (typeof result === "function") result = await result(params);
+    if (result instanceof Error) throw result;
+    return result;
   };
+  // The thread's own app server, and the one that only lists.
+  const client = { failure: new Promise(done => { stop = done; }), request: vi.fn(answer) };
+  const lists = { request: vi.fn(answer) };
+  const openLists = vi.fn(async () => lists);
   const collect = extra => collectCodexCapabilities({
-    client, threadId: THREAD, cwd: "/repo", userAgent: AGENT, mcpStartups, quietMs: 1, ...options, ...extra,
+    client, openLists, threadId: THREAD, cwd: "/repo", userAgent: AGENT, mcpStartups, quietMs: 1, ...options, ...extra,
   });
-  return { client, collect, announce, stop };
+  return { client, lists, openLists, collect, announce, stop };
 }
 const triples = report => report.items.map(i => [i.type, i.name, i.source]);
 const everything = {
@@ -65,7 +66,7 @@ const EVERYTHING = [
 
 describe("Codex capability report", () => {
   it("reports type, name and source of every type, and nothing else", async () => {
-    const { client, collect } = setup({
+    const { client, lists, openLists, collect } = setup({
       plugins: [plugin("demo"), plugin("builtin")],
       servers: [server("docs"), server("broken", { runtimeStatus: "failed" }), server("unknown", { runtimeStatus: null }),
         server("demo-docs", { pluginId: "demo@market" }), server("codex_apps")],
@@ -88,19 +89,23 @@ describe("Codex capability report", () => {
     ]);
     expect(JSON.stringify(report)).not.toContain(SECRET);
     for (const item of report.items) expect(Object.keys(item)).toEqual(["type", "name", "source"]);
-    for (const [, , options] of client.request.mock.calls) {
+    for (const [, , options] of [...client.request.mock.calls, ...lists.request.mock.calls]) {
       expect(options.fatalTimeout).toBe(false);
       expect(options.timeoutMs).toBeGreaterThan(0);
       expect(options.timeoutMs).toBeLessThanOrEqual(60_000);
       expect(options).not.toHaveProperty("signal");
     }
-    for (const method of ["plugin/installed", "hooks/list", "skills/list"])
-      expect(client.request).toHaveBeenCalledWith(method, { cwds: [resolve("/repo")] }, expect.anything());
+    // An open list keeps an app server from exiting, so the thread's own one gets none of the three.
+    expect(new Set(client.request.mock.calls.map(([method]) => method))).toEqual(new Set(["mcpServerStatus/list"]));
+    expect(openLists).toHaveBeenCalledTimes(1);
+    expect(lists.request.mock.calls.map(([method, params]) => [method, params])).toEqual(
+      ["plugin/installed", "hooks/list", "skills/list"].map(method => [method, { cwds: [resolve("/repo")] }]));
   });
 
   it("leaves out what is turned off, not installed or not trusted", async () => {
     const { collect } = setup({
-      plugins: [plugin("off", { enabled: false }), plugin("suggested", { installed: false })],
+      plugins: [plugin("off", { enabled: false }), plugin("suggested", { installed: false }),
+        plugin("blocked", { availability: "DISABLED_BY_ADMIN" })],
       servers: [server("off", { runtimeStatus: "disabled" }), server("late", { runtimeStatus: "connected" })],
       hooks: [hook("stop", { enabled: false }), hook("stop", { trustStatus: "untrusted" }), hook("stop", { trustStatus: "modified" })],
       skills: [skill("off", { enabled: false }), skill("off-plugin", { enabled: false, pluginId: "gone@market" })],
@@ -159,11 +164,13 @@ describe("Codex version", () => {
     expect((await setup(everything).collect({ userAgent })).claude_code_version).toBe(version);
   });
 
-  it.each([undefined, null, 5, "", "test", "chorus/", "chorus/dev (x)", "chorus/1.2", `chorus/1.2.3${"4".repeat(60)}`, "chorus/1.2.3;x"])(
-    "sends nothing and lists nothing for %j", async userAgent => {
-      const { client, collect } = setup(everything);
+  it.each([undefined, null, 5, "", "test", "chorus/", "chorus/dev (x)", "chorus/1.2", `chorus/1.2.3${"4".repeat(60)}`, "chorus/1.2.3;x",
+    `chorus/1.2.3-sk-${"a".repeat(24)}`, `chorus/1.2.${"3".repeat(2_000_000)};`])(
+    "sends nothing and lists nothing for %.40j", async userAgent => {
+      const { client, openLists, collect } = setup(everything);
       expect(await collect({ userAgent })).toBeNull();
       expect(client.request).not.toHaveBeenCalled();
+      expect(openLists).not.toHaveBeenCalled();
     });
 });
 
@@ -234,18 +241,41 @@ describe("Codex MCP servers", () => {
     expect(mcpCalls(client).map(p => p.serverName)).toEqual(["fast", "slow"]);
   });
 
-  it("uses the full list when Codex started no server", async () => {
-    const { client, collect } = setup({ servers: [server("off", { runtimeStatus: "disabled" })] });
-    expect((await collect()).items).toEqual([]);
-    expect(mcpCalls(client)).toEqual([base]);
+  it("asks nothing when Codex announced no server, and never without a name", async () => {
+    const { client, collect } = setup({ ...everything, servers: [server("off", { runtimeStatus: "disabled" })] });
+    expect(triples(await collect())).toEqual(EVERYTHING.filter(item => item[0] !== "mcp_server"));
+    expect(mcpCalls(client)).toEqual([]);
+  });
+
+  it("fails when a server is announced after its list was made", async () => {
+    let late;
+    const { collect, announce } = setup({ answers: { "skills/list": () => { late(); return { data: [] }; } } });
+    late = () => announce("late", "starting");
+    await expect(collect()).rejects.toThrow();
+  });
+
+  it("asks for one server at a time, so many servers can't fill the connection", async () => {
+    let open = 0, most = 0;
+    const { client, collect } = setup({ servers: Array.from({ length: 1100 }, (_, i) => server("s" + i)), answers: {
+      "mcpServerStatus/list": async ({ serverName }) => {
+        most = Math.max(most, ++open);
+        await null;
+        open--;
+        return { data: [server(serverName)] };
+      },
+    } });
+    expect((await collect()).items).toHaveLength(1000);
+    expect(most).toBe(1);
+    expect(mcpCalls(client)).toHaveLength(1000);
   });
 
   it("reads all pages, and fails when one is missing or the cursor repeats", async () => {
     const pages = { undefined: { data: [server("a")], nextCursor: "1" }, 1: { data: [server("b")], nextCursor: "2" }, 2: { data: [server("c")], nextCursor: null } };
-    const paged = overrides => setup({ answers: { "mcpServerStatus/list": ({ cursor }) => ({ ...pages, ...overrides })[cursor] } });
+    const paged = overrides => setup({ servers: [server("a")], answers: { "mcpServerStatus/list": ({ cursor }) => ({ ...pages, ...overrides })[cursor] } });
     const { client, collect } = paged();
     expect(triples(await collect()).map(i => i[1])).toEqual(["a", "b", "c"]);
-    expect(mcpCalls(client)).toEqual([base, { ...base, cursor: "1" }, { ...base, cursor: "2" }]);
+    const first = { ...base, serverName: "a" };
+    expect(mcpCalls(client)).toEqual([first, { ...first, cursor: "1" }, { ...first, cursor: "2" }]);
     for (const last of [rpcError("mcpServerStatus/list", -32603, "x"), { data: [], nextCursor: "1" }, { data: [], nextCursor: 3 }, { data: [], nextCursor: "" }]) {
       await expect(paged({ 2: last }).collect()).rejects.toThrow();
     }
@@ -260,6 +290,15 @@ describe("Codex MCP servers", () => {
 
   it.each(["0.159.0", "1.0.0"])("lists them for Codex %s", async version => {
     expect(triples(await setup(everything).collect({ userAgent: `chorus/${version} (x)` }))).toEqual(EVERYTHING);
+  });
+
+  it("stops paging at the deadline", async () => {
+    let page = 0;
+    const { client, collect } = setup({ servers: [server("a")], timeoutMs: 15, answers: {
+      "mcpServerStatus/list": async () => { await new Promise(done => setTimeout(done, 2)); return { data: [], nextCursor: String(++page) }; },
+    } });
+    await expect(collect()).rejects.toThrow("too long");
+    expect(mcpCalls(client).length).toBeLessThan(15);
   });
 
   it("fails when a server never finishes starting, or the connection closes first", async () => {
