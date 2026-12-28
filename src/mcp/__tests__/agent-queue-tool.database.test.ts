@@ -295,6 +295,32 @@ describe("chorus_get_my_queue", () => {
     expect(withoutTaskRead.nextUp[0]).toMatchObject({ ready: false, blockers: [] });
   });
 
+  it("keeps dependency readiness and reserves reviewer identities for keys with task read access", async () => {
+    const held = await newTask("Held");
+    const unassigned = { assigneeType: null, assigneeUuid: null };
+    const review = await newTask("Review", { ...unassigned, status: "to_verify" });
+    const intermediate = await newTask("Intermediate", { ...unassigned, status: "open" });
+    await db.taskDependency.createMany({ data: [
+      { taskUuid: held, dependsOnUuid: review },
+      { taskUuid: held, dependsOnUuid: intermediate },
+      { taskUuid: intermediate, dependsOnUuid: review },
+    ] });
+
+    const visible = await read({ ...worker, permissions: ["task:read"] });
+    const expected = { uuid: review, reviewers: [{ type: "user", uuid: owner.actorUuid, name: "Owner" }] };
+    expect(visible.nextUp[0]).toMatchObject({ ready: false, blockers: [
+      { kind: "dependency", task: expected },
+      { kind: "dependency", clearFirst: [expected] },
+    ] });
+
+    const restricted = await read({ ...worker, roles: [], permissions: ["document:read"] });
+    const [direct, nested] = restricted.nextUp[0].blockers;
+    expect(restricted.nextUp[0].ready).toBe(false);
+    expect(direct).toMatchObject({ kind: "dependency", task: { uuid: review, state: "waits_for_review" } });
+    expect(direct).not.toHaveProperty("task.reviewers");
+    expect(nested).not.toHaveProperty("clearFirst.0.reviewers");
+  });
+
   it("returns every wait through the service, web route and MCP and skips held tasks on every page", async () => {
     const now = await newTask("now", { status: "in_progress" });
     await checkIn(now);

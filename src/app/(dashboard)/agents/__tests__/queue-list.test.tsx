@@ -251,15 +251,26 @@ describe("QueueList", () => {
   });
 
   it.each([["zh", zh], ["ja", ja], ["ko", ko]])("has every text in %s", (locale, messages) => {
+    const recipient = person("Mina", "viewer");
     const full = queueOf({
-      now: [active("a")],
-      inProgress: [idle("b", ["Juno"])],
-      nextUp: nextUpTo(6, () => ({ ready: false, queued: true })),
+      now: [active("a", { blockers: [humanGate("questions", { questionCount: 2, waitingFor: [recipient] })] })],
+      inProgress: [idle("b", ["Juno"], { blockers: [humanGate("mention"), humanGate("approval_request")] })],
+      nextUp: nextUpTo(6, () => ({ ready: false, queued: true, blockers: [
+        { kind: "dependency", task: blockerTask("Inventory", "waiting"), clearFirst: [
+          blockerTask("Rates", "waits_for_review", { reviewers: [recipient] }), { hidden: true },
+        ] },
+        { kind: "manual_block", block: { reason: "API", waitingOn: null, setBy: recipient, since: "2027-01-01T00:00:00Z", until: null } },
+      ] })),
       totals: { now: 1, inProgress: 1, nextUp: 120, waiting: 0 },
     });
     for (const queue of [full, queueOf({ inProgress: [idle("b")] }), queueOf({}), null]) {
       const { container, unmount } = mount(queue, locale, messages as unknown as typeof en);
       expect(container).not.toHaveTextContent(/agentQueue|Now|Next up|waiting|Blocked|Queued|Worked|tasks|\{|\}/);
+      if (queue === full) {
+        expect(within(container).getByRole("link", { name: messages.agentQueue.blockers.openQuestions })).toBeVisible();
+        expect(within(container).getByRole("link", { name: messages.agentQueue.blockers.openComment })).toBeVisible();
+        expect(within(container).getByRole("link", { name: messages.agentQueue.blockers.openRequest })).toBeVisible();
+      }
       unmount();
     }
   });
