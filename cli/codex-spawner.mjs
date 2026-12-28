@@ -179,7 +179,6 @@ export class CodexSpawner {
     let report, child, lists;
     try {
       report = await collectCodexCapabilities({ ...source, openLists: async () => {
-        if (source.client.closed) throw source.client.error;
         child = launch();
         lists = new CodexAppServerClient(child, { limits: this.rpcLimits, displayName: this.profile.displayName });
         source.client.failure.then(() => lists.close());

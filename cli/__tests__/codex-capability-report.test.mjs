@@ -313,6 +313,13 @@ describe("Codex MCP servers", () => {
     expect(mcpCalls(closed.client)).toEqual([]);
   });
 
+  it("does not keep an overlong server name", async () => {
+    const { client, collect, announce } = setup(everything);
+    announce("x".repeat(2000), "starting");
+    expect(triples(await collect())).toEqual(EVERYTHING);
+    expect(mcpCalls(client)).toHaveLength(1);
+  });
+
   it("ignores other and malformed messages", () => {
     const startups = createCodexMcpStartups();
     for (const message of [null, {}, { method: "turn/started", params: {} }, { method: "mcpServer/startupStatus/updated" },

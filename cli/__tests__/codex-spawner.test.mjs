@@ -928,7 +928,8 @@ describe("capability report", () => {
     try {
       const child = codex(options);
       const lists = codex(listOptions);
-      const { callTool, logger, running } = setup(child, { lists });
+      const killProcessTreeFn = vi.fn(killProcessTree);
+      const { callTool, logger, running } = setup(child, { lists, killProcessTreeFn });
       await until(() => methods(listOptions ? lists : child).some((m) => (listOptions?.skip ?? options.skip ?? ["turn/start"]).includes(m)));
       // The turn is on the wire before the first list, and the thread's app server gets no slow list.
       expect(listed(child).filter((m) => m !== "mcpServerStatus/list")).toEqual([]);
@@ -940,6 +941,7 @@ describe("capability report", () => {
       expect(logger.error).not.toHaveBeenCalled();
       expect(logger.info).toHaveBeenCalledWith("[Chorus] Codex capability report skipped");
       expect(lists.stdin.writableEnded).toBe(Boolean(listOptions)); // The wake's end closes it.
+      expect(killProcessTreeFn.mock.calls.some(([c]) => c === lists)).toBe(Boolean(listOptions));
       expect(unhandled).not.toHaveBeenCalled();
     } finally { process.off("unhandledRejection", unhandled); }
   });
