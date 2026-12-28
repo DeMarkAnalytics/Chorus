@@ -186,6 +186,85 @@ describe("chorus_get_my_queue", () => {
     expect(titles(queue).nextUp).toEqual([`${"x".repeat(253)}...`, "next"]);
   });
 
+  it("returns the blockers the web API returns, and shortens their titles", async () => {
+    const long = "y".repeat(MAX_COLLECTION_JSON_BYTES);
+    const short = `${"y".repeat(253)}...`;
+    const blocked = await newTask("blocked");
+    const waiting = await newTask(`${long} waiting`, { assigneeType: null, assigneeUuid: null });
+    const moving = await newTask(`${long} moving`, { status: "in_progress", assigneeType: "user", assigneeUuid: owner.actorUuid });
+    const secret = await newTask("Secret", { status: "to_verify", projectUuid: privateProject, assigneeType: null, assigneeUuid: null });
+    await db.taskDependency.createMany({ data: [
+      { taskUuid: blocked, dependsOnUuid: waiting }, { taskUuid: waiting, dependsOnUuid: moving },
+      { taskUuid: waiting, dependsOnUuid: secret }, { taskUuid: blocked, dependsOnUuid: secret },
+    ] });
+    await newTask("next", { priority: "low" });
+
+    const reader = await newAgent("Outside PM", otherOwner, "pm_agent");
+    const hidden = { hidden: true };
+    const queue = await read(reader, { agentUuid: worker.actorUuid });
+    expect(queue.nextUp.map((e) => [e.title, e.ready, e.blockers])).toEqual([
+      ["blocked", false, [
+        {
+          kind: "dependency",
+          task: { uuid: waiting, projectUuid: openProject, title: short, state: "waiting", assignee: null },
+          clearFirst: [
+            {
+              uuid: moving, projectUuid: openProject, title: short, state: "in_progress",
+              assignee: { type: "user", uuid: owner.actorUuid, name: "Owner", avatarSeed: expect.any(String) },
+            },
+            hidden,
+          ],
+        },
+        { kind: "dependency", task: hidden },
+      ]],
+      ["next", true, []],
+    ]);
+
+    state.auth = owner;
+    const { body: { data } } = await callRoute(getQueueRoute, { uuid: worker.actorUuid }, undefined, "GET");
+    const own = await read(worker);
+    expect(data.nextUp[0].blockers[0].task.title).toBe(`${long} waiting`);
+    expect(own.nextUp[0].blockers).toHaveLength(2);
+    expect(JSON.stringify(own).replaceAll(short, long)).toBe(
+      JSON.stringify({ ...data, generatedAt: own.generatedAt }).replaceAll(`${long} waiting`, long).replaceAll(`${long} moving`, long),
+    );
+  });
+
+  it("cuts a queue with blockers that is too large from the end and keeps the full counts", async () => {
+    const title = (name: string, i: number) => `${name} ${String(i).padStart(2, "0")} ${"界".repeat(60)}`;
+    const base = { companyUuid, projectUuid: openProject, createdByUuid: owner.actorUuid };
+    const tasks = (name: string, status: string, data: object = {}) => Array.from({ length: 60 }, (_, i) => ({
+      ...base, uuid: randomUUID(), title: title(name, i), status, ...data,
+    }));
+    const next = tasks("next", "assigned", { assigneeType: "agent", assigneeUuid: worker.actorUuid })
+      .map((task, i) => ({ ...task, assignedAt: new Date(Date.UTC(2026, 0, 1, 0, i)) }));
+    const waiting = tasks("waiting", "open");
+    const moving = tasks("moving", "in_progress", { assigneeType: "user", assigneeUuid: owner.actorUuid });
+    await db.task.createMany({ data: [...next, ...waiting, ...moving] });
+    await db.taskDependency.createMany({ data: next.flatMap((task, i) => [
+      { taskUuid: task.uuid, dependsOnUuid: waiting[i].uuid }, { taskUuid: waiting[i].uuid, dependsOnUuid: moving[i].uuid },
+    ]) });
+
+    const { text } = await call(worker);
+    const queue: AgentQueue = JSON.parse(text);
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_COLLECTION_JSON_BYTES);
+    expect(queue.totals).toEqual({ now: 0, inProgress: 0, nextUp: 60 });
+    expect(queue.nextUp.length).toBeGreaterThan(0);
+    expect(queue.nextUp.length).toBeLessThan(60);
+    // The entries that are left are the first ones, each whole.
+    expect(queue.nextUp.map((e) => [e.title, e.ready, e.blockers])).toEqual(queue.nextUp.map((_, i) => [title("next", i), false, [{
+      kind: "dependency",
+      task: { uuid: waiting[i].uuid, projectUuid: openProject, title: title("waiting", i), state: "waiting", assignee: null },
+      clearFirst: [{
+        uuid: moving[i].uuid, projectUuid: openProject, title: title("moving", i), state: "in_progress",
+        assignee: { type: "user", uuid: owner.actorUuid, name: "Owner", avatarSeed: expect.any(String) },
+      }],
+    }]]));
+    // The same queue without blockers fits whole, so it is the blockers that made it too large.
+    await db.taskDependency.deleteMany({ where: { taskUuid: { in: next.map((task) => task.uuid) } } });
+    expect((await read(worker)).nextUp).toHaveLength(60);
+  });
+
   it("cuts a queue that is too large from the end and keeps the full counts", async () => {
     const title = (name: string, i: number) => `${name} ${String(i).padStart(2, "0")} ${"界".repeat(150)}`;
     const base = { companyUuid, projectUuid: openProject, createdByUuid: owner.actorUuid, assigneeType: "agent", assigneeUuid: worker.actorUuid };
