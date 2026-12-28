@@ -23,7 +23,7 @@ vi.mock("../actions", () => ({
   revokeProposalAction: vi.fn(), deleteProposalAction: vi.fn(),
 }));
 
-vi.mock("@/lib/review-notice", () => ({ loadReviewNotice: mocks.notice }));
+vi.mock("@/app/(dashboard)/projects/review-notice", () => ({ loadReviewNotice: mocks.notice }));
 
 import { ProposalActions } from "../proposal-actions";
 

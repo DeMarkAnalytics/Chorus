@@ -4,7 +4,7 @@ import { useRouter } from "@/hooks/use-progress-router";
 import { useId, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { MoreHorizontal, Send, Check, X, Archive, Trash2, Undo2, FileText, ListChecks, Loader2 } from "lucide-react";
+import { MoreHorizontal, Send, Check, X, Archive, Trash2, Undo2, FileText, ListChecks } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -25,7 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOpenQuestionRound } from "@/hooks/use-open-question-round";
 import { ApprovalScope } from "@/components/approval-scope";
-import { ReviewNotice } from "@/components/review-notice";
+import { SummaryWithReviewNotice } from "@/components/review-notice";
 import type { ApprovalScopeData } from "@/lib/approval-scope";
 import { useReviewNotice } from "@/hooks/use-review-notice";
 import { approveProposalAction, rejectProposalAction, closeProposalAction, revokeProposalAction, submitProposalAction, deleteProposalAction } from "./actions";
@@ -253,16 +253,9 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             <DialogTitle>{t("proposals.approveProposal")}</DialogTitle>
             <DialogDescription>{t("proposals.approveProposalDesc")}</DialogDescription>
           </DialogHeader>
-          {/* The scope waits for the review warning, so the buttons move only once. */}
-          {reviewNotice === undefined ? (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              {t("pending.scope.loading")}
-            </div>
-          ) : approvalScope ? (
-            <ApprovalScope scope={approvalScope} />
-          ) : null}
-          {reviewNotice && <ReviewNotice kind={reviewNotice} targetType="proposal" />}
+          <SummaryWithReviewNotice ready notice={reviewNotice} targetType="proposal">
+            {approvalScope && <ApprovalScope scope={approvalScope} />}
+          </SummaryWithReviewNotice>
           <Textarea
             value={approveNote}
             onChange={(e) => setApproveNote(e.target.value)}

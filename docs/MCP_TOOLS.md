@@ -2797,13 +2797,15 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 
-**Output**: Updated Task JSON (or error if acceptance criteria gate blocks verification). Verification by an agent can also return a [review warning](#review-warnings). It is recorded in a `verified` activity, which stores the owner of the agent at that moment under `value.onBehalfOf`.
+**Output**: Updated Task JSON (or error if acceptance criteria gate blocks verification). Verification by an agent can also return a [review warning](#review-warnings).
 
 #### Review warnings
 
 When the Team that supplies reviewers has an eligible reviewer who did not author the work, an agent who approves or verifies without an independent PASS for the current version receives an optional `reviewWarning: { code, message }`. The code is `self_pass_only` when a current self-review passed, or `no_current_pass` when there is no current PASS or its reviewer is unknown. The action succeeds and the `approved` or `verified` activity stores the code under `value.reviewWarning`.
 
 This also applies to agent calls to `POST /api/proposals/:uuid/approve` and `PATCH /api/tasks/:uuid` when the PATCH moves the task to `done`. Human approvals and verifications omit the warning from the response and activity.
+
+Every verification by an agent, through the tool or the PATCH, is recorded in a `verified` activity. It stores the UUID of the agent's owner at that moment under `value.onBehalfOf`.
 
 ### chorus_admin_reopen_task
 

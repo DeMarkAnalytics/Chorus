@@ -37,7 +37,7 @@ export function ReviewerAvatar({ size }: { size: number }) {
       aria-hidden
       data-testid="reviewer-avatar"
       style={{ width: size, height: size }}
-      className="flex shrink-0 items-center justify-center rounded-md border border-dashed border-[#9A938A] bg-[#F5F2EC] text-[#57534E] dark:border-[#8F877F] dark:bg-[#37322F] dark:text-[#D6CFC7]"
+      className="flex shrink-0 items-center justify-center rounded-md border border-dashed border-[#9A938A] bg-secondary text-[#57534E] dark:border-[#8F877F] dark:bg-[#37322F] dark:text-[#D6CFC7]"
     >
       <ClipboardCheck className="size-1/2" />
     </span>

@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/dialog";
 import { VerifyTaskDialog } from "@/components/verify-task-dialog";
 import { toAcceptanceScope } from "@/lib/approval-scope";
-import { loadReviewNotice, type ReviewNoticeKind } from "@/lib/review-notice";
+import { loadReviewNotice, type ReviewNoticeKind } from "@/app/(dashboard)/projects/review-notice";
 import { moveTaskToColumnAction, fetchBoardTasksAction } from "./actions";
 import { verifyTaskAction } from "./[taskUuid]/actions";
 import { clientLogger } from "@/lib/logger-client";
@@ -136,6 +136,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   const [gateDialogCriteria, setGateDialogCriteria] = useState<Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [verifyDrop, setVerifyDrop] = useState<{ task: Task; reviewNotice: ReviewNoticeKind } | null>(null);
+  // The card dropped on Done whose review status is still loading. A second drag could undo its verification.
+  const [checkingUuid, setCheckingUuid] = useState<string | null>(null);
   // Loaded once a card is over Done, so that the drop rarely has to wait for it.
   const dragReview = useRef<{ taskUuid: string; notice: Promise<ReviewNoticeKind | null> } | null>(null);
 
@@ -295,7 +297,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
 
     const taskUuid = draggableId;
     const newColumnId = destination.droppableId;
-    if (newColumnId === "todo" && source.droppableId === "todo") return;
+    // A new place inside To Do or Done is no move. In Done it would submit the finished task again.
+    if (newColumnId === source.droppableId && (newColumnId === "todo" || newColumnId === "done")) return;
 
     // Find the task
     const task = tasks.find((t) => t.uuid === taskUuid);
@@ -317,7 +320,9 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     }
 
     if (newStatus === "done") {
+      setCheckingUuid(taskUuid);
       const reviewNotice = await reviewOfDragged(taskUuid);
+      setCheckingUuid(null);
       if (reviewNotice) {
         if (mounted.current && currentRefetch.current === refetchTasks) setVerifyDrop({ task, reviewNotice });
         return;
@@ -332,7 +337,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     }));
 
     // Call the server action
-    const result2 = await moveTaskToColumnAction(taskUuid, newColumnId, projectUuid);
+    const result2 = await moveTaskToColumnAction(taskUuid, newColumnId, projectUuid, newStatus === "done" ? "to_verify" : undefined);
 
     if (!result2.success) {
       // Only revert the optimistic row if a board refetch hasn't replaced it.
@@ -357,6 +362,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         const criteria = "unresolvedCriteria" in result2 && Array.isArray(result2.unresolvedCriteria) ? result2.unresolvedCriteria : [];
         setGateDialogCriteria(criteria as Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>);
         setGateDialogOpen(true);
+      } else if ("reason" in result2 && result2.reason === "statusChanged") {
+        toast.error(t("tasks.statusChanged"));
       } else if (result2.error) {
         toast.error("openRoundNumber" in result2 && result2.openRoundNumber != null ? t("questions.submitBlocked", { number: result2.openRoundNumber }) : result2.error);
       }
@@ -451,7 +458,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                           key={task.uuid}
                           draggableId={task.uuid}
                           index={index}
-                          isDragDisabled={!canEdit}
+                          isDragDisabled={!canEdit || checkingUuid === task.uuid}
                         >
                           {(provided, snapshot) => (
                             <div
@@ -477,7 +484,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                 )}
                               <PresenceIndicator entityType="task" entityUuid={task.uuid}>
                               <Card
-                                className={`cursor-pointer p-4 transition-all ${
+                                aria-busy={checkingUuid === task.uuid || undefined}
+                                className={`cursor-pointer p-4 transition-all aria-busy:animate-pulse ${
                                   blocked
                                     ? "border-dashed border-[#D1D1D1] dark:border-[#3a3a40] bg-card/60"
                                     : "border-border bg-card hover:border-primary"

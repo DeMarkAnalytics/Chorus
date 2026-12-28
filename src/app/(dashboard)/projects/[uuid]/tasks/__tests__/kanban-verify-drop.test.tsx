@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   verify: vi.fn(),
   notice: vi.fn(),
   fetchBoard: vi.fn(),
+  toast: vi.fn(),
   start: null as null | ((s: DragStart) => void),
   update: null as null | ((u: DragUpdate) => void),
   end: null as null | ((r: DropResult) => Promise<void>),
@@ -29,13 +30,14 @@ vi.mock("@hello-pangea/dnd", () => ({
   },
   Droppable: ({ children, droppableId }: { droppableId: string; children: (p: unknown, s: unknown) => React.ReactNode }) =>
     <div data-testid={`column-${droppableId}`}>{children({ innerRef: () => {}, droppableProps: {}, placeholder: null }, { isDraggingOver: false })}</div>,
-  Draggable: ({ children }: { children: (p: unknown, s: unknown) => React.ReactNode }) =>
-    <>{children({ draggableProps: {}, dragHandleProps: {} }, { isDragging: false })}</>,
+  Draggable: ({ children, isDragDisabled }: { isDragDisabled: boolean; children: (p: unknown, s: unknown) => React.ReactNode }) =>
+    <div data-testid="card" data-drag-disabled={isDragDisabled}>{children({ draggableProps: {}, dragHandleProps: {} }, { isDragging: false })}</div>,
 }));
+vi.mock("sonner", () => ({ toast: { error: mocks.toast, info: vi.fn() } }));
 vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: () => {} }));
 vi.mock("@/components/ui/presence-indicator", () => ({ PresenceIndicator: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/contexts/project-access-context", () => ({ useCanEditProject: () => true }));
-vi.mock("@/lib/review-notice", () => ({ loadReviewNotice: mocks.notice }));
+vi.mock("@/app/(dashboard)/projects/review-notice", () => ({ loadReviewNotice: mocks.notice }));
 vi.mock("@/app/(dashboard)/pending/actions", () => ({ getTaskAcceptanceScopeAction: vi.fn() }));
 vi.mock("../actions", () => ({ moveTaskToColumnAction: mocks.move, forceMoveTaskToColumnAction: vi.fn(), fetchBoardTasksAction: mocks.fetchBoard }));
 vi.mock("../[taskUuid]/actions", () => ({ verifyTaskAction: mocks.verify }));
@@ -82,7 +84,7 @@ describe("KanbanBoard — dropping a card on Done", () => {
     expect(mocks.notice).toHaveBeenCalledWith("task", "t1");
     await drop();
     expect(mocks.notice).toHaveBeenCalledTimes(1);
-    expect(mocks.move).toHaveBeenCalledWith("t1", "done", "p");
+    expect(mocks.move).toHaveBeenCalledWith("t1", "done", "p", "to_verify");
     expect(cardIn("done")).toBe(true);
     expect(screen.queryByTestId("verify-task-dialog")).toBeNull();
   });
@@ -128,6 +130,29 @@ describe("KanbanBoard — dropping a card on Done", () => {
     expect(cardIn("to_verify")).toBe(true);
   });
 
+  it("can't be dragged again while its status loads, and says so when the task changed meanwhile", async () => {
+    const notice = Promise.withResolvers<null>();
+    mocks.notice.mockReturnValue(notice.promise);
+    mocks.move.mockResolvedValue({ success: false, error: "Task status changed", reason: "statusChanged" });
+    renderBoard();
+    await pickUp();
+    let dropped!: Promise<void>;
+    await act(async () => { dropped = mocks.end!({ draggableId: "t1", source: from, destination: { droppableId: "done", index: 0 } } as DropResult); });
+    expect(screen.getByTestId("card").dataset.dragDisabled).toBe("true");
+    expect(mocks.move).not.toHaveBeenCalled();
+
+    await act(async () => { notice.resolve(null); await dropped; });
+    expect(screen.getByTestId("card").dataset.dragDisabled).toBe("false");
+    expect(mocks.toast).toHaveBeenCalledWith(en.tasks.statusChanged);
+    expect(cardIn("to_verify")).toBe(true);
+  });
+
+  it("leaves a finished task alone when its card gets a new place inside Done", async () => {
+    renderBoard();
+    await act(async () => mocks.end!({ draggableId: "t1", source: { droppableId: "done", index: 0 }, destination: { droppableId: "done", index: 1 } } as DropResult));
+    expect(mocks.move).not.toHaveBeenCalled();
+  });
+
   it("asks again on the next drag", async () => {
     mocks.notice.mockResolvedValueOnce("noPass").mockResolvedValueOnce(null);
     renderBoard();
@@ -147,7 +172,7 @@ describe("KanbanBoard — dropping a card on Done", () => {
     await pickUp();
     await hover("done");
     await drop("in_progress");
-    expect(mocks.move).toHaveBeenCalledWith("t1", "in_progress", "p");
+    expect(mocks.move).toHaveBeenCalledWith("t1", "in_progress", "p", undefined);
     expect(cardIn("in_progress")).toBe(true);
   });
 });

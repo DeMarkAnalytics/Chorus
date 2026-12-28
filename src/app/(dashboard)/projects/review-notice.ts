@@ -1,4 +1,4 @@
-import { getReviewStatusAction } from "@/app/(dashboard)/projects/review-status-actions";
+import { getReviewStatusAction } from "./review-status-actions";
 
 /** What the approve and verify dialogs say about the review of the current version. */
 export type ReviewNoticeKind = "selfReview" | "unknownAuthor" | "noPass" | "loadFailed";

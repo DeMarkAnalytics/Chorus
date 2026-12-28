@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const status = vi.hoisted(() => vi.fn());
-vi.mock("@/app/(dashboard)/projects/review-status-actions", () => ({ getReviewStatusAction: status }));
+vi.mock("../review-status-actions", () => ({ getReviewStatusAction: status }));
 
 import { loadReviewNotice } from "../review-notice";
 

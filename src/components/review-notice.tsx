@@ -1,8 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { AlertTriangle } from "lucide-react";
-import type { ReviewNoticeKind } from "@/lib/review-notice";
+import type { ReactNode } from "react";
+import { AlertTriangle, Loader2 } from "lucide-react";
+import type { ReviewNoticeKind } from "@/app/(dashboard)/projects/review-notice";
 
 /** The review warning of the approve and verify dialogs. It never blocks their buttons. */
 export function ReviewNotice({ kind, targetType }: { kind: ReviewNoticeKind; targetType: "task" | "proposal" }) {
@@ -19,5 +20,31 @@ export function ReviewNotice({ kind, targetType }: { kind: ReviewNoticeKind; tar
       </div>
       <p className="pl-5 leading-normal text-muted-foreground">{t(`${kind}.${targetType}`)}</p>
     </div>
+  );
+}
+
+/** A dialog's summary with its review warning. Nothing shows until both are there, so the buttons move only once. */
+export function SummaryWithReviewNotice({ ready, notice, targetType, children }: {
+  /** Whether the summary has loaded. */
+  ready: boolean;
+  /** Undefined while it loads, null for none. */
+  notice: ReviewNoticeKind | null | undefined;
+  targetType: "task" | "proposal";
+  children: ReactNode;
+}) {
+  const t = useTranslations("pending.scope");
+  if (!ready || notice === undefined) {
+    return (
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        {t("loading")}
+      </div>
+    );
+  }
+  return (
+    <>
+      {children}
+      {notice && <ReviewNotice kind={notice} targetType={targetType} />}
+    </>
   );
 }

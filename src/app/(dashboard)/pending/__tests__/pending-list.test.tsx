@@ -22,7 +22,7 @@ const actions = vi.hoisted(() => ({
 }));
 vi.mock("../actions", () => actions);
 const loadReviewNotice = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/review-notice", () => ({ loadReviewNotice }));
+vi.mock("@/app/(dashboard)/projects/review-notice", () => ({ loadReviewNotice }));
 
 const requestActions = vi.hoisted(() => ({ answerApprovalRequestAction: vi.fn(), getApprovalRequestsAction: vi.fn() }));
 vi.mock("../approval-request-actions", () => requestActions);

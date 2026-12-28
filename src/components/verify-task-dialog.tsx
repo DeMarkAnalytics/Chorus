@@ -7,7 +7,6 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,9 +17,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { AcceptanceScope } from "@/components/approval-scope";
-import { ReviewNotice } from "@/components/review-notice";
+import { SummaryWithReviewNotice } from "@/components/review-notice";
 import type { AcceptanceScopeData } from "@/lib/approval-scope";
-import type { ReviewNoticeKind } from "@/lib/review-notice";
+import type { ReviewNoticeKind } from "@/app/(dashboard)/projects/review-notice";
 import { useReviewNotice } from "@/hooks/use-review-notice";
 import { getTaskAcceptanceScopeAction } from "@/app/(dashboard)/pending/actions";
 
@@ -111,22 +110,13 @@ export function VerifyTaskDialog({
             {taskTitle ? t("dialog.verifyDescription", { title: taskTitle }) : t("dialog.verifyDescriptionGeneric")}
           </DialogDescription>
         </DialogHeader>
-        {/* Shown together, so the buttons move only once. */}
-        {(!effective && !loadFailed) || notice === undefined ? (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            {t("scope.loading")}
-          </div>
-        ) : (
-          <>
-            {effective ? (
-              <AcceptanceScope scope={effective} />
-            ) : (
-              <p className="text-xs text-muted-foreground">{t("scope.loadFailed")}</p>
-            )}
-            {notice && <ReviewNotice kind={notice} targetType="task" />}
-          </>
-        )}
+        <SummaryWithReviewNotice ready={!!effective || loadFailed} notice={notice} targetType="task">
+          {effective ? (
+            <AcceptanceScope scope={effective} />
+          ) : (
+            <p className="text-xs text-muted-foreground">{t("scope.loadFailed")}</p>
+          )}
+        </SummaryWithReviewNotice>
         {error && (
           <p role="alert" className="text-xs text-destructive">
             {error}

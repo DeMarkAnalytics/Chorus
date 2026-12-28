@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { loadReviewNotice, type ReviewNoticeKind } from "@/lib/review-notice";
+import { loadReviewNotice, type ReviewNoticeKind } from "@/app/(dashboard)/projects/review-notice";
 
 /** A dialog's review warning: undefined while it loads, null for none. Read again each time `enabled` turns true. */
 export function useReviewNotice(targetType: "task" | "proposal", targetUuid: string, enabled: boolean) {

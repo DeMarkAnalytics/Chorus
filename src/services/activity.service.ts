@@ -149,9 +149,10 @@ export async function getTaskVerifier(companyUuid: string, taskUuid: string): Pr
   });
   if (!activity) return null;
   const { actorType: type, actorUuid: uuid } = activity;
-  const name = (await batchResolveActorIdentities(companyUuid, [{ type, uuid }])).get(`${type}:${uuid}`)?.name;
-  const { onBehalfOf } = (activity.value ?? {}) as { onBehalfOf?: { name: string } };
-  return name ? { name, ownerName: onBehalfOf?.name ?? null } : null;
+  const ownerUuid = ((activity.value ?? {}) as { onBehalfOf?: { uuid: string } }).onBehalfOf?.uuid;
+  const identities = await batchResolveActorIdentities(companyUuid, [{ type, uuid }, ...(ownerUuid ? [{ type: "user", uuid: ownerUuid }] : [])]);
+  const name = identities.get(`${type}:${uuid}`)?.name;
+  return name ? { name, ownerName: identities.get(`user:${ownerUuid}`)?.name ?? null } : null;
 }
 
 type ActivityDb = Omit<typeof prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">;

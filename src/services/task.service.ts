@@ -1384,15 +1384,12 @@ async function applyTaskUpdate(
           projectUuid, taskIdeaUuid: current.proposalUuid ? undefined : data.ideaUuid,
         });
         const ownerUuid = isAgent(verificationAuth) ? verificationAuth.ownerUuid : undefined;
-        const owner = ownerUuid
-          ? (await batchResolveActorIdentities(companyUuid, [{ type: "user", uuid: ownerUuid }], false, tx)).get(`user:${ownerUuid}`)
-          : undefined;
         ({ publish: publishVerification } = await activityService.createActivityInTx(tx, {
           ...target, projectUuid, actorType: "agent", actorUuid: verificationAuth.actorUuid, action: "verified",
           value: {
             ...(reviewWarning && { reviewWarning: reviewWarning.code }),
             // The owner at this moment. A later change of owner doesn't change who the agent acted for.
-            ...(owner && { onBehalfOf: { uuid: owner.uuid, name: owner.name } }),
+            ...(ownerUuid && { onBehalfOf: { uuid: ownerUuid } }),
           },
         }));
       }

@@ -67,7 +67,7 @@ describe("the verifier of a task", () => {
     const uuid = await submitted();
     await verify(uuid);
     expect(await db.activity.findMany({ where: { targetUuid: uuid, action: "verified" }, select: { actorUuid: true, value: true } }))
-      .toEqual([{ actorUuid: admin.actorUuid, value: { onBehalfOf: { uuid: world.person.actorUuid, name: "person" } } }]);
+      .toEqual([{ actorUuid: admin.actorUuid, value: { onBehalfOf: { uuid: world.person.actorUuid } } }]);
     await db.agent.update({ where: { uuid: admin.actorUuid }, data: { ownerUuid: world.outsider.actorUuid } });
     expect(await verifier(uuid)).toEqual({ name: "Admin", ownerName: "person" });
   });
