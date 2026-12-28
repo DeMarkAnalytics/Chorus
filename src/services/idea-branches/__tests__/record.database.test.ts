@@ -416,7 +416,15 @@ describe.each(backends)("branch records on $name", { timeout: 30_000 }, ({ start
     expect((await call("chorus_get_task", { taskUuid })).branches).toMatchObject([{ uuid: recorded.uuid, ...marked, status, repository: { repo: REPO } }]);
     const { activities } = await call("chorus_get_activity", { projectUuid: w.projectUuid });
     const branchActivities = activities.filter(({ action }: { action: string }) => action === "branch_recorded");
-    expect(branchActivities.find(({ value }: { value: { repo: string } }) => value.repo === REPO).value).toMatchObject(marked);
+    const branchActivity = branchActivities.find(({ value }: { value: { repo: string } }) => value.repo === REPO);
+    expect(branchActivity.value).toMatchObject(marked);
+    await db.activity.update({ where: { uuid: branchActivity.uuid }, data: { value: JSON.stringify({
+      repo: REPO, branch, pullRequest: 1, status: "open", taskUuid,
+    }) } });
+    const historical = (await call("chorus_get_activity", { projectUuid: w.projectUuid })).activities
+      .find(({ uuid }: { uuid: string }) => uuid === branchActivity.uuid);
+    expect(typeof historical.value).toBe("string");
+    expect(JSON.parse(historical.value)).toMatchObject(marked);
     expect(branchActivities.find(({ value }: { value: { repo: string } }) => value.repo === "acme/api").value).not.toHaveProperty("branchNameWarning");
     expect(await tools.call("chorus_record_branch", { taskUuid, repository: REPO, branch: "feat/b", status: "open" }))
       .toEqual({ isError: true, text: expect.stringMatching(/pullRequestUrl/) });

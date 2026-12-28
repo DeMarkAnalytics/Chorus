@@ -153,6 +153,8 @@ export async function activitiesForViewer<T extends { action: string; value: unk
     const value = parseStoredValue(activity.value);
     if (!value || !("branch" in value) || typeof value.branch !== "string") return activity;
     const branchNameWarning = recordedBranchNameWarning(value.branch);
-    return branchNameWarning ? { ...activity, value: { ...value, branchNameWarning } } : activity;
+    if (!branchNameWarning) return activity;
+    const marked = { ...value, branchNameWarning };
+    return { ...activity, value: typeof activity.value === "string" ? JSON.stringify(marked) : marked };
   });
 }
