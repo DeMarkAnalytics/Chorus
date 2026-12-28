@@ -1,7 +1,25 @@
 {
   "reviewWarnings": {
     "self_pass_only": "この作業に合格の判定を出したのは作成者本人だけです。",
-    "no_current_pass": "現在のバージョンに対する独立したレビューはありません。"
+    "no_current_pass": "現在のバージョンに対する独立したレビューはありません。",
+    "dialog": {
+      "loadFailed": "レビューの状態を読み込めませんでした。",
+      "selfReview": {
+        "title": "合格したのはセルフレビューのみです",
+        "task": "現在有効な唯一の PASS は、この作業の作成者が開始したものです。このまま検収できます。",
+        "proposal": "現在有効な唯一の PASS は、この作業の作成者が開始したものです。このまま承認できます。"
+      },
+      "unknownAuthor": {
+        "title": "独立したレビューがありません",
+        "task": "レビューは合格しましたが、誰が作業したかを Chorus は判断できません。このまま検収できます。",
+        "proposal": "レビューは合格しましたが、誰が作業したかを Chorus は判断できません。このまま承認できます。"
+      },
+      "noPass": {
+        "title": "現在有効な PASS はありません",
+        "task": "タスクが再提出されるか、後のレビューが不合格になると、以前の PASS は無効になります。このまま検収できます。",
+        "proposal": "内容が変更されるか、後のレビューが不合格になると、以前の PASS は無効になります。このまま承認できます。"
+      }
+    }
   },
   "sessionLimit": {
     "title": "セッション制限",
@@ -446,6 +464,11 @@
     "roleAgent": "エージェント",
     "roleHuman": "人間",
     "onBehalfOf": "{name}の代理として",
+    "reviewer": "レビュアー",
+    "startedBy": "<b>{name}</b>が開始",
+    "startedByAuthor": "作成者の<b>{name}</b>が開始",
+    "selfReview": "セルフレビュー（新しいコンテキスト）",
+    "independent": "独立レビュー",
     "showMore": "もっと見る",
     "showLess": "折りたたむ",
     "loadError": "コメントの読み込みに失敗しました",
@@ -1064,6 +1087,8 @@
     "startWork": "作業を開始",
     "submitForReview": "レビューに提出",
     "markAsVerified": "検証済みにする",
+    "verifiedBy": "{name}が検収",
+    "verifiedByOnDelegation": "{owner}の委任により{name}が検収",
     "taskCompleted": "課題が完了しました",
     "reopen": "再オープン",
     "statusChanged": "このタスクのステータスが変更されました。確認してからもう一度お試しください。",

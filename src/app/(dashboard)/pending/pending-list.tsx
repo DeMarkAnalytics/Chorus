@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Bot, User, Inbox, Clock, ExternalLink, Check, X, RotateCcw, MessageSquareMore, MonitorPlay, Loader2 } from "lucide-react";
+import { Bot, User, Inbox, Clock, ExternalLink, Check, X, RotateCcw, MessageSquareMore, MonitorPlay } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,9 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ApprovalScope, AcceptanceScope } from "@/components/approval-scope";
+import { SummaryWithReviewNotice } from "@/components/review-notice";
 import { VerifyTaskDialog } from "@/components/verify-task-dialog";
+import { useReviewNotice } from "@/hooks/use-review-notice";
 import { ApprovalAnswerDialog, ApprovalRequestCard, WRAP_ANYWHERE } from "@/components/approval-request-card";
 import { AgentErrorText, StopActions, WakeNotices, useResetTime, type StopActionKind } from "./pending-stop-parts";
 import { BlockerList } from "@/app/(dashboard)/projects/[uuid]/tasks/blocker-list";
@@ -759,6 +761,7 @@ export function PendingActionDialog({
   const [approvalScope, setApprovalScope] = useState<ApprovalScopeData | null>(null);
   const [acceptanceScope, setAcceptanceScope] = useState<AcceptanceScopeData | null>(null);
   const [scopeError, setScopeError] = useState(false);
+  const reviewNotice = useReviewNotice("proposal", item.entity.uuid, kind === "approve_proposal");
   const isProposal = kind === "approve_proposal" || kind === "reject_proposal";
   const noteRequired = kind === "reject_proposal";
 
@@ -830,18 +833,15 @@ export function PendingActionDialog({
           <DialogDescription>{t(copy.description, { title: item.entity.title })}</DialogDescription>
         </DialogHeader>
 
-        {scopeError ? (
-          <p className="text-xs text-muted-foreground">{t("pending.scope.loadFailed")}</p>
-        ) : !scopeReady ? (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            {t("pending.scope.loading")}
-          </div>
-        ) : approvalScope ? (
-          <ApprovalScope scope={approvalScope} />
-        ) : acceptanceScope ? (
-          <AcceptanceScope scope={acceptanceScope} />
-        ) : null}
+        <SummaryWithReviewNotice ready={scopeError || !!scopeReady} notice={reviewNotice} targetType="proposal">
+          {scopeError ? (
+            <p className="text-xs text-muted-foreground">{t("pending.scope.loadFailed")}</p>
+          ) : approvalScope ? (
+            <ApprovalScope scope={approvalScope} />
+          ) : acceptanceScope ? (
+            <AcceptanceScope scope={acceptanceScope} />
+          ) : null}
+        </SummaryWithReviewNotice>
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="pending-note" className="text-xs text-muted-foreground">

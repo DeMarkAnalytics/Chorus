@@ -1,7 +1,25 @@
 {
   "reviewWarnings": {
     "self_pass_only": "Only the author reviewed this work and gave it a PASS.",
-    "no_current_pass": "No independent review covers the current version."
+    "no_current_pass": "No independent review covers the current version.",
+    "dialog": {
+      "loadFailed": "Could not load the review status.",
+      "selfReview": {
+        "title": "Only a self-review has passed",
+        "task": "The only current PASS was started by the author of the work. You can still verify.",
+        "proposal": "The only current PASS was started by the author of the work. You can still approve."
+      },
+      "unknownAuthor": {
+        "title": "No independent review",
+        "task": "A review passed, but Chorus can't tell who did the work. You can still verify.",
+        "proposal": "A review passed, but Chorus can't tell who did the work. You can still approve."
+      },
+      "noPass": {
+        "title": "No current PASS",
+        "task": "An earlier PASS stops counting when the task is submitted again or a later review fails. You can still verify.",
+        "proposal": "An earlier PASS stops counting when the content changes or a later review fails. You can still approve."
+      }
+    }
   },
   "sessionLimit": {
     "title": "Session limit",
@@ -446,6 +464,11 @@
     "roleAgent": "Agent",
     "roleHuman": "Human",
     "onBehalfOf": "on behalf of {name}",
+    "reviewer": "Reviewer",
+    "startedBy": "Started by <b>{name}</b>",
+    "startedByAuthor": "Started by <b>{name}</b>, the author",
+    "selfReview": "Self-review (fresh context)",
+    "independent": "Independent",
     "showMore": "Show more",
     "showLess": "Show less",
     "loadError": "Failed to load comments",
@@ -1064,6 +1087,8 @@
     "startWork": "Start Work",
     "submitForReview": "Submit for Review",
     "markAsVerified": "Mark as Verified",
+    "verifiedBy": "Verified by {name}",
+    "verifiedByOnDelegation": "Verified by {name} on {owner}'s delegation",
     "taskCompleted": "Task completed",
     "reopen": "Reopen",
     "statusChanged": "This task's status has changed. Check it and try again.",

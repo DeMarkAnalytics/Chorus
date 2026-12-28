@@ -1,14 +1,14 @@
 "use server";
 
 import { getServerAuthContext } from "@/lib/auth-server";
-import { listActivitiesWithActorNames, type ActivityResponse } from "@/services/activity.service";
+import { getTaskVerifier, listActivitiesWithActorNames, type ActivityResponse, type TaskVerifier } from "@/services/activity.service";
 import { getTaskByUuid } from "@/services/task.service";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 
 export async function getTaskActivitiesAction(
   taskUuid: string
-): Promise<{ activities: ActivityResponse[]; total: number }> {
+): Promise<{ activities: ActivityResponse[]; total: number; verifier?: TaskVerifier | null }> {
   const auth = await getServerAuthContext();
   if (!auth) {
     return { activities: [], total: 0 };
@@ -24,15 +24,19 @@ export async function getTaskActivitiesAction(
       return { activities: [], total: 0 };
     }
 
-    return await listActivitiesWithActorNames({
-      companyUuid: auth.companyUuid,
-      projectUuid: task.projectUuid,
-      targetType: "task",
-      targetUuid: taskUuid,
-      skip: 0,
-      take: 50,
-      viewer: auth,
-    });
+    const [verifier, list] = await Promise.all([
+      task.status === "done" ? getTaskVerifier(auth.companyUuid, taskUuid) : null,
+      listActivitiesWithActorNames({
+        companyUuid: auth.companyUuid,
+        projectUuid: task.projectUuid,
+        targetType: "task",
+        targetUuid: taskUuid,
+        skip: 0,
+        take: 50,
+        viewer: auth,
+      }),
+    ]);
+    return { ...list, verifier };
   } catch (error) {
     logger.error({ err: error }, "Failed to get task activities");
     return { activities: [], total: 0 };

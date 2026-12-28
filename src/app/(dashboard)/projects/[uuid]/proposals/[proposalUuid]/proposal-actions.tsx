@@ -25,7 +25,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOpenQuestionRound } from "@/hooks/use-open-question-round";
 import { ApprovalScope } from "@/components/approval-scope";
+import { SummaryWithReviewNotice } from "@/components/review-notice";
 import type { ApprovalScopeData } from "@/lib/approval-scope";
+import { useReviewNotice } from "@/hooks/use-review-notice";
 import { approveProposalAction, rejectProposalAction, closeProposalAction, revokeProposalAction, submitProposalAction, deleteProposalAction } from "./actions";
 
 interface MaterializedEntities {
@@ -52,6 +54,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [approveDialogOpen, setApproveDialogOpen] = useState(false);
+  const reviewNotice = useReviewNotice("proposal", proposalUuid, approveDialogOpen);
   const [approveNote, setApproveNote] = useState("");
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
@@ -250,7 +253,9 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             <DialogTitle>{t("proposals.approveProposal")}</DialogTitle>
             <DialogDescription>{t("proposals.approveProposalDesc")}</DialogDescription>
           </DialogHeader>
-          {approvalScope && <ApprovalScope scope={approvalScope} />}
+          <SummaryWithReviewNotice ready notice={reviewNotice} targetType="proposal">
+            {approvalScope && <ApprovalScope scope={approvalScope} />}
+          </SummaryWithReviewNotice>
           <Textarea
             value={approveNote}
             onChange={(e) => setApproveNote(e.target.value)}

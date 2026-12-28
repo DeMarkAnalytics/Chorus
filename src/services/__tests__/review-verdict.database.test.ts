@@ -427,10 +427,10 @@ describe("stored review verdicts", () => {
       const verified = await db.activity.findMany({ where: { targetUuid: uuid, action: "verified" }, select: { value: true } });
       if (link) {
         expect(reply.body.data.reviewWarning).toMatchObject({ code: "no_current_pass" });
-        expect(verified).toEqual([{ value: { reviewWarning: "no_current_pass" } }]);
+        expect(verified).toMatchObject([{ value: { reviewWarning: "no_current_pass" } }]);
       } else {
         expect(reply.body.data).not.toHaveProperty("reviewWarning");
-        expect(verified).toEqual([]);
+        expect(verified).toEqual([{ value: { onBehalfOf: expect.anything() } }]);
       }
     });
 

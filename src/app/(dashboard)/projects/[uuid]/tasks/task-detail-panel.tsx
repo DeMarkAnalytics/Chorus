@@ -55,7 +55,7 @@ import { QuestionRoundsSection } from "@/components/question-rounds-section";
 import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { OpenRoundSubmitTooltip } from "@/components/open-round-submit-tooltip";
 import { getTaskActivitiesAction } from "./[taskUuid]/activity-actions";
-import type { ActivityResponse } from "@/services/activity.service";
+import type { ActivityResponse, TaskVerifier } from "@/services/activity.service";
 import {
   getTaskSourceAction,
   getTaskIdeaSourceAction,
@@ -393,6 +393,7 @@ export function TaskDetailPanel({
 
   const [activities, setActivities] = useState<ActivityResponse[]>([]);
   const [isLoadingActivities, setIsLoadingActivities] = useState(true);
+  const [verifier, setVerifier] = useState<TaskVerifier | null>(null);
   const [source, setSource] = useState<ProposalSource | null>(null);
   const [ideaSource, setIdeaSource] = useState<IdeaSource | null>(null);
   const [showAssignModal, setShowAssignModal] = useState(false);
@@ -469,9 +470,11 @@ export function TaskDetailPanel({
   const canMarkDone = task?.status === "to_verify";
   const canReopen = task !== null && canReopenTask(task.status);
 
-  // Setting, changing or clearing the block adds an activity, so read the list again then.
+  // A change of the block or the status adds an activity, so read the list again then.
+  const taskStatus = task?.status;
   useEffect(() => {
     setActivities([]);
+    setVerifier(null);
     setIsLoadingActivities(true);
   }, [taskUuid]);
   useEffect(() => {
@@ -480,11 +483,12 @@ export function TaskDetailPanel({
     getTaskActivitiesAction(taskUuid).then((result) => {
       if (cancelled) return;
       setActivities(result.activities);
+      setVerifier(result.verifier ?? null);
     }).catch((error) => clientLogger.error("Failed to load task activities:", error)).finally(() => {
       if (!cancelled) setIsLoadingActivities(false);
     });
     return () => { cancelled = true; };
-  }, [taskUuid, blockKey]);
+  }, [taskUuid, blockKey, taskStatus]);
 
   // Load source, dependencies and workers
   useEffect(() => {
@@ -1109,6 +1113,13 @@ export function TaskDetailPanel({
                     </span>
                   )}
                 </div>
+                {task.status === "done" && verifier && (
+                  <p data-testid="task-verified-by" className="mt-1.5 text-xs text-muted-foreground">
+                    {verifier.ownerName
+                      ? t("tasks.verifiedByOnDelegation", { name: verifier.name, owner: verifier.ownerName })
+                      : t("tasks.verifiedBy", { name: verifier.name })}
+                  </p>
+                )}
               </>
             ) : null}
           </div>

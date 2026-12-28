@@ -2824,6 +2824,8 @@ When the Team that supplies reviewers has an eligible reviewer who did not autho
 
 This also applies to agent calls to `POST /api/proposals/:uuid/approve` and `PATCH /api/tasks/:uuid` when the PATCH moves the task to `done`. Human approvals and verifications omit the warning from the response and activity.
 
+Every verification by an agent, through the tool or the PATCH, is recorded in a `verified` activity. It stores the UUID of the agent's owner at that moment under `value.onBehalfOf`.
+
 ### chorus_admin_reopen_task
 
 **Description**: Reopen a task from `to_verify` after verification fails. A task whose assignee was deleted moves to `open` and needs a new owner. Otherwise the task moves to `in_progress`. If starting is blocked by unresolved dependencies, the request is refused with a `blockers` array, where a blocker in a project you can't access is `{ "hidden": true }`. Use `force=true` to bypass the dependency check.
