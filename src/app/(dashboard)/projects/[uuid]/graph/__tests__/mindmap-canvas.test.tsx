@@ -60,6 +60,7 @@ class StubResizeObserver {
 }
 
 const paintedAlpha = new Map<string, number>();
+const paintedFonts = new Map<string, string>();
 const paintedCurves: number[][] = [];
 const paintedDashes: number[][] = [];
 
@@ -88,7 +89,10 @@ function stubCanvas2D(): CanvasRenderingContext2D {
       void _args;
     },
     arc: () => {},
-    fillText: (text: string) => { paintedAlpha.set(text, ctx.globalAlpha); },
+    fillText: (text: string) => {
+      paintedAlpha.set(text, ctx.globalAlpha);
+      paintedFonts.set(text, ctx.font);
+    },
     measureText: (text: string) => ({ width: text.length * 6 }) as TextMetrics,
     setLineDash: (pattern: number[]) => { paintedDashes.push(pattern); },
     clearRect: () => {},
@@ -111,6 +115,7 @@ function stubCanvas2D(): CanvasRenderingContext2D {
 beforeEach(() => {
   tCalls.length = 0;
   paintedAlpha.clear();
+  paintedFonts.clear();
   paintedCurves.length = 0;
   paintedDashes.length = 0;
   presenceEntries.clear();
@@ -505,17 +510,22 @@ it("curves a secondary same-column source outside the cards", async () => {
   });
 });
 
-it("keeps agent presence visible on plain blocks at low zoom", async () => {
+it("keeps agent names and read dashes legible on plain blocks at low zoom", async () => {
   presenceEntries.set("idea-0", [{
     agentUuid: "worker-1", agentName: "River", action: "view", timestamp: Date.now(),
   }]);
-  const nodes: ForceNode[] = Array.from({ length: 32 }, (_, index) => ({
+  const nodes: ForceNode[] = Array.from({ length: 60 }, (_, index) => ({
     id: `idea-${index}`, type: "idea", title: `Trail ${index}`,
   }));
   const layout = computeTreeLayout(nodes);
-  expect(fitTransformFor(layout, { width: 800, height: 600 })!.scale).toBeLessThan(0.4);
+  const fit = fitTransformFor(layout, { width: 800, height: 600 })!;
+  expect(fit.scale).toBeLessThan(0.1);
   render(<MindMapCanvas nodes={nodes} links={[]} layout={layout} selectedId={null} onNodeClick={vi.fn()} />);
-  await waitFor(() => expect(paintedDashes).toContainEqual([5, 4]));
-  expect(paintedAlpha.has("River")).toBe(true);
+  await waitFor(() => expect(paintedFonts.has("River")).toBe(true));
+  const fontSize = Number(paintedFonts.get("River")?.match(/([\d.]+)px/)?.[1]);
+  expect(fontSize * fit.scale).toBeCloseTo(9);
+  expect(paintedDashes.some(([dash, gap, ...rest]) =>
+    rest.length === 0 && dash * fit.scale >= 4.99 && gap * fit.scale >= 3.99,
+  )).toBe(true);
   expect(paintedAlpha.has("Trail 0")).toBe(false);
 });

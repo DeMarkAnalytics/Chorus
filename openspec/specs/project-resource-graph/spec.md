@@ -186,12 +186,15 @@ and following Expand all or Collapse all. Live updates SHALL preserve the view.
 The toolbar SHALL offer Expand all when anything is closed and Collapse all
 when everything is open.
 
-The camera SHALL support pointer and touch pan and zoom. The minimum scale
-SHALL be the smaller of 20% and the fit scale. If the layout changes while the camera is below its new minimum,
-Zoom out SHALL preserve the current scale. Below 40%, cards SHALL render as
-plain blocks in their type colors, with agent presence still shown around
-active cards. Lines SHALL stay at least 1 px wide in
-screen space. A double-tap zoom-in SHALL reach at least 40%.
+The camera SHALL support pointer and touch pan and zoom. All incremental zoom
+controls SHALL use the smaller of 20% and the fit scale as the minimum and 250%
+as the maximum. When a layout change leaves the camera below its new minimum,
+Zoom out SHALL preserve its scale, and Zoom in SHALL increase it by the usual
+step until the normal bounds apply. Below 40%, cards SHALL render as plain blocks
+in their type colors. Agent presence SHALL remain legible around active cards.
+Lines SHALL stay at least 1 px wide in screen space. A double-tap zoom-in SHALL
+reach at least 40%.
+
 
 #### Scenario: Several source ideas
 
@@ -324,12 +327,12 @@ The search controls SHALL display a match count and SHALL support stepping throu
 
 ### Requirement: Touch pinch, double-tap, and drag gestures on the canvas
 
-The canvas mind-map SHALL be zoomable and pannable by touch on a touch device, reusing the same view transform (scale plus translation) and the same zoom clamp the mouse-wheel path uses. A two-finger pinch SHALL zoom the tree — spreading the fingers zooms in and pinching them together zooms out — anchored on the midpoint between the two touch points so the graph point under that midpoint stays under it during the gesture; while the two fingers move, the tree SHALL also pan to follow the midpoint, giving a map-like feel where the graph both scales and moves with the fingers. A double-tap SHALL zoom in centered on the tapped point, and a subsequent double-tap SHALL reset the zoom, so a double-tap toggles between a zoomed-in view and the fit view. A single-finger drag SHALL pan the tree as it does today. The resulting scale SHALL be clamped to the same minimum and maximum bounds the wheel zoom uses. These touch gestures SHALL NOT change the existing mouse behavior (wheel zoom, drag pan) on a pointer device.
+The canvas mind-map SHALL be zoomable and pannable by touch on a touch device, reusing the same view transform (scale plus translation) and the same zoom clamp the mouse-wheel path uses. A two-finger pinch SHALL zoom the tree — spreading the fingers zooms in and pinching them together zooms out — anchored on the midpoint between the two touch points so the graph point under that midpoint stays under it during the gesture; while the two fingers move, the tree SHALL also pan to follow the midpoint, giving a map-like feel where the graph both scales and moves with the fingers. A double-tap SHALL zoom in centered on the tapped point, and a subsequent double-tap SHALL reset the zoom, so a double-tap toggles between a zoomed-in view and the fit view. A single-finger drag SHALL pan the tree as it does today. Pinch zoom SHALL follow the shared camera zoom bounds, including the transition when a layout change raises the minimum. These touch gestures SHALL NOT change the existing mouse behavior (wheel zoom, drag pan) on a pointer device.
 
 #### Scenario: Two-finger pinch zooms around the midpoint
 
 - **WHEN** a user places two fingers on the canvas and spreads them apart or pinches them together
-- **THEN** the tree zooms in or out around the midpoint between the fingers, staying within the same minimum and maximum zoom bounds as the wheel zoom
+- **THEN** the tree zooms in or out around the midpoint between the fingers, using the shared camera zoom bounds
 
 #### Scenario: Pinch follows the two-finger midpoint
 
@@ -396,7 +399,7 @@ When a search ends, the graph SHALL keep every currently expanded node expanded 
 
 ### Requirement: Trackpad two-finger pan and pinch-zoom on the canvas
 
-The canvas mind-map SHALL use a deterministic wheel model in which a wheel event over the canvas ALWAYS zooms the tree around the cursor, at any scroll speed and with no modifier key required, and SHALL NOT infer the pointing device or pan in response to a wheel. Because a browser reports a trackpad pinch as a wheel event, a trackpad pinch SHALL therefore also zoom. Zooming SHALL reuse the existing view transform and SHALL clamp the resulting scale to the same minimum and maximum bounds the touch path uses. Panning SHALL be available through dragging (the existing single-pointer drag-to-pan), not through the wheel. While the pointer is over the canvas, the graph SHALL prevent the browser's default page scroll so the page does not move while zooming. These wheel changes SHALL NOT alter the existing touch gestures (two-finger pinch, double-tap, single-finger drag) or the single-pointer drag-to-pan behavior.
+The canvas mind-map SHALL use a deterministic wheel model in which a wheel event over the canvas ALWAYS zooms the tree around the cursor, at any scroll speed and with no modifier key required, and SHALL NOT infer the pointing device or pan in response to a wheel. Because a browser reports a trackpad pinch as a wheel event, a trackpad pinch SHALL therefore also zoom. Zooming SHALL reuse the existing view transform and SHALL follow the shared camera zoom bounds. Panning SHALL be available through dragging (the existing single-pointer drag-to-pan), not through the wheel. While the pointer is over the canvas, the graph SHALL prevent the browser's default page scroll so the page does not move while zooming. These wheel changes SHALL NOT alter the existing touch gestures (two-finger pinch, double-tap, single-finger drag) or the single-pointer drag-to-pan behavior.
 
 #### Scenario: Plain mouse wheel zooms the tree at any speed
 
@@ -406,7 +409,7 @@ The canvas mind-map SHALL use a deterministic wheel model in which a wheel event
 #### Scenario: Trackpad pinch zooms around the cursor
 
 - **WHEN** a user performs a pinch gesture on a trackpad over the canvas (reported by the browser as a wheel event)
-- **THEN** the tree zooms in or out around the cursor position, clamped to the same minimum and maximum zoom bounds as the other zoom paths
+- **THEN** the tree zooms in or out around the cursor position, using the shared camera zoom bounds
 
 #### Scenario: Panning is via drag, not the wheel
 
@@ -420,12 +423,12 @@ The canvas mind-map SHALL use a deterministic wheel model in which a wheel event
 
 ### Requirement: On-screen zoom and fit controls on the graph canvas
 
-The graph canvas SHALL present an on-screen control cluster offering zoom-in, zoom-out, and fit-to-view (reset) actions, so a user can change the zoom and re-frame the whole tree without relying on any trackpad gesture, mouse wheel, or modifier key. Zoom-in and zoom-out SHALL step the zoom by a fixed factor centered on the viewport, clamped to the same minimum and maximum zoom bounds as the gesture paths. Fit-to-view SHALL re-frame the entire tree centered in the viewport, using the same fit computation the first-load fit and the double-tap reset use. Each control SHALL carry an accessible label and a tooltip, and all of its user-facing text SHALL be internationalized in all supported locales. The control cluster SHALL be hidden when the graph is empty (there is nothing to zoom or fit).
+The graph canvas SHALL present an on-screen control cluster offering zoom-in, zoom-out, and fit-to-view (reset) actions, so a user can change the zoom and re-frame the whole tree without relying on any trackpad gesture, mouse wheel, or modifier key. Zoom-in and zoom-out SHALL step the zoom by a fixed factor centered on the viewport, using the shared camera zoom bounds. Fit-to-view SHALL re-frame the entire tree centered in the viewport, using the same fit computation the first-load fit and the double-tap reset use. Each control SHALL carry an accessible label and a tooltip, and all of its user-facing text SHALL be internationalized in all supported locales. The control cluster SHALL be hidden when the graph is empty (there is nothing to zoom or fit).
 
 #### Scenario: Zoom-in and zoom-out buttons change the zoom
 
 - **WHEN** a user clicks the zoom-in or zoom-out control
-- **THEN** the tree zooms in or out by a fixed step centered on the viewport, staying within the minimum and maximum zoom bounds
+- **THEN** the tree zooms in or out by a fixed step centered on the viewport, using the shared camera zoom bounds
 
 #### Scenario: Fit control re-frames the whole tree
 

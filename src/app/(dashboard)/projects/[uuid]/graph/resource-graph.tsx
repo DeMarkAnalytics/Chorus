@@ -216,6 +216,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // sibling task; here we only own + pass the signal.)
   const [centerNodeId, setCenterNodeId] = useState<string | null>(null);
   const searchCenterTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSearchFit = useRef(fitRequest);
 
   // Control-panel collapse (D5, q6=a). On a narrow viewport the top-right card
   // (search + type filter + expand-all) would overlay the canvas — which now
@@ -500,7 +501,9 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // than snapping the camera back to #0 (avoids a camera/ring desync).
   // Highlight/dim + count update immediately (above); only the camera move waits.
   useEffect(() => {
-    if (!isSearching) return;
+    const explicitFit = lastSearchFit.current !== fitRequest;
+    lastSearchFit.current = fitRequest;
+    if (!isSearching || explicitFit) return;
     const handle = setTimeout(() => {
       searchCenterTimer.current = null;
       const list = orderedMatchIdsRef.current;
@@ -518,7 +521,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
       clearTimeout(handle);
       searchCenterTimer.current = null;
     };
-  }, [searchQuery, isSearching, visible]);
+  }, [searchQuery, isSearching, visible, currentMatchId, fitRequest]);
 
   // Step the current-match cursor by ±1 with wrap-around, and signal the
   // renderers to bring the new current match into view. Reads latest via refs.

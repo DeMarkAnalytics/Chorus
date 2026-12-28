@@ -551,3 +551,28 @@ it("lets a toolbar fit supersede a search center that is still pending", async (
     vi.useRealTimers();
   }
 });
+
+it("centers a live result when it becomes the first current match", async () => {
+  const view = renderGraph();
+  const search = await view.findByTestId("graph-search-input");
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(search, { target: { value: "Lakeside marker" } });
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(view.getByTestId("graph-search-no-matches")).toBeTruthy();
+
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ success: true, data: {
+        ...PAYLOAD,
+        nodes: [...PAYLOAD.nodes, { uuid: "marker", type: "task", title: "Lakeside marker" }],
+      } }),
+    })));
+    await act(async () => { realtimeCallbacks.get("task")?.(); });
+    expect(view.getByTestId("force-canvas").getAttribute("data-current-match")).toBe("marker");
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(view.getByTestId("force-canvas").getAttribute("data-center-node")).toBe("marker");
+  } finally {
+    vi.useRealTimers();
+  }
+});

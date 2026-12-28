@@ -268,7 +268,7 @@ const DOUBLE_TAP_ZOOM_FACTOR = 2; // zoom-in target = fit scale × this (clamped
  * gesture START (screen-space midpoint of the two fingers, their distance, and
  * the view transform at gesture start) plus the LIVE midpoint + distance,
  * returns the new transform. Scale is `startScale × liveDist/startDist` clamped
- * to [SCALE_MIN, SCALE_MAX]; the graph point that was under the START midpoint
+ * using the shared zoom bounds. The graph point under the starting midpoint
  * is pinned under the LIVE midpoint, so the tree both scales AND pans to follow
  * the fingers (map-like feel). Pure + exported so the math is unit-testable
  * without a canvas (mirrors centerTransformFor).
@@ -750,7 +750,7 @@ export function MindMapCanvas({
       }
       paintNode(ctx, anim.node, center, {
         surface,
-        simplified: view.scale < 0.4,
+        viewScale: view.scale,
         opacity,
         scale,
         hoverId,
@@ -1218,7 +1218,7 @@ export function MindMapCanvas({
 
   // Zoom by a scale factor while keeping the graph point under (sx, sy) fixed
   // (cursor/viewport anchor). Shared by the wheel-zoom path and the on-screen
-  // zoom buttons (Tech Design D1/D2). Clamps to [SCALE_MIN, SCALE_MAX].
+  // zoom buttons, with the same layout-dependent bounds as touch pinch.
   const zoomAround = useCallback(
     (scaleFactor: number, sx: number, sy: number) => {
       const v = viewRef.current;
@@ -1435,7 +1435,7 @@ interface PaintNodeOpts {
     node: ForceNode,
   ) => { bg: string; fg: string; label: string } | null;
   activeSessionCount: number;
-  simplified: boolean;
+  viewScale: number;
 }
 
 function paintNode(
@@ -1510,13 +1510,16 @@ function paintNode(
   const primary = mutating ?? presence[presence.length - 1];
   if (primary) {
     const ringColor = getAgentColor(primary.agentName);
+    // Keep the overlay readable in screen space when the card shrinks.
+    const presenceScale = Math.max(1, 1 / opts.viewScale);
+    const ringOutset = Math.max(4, 1 / opts.viewScale);
     ctx.save();
     ctx.shadowColor = ringColor;
     ctx.shadowBlur = 18;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = Math.max(2.5, presenceScale);
     ctx.strokeStyle = ringColor;
-    if (!mutating) ctx.setLineDash([5, 4]);
-    roundRect(ctx, left - 4, top - 4, CARD_W + 8, CARD_H + 8, CARD_R + 3);
+    if (!mutating) ctx.setLineDash([5 * presenceScale, 4 * presenceScale]);
+    roundRect(ctx, left - ringOutset, top - ringOutset, CARD_W + ringOutset * 2, CARD_H + ringOutset * 2, CARD_R + 3);
     ctx.stroke();
     ctx.restore();
 
@@ -1525,24 +1528,24 @@ function paintNode(
     // above the card.
     ctx.save();
     ctx.setLineDash([]);
-    ctx.font = "600 9px ui-sans-serif, system-ui";
+    ctx.font = `600 ${9 * presenceScale}px ui-sans-serif, system-ui`;
     const label = primary.agentName;
-    const padX = 6;
+    const padX = 6 * presenceScale;
     const labelW = ctx.measureText(label).width + padX * 2;
-    const pillH = 15;
+    const pillH = 15 * presenceScale;
     const pillX = left;
-    const pillY = top - 4 - pillH - 3;
+    const pillY = top - ringOutset - pillH - 3 * presenceScale;
     ctx.fillStyle = ringColor;
-    roundRect(ctx, pillX, pillY, labelW, pillH, 5);
+    roundRect(ctx, pillX, pillY, labelW, pillH, 5 * presenceScale);
     ctx.fill();
     ctx.fillStyle = "#FFFFFF";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, pillX + padX, pillY + pillH / 2 + 0.5);
+    ctx.fillText(label, pillX + padX, pillY + pillH / 2 + 0.5 * presenceScale);
     ctx.restore();
   }
 
-  if (opts.simplified) {
+  if (opts.viewScale < 0.4) {
     ctx.fillStyle = color;
     ctx.fillRect(left, top, CARD_W, CARD_H);
     if (isSelected || isCurrentMatch) {
