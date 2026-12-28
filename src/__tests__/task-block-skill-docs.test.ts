@@ -29,7 +29,7 @@ const line = (file: string, start: string) => read(file).split("\n").filter((tex
 const canonical = section(surfaces[0][1]);
 
 const TOOL_ROW = "| `chorus_set_task_block` | Flag a task as blocked by something outside Chorus, change the flag, or clear it |";
-const START_NOTE = `> **Blocked flag**: The call is also rejected when the task is flagged as blocked, with the reason. Leave the task alone: you are woken when the flag is cleared. See "Blocked by Something Outside Chorus" in this skill.`;
+const START_NOTE = `> **Blocked flag**: The call is also rejected when the task is flagged as blocked, with the reason. Leave the task alone: you are woken when someone else clears the flag or its end time is reached. See "Blocked by Something Outside Chorus".`;
 const TIP = `- If the task waits for something outside Chorus, flag it as blocked (see "Blocked by Something Outside Chorus"). If you can't complete it, add a comment and consider releasing it`;
 const OVERVIEW_ROW = "| `chorus_set_task_block` | Flag a task as blocked by something outside Chorus (`block: { reason, waitingOn?, until? }`), or clear the flag (`block: null`). Needs `task:write`. When to use it: see the develop skill |";
 const OVERVIEW_NOTE = "**Blocked flag** — `chorus_get_task` returns a task's flag as `block`, and `chorus_list_tasks` marks a flagged task with `blocked: true`. `chorus_get_available_tasks` and `chorus_get_unblocked_tasks` leave flagged tasks out, and an agent can't start one.";
