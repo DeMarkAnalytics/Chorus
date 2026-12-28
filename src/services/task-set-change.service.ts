@@ -147,6 +147,9 @@ export async function moveTaskToSet(auth: AuthContext, taskUuid: string, setUuid
 
 /**
  * The set of a new task, checked. In a proposal with sets every task names its set, except a design task, which is in none.
+ * A set that is finished and merged takes no new task, unless it is the last one: a proposal whose sets are all merged could
+ * otherwise get no follow-up task, and no new set either, because a request names existing tasks. The delivery service gives
+ * such a task a pull request of its own in every repository where the set's pull request is merged.
  * Call it in the transaction that creates the task.
  */
 export async function setOfNewTask(
@@ -169,7 +172,7 @@ export async function setOfNewTask(
   }
   const set = sets.find(({ uuid }) => uuid === taskSetUuid);
   if (!set) throw invalid("taskSetUuid is not a set of this proposal. chorus_get_proposal lists its sets");
-  if (set.isMerged) throw merged(set);
+  if (set.isMerged && set !== sets[sets.length - 1]) throw merged(set);
   return set.uuid;
 }
 

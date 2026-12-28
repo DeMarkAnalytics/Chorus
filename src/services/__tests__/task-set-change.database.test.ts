@@ -24,10 +24,11 @@ import { registerPublicTools } from "@/mcp/tools/public";
 import * as activityService from "@/services/activity.service";
 import { deleteAgent } from "@/services/agent.service";
 import { answerRequest, createRequest, withdrawRequest } from "@/services/approval-request.service";
-import { suggestBranchName } from "@/services/idea-branches/branch-name";
+import { setBranchName, suggestBranchName } from "@/services/idea-branches/branch-name";
 import { recordBranch } from "@/services/idea-branches/record.service";
 import { getPendingActions } from "@/services/pending-actions.service";
 import { revokeProposal } from "@/services/proposal.service";
+import { getTaskDelivery } from "@/services/task-delivery.service";
 import { listTaskSets, moveTaskToSet, requestTaskSet, TASK_SET_REFERENCE } from "@/services/task-set-change.service";
 import { evaluateSets } from "@/services/task-set.service";
 import { addTaskDependency, updateTask } from "@/services/task.service";
@@ -340,6 +341,35 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
       await recordBranch(w.person, { ideaUuid }, { repository: WEB, branch, pullRequestUrl: PR(1), status: "merged" });
       expect(JSON.parse((await create({ taskSetUuid: sets[0] })).text)).toMatchObject({ error: { code: "TASK_SET_MERGED", position: 1 } });
       expect(await count(plain)).toBe(1);
+    });
+
+    it("the last set takes a new task also when it is finished and merged, with a pull request of its own; an earlier merged set still refuses", async () => {
+      for (const uuid of [...tasks, extra]) await editTask(uuid, { status: "done" });
+      for (const position of [1, 2, 3]) {
+        await recordBranch(w.person, { ideaUuid }, { repository: WEB, branch: setBranchName(branch, position), pullRequestUrl: PR(position), status: "merged" });
+      }
+      expect(await states()).toEqual(["done", "done", "done"]);
+      const before = await count();
+      for (const position of [1, 2]) {
+        expect(JSON.parse((await create({ taskSetUuid: sets[position - 1] })).text)).toMatchObject({ error: { code: "TASK_SET_MERGED", position } });
+      }
+      expect(await count()).toBe(before);
+
+      const created = await create({ taskSetUuid: sets[2] });
+      expect(created.isError).toBe(false);
+      const [{ uuid }] = JSON.parse(created.text).tasks;
+      expect(await setOf(uuid)).toBe(sets[2]);
+      // Open again: its other tasks have started, so it is in progress and waits for nothing.
+      expect(await states()).toEqual(["done", "done", "in_progress"]);
+      // The set's branch is merged, so the task doesn't go there: it gets a pull request of its own, as in a proposal without sets.
+      expect(await getTaskDelivery(w.companyUuid, uuid)).toMatchObject({
+        mode: "idea_branch",
+        repositories: [{ repository: WEB, target: "own_pr", pullRequestUrl: PR(3), status: "merged" }],
+        taskSet: { position: 3, waiting: false },
+      });
+      // The set is open again, so a second follow-up task goes there too, and the earlier sets still refuse.
+      expect((await create({ taskSetUuid: sets[2] })).isError).toBe(false);
+      expect(JSON.parse((await create({ taskSetUuid: sets[1] })).text)).toMatchObject({ error: { code: "TASK_SET_MERGED", position: 2 } });
     });
 
     it("a quick task is created as before", async () => {

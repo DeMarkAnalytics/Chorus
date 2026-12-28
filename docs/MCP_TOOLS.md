@@ -2718,7 +2718,7 @@ Only the agent that the Idea is assigned to can change the sets of an approved p
 
 **Add a dependency.** A new dependency on a task in a later set of the same proposal is refused with `TASK_SET_ORDER`, over `chorus_update_task`, `chorus_create_tasks` and the task page.
 
-**Add a task.** In a proposal with sets, `chorus_create_tasks` needs `taskSetUuid` for every task except a design task. Without it the whole call is refused with `TASK_SET_REQUIRED` (422). A set that is finished and merged takes no new task (`TASK_SET_MERGED`).
+**Add a task.** In a proposal with sets, `chorus_create_tasks` needs `taskSetUuid` for every task except a design task. Without it the whole call is refused with `TASK_SET_REQUIRED` (422). A set that is finished and merged takes no new task (`TASK_SET_MERGED`), unless it is the last set of the proposal. So a proposal whose sets are all merged can still get a follow-up task. The merged branch of that set is not used again: the task's `delivery` gives `target: "own_pr"` for each repository where the set's pull request is merged, so the task is delivered there with a pull request of its own.
 
 **Ask for a new set.** See [`chorus_pm_request_task_set`](#chorus_pm_request_task_set). An agent cannot add a set without a person's answer.
 
