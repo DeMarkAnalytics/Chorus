@@ -199,6 +199,18 @@ describe("listActivitiesWithActorNames", () => {
     expect(result.activities[0].actorName).toBe("Unknown");
   });
 
+  it("names a system actor independently of its actor UUID", async () => {
+    mockPrisma.activity.findMany.mockResolvedValue([
+      makeActivity({ actorType: "system", actorUuid: "" }),
+      makeActivity({ actorType: "system", actorUuid: "scheduled-job" }),
+    ]);
+    mockPrisma.activity.count.mockResolvedValue(2);
+
+    const { activities } = await listActivitiesWithActorNames({ viewer, companyUuid, projectUuid, skip: 0, take: 20 });
+
+    expect(activities.map(({ actorName }) => actorName)).toEqual(["System", "System"]);
+  });
+
   it("should include session info when present", async () => {
     const activity = makeActivity({
       sessionUuid: "session-123",
@@ -301,7 +313,7 @@ describe("createActivity", () => {
       targetUuid,
       actorType: "user",
       actorUuid,
-      action: "task_updated",
+      action: "updated",
       value: { status: "done" },
     });
 
@@ -328,7 +340,7 @@ describe("createActivity", () => {
       targetUuid,
       actorType: "agent",
       actorUuid,
-      action: "task_claimed",
+      action: "claimed",
       sessionUuid: "session-123",
       sessionName: "worker-1",
     });
@@ -354,7 +366,7 @@ describe("createActivity", () => {
       targetUuid,
       actorType: "user",
       actorUuid,
-      action: "idea_created",
+      action: "created",
       value: null,
     });
 
@@ -381,7 +393,7 @@ describe("createActivity", () => {
         targetUuid,
         actorType: "user",
         actorUuid,
-        action: `${targetType}_created`,
+        action: "created",
       });
 
       expect(mockPrisma.activity.create).toHaveBeenCalledWith(

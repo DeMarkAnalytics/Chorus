@@ -1,5 +1,6 @@
 "use client";
 
+import { activityActorName } from "@/lib/activity-text";
 import { useState, useEffect, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
@@ -9,7 +10,8 @@ import { formatRelativeTime, type TranslateFn } from "../utils";
 import type { ActivityResponse } from "@/services/activity.service";
 
 function formatActivityMessage(activity: ActivityResponse, t: TranslateFn): string {
-  const { action, actorName } = activity;
+  const { action } = activity;
+  const actorName = activityActorName(activity, t);
 
   switch (action) {
     case "created":

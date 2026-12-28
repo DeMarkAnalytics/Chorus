@@ -122,6 +122,18 @@ describe("hand-offs and releases in the Activity list", () => {
   });
 });
 
+it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)(
+  "localizes a scheduled task assignment in %s",
+  async (locale, messages) => {
+    mocks.activities.mockResolvedValue({
+      activities: [{ ...row("a-1", "assigned"), actorType: "system", actorName: "System" }],
+    });
+    renderPanel(messages as typeof en, locale);
+
+    expect(await screen.findByText(fill(messages.activity.taskAssignedBy, { actor: messages.common.system }))).toBeTruthy();
+  },
+);
+
 describe("blocks in the Activity list", () => {
   it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("says who set, changed or cleared the flag, or that the end time was reached, in %s", async (locale, messages) => {
     const until = "2030-01-05T08:00:00.000Z";

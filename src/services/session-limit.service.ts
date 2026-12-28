@@ -1,3 +1,4 @@
+import { insertActivities } from "@/lib/activity-write";
 import { z } from "zod";
 import type { AgentSessionLimit } from "@/generated/prisma/client";
 import { canViewAgentDashboard } from "@/lib/agent-dashboard-access";
@@ -127,7 +128,7 @@ async function changeLimit(auth: AuthContext, change: Change) {
     } else if (existing) {
       await tx.agentSessionLimit.delete({ where: { uuid: existing.uuid, companyUuid } });
     }
-    await tx.activity.createMany({ data: entries.map(entry => ({
+    await insertActivities(tx, { data: entries.map(entry => ({
       companyUuid, actorType: "user", actorUuid,
       targetType: agentUuid === null ? "company" : "agent",
       targetUuid: agentUuid ?? companyUuid,

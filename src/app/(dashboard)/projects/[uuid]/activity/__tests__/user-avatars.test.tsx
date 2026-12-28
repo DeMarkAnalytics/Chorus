@@ -38,6 +38,7 @@ describe("activity current user avatar hydration", () => {
     expect(screen.getByText("Human owner")).toBeTruthy();
     expect(screen.getByText("Agent worker")).toBeTruthy();
     expect(screen.getByText("common.system")).toBeTruthy();
+    expect(screen.getAllByText("activity.actionExecutionStarted")).toHaveLength(4);
     expect(screen.getAllByTestId("human-avatar")).toHaveLength(1);
     expect(container.querySelectorAll(".lucide-settings")).toHaveLength(2);
     expect(mocks.users).toHaveBeenCalledTimes(1);

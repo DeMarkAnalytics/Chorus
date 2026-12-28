@@ -10,6 +10,7 @@
 // row. Cache invalidation and realtime events are published only after commit,
 // so a failed audit write can never leave an unannounced access change behind.
 
+import type { ActivityAction } from "@/lib/activity-text";
 import { DONE_VISIBLE_DAYS_ERROR, isDoneVisibleDays } from "@/lib/project-done-window";
 import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
@@ -108,7 +109,7 @@ async function assertAdminRemains(tx: MemberDbClient, projectUuid: string): Prom
 
 interface LockedMutation<T> {
   result: T;
-  activity?: { action: string; value: Record<string, unknown> };
+  activity?: { action: ActivityAction; value: Record<string, unknown> };
   changedUserUuids?: string[];
 }
 

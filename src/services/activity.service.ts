@@ -2,6 +2,8 @@
 // Activity Service Layer (ARCHITECTURE.md §3.1 Service Layer)
 // UUID-Based Architecture: All operations use UUIDs
 
+import type { ActivityAction } from "@/lib/activity-text";
+import { insertActivity, type ActivityInsertArgs } from "@/lib/activity-write";
 import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
@@ -30,7 +32,7 @@ export interface ActivityCreateParams {
   targetUuid: string;
   actorType: string;
   actorUuid: string;
-  action: string;
+  action: ActivityAction;
   /** Keys that hold an instance, host or folder must match `RUN_TARGET_KEY` in assignee-access.service. */
   value?: unknown;
   /** Revision observed by a transition that reports its activity after the write. */
@@ -116,7 +118,7 @@ export async function listActivitiesWithActorNames(
         targetUuid: activity.targetUuid,
         action: activity.action,
         actorType: activity.actorType,
-        actorName: actor?.name || "Unknown",
+        actorName: activity.actorType === "system" ? "System" : actor?.name || "Unknown",
         actorUuid: activity.actorUuid,
         ...(activity.actorType === "user" ? { actorAvatarSeed: actor?.avatarSeed ?? null } : {}),
         value: activity.value,
@@ -171,7 +173,7 @@ function buildActivityWrite({
   sessionUuid,
   sessionName,
   createdAt,
-}: ActivityCreateParams) {
+}: ActivityCreateParams): ActivityInsertArgs {
   return {
     data: {
       ...(uuid && { uuid }),
@@ -215,20 +217,19 @@ export async function createActivity(params: ActivityCreateParams) {
   const activity = params.action === "start_development"
     ? await prisma.$transaction(async (tx) => {
         await lockResearchProject(tx, params.companyUuid, params.projectUuid);
-        return tx.activity.create(write);
+        return insertActivity(tx, write);
       })
-    : await prisma.activity.create(write);
+    : await insertActivity(prisma, write);
 
   publishActivity(params, activity.uuid);
 
   return activity;
 }
 
-// Create an Activity inside the caller's transaction, so the audited change and
-// its audit row commit (or roll back) together. Call publish() AFTER the
-// transaction commits — listeners read through the global client.
+// Store the audit row in the caller's transaction. Call publish() after commit
+// so listeners see the row through the global client.
 export async function createActivityInTx(tx: ActivityDb, params: ActivityCreateParams) {
-  const activity = await tx.activity.create(buildActivityWrite(params));
+  const activity = await insertActivity(tx, buildActivityWrite(params));
   return { activity, publish: () => publishActivity(params, activity.uuid) };
 }
 
@@ -252,7 +253,7 @@ export async function createTaskAssignmentActivityInTx(
   const params: ActivityCreateParams = {
     ...actor, companyUuid, projectUuid, targetType: "task", targetUuid: uuid, action: "assigned",
   };
-  const activity = await tx.activity.create({
+  const activity = await insertActivity(tx, {
     data: {
       ...buildActivityWrite(params).data,
       assignmentDeliveries: { create: { assigneeType, assigneeUuid } },

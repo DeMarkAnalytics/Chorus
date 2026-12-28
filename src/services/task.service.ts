@@ -2,6 +2,7 @@
 // Task Service Layer (ARCHITECTURE.md §3.1 Service Layer)
 // UUID-Based Architecture: All operations use UUIDs
 
+import { insertActivities, insertActivity } from "@/lib/activity-write";
 import { confirmDescriptionVisible } from "./description-mention-revision";
 import { prisma, TransactionClient } from "@/lib/prisma";
 import { formatTaskBlock, taskBlockActors, taskBlockSelect, type TaskBlockFields } from "./task-block-fields";
@@ -1095,7 +1096,7 @@ async function preserveIdeaExecution(
   const value = task.proposalUuid
     ? { taskUuid: task.uuid, proposalUuid: task.proposalUuid }
     : { taskUuid: task.uuid, ideaUuid: task.ideaUuid };
-  await tx.activity.createMany({ data: ideas.map((idea) => ({
+  await insertActivities(tx, { data: ideas.map((idea) => ({
     companyUuid: task.companyUuid, projectUuid: task.projectUuid,
     targetType: "idea", targetUuid: idea.uuid, action: "execution_started",
     actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
@@ -1118,7 +1119,7 @@ export async function recordTaskExecution(
   if (!EXECUTED_TASK_STATUSES.includes(to) && !EXECUTED_TASK_STATUSES.includes(task.status)) return () => {};
   const isHumanReviewReturn = actorContext?.actorType === "user" && task.status === "to_verify" &&
     (to === "in_progress" || to === "open");
-  await tx.activity.create({ data: {
+  await insertActivity(tx, { data: {
     companyUuid: task.companyUuid, projectUuid: task.projectUuid,
     targetType: "task", targetUuid: task.uuid, action: "execution_started",
     actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
@@ -1435,7 +1436,7 @@ async function applyTaskUpdate(
         preserveRequiredCriteria(previousCriteria, newCriteria);
       }
       await replaceCriteria(tx, uuid, newCriteria);
-      await tx.activity.create({ data: {
+      await insertActivity(tx, { data: {
         companyUuid: current.companyUuid,
         projectUuid: current.projectUuid,
         targetType: "task",

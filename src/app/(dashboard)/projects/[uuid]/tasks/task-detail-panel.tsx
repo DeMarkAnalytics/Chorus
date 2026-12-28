@@ -1,5 +1,6 @@
 "use client";
 
+import { activityActorName } from "@/lib/activity-text";
 import { useState, useEffect, useLayoutEffect, useId, useCallback, useRef } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
@@ -293,15 +294,15 @@ function activityDetails(activity: ActivityResponse, t: any): string[] {
 // Format Activity message
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function formatActivityMessage(activity: ActivityResponse, t: any): string {
-  const actorDisplay = activity.sessionName
-    ? `${activity.actorName} / ${activity.sessionName}`
-    : activity.actorName;
+  const name = activityActorName(activity, t);
+  const actorName = activity.sessionName ? `${name} / ${activity.sessionName}` : name;
   const { action } = activity;
-  const actorName = actorDisplay;
 
   switch (action) {
     case "task_created":
       return t("activity.taskCreated", { actor: actorName });
+    case "assigned":
+      return t("activity.taskAssignedBy", { actor: actorName });
     case "task_assigned":
       return t("activity.taskAssigned", { actor: actorName });
     case "task_claimed":
