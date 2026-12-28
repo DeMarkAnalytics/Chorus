@@ -1,4 +1,4 @@
-import type { ActivityAction } from "@/lib/activity-text";
+import { insertActivity } from "@/lib/activity-write";
 import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { ApiError } from "@/lib/api-handler";
@@ -76,9 +76,9 @@ export async function auditGroup(
   } });
   if (action !== "group_updated" && action !== "group_deleted") return;
   for (const projectUuid of projectUuids) {
-    await tx.activity.create({ data: {
+    await insertActivity(tx, { data: {
       companyUuid: auth.companyUuid, projectUuid, targetType: "project_group", targetUuid: groupUuid,
-      actorType: auth.type === "agent" ? "agent" : "user", actorUuid: auth.actorUuid, action: action satisfies ActivityAction, value: value as Prisma.InputJsonObject,
+      actorType: auth.type === "agent" ? "agent" : "user", actorUuid: auth.actorUuid, action, value: value as Prisma.InputJsonObject,
     } });
   }
 }

@@ -9,7 +9,7 @@
 // ideas whose derived status was done when the release began) keeps its
 // assignee for history.
 
-import type { ActivityAction } from "@/lib/activity-text";
+import { insertActivities } from "@/lib/activity-write";
 import { didUpdate } from "@/lib/conditional-update";
 import type { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
@@ -75,9 +75,9 @@ export async function releaseAgentAssignments(
   const instanceUuids = instances.map((i) => i.uuid);
   if (instanceUuids.length > 0) {
     // Finished task history can still reference these instances after the delete cascades.
-    await tx.activity.createMany({
+    await insertActivities(tx, {
       data: instanceUuids.map((instanceUuid) => ({
-        companyUuid, targetType: "agent_instance", targetUuid: instanceUuid, action: "deleted" satisfies ActivityAction,
+        companyUuid, targetType: "agent_instance", targetUuid: instanceUuid, action: "deleted",
         actorType: "user", actorUuid, value: { agentUuid },
       })),
     });

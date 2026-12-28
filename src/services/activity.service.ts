@@ -3,6 +3,7 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import type { ActivityAction } from "@/lib/activity-text";
+import { insertActivity, type ActivityInsertArgs } from "@/lib/activity-write";
 import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
@@ -172,7 +173,7 @@ function buildActivityWrite({
   sessionUuid,
   sessionName,
   createdAt,
-}: ActivityCreateParams) {
+}: ActivityCreateParams): ActivityInsertArgs {
   return {
     data: {
       ...(uuid && { uuid }),
@@ -216,9 +217,9 @@ export async function createActivity(params: ActivityCreateParams) {
   const activity = params.action === "start_development"
     ? await prisma.$transaction(async (tx) => {
         await lockResearchProject(tx, params.companyUuid, params.projectUuid);
-        return tx.activity.create(write);
+        return insertActivity(tx, write);
       })
-    : await prisma.activity.create(write);
+    : await insertActivity(prisma, write);
 
   publishActivity(params, activity.uuid);
 
@@ -229,7 +230,7 @@ export async function createActivity(params: ActivityCreateParams) {
 // its audit row commit (or roll back) together. Call publish() AFTER the
 // transaction commits — listeners read through the global client.
 export async function createActivityInTx(tx: ActivityDb, params: ActivityCreateParams) {
-  const activity = await tx.activity.create(buildActivityWrite(params));
+  const activity = await insertActivity(tx, buildActivityWrite(params));
   return { activity, publish: () => publishActivity(params, activity.uuid) };
 }
 
@@ -253,7 +254,7 @@ export async function createTaskAssignmentActivityInTx(
   const params: ActivityCreateParams = {
     ...actor, companyUuid, projectUuid, targetType: "task", targetUuid: uuid, action: "assigned",
   };
-  const activity = await tx.activity.create({
+  const activity = await insertActivity(tx, {
     data: {
       ...buildActivityWrite(params).data,
       assignmentDeliveries: { create: { assigneeType, assigneeUuid } },

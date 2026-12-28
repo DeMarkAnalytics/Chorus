@@ -460,7 +460,7 @@
     "actionReviewRequested": "requested a review of",
     "actionProductDelegated": "delegated product work for",
     "actionHandedOff": "handed off",
-    "actionRejectedToDraft": "returned to draft",
+    "actionRejectedToDraft": "sent back to draft:",
     "actionElaborationStarted": "started elaboration on",
     "actionElaborationAnswered": "answered elaboration questions on",
     "actionElaborationResolved": "resolved elaboration on",
