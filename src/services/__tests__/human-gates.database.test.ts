@@ -117,8 +117,8 @@ describe("human gates on an isolated database", () => {
     const item = { type: "task", uuid: t.uuid, projectUuid: w.projectUuid, title: t.title };
     expect(waiting).toEqual([]);
     expect(byTask.get(t.uuid)).toEqual(expect.arrayContaining([
-      { uuid: question.uuid, kind: "questions", item, since: question.createdAt, waitingFor: [w.recipient], holdsStart: true },
-      { uuid: request.uuid, kind: "approval_request", item, since: request.createdAt, waitingFor: [w.recipient], holdsStart: true },
+      { uuid: question.uuid, kind: "questions", item, since: question.createdAt, waitingFor: [w.recipient], holdsStart: true, questionCount: 1 },
+      { uuid: request.uuid, kind: "approval_request", item, since: request.createdAt, waitingFor: [w.recipient], holdsStart: true, questionCount: null },
     ]));
     expect(byTask.get(t.uuid)).toHaveLength(2);
     expect(await heldTaskUuids(w.companyUuid)).toEqual(new Set([t.uuid]));
@@ -191,13 +191,32 @@ describe("human gates on an isolated database", () => {
     expect(waiting).toEqual([{
       uuid: question.uuid, kind: "questions",
       item: { type: "document", uuid: document.uuid, projectUuid: w.projectUuid, title: document.title },
-      since: question.createdAt, waitingFor: [{ type: "agent", uuid: reader.uuid, name: reader.name }], holdsStart: false,
+      since: question.createdAt, waitingFor: [{ type: "agent", uuid: reader.uuid, name: reader.name }], holdsStart: false, questionCount: 1,
     }]);
     expect(byTask.get(t.uuid)).toEqual([expect.objectContaining({ uuid: request.uuid, kind: "approval_request", holdsStart: false })]);
     expect(await heldTaskUuids(w.companyUuid)).toEqual(new Set());
 
     await withdrawRound({ companyUuid: w.companyUuid, roundUuid: question.uuid, actor: w.actor });
     expect((await w.get([t])).waiting).toEqual([]);
+  });
+
+  it("counts only unanswered questions, including optional questions in a partly answered round", async () => {
+    const w = await world();
+    const task = await w.task({ status: "assigned" });
+    const target = { companyUuid: w.companyUuid, targetType: "task" as const, targetUuid: task.uuid };
+    const round = await openRound({
+      ...target,
+      questions: [...QUESTIONS, { ...QUESTIONS[0], id: "required" }, { ...QUESTIONS[0], id: "optional", required: false }],
+      addressees: [w.recipient],
+      actor: w.actor,
+    });
+    await answerRound({
+      ...target, roundUuid: round.uuid, actor: w.recipient,
+      answers: [{ questionId: "scope", selectedOptionId: "a", customText: null }],
+    });
+    expect((await w.get([task])).byTask.get(task.uuid)).toEqual([
+      expect.objectContaining({ kind: "questions", questionCount: 2 }),
+    ]);
   });
 
   it("uses the latest idea round and the people behind the idea, and drops answered rounds", async () => {
@@ -207,7 +226,7 @@ describe("human gates on an isolated database", () => {
     const second = await w.round("idea", i.uuid, { roundNumber: 2, addressees: [w.actor], createdAt: LATER });
     expect((await w.get()).waiting).toEqual([{
       uuid: second.uuid, kind: "questions", item: { type: "idea", uuid: i.uuid, projectUuid: w.projectUuid, title: i.title },
-      since: LATER.toISOString(), waitingFor: [w.recipient], holdsStart: false,
+      since: LATER.toISOString(), waitingFor: [w.recipient], holdsStart: false, questionCount: 1,
     }]);
     await db.questionRound.update({ where: { uuid: second.uuid }, data: { status: "answered" } });
     expect((await w.get()).waiting).toEqual([]);
@@ -227,7 +246,7 @@ describe("human gates on an isolated database", () => {
     })) });
     expect((await w.get()).waiting).toEqual([ideaProposal, docProposal].map((proposal, index) => ({
       uuid: proposal.uuid, kind: "proposal_approval", item: { type: "proposal", uuid: proposal.uuid, projectUuid: w.projectUuid, title: proposal.title },
-      since: (index === 0 ? SINCE : LATER).toISOString(), waitingFor: [w.recipient], holdsStart: false,
+      since: (index === 0 ? SINCE : LATER).toISOString(), waitingFor: [w.recipient], holdsStart: false, questionCount: null,
     })));
     await approveProposal(ideaProposal.uuid, w.companyUuid, w.person.uuid);
     await approveProposal(docProposal.uuid, w.companyUuid, w.person.uuid);
@@ -281,7 +300,7 @@ describe("human gates on an isolated database", () => {
       : expected === "owner" ? { type: "user", uuid: w.owner.uuid, name: w.owner.name } : w.recipient;
     expect((await w.get()).waiting).toEqual([{
       uuid: t.uuid, kind: "verification", item: { type: "task", uuid: t.uuid, projectUuid: w.projectUuid, title: "Verification task" },
-      since: activity.createdAt.toISOString(), waitingFor: [recipient], holdsStart: false,
+      since: activity.createdAt.toISOString(), waitingFor: [recipient], holdsStart: false, questionCount: null,
     }]);
 
     await db.acceptanceCriterion.create({
@@ -299,7 +318,7 @@ describe("human gates on an isolated database", () => {
     await db.agent.update({ where: { uuid: w.actor.uuid }, data: { ownerUuid: null } });
     expect((await w.get()).waiting).toEqual([{
       uuid: orphan.uuid, kind: "verification", item: { type: "task", uuid: orphan.uuid, projectUuid: w.projectUuid, title: orphan.title },
-      since: SINCE.toISOString(), waitingFor: [], holdsStart: false,
+      since: SINCE.toISOString(), waitingFor: [], holdsStart: false, questionCount: null,
     }]);
     await db.proposal.update({ where: { uuid: p.uuid }, data: { status: "approved" } });
     expect((await w.get()).waiting.map((gate) => gate.uuid)).toEqual([orphan.uuid, design.uuid]);

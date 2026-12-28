@@ -12,7 +12,12 @@ const shortenName = <T extends { name: string }>(actor: T): T =>
 
 function shortenBlockingTask(task: BlockingTask | HiddenTaskLink) {
   return "title" in task
-    ? { ...task, title: truncateSummaryText(task.title), assignee: task.assignee && shortenName(task.assignee) }
+    ? {
+      ...task,
+      title: truncateSummaryText(task.title),
+      assignee: task.assignee && shortenName(task.assignee),
+      ...(task.reviewers && { reviewers: task.reviewers.map(shortenName) }),
+    }
     : task;
 }
 
@@ -64,10 +69,19 @@ function shortenEntry<T extends QueueEntry>(entry: T): OutputEntry<T> {
   };
 }
 
+function trimReviewers(task: ReturnType<typeof shortenBlockingTask>, limit: number) {
+  if (!("title" in task) || !task.reviewers || task.reviewers.length <= limit) return task;
+  return { ...task, reviewers: task.reviewers.slice(0, limit), reviewersLeftOut: task.reviewers.length - limit };
+}
+
 function trimEntry<T extends OutputEntry<QueueEntry>>(entry: T, limit: number): T {
   const blockers = entry.blockers.slice(0, limit).map((blocker) => {
-    if ("clearFirst" in blocker && blocker.clearFirst && blocker.clearFirst.length > limit) {
-      return { ...blocker, clearFirst: blocker.clearFirst.slice(0, limit), clearFirstLeftOut: blocker.clearFirst.length - limit };
+    if (blocker.kind === "dependency") {
+      const task = trimReviewers(blocker.task, limit);
+      if (!("clearFirst" in blocker) || !blocker.clearFirst) return { ...blocker, task };
+      const clearFirst = blocker.clearFirst.slice(0, limit).map((item) => trimReviewers(item, limit));
+      const clearFirstLeftOut = blocker.clearFirst.length - clearFirst.length;
+      return { ...blocker, task, clearFirst, ...(clearFirstLeftOut > 0 && { clearFirstLeftOut }) };
     }
     if ("waitingFor" in blocker && blocker.waitingFor.length > limit) {
       return { ...blocker, waitingFor: blocker.waitingFor.slice(0, limit), waitingForLeftOut: blocker.waitingFor.length - limit };

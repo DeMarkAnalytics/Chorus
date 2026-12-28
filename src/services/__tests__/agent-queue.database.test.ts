@@ -473,6 +473,33 @@ describe("getAgentQueue against an isolated database", () => {
     return { nextUp: totals.nextUp, queries };
   };
 
+  it("routes direct and nested reviewers like standalone verification, even without an agent assignee", async () => {
+    const ideaUuid = await newIdea("Reviewer's idea");
+    await db.idea.update({ where: { uuid: ideaUuid }, data: { assigneeType: "agent", assigneeUuid: otherAgentUuid } });
+    await db.agent.update({ where: { uuid: otherAgentUuid }, data: { permissions: ["task:admin"] } });
+    const blocker = await newTask("review owned by the queue's agent", { status: "to_verify", ideaUuid });
+    const personTask = await newTask("review with human assignee", {
+      status: "to_verify", ideaUuid, assigneeType: "user", assigneeUuid: stranger.actorUuid,
+    });
+    const noOwnerTask = await newTask("review with no assignee", {
+      status: "to_verify", ideaUuid, assigneeType: null, assigneeUuid: null,
+    });
+    const intermediate = await newTask("waiting", { assigneeUuid: otherAgentUuid });
+    const next = await newTask("blocked");
+    await depend(next, blocker);
+    await depend(next, intermediate);
+    await depend(intermediate, personTask);
+    await depend(intermediate, noOwnerTask);
+
+    const queue = await read();
+    const reviewers = [{ type: "agent", uuid: otherAgentUuid, name: "Zed" }];
+    expect(queue.waiting).toContainEqual(expect.objectContaining({ kind: "verification", uuid: blocker, waitingFor: reviewers }));
+    expect(queue.nextUp[0].blockers).toEqual([
+      expect.objectContaining({ task: expect.objectContaining({ uuid: blocker, reviewers }) }),
+      expect.objectContaining({ clearFirst: [personTask, noOwnerTask].map((uuid) => expect.objectContaining({ uuid, reviewers })) }),
+    ]);
+  });
+
   it("runs the same number of queries for 2 and for 50 Next up tasks with chains of the same length", async () => {
     /** Tasks in Next up, each at the top of its own chain of three unfinished tasks. */
     const otherInstance = await db.agentInstance.create({ data: { companyUuid, agentUuid: otherAgentUuid, host: "other", cwd: "/work" } });
@@ -488,11 +515,22 @@ describe("getAgentQueue against an isolated database", () => {
         ];
       });
       await db.task.createMany({ data: rows.flat() });
+      const rounds = rows.map(([task]) => ({
+        uuid: randomUUID(), companyUuid, targetType: "task", targetUuid: task.uuid, roundNumber: 1,
+        createdByType: "agent", createdByUuid: agentUuid, addressees: [{ type: "user", uuid: owner.actorUuid }],
+      }));
+      await db.questionRound.createMany({ data: rounds });
+      await db.question.createMany({ data: rounds.map((round) => ({
+        roundUuid: round.uuid, questionId: "scope", text: "Which scope?", category: "scope", options: [],
+      })) });
       await db.taskDependency.createMany({
         data: rows.flatMap((chain) => chain.slice(0, -1).map((task, i) => ({ taskUuid: task.uuid, dependsOnUuid: chain[i + 1].uuid }))),
       });
     }
-    const count = (viewer: AuthContext) => countRead(viewer, (e) => !e.ready && e.blockers.length === 1);
+    const count = (viewer: AuthContext) => countRead(viewer, (e) =>
+      !e.ready && e.blockers[0]?.kind === "dependency" && (e.title === null
+        ? e.blockers.length === 1
+        : e.blockers[1]?.kind === "questions" && e.blockers[1].questionCount === 1));
     await fillChains(2);
     const few = [await count(owner), await count(stranger)];
     await fillChains(48);
@@ -502,7 +540,7 @@ describe("getAgentQueue against an isolated database", () => {
     expect(many.map((read) => read.queries)).toEqual(few.map((read) => read.queries));
     // The owner's read follows the chain with one query for each of its three steps. The third finds a task in review, which ends the chain.
     const direct = (await read(owner)).nextUp[0].blockers[0];
-    expect(direct).toMatchObject({ task: { state: "waiting" }, clearFirst: [{ state: "waits_for_review" }] });
+    expect(direct).toMatchObject({ task: { state: "waiting" }, clearFirst: [{ state: "waits_for_review", reviewers: [{ type: "user", uuid: owner.actorUuid, name: "Owner" }] }] });
   });
 
   it("returns the flag and the dependency of a task together, with the same number of queries for 2 and for 50 tasks", async () => {

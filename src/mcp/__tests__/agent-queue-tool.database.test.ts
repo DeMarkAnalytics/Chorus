@@ -337,7 +337,7 @@ describe("chorus_get_my_queue", () => {
     const { body: { data } } = await callRoute(getQueueRoute, { uuid: worker.actorUuid }, undefined, "GET");
     expect({ ...queue, generatedAt: null }).toEqual({ ...service, generatedAt: null });
     expect({ ...queue, generatedAt: null }).toEqual({ ...data, generatedAt: null });
-    expect(queue.now[0].blockers).toEqual([expect.objectContaining({ uuid: nowGate.uuid, kind: "questions", holdsStart: false })]);
+    expect(queue.now[0].blockers).toEqual([expect.objectContaining({ uuid: nowGate.uuid, kind: "questions", holdsStart: false, questionCount: 0 })]);
     expect(queue.inProgress[0].blockers).toEqual([expect.objectContaining({ uuid: workingGate.uuid, kind: "approval_request", holdsStart: false })]);
     const next = queue.nextUp.map((entry) => [entry.taskUuid, entry.ready, entry.blockers.map((blocker) => "uuid" in blocker ? blocker.uuid : blocker.kind)]);
     expect(next).toEqual(expect.arrayContaining([
@@ -423,6 +423,36 @@ describe("chorus_get_my_queue", () => {
     expect(first.blockers.length + first.blockersLeftOut).toBe(11);
     expect(first.blockers[0].clearFirstLeftOut).toBeGreaterThan(0);
     expect(first.blockers[0].clearFirst.length + first.blockers[0].clearFirstLeftOut).toBe(11);
+  });
+
+  it("shortens large reviewer lists while keeping the blocked task and the ready task after it", async () => {
+    const base = { companyUuid, projectUuid: openProject };
+    const reviewers = Array.from({ length: 300 }, () => ({
+      uuid: randomUUID(), companyUuid, oidcSub: randomUUID(), name: "界".repeat(250),
+    }));
+    await db.user.createMany({ data: reviewers });
+    const ideas = reviewers.map((reviewer) => ({
+      ...base, uuid: randomUUID(), title: "Idea", createdByUuid: reviewer.uuid,
+    }));
+    await db.idea.createMany({ data: ideas });
+    const proposal = await db.proposal.create({ data: {
+      ...base, title: "Plan", status: "approved", inputType: "idea", inputUuids: ideas.map((idea) => idea.uuid),
+      createdByUuid: owner.actorUuid,
+    } });
+    const review = await newTask("Review", { status: "to_verify", proposalUuid: proposal.uuid, assigneeType: null, assigneeUuid: null });
+    const blocked = await newTask("Blocked", { priority: "high" });
+    const ready = await newTask("Ready");
+    await db.taskDependency.create({ data: { taskUuid: blocked, dependsOnUuid: review } });
+
+    const { text } = await call(worker);
+    const queue = JSON.parse(text);
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_COLLECTION_JSON_BYTES);
+    expect(queue.nextUp.map((entry: AgentQueue["nextUp"][number]) => entry.taskUuid)).toEqual([blocked, ready]);
+    const task = queue.nextUp[0].blockers[0].task;
+    expect(task.reviewers.length).toBeGreaterThan(0);
+    expect(task.reviewersLeftOut).toBeGreaterThan(0);
+    expect(task.reviewers.length + task.reviewersLeftOut).toBe(reviewers.length);
+    expect(task.reviewers[0].name).toBe(`${"界".repeat(61)}...`);
   });
 
   it("keeps queue entries when agent and recipient names and many flag reasons are long", async () => {
