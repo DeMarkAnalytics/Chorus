@@ -343,6 +343,16 @@ describe("getAgentQueue against an isolated database", () => {
     }]);
   });
 
+  it("returns a flag without the names of a person and an agent that are gone", async () => {
+    const gone = await db.user.create({ data: { companyUuid, name: "Gone", oidcSub: randomUUID(), deletedAt: ago(1) } });
+    const helper = await db.agent.create({ data: { companyUuid, name: "Helper" } });
+    await flag([await newTask("flagged")], { blockedByUuid: gone.uuid, blockedWaitingType: "agent", blockedWaitingUuid: helper.uuid });
+    await db.agent.delete({ where: { uuid: helper.uuid } });
+    const [entry] = (await read()).nextUp;
+    expect(entry).toMatchObject({ ready: false, blockers: [{ kind: "manual_block", block: { reason: REASON, waitingOn: null, setBy: null } }] });
+    expect(JSON.stringify(entry)).not.toMatch(/Gone|Helper/);
+  });
+
   it("marks a flagged blocking task as a direct blocker and under clearFirst, and leaves its state as it is", async () => {
     const blockingTask = (title: string, status = "open") => newTask(title, { status, assigneeType: null, assigneeUuid: null });
     const [free, moving, waiting, plain] = [
