@@ -837,7 +837,7 @@ What the flag does:
 - When someone else clears the flag, or its end time is reached, the agent that has the task is woken if the task is `assigned` or `in_progress`. Clearing the flag of your own task doesn't wake you.
 - A task that is `done` or `closed` can't be flagged, and the flag is removed when a task is finished.
 - The tool needs `task:write` and Editor access to the task's project.
-- An older server has no `chorus_set_task_block`. Write the wait in a comment on the task instead.
+- If you can't call `chorus_set_task_block`, write the wait in a comment on the task instead. That is so on an older server, and for a worker whose tool list leaves the tool out. Such a worker also tells the agent that dispatched it, which can set the flag.
 
 The flag keeps the task with you. If someone else should take the task, release it instead (see "When to Release a Task").
 

@@ -46,7 +46,9 @@ describe("blocked flag in the skills", () => {
     "the move from `open` or `assigned` to `in_progress` is refused with the reason, who the task waits for and the end time",
     "the agent that has the task is woken if the task is `assigned` or `in_progress`. Clearing the flag of your own task doesn't wake you.",
     "The tool needs `task:write` and Editor access to the task's project.",
-    "An older server has no `chorus_set_task_block`. Write the wait in a comment on the task instead.",
+    "If you can't call `chorus_set_task_block`, write the wait in a comment on the task instead.",
+    "That is so on an older server, and for a worker whose tool list leaves the tool out.",
+    "Such a worker also tells the agent that dispatched it, which can set the flag.",
   ])("says: %s", (rule) => {
     expect(canonical).toContain(rule);
   });
