@@ -7,20 +7,42 @@ const assetState = vi.hoisted(() => ({
   failedFrames: [] as string[],
   // Sprite DPRs the scene asked prop frames for, in order.
   loads: [] as number[],
+  // Set to run the real manifest provider instead of the stub: every frame URL this matches fails to load.
+  realFailing: null as null | ((url: string) => boolean),
 }));
 vi.mock("@/lib/iso/assets", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/iso/assets")>();
+  // Baked scales 1 and 2, as the real manifest has.
+  const frames = Object.fromEntries([1, 2].map((d) => [`0@${d}`, { src: `desk-a/0@${d}x.png`, w: 64 * d, h: 64 * d, anchor: { x: 32 * d, y: 48 * d } }]));
+  const manifest = { version: 1, dprs: [1, 2], facings: [0], props: { "desk-a": { footprint: { w: 1, d: 1 }, frames } } };
   return {
     ...actual,
-    createAssetProvider: () => ({
-      provider: new actual.PlaceholderProvider(),
-      // Baked scales 1 and 2, as the real manifest has.
-      load: async (dpr: number) => {
-        assetState.loads.push(dpr);
-        return dpr > 1 ? 2 : 1;
-      },
-      failedFrames: () => assetState.failedFrames,
-    }),
+    createAssetProvider: (options: Parameters<typeof actual.createAssetProvider>[0]) => {
+      const failing = assetState.realFailing;
+      if (failing) {
+        const real = actual.createAssetProvider({
+          ...options,
+          manifest: {
+            manifestUrl: "/iso/props/sprites.json",
+            onWarn: () => {},
+            fetchJson: async () => manifest,
+            loadImage: async (url: string) => {
+              if (failing(url)) throw new Error("decode failed");
+              return { url } as unknown as CanvasImageSource;
+            },
+          },
+        });
+        return { ...real, load: (dpr: number) => (assetState.loads.push(dpr), real.load(dpr)) };
+      }
+      return {
+        provider: new actual.PlaceholderProvider(),
+        load: async (dpr: number) => {
+          assetState.loads.push(dpr);
+          return dpr > 1 ? 2 : 1;
+        },
+        failedFrames: () => assetState.failedFrames,
+      };
+    },
   };
 });
 
@@ -63,6 +85,7 @@ beforeEach(() => {
   frames = [];
   assetState.failedFrames = [];
   assetState.loads = [];
+  assetState.realFailing = null;
   resetSceneAssetsForTests();
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(900);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
@@ -214,21 +237,43 @@ describe("SceneCanvas automatic fallback triggers", () => {
     expect(onFallback).not.toHaveBeenCalled();
   });
 
-  it("reports 'sprites' when a frame of a higher scale fetched later fails", async () => {
+  // The provider is the real one from here on: which failures count is its rule.
+  it("stays isometric with the furniture it has when a frame of a sharper scale fetched later fails", async () => {
+    assetState.realFailing = (url) => url.endsWith("@2x.png");
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(WIDE);
     const onFallback = vi.fn();
     render(<SceneCanvas agents={agents} countText="1 agent" labels={labels} onFallback={onFallback} />);
     await act(async () => {});
     tick();
     expect(onFallback).not.toHaveBeenCalled();
-    // The 1x frames have settled cleanly; a 2x frame fails once the scene asks for that scale.
-    assetState.failedFrames = ["/iso/props/desk-a/0@2x.png"];
+    // The 1x frames have settled cleanly; the 2x frame fails once the scene asks for that scale.
     vi.stubGlobal("devicePixelRatio", 2);
     tick();
     await act(async () => {});
+    tick();
     expect(assetState.loads).toEqual([1, 2]);
-    expect(onFallback).toHaveBeenCalledTimes(1);
-    expect(onFallback).toHaveBeenCalledWith("sprites");
+    // The sharper scale is dropped, and the scene goes on with the scale it draws: no notice, no flat view.
+    expect(onFallback).not.toHaveBeenCalled();
+  });
+
+  it("still reports 'sprites' when a frame of the first scale fails, also when that is the sharper one", async () => {
+    for (const dpr of [1, 2]) {
+      resetSceneAssetsForTests();
+      assetState.loads = [];
+      assetState.realFailing = (url) => url.endsWith(`@${dpr}x.png`);
+      vi.stubGlobal("devicePixelRatio", dpr);
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(WIDE);
+      const onFallback = vi.fn();
+      const view = render(<SceneCanvas agents={agents} countText="1 agent" labels={labels} onFallback={onFallback} />);
+      await act(async () => {});
+      tick();
+      expect(assetState.loads).toEqual([dpr]);
+      expect(onFallback).toHaveBeenCalledTimes(1);
+      expect(onFallback).toHaveBeenCalledWith("sprites");
+      view.unmount();
+      // The stubbed cancelAnimationFrame cancels nothing: drop the frame the unmounted scene had asked for.
+      frames = [];
+    }
   });
 
   it("does not report a late sprite failure after the scene unmounts", async () => {
