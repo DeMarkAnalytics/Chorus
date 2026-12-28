@@ -6,6 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ update: vi.fn(), force: vi.fn(), createActivity: vi.fn(), status: "done",
   taskUuid: "11111111-1111-4111-8111-111111111111", projectUuid: "22222222-2222-4222-8222-222222222222" }));
 
+vi.mock("next-intl/server", () => ({
+  getTranslations: async (namespace: string) => (key: string) => `${namespace}.${key}`,
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth-server", () => ({
   getServerAuthContext: vi.fn(async () => ({ type: "user", companyUuid: "c", actorUuid: "u" })),
@@ -106,7 +109,7 @@ describe("status changes from a stale board or panel", () => {
   });
 
   it.each([
-    ["board", () => moveTaskToColumnAction(mocks.taskUuid, "in_progress", mocks.projectUuid, "assigned"), mocks.update, { refreshBoard: true }],
+    ["board", () => moveTaskToColumnAction(mocks.taskUuid, "in_progress", mocks.projectUuid, "assigned"), mocks.update, { error: "common.genericError", refreshBoard: true }],
     ["panel", () => updateTaskStatusAction(mocks.taskUuid, "in_progress", "assigned"), mocks.update, {}],
     ["force", () => forceMoveTaskToColumnAction(mocks.taskUuid, "in_progress", "assigned"), mocks.force, {}],
   ] as const)("keeps a conflict unrelated to status distinct (%s)", async (_label, run, write, extra) => {

@@ -103,7 +103,8 @@ export async function moveTaskToColumnAction(
       return { success: false, error: error.message, reason: "statusChanged" as const };
     }
     if (error instanceof ApiError && error.code === "CONFLICT") {
-      return { success: false, error: error.message, refreshBoard: true as const };
+      const t = await getTranslations("common");
+      return { success: false, error: t("genericError"), refreshBoard: true as const };
     }
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") {
       if (error.message !== DESIGN_TASK_STAYS_FINISHED_MESSAGE) return { success: false, error: error.message };

@@ -106,8 +106,8 @@ describe("KanbanBoard — refused move", () => {
     expect(within(done).getByText("T")).toBeTruthy();
   });
 
-  it("reloads after a conflict unrelated to status and shows the conflict message", async () => {
-    const message = "Task changed during update. Refresh and try again.";
+  it("reloads after a conflict unrelated to status and shows the localized fallback", async () => {
+    const message = "common.genericError";
     mocks.move.mockResolvedValue({ success: false, error: message, refreshBoard: true });
     mocks.fetchBoard.mockResolvedValue({ success: false });
     await drag("todo");
