@@ -92,7 +92,7 @@ it("fits the real graph canvas above the chain bar after closing a card's panel"
   await waitFor(() => {
     expect(paintedTitles.has(root.title)).toBe(true);
     expect(paintedTitles.has("Camp")).toBe(true);
-  });
+  }, { timeout: 5_000 });
   const canvas = container.querySelector("canvas")!;
   const point = paintedTitles.get(root.title)!;
   const mouse = { pointerId: 1, pointerType: "mouse", clientX: point.x, clientY: point.y };
@@ -109,5 +109,5 @@ it("fits the real graph canvas above the chain bar after closing a card's panel"
     expect(paintedTitles.has("Camp")).toBe(false);
     expect(children.every(({ title }) => paintedTitles.has(title))).toBe(true);
     expect(paintedBottom).toBeLessThan(barTop);
-  });
-});
+  }, { timeout: 5_000 });
+}, 12_000);

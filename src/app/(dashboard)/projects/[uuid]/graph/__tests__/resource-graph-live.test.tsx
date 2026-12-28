@@ -371,11 +371,17 @@ describe("ResourceGraph — live structural updates", () => {
     vi.stubGlobal("fetch", mockFetchSequence([PAYLOAD_BEFORE]));
     const task = (status: string) =>
       ({ success: true, data: { uuid: "task-1", status } }) as unknown as Awaited<ReturnType<typeof getTaskAction>>;
-    vi.mocked(getTaskAction).mockResolvedValueOnce(task("done")).mockResolvedValueOnce(task("closed"));
+    vi.mocked(getTaskAction)
+      .mockResolvedValueOnce(task("done"))
+      .mockResolvedValueOnce({ success: false, error: "Unavailable" })
+      .mockResolvedValueOnce(task("closed"));
 
     const { findByTestId } = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
     fireEvent.click(await findByTestId("open-task-1"));
     const panel = await findByTestId("refuse-reopen");
+    expect(panel.textContent).toBe("done");
+
+    await act(async () => { fireEvent.click(panel); });
     expect(panel.textContent).toBe("done");
 
     fireEvent.click(panel);
@@ -562,6 +568,33 @@ describe("ResourceGraph — open by default and refit", () => {
     } else {
       expect(getTaskAction).toHaveBeenCalledWith(id);
     }
+  });
+
+  it.each(["task-1", "loose-brief"])("stops dimming after a failed %s request and allows another click", async (id) => {
+    const taskFetch = vi.mocked(getTaskAction);
+    taskFetch.mockClear();
+    if (id === "task-1") {
+      taskFetch
+        .mockResolvedValueOnce({ success: false, error: "Unavailable" })
+        .mockImplementationOnce(() => new Promise(() => {}));
+    }
+    const graphFetch = mockFetchSequence([initial]);
+    const documentFetch = vi.fn()
+      .mockRejectedValueOnce(new Error("Unavailable"))
+      .mockImplementationOnce(() => new Promise(() => {}));
+    vi.stubGlobal("fetch", (url: string) =>
+      url === "/api/documents/loose-brief" ? documentFetch() : graphFetch(url));
+
+    const view = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
+    const card = await view.findByTestId(`card-${id}`);
+    const canvas = view.getByTestId("force-canvas");
+    fireEvent.click(card);
+    await waitFor(() => expect(canvas.getAttribute("data-dim-selection")).toBe("false"));
+    expect(canvas.getAttribute("data-selected-id")).toBe(id);
+
+    fireEvent.click(card);
+    expect(canvas.getAttribute("data-dim-selection")).toBe("true");
+    expect(id === "task-1" ? taskFetch : documentFetch).toHaveBeenCalledTimes(2);
   });
 
   it("opens the proposal itself when its source idea is missing", async () => {
