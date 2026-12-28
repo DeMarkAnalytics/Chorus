@@ -545,6 +545,21 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
       expect(texts().map(text => text.includes("to approve a deploy"))).toEqual([true, false]);
     });
 
+    it("reminds of the deploy process once under all parts of an agent's own post", async () => {
+      await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true } });
+      await postExternal(provider, {
+        type: "agent", companyUuid, actorUuid: agentUuid, agentName: "Bob", ownerUuid: adminUuid, roles: [], permissions: ["task:read"],
+      }, { channel }, "Long", { provider: PLAIN, entity: { type: "task", uuid: taskUuid }, channel, ts: null, permalink: null });
+      for (const part of [nextParts[1], nextParts[2]]) {
+        await receive("Yes", part);
+        await mention("Fine");
+        await drainRelays();
+      }
+      expect(sent().map(({ destination }) => destination))
+        .toEqual([{ channel }, { channel, thread: nextParts[1] }, { channel, thread: nextParts[2] }]);
+      expect(texts().map(text => text.includes("to approve a deploy"))).toEqual([false, true, false]);
+    });
+
     async function mentionOther(text: string) {
       await createComment({
         companyUuid, targetType: "task", targetUuid: otherTaskUuid, authorType: "agent", authorUuid: otherAgentUuid,
