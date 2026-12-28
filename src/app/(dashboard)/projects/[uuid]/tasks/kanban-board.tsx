@@ -136,8 +136,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   const [gateDialogCriteria, setGateDialogCriteria] = useState<Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [verifyDrop, setVerifyDrop] = useState<{ task: Task; reviewNotice: ReviewNoticeKind } | null>(null);
-  // The card dropped on Done whose review status is still loading. A second drag could undo its verification.
-  const [checkingUuid, setCheckingUuid] = useState<string | null>(null);
+  // Cards dropped on Done whose review status is still loading. They can't be dragged meanwhile.
+  const [checking, setChecking] = useState<ReadonlySet<string>>(new Set());
   // Loaded once a card is over Done, so that the drop rarely has to wait for it.
   const dragReview = useRef<{ taskUuid: string; notice: Promise<ReviewNoticeKind | null> } | null>(null);
 
@@ -297,12 +297,13 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
 
     const taskUuid = draggableId;
     const newColumnId = destination.droppableId;
-    // A new place inside To Do or Done is no move. In Done it would submit the finished task again.
-    if (newColumnId === source.droppableId && (newColumnId === "todo" || newColumnId === "done")) return;
+    if (newColumnId === "todo" && source.droppableId === "todo") return;
 
     // Find the task
     const task = tasks.find((t) => t.uuid === taskUuid);
     if (!task) return;
+    // Below, any task that is not in To Verify is submitted. A finished one must stay finished.
+    if (newColumnId === "done" && (task.status === "done" || task.status === "closed")) return;
 
     // Determine the new status based on destination column
     let newStatus: string;
@@ -320,9 +321,9 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     }
 
     if (newStatus === "done") {
-      setCheckingUuid(taskUuid);
+      setChecking((previous) => new Set(previous).add(taskUuid));
       const reviewNotice = await reviewOfDragged(taskUuid);
-      setCheckingUuid(null);
+      setChecking((previous) => new Set([...previous].filter((uuid) => uuid !== taskUuid)));
       if (reviewNotice) {
         if (mounted.current && currentRefetch.current === refetchTasks) setVerifyDrop({ task, reviewNotice });
         return;
@@ -458,7 +459,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                           key={task.uuid}
                           draggableId={task.uuid}
                           index={index}
-                          isDragDisabled={!canEdit || checkingUuid === task.uuid}
+                          isDragDisabled={!canEdit || checking.has(task.uuid)}
                         >
                           {(provided, snapshot) => (
                             <div
@@ -484,7 +485,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                 )}
                               <PresenceIndicator entityType="task" entityUuid={task.uuid}>
                               <Card
-                                aria-busy={checkingUuid === task.uuid || undefined}
+                                aria-busy={checking.has(task.uuid) || undefined}
                                 className={`cursor-pointer p-4 transition-all aria-busy:animate-pulse ${
                                   blocked
                                     ? "border-dashed border-[#D1D1D1] dark:border-[#3a3a40] bg-card/60"

@@ -52,18 +52,17 @@ const task = {
 };
 const from = { droppableId: "to_verify", index: 0 };
 
-function renderBoard() {
+function renderBoard(tasks = [task]) {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <KanbanBoard projectUuid="p" initialBoard={{ tasks: [task], hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} onTaskUnavailable={vi.fn()} />
+      <KanbanBoard projectUuid="p" initialBoard={{ tasks, hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} onTaskUnavailable={vi.fn()} />
     </NextIntlClientProvider>,
   );
 }
 const pickUp = () => act(async () => mocks.start!({ draggableId: "t1", source: from } as DragStart));
 const hover = (column: string) => act(async () => mocks.update!({ draggableId: "t1", source: from, destination: { droppableId: column, index: 0 } } as DragUpdate));
-const drop = (to = "done") => act(async () => {
-  await mocks.end!({ draggableId: "t1", source: from, destination: { droppableId: to, index: 0 } } as DropResult);
-});
+const end = (draggableId: string, to = "done") => mocks.end!({ draggableId, source: from, destination: { droppableId: to, index: 0 } } as DropResult);
+const drop = (to = "done") => act(() => end("t1", to));
 const cardIn = (column: string) => within(screen.getByTestId(`column-${column}`)).queryByText(task.title) !== null;
 
 describe("KanbanBoard — dropping a card on Done", () => {
@@ -137,7 +136,7 @@ describe("KanbanBoard — dropping a card on Done", () => {
     renderBoard();
     await pickUp();
     let dropped!: Promise<void>;
-    await act(async () => { dropped = mocks.end!({ draggableId: "t1", source: from, destination: { droppableId: "done", index: 0 } } as DropResult); });
+    await act(async () => { dropped = end("t1"); });
     expect(screen.getByTestId("card").dataset.dragDisabled).toBe("true");
     expect(mocks.move).not.toHaveBeenCalled();
 
@@ -147,10 +146,29 @@ describe("KanbanBoard — dropping a card on Done", () => {
     expect(cardIn("to_verify")).toBe(true);
   });
 
-  it("leaves a finished task alone when its card gets a new place inside Done", async () => {
-    renderBoard();
-    await act(async () => mocks.end!({ draggableId: "t1", source: { droppableId: "done", index: 0 }, destination: { droppableId: "done", index: 1 } } as DropResult));
+  it("keeps each card locked until its own status is there", async () => {
+    const first = Promise.withResolvers<null>();
+    const second = Promise.withResolvers<null>();
+    mocks.notice.mockImplementation((_type: string, uuid: string) => (uuid === "t1" ? first : second).promise);
+    mocks.move.mockResolvedValue({ success: false, error: "no" });
+    renderBoard([task, { ...task, uuid: "t2", title: "Second" }]);
+    const locked = () => screen.getAllByTestId("card").map((card) => card.dataset.dragDisabled);
+    let drops!: Promise<void>[];
+    await act(async () => { drops = [end("t1")]; });
+    await act(async () => { drops.push(end("t2")); });
+    expect(locked()).toEqual(["true", "true"]);
+    await act(async () => { second.resolve(null); await drops[1]; });
+    expect(locked()).toEqual(["true", "false"]);
+    await act(async () => { first.resolve(null); await drops[0]; });
+    expect(locked()).toEqual(["false", "false"]);
+  });
+
+  // The card may have been finished during the drag, so the column it came from doesn't matter.
+  it.each(["to_verify", "done"])("leaves a finished task alone when its card is dropped on Done from %s", async (droppableId) => {
+    renderBoard([{ ...task, status: "done" }]);
+    await act(() => mocks.end!({ draggableId: "t1", source: { droppableId, index: 0 }, destination: { droppableId: "done", index: 1 } } as DropResult));
     expect(mocks.move).not.toHaveBeenCalled();
+    expect(mocks.notice).not.toHaveBeenCalled();
   });
 
   it("asks again on the next drag", async () => {
