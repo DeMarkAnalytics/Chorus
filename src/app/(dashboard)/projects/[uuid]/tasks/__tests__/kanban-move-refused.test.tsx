@@ -3,7 +3,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
-import type { DragStart, DropResult } from "@hello-pangea/dnd";
+import type { BeforeCapture, DropResult } from "@hello-pangea/dnd";
 
 const mocks = vi.hoisted(() => ({
   move: vi.fn(),
@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   toastInfo: vi.fn(),
   detail: vi.fn(),
   refuseReopen: undefined as undefined | (() => void),
-  onDragStart: null as null | ((r: DragStart) => void),
+  onBeforeCapture: null as null | ((r: BeforeCapture) => void),
   onDragEnd: null as null | ((r: DropResult) => Promise<void>),
 }));
 
@@ -24,10 +24,10 @@ vi.mock("@/app/(dashboard)/projects/[uuid]/questions/question-round-actions", ()
   getQuestionRoundsAction: vi.fn(async () => ({ success: true, data: { rounds: [], open: false, pendingRoundUuid: null, viewer: { type: "user", uuid: "u" } } })),
 }));
 vi.mock("@hello-pangea/dnd", () => ({
-  DragDropContext: ({ children, onDragStart, onDragEnd }: {
-    children: React.ReactNode; onDragStart: (r: DragStart) => void; onDragEnd: (r: DropResult) => Promise<void>;
+  DragDropContext: ({ children, onBeforeCapture, onDragEnd }: {
+    children: React.ReactNode; onBeforeCapture: (r: BeforeCapture) => void; onDragEnd: (r: DropResult) => Promise<void>;
   }) => {
-    mocks.onDragStart = onDragStart;
+    mocks.onBeforeCapture = onBeforeCapture;
     mocks.onDragEnd = onDragEnd;
     return <div>{children}</div>;
   },
@@ -106,17 +106,25 @@ describe("KanbanBoard — refused move", () => {
     expect(within(done).getByText("T")).toBeTruthy();
   });
 
-  it("refuses a drop if the board shows completion during the drag", async () => {
+  it.each([true, false])("refuses a drop after a board refresh changes the card during the drag (still visible: %s)", async (visible) => {
     const initialBoard = { tasks: [task], hiddenDoneCount: 0, doneVisibleDays: 7 };
-    mocks.fetchBoard.mockResolvedValue({ success: true, data: { ...initialBoard, tasks: [{ ...task, status: "done" }] } });
+    const tasks = visible ? [{ ...task, status: "done" }] : [];
+    mocks.fetchBoard.mockResolvedValue({ success: true, data: { ...initialBoard, tasks } });
     render(
       <KanbanBoard projectUuid="p" initialBoard={initialBoard} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} onTaskUnavailable={vi.fn()} />,
     );
-    const start = { draggableId: "t1", source: { droppableId: "in_progress", index: 0 } } as DragStart;
-    await act(async () => { mocks.onDragStart!(start); });
+    const start = { draggableId: "t1", mode: "FLUID" } as const;
+    await act(async () => { mocks.onBeforeCapture!(start); });
     await act(async () => { await mocks.refetch!(); });
     await act(async () => {
-      await mocks.onDragEnd!({ ...start, destination: { droppableId: "todo", index: 0 } } as DropResult);
+      await mocks.onDragEnd!({
+        ...start,
+        source: { droppableId: "in_progress", index: 0 },
+        destination: { droppableId: "todo", index: 0 },
+        combine: null,
+        reason: "DROP",
+        type: "DEFAULT",
+      });
     });
     expect(mocks.move).not.toHaveBeenCalled();
     expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith("tasks.statusChanged");

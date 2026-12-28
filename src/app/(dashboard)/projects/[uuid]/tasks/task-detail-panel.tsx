@@ -1760,8 +1760,9 @@ export function TaskDetailPanel({
                     onConfirm={async () => {
                       const result = await verifyTaskAction(task.uuid, task.status);
                       if (!result.success && result.reason === "statusChanged") {
+                        toast.error(t("tasks.statusChanged"));
+                        setVerifyDialogOpen(false);
                         refreshAfterStatusRefusal();
-                        return { ...result, error: t("tasks.statusChanged") };
                       }
                       return result;
                     }}

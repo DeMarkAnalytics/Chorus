@@ -2,6 +2,7 @@ import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from "vites
 import type { PrismaClient } from "../../generated/prisma/client";
 import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
 import type { AgentAuthContext, UserAuthContext } from "@/types/auth";
+import { NextRequest } from "next/server";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
@@ -19,7 +20,7 @@ vi.mock("@/lib/event-bus", () => ({ eventBus: { emit: vi.fn(), emitChange: vi.fn
 
 import { prisma } from "@/lib/prisma";
 import { getReviewStatus } from "../review-status.service";
-import { getReviewStatusAction } from "@/app/(dashboard)/projects/review-status-actions";
+import { GET as readReviewStatusRoute } from "@/app/api/review-status/route";
 import { POST as approveProposalRoute } from "@/app/api/proposals/[uuid]/approve/route";
 import { PATCH as patchTaskRoute } from "@/app/api/tasks/[uuid]/route";
 import { registerAdminTools } from "@/mcp/tools/admin";
@@ -434,18 +435,27 @@ describe("stored review verdicts", () => {
       }
     });
 
-    it("uses generic warning copy for an unknown PASS and protects the dialog action", async () => {
+    it("identifies an unknown PASS for the dialog and protects the review-status read", async () => {
       await team();
       const item = await proposal();
       const comment = await post(item, reviewer);
       await db.reviewVerdict.update({ where: { commentUuid: comment.uuid }, data: { relation: "unknown" } });
+      const query = new URLSearchParams({ targetType: "proposal", targetUuid: item.targetUuid });
+      const read = () => readReviewStatusRoute(
+        new NextRequest(`http://chorus.test/api/review-status?${query}`),
+        { params: Promise.resolve({}) },
+      );
+
+      state.auth = null;
+      expect((await read()).status).toBe(401);
       state.auth = world.outsider;
-      expect(await getReviewStatusAction("proposal", item.targetUuid)).toEqual({ success: false });
+      expect((await read()).status).toBe(404);
+      state.auth = { ...reviewer, permissions: ["task:read"] };
+      expect((await read()).status).toBe(403);
       state.auth = world.person;
-      expect(await getReviewStatusAction("proposal", item.targetUuid)).toEqual({
-        success: true, applies: true, state: "self_pass_only",
-        reviewWarning: { code: "no_current_pass", message: "No independent review covers the current version." },
-      });
+      const response = await read();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ success: true, data: "unknownAuthor" });
     });
 
     it.each(["proposal MCP", "proposal REST", "task MCP", "task REST"] as const)(

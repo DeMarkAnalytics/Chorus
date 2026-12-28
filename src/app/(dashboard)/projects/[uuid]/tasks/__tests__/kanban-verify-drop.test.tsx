@@ -3,7 +3,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { DragStart, DragUpdate, DropResult } from "@hello-pangea/dnd";
+import type { BeforeCapture, DragUpdate, DropResult } from "@hello-pangea/dnd";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../../../../../messages/en.json";
 
@@ -11,20 +11,19 @@ const mocks = vi.hoisted(() => ({
   move: vi.fn(),
   verify: vi.fn(),
   notice: vi.fn(),
-  reviewStatus: vi.fn(),
   fetchBoard: vi.fn(),
   toast: vi.fn(),
-  start: null as null | ((s: DragStart) => void),
+  start: null as null | ((s: BeforeCapture) => void),
   update: null as null | ((u: DragUpdate) => void),
   end: null as null | ((r: DropResult) => Promise<void>),
 }));
 
 vi.mock("@hello-pangea/dnd", () => ({
-  DragDropContext: ({ children, onDragStart, onDragUpdate, onDragEnd }: {
-    children: React.ReactNode; onDragStart: (s: DragStart) => void; onDragUpdate: (u: DragUpdate) => void;
+  DragDropContext: ({ children, onBeforeCapture, onDragUpdate, onDragEnd }: {
+    children: React.ReactNode; onBeforeCapture: (s: BeforeCapture) => void; onDragUpdate: (u: DragUpdate) => void;
     onDragEnd: (r: DropResult) => Promise<void>;
   }) => {
-    mocks.start = onDragStart;
+    mocks.start = onBeforeCapture;
     mocks.update = onDragUpdate;
     mocks.end = onDragEnd;
     return <div>{children}</div>;
@@ -39,7 +38,6 @@ vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: () =
 vi.mock("@/components/ui/presence-indicator", () => ({ PresenceIndicator: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/contexts/project-access-context", () => ({ useCanEditProject: () => true }));
 vi.mock("@/app/(dashboard)/projects/review-notice", () => ({ loadReviewNotice: mocks.notice }));
-vi.mock("@/app/(dashboard)/projects/review-status-actions", () => ({ getReviewStatusAction: mocks.reviewStatus }));
 vi.mock("@/app/(dashboard)/pending/actions", () => ({ getTaskAcceptanceScopeAction: vi.fn() }));
 vi.mock("../actions", () => ({ moveTaskToColumnAction: mocks.move, forceMoveTaskToColumnAction: vi.fn(), fetchBoardTasksAction: mocks.fetchBoard }));
 vi.mock("../[taskUuid]/actions", () => ({ verifyTaskAction: mocks.verify }));
@@ -61,7 +59,7 @@ function renderBoard(tasks = [task]) {
     </NextIntlClientProvider>,
   );
 }
-const pickUp = () => act(async () => mocks.start!({ draggableId: "t1", source: from } as DragStart));
+const pickUp = () => act(async () => mocks.start!({ draggableId: "t1", mode: "FLUID" }));
 const hover = (column: string) => act(async () => mocks.update!({ draggableId: "t1", source: from, destination: { droppableId: column, index: 0 } } as DragUpdate));
 const end = (draggableId: string, to = "done") => mocks.end!({ draggableId, source: from, destination: { droppableId: to, index: 0 } } as DropResult);
 const drop = (to = "done") => act(() => end("t1", to));
@@ -114,7 +112,11 @@ describe("KanbanBoard — dropping a card on Done", () => {
     const { loadReviewNotice, REVIEW_NOTICE_TIMEOUT_MS } =
       await vi.importActual<typeof import("@/app/(dashboard)/projects/review-notice")>("@/app/(dashboard)/projects/review-notice");
     mocks.notice.mockImplementation(loadReviewNotice);
-    mocks.reviewStatus.mockReturnValue(new Promise(() => {}));
+    const request = vi.fn((_url: string, { signal }: RequestInit) => new Promise((_resolve, reject) => {
+      signal!.addEventListener("abort", () => reject(signal!.reason), { once: true });
+    }));
+    vi.stubGlobal("fetch", request);
+    mocks.verify.mockResolvedValue({ success: true });
     vi.useFakeTimers();
     try {
       renderBoard();
@@ -132,7 +134,12 @@ describe("KanbanBoard — dropping a card on Done", () => {
       const dialog = within(screen.getByTestId("verify-task-dialog"));
       expect(dialog.getByText("Could not load the review status.")).toBeTruthy();
       expect(dialog.getByText("1/1 acceptance criteria passed")).toBeTruthy();
+      expect(request.mock.calls[0][1].signal?.aborted).toBe(true);
+      await act(async () => { fireEvent.click(dialog.getByTestId("verify-task-confirm")); });
+      expect(mocks.verify).toHaveBeenCalledExactlyOnceWith("t1", "to_verify");
+      expect(cardIn("done")).toBe(true);
     } finally {
+      vi.unstubAllGlobals();
       vi.useRealTimers();
     }
   });

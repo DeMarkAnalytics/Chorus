@@ -7,7 +7,7 @@ import {
   DragDropContext,
   Droppable,
   Draggable,
-  DragStart,
+  BeforeCapture,
   DragUpdate,
   DropResult,
 } from "@hello-pangea/dnd";
@@ -268,8 +268,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   };
 
 
-  const handleDragStart = ({ draggableId }: DragStart) => {
-    setIsDragging(true);
+  const handleBeforeCapture = ({ draggableId }: BeforeCapture) => {
     draggedStatus.current = tasks.find((task) => task.uuid === draggableId)?.status;
     dragReview.current = null;
   };
@@ -308,12 +307,12 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
 
     // Find the task
     const task = tasks.find((t) => t.uuid === taskUuid);
-    if (!task) return;
-    if (expectedStatus !== undefined && task.status !== expectedStatus) {
+    if (expectedStatus !== undefined && task?.status !== expectedStatus) {
       toast.error(t("tasks.statusChanged"));
       currentRefetch.current?.();
       return;
     }
+    if (!task) return;
     // Below, any task that is not in To Verify is submitted. A finished one must stay finished.
     if (newColumnId === "done" && (task.status === "done" || task.status === "closed")) return;
 
@@ -401,7 +400,12 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         {t(scopeLoadFailed ? "common.genericError" : "tasks.loadingTasks")}
       </p>
     ) : (
-    <DragDropContext onDragStart={handleDragStart} onDragUpdate={handleDragUpdate} onDragEnd={handleDragEnd}>
+    <DragDropContext
+      onBeforeCapture={handleBeforeCapture}
+      onDragStart={() => setIsDragging(true)}
+      onDragUpdate={handleDragUpdate}
+      onDragEnd={handleDragEnd}
+    >
       <LayoutGroup>
       <div className="flex flex-1 gap-4 overflow-x-auto pb-4">
         {columnConfigs.map((column) => {

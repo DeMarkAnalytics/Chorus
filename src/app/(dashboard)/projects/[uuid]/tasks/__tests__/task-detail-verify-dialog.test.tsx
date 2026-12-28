@@ -143,7 +143,8 @@ describe("TaskDetailPanel — verify confirm dialog", () => {
     await user.click(screen.getByTestId("task-mark-verified"));
     const dialog = await screen.findByTestId("verify-task-dialog");
     await user.click(within(dialog).getByTestId("verify-task-confirm"));
-    expect((await within(dialog).findByRole("alert")).textContent).toBe(en.tasks.statusChanged);
+    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(en.tasks.statusChanged);
+    expect(screen.queryByTestId("verify-task-dialog")).toBeNull();
     expect(mocks.refresh).toHaveBeenCalledOnce();
     expect(onClose).not.toHaveBeenCalled();
   });
