@@ -8,16 +8,15 @@ import { comparePickupOrder } from "@/lib/task-pickup-order";
 import { resolveTaskIdeas, taskIdeaUuids } from "@/services/agent-dashboard.service";
 import { assigneeWithInstance, loadAssigneeInstances } from "@/services/assignee-access.service";
 import { findLiveRuns } from "@/services/daemon-execution.service";
+import { getDependencyBlockers, type DependencyBlocker } from "@/services/dependency-blockers.service";
 import { accessibleProjectUuids } from "@/services/project-access.service";
 import { freshSessionWhereClause } from "@/services/session.service";
-import { findTasksWithUnresolvedDependencies } from "@/services/task.service";
 import type { AuthContext } from "@/types/auth";
 
 export const MAX_QUEUE_GROUP_ENTRIES = 100;
 
-export interface QueueBlocker {
-  kind: string;
-}
+/** What keeps a task waiting. Each kind of blocker comes from its own module and joins this union. */
+export type QueueBlocker = DependencyBlocker;
 
 export interface QueueEntry {
   taskUuid: string;
@@ -49,7 +48,7 @@ export interface InProgressEntry extends QueueEntry {
 }
 
 export interface NextUpEntry extends QueueEntry {
-  /** False when an unfinished dependency keeps the task from starting. */
+  /** False when an unfinished dependency keeps the task from starting: `blockers` then has the kind `dependency`. */
   ready: boolean;
 }
 
@@ -207,11 +206,12 @@ export async function getAgentQueue(
   };
   const shownTasks = [...shown.now, ...shown.inProgress, ...shown.nextUp];
   const uuidsOf = (tasks: QueueTask[]) => tasks.map((task) => task.uuid);
-  const [ideas, visibleProjects, instances, blocked, workers] = await Promise.all([
+  const visibleProjectsRead = accessibleProjectUuids(viewer).then((uuids) => new Set(uuids));
+  const [ideas, visibleProjects, instances, dependencyBlockers, workers] = await Promise.all([
     resolveTaskIdeas(companyUuid, shownTasks),
-    accessibleProjectUuids(viewer).then((uuids) => new Set(uuids)),
+    visibleProjectsRead,
     loadAssigneeInstances(companyUuid, viewer, shownTasks),
-    findTasksWithUnresolvedDependencies(companyUuid, uuidsOf(shown.nextUp)),
+    visibleProjectsRead.then((visible) => getDependencyBlockers(viewer, shown.nextUp, visible)),
     findOtherWorkers(companyUuid, agent.uuid, uuidsOf(shown.inProgress), now),
   ]);
 
@@ -250,7 +250,11 @@ export async function getAgentQueue(
       assignedToAgent: isAssignedToAgent(task),
     })),
     inProgress: shown.inProgress.map((task) => ({ ...entryOf(task), workedOnBy: workers.get(task.uuid) ?? [] })),
-    nextUp: shown.nextUp.map((task) => ({ ...entryOf(task), ready: !blocked.has(task.uuid) })),
+    nextUp: shown.nextUp.map((task) => ({
+      ...entryOf(task),
+      blockers: dependencyBlockers.get(task.uuid) ?? [],
+      ready: !dependencyBlockers.has(task.uuid),
+    })),
     totals: { now: active.length, inProgress: inProgress.length, nextUp: nextUp.length },
     leftOut: all.length - inScope.length,
   };

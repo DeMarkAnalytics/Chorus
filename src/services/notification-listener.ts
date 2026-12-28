@@ -628,8 +628,12 @@ const TEAM_HANDOFF_LABELS: Record<string, string> = {
   "proposal:submitted": "a proposal was submitted for review",
   "proposal:approved": "a proposal was approved; assign development",
   "task:submitted": "a task was submitted for verification",
-  "last_task_submitted": "also start the whole-Idea code review via chorus_recommend_team_agent({ideaUuid, role:'review'}) without a taskUuid or proposalUuid target",
+  "last_task_submitted": "also start the whole-Idea code review with chorus_request_review({targetType:'idea', targetUuid:<that ideaUuid>, round:<current round>}) without a reviewerUuid",
 };
+
+// Only the orchestrator of a managed Idea gets this text, so it is the one agent that asks. Chorus picks the reviewer.
+const TEAM_HANDOFF_REVIEW_ANSWER =
+  "On decision 'requested', Chorus woke the reviewer: end your turn. On 'self_review', run your own reviewer sub-agent now.";
 
 // The Yolo rule for UI proposals. The yolo, orchestrate and review skills carry the same sentence.
 const TEAM_HANDOFF_DESIGN_GATE =
@@ -665,12 +669,12 @@ export async function notifyIdeaTeamHandoff(event: ActivityEvent): Promise<void>
     }))?.isDesign);
     let reviewGuidance = "";
     if (key === "proposal:submitted") {
-      reviewGuidance = ` Route the proposal review via chorus_recommend_team_agent({ideaUuid, role:'review', proposalUuid:'${event.targetUuid}'}). ` +
+      reviewGuidance = ` Ask for the proposal review with chorus_request_review({targetType:'proposal', targetUuid:'${event.targetUuid}', round:<current round>}) without a reviewerUuid. ${TEAM_HANDOFF_REVIEW_ANSWER} ` +
         `A human approves; only under human-requested YOLO for this Idea may you approve after a current-round PASS or PASS WITH NOTES VERDICT. ` +
         TEAM_HANDOFF_DESIGN_GATE;
     } else if (event.targetType === "task") {
-      reviewGuidance = ` Route the task review via chorus_recommend_team_agent({ideaUuid, role:'review', taskUuid:'${event.targetUuid}'}); ` +
-        `verify only after a current-round PASS or PASS WITH NOTES VERDICT` +
+      reviewGuidance = ` Ask for the task review with chorus_request_review({targetType:'task', targetUuid:'${event.targetUuid}', round:<current round>}) without a reviewerUuid. ${TEAM_HANDOFF_REVIEW_ANSWER} ` +
+        `Verify only after a current-round PASS or PASS WITH NOTES VERDICT` +
         (isDesignTask ? `, and, as this is a design task, only once its proposal is approved.` : `.`);
     }
     const lastTaskIdeas = event.targetType === "task" && !isDesignTask ? (await Promise.all(orchestrators.map(async (entry) => {

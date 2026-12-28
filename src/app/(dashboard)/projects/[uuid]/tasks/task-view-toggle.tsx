@@ -11,11 +11,15 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { usePanelUrl } from "@/hooks/use-panel-url";
 import { ProposalFilter } from "@/components/proposal-filter";
 import type { TaskBlock } from "@/lib/task-block";
+import { visibleUnresolvedLinks } from "@/lib/task-links";
+import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import type { BoardTasks, TaskLink, TaskResponse } from "@/services/task.service";
 import { clientLogger } from "@/lib/logger-client";
+import { fetchTasksAction } from "./actions";
 import { KanbanBoard } from "./kanban-board";
 import { DagView } from "./dag-view";
 import { TaskDetailPanel } from "./task-detail-panel";
+import { TaskBlockerLines } from "./task-blocker-lines";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { isAgentAssignee } from "@/lib/assignee-identity";
@@ -223,12 +227,35 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   const [dagRefreshKey, setDagRefreshKey] = useState(0);
   const [activeFilter, setActiveFilter] = useState("all");
 
+  const [listRevision, setListRevision] = useState(0);
+  const readListRevision = useRef(0);
+  const [liveList, setLiveList] = useState<{ projectUuid: string; source: Task[]; tasks: Task[] }>();
+  useRealtimeEntityTypeEvent("task", () => setListRevision((revision) => revision + 1));
+
+  // Read the list independently of route refreshes, which a panel URL change
+  // can discard. Only the latest read can replace the displayed tasks.
+  useEffect(() => {
+    if (view !== "list" || listRevision === readListRevision.current) return;
+    let superseded = false;
+    fetchTasksAction(projectUuid).then((result) => {
+      if (superseded || !result.success) return;
+      readListRevision.current = listRevision;
+      setLiveList({ projectUuid, source: initialTasks, tasks: result.data });
+    }).catch((error) => {
+      if (!superseded) clientLogger.error("Failed to refresh task list:", error);
+    });
+    return () => { superseded = true; };
+  }, [view, projectUuid, initialTasks, listRevision]);
+
+  const listedTasks = view === "list" && liveList?.projectUuid === projectUuid && liveList.source === initialTasks
+    ? liveList.tasks : initialTasks;
+
   const listedTask = useMemo(
-    () => (selectedTaskUuid ? initialTasks.find(t => t.uuid === selectedTaskUuid) ?? null : null),
-    [selectedTaskUuid, initialTasks]
+    () => (selectedTaskUuid ? listedTasks.find(t => t.uuid === selectedTaskUuid) ?? null : null),
+    [selectedTaskUuid, listedTasks]
   );
   // The board reads a selected task it does not hold itself, so only the other views read here.
-  const unlistedTask = useUnlistedTask(projectUuid, listedTask || view === "kanban" ? null : selectedTaskUuid, initialTasks, dismissUnavailableTask);
+  const unlistedTask = useUnlistedTask(projectUuid, listedTask || view === "kanban" ? null : selectedTaskUuid, listedTasks, dismissUnavailableTask);
   const selectedTask: Task | null = listedTask ?? unlistedTask;
 
   const handleDependencyChange = useCallback(() => {
@@ -237,9 +264,9 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
 
   // Apply both proposal filter and status filter
   const proposalFilteredTasks = useMemo(() => {
-    if (!scopeFilter) return initialTasks;
-    return initialTasks.filter(task => taskMatchesScope(task, scopeFilter));
-  }, [initialTasks, scopeFilter]);
+    if (!scopeFilter) return listedTasks;
+    return listedTasks.filter(task => taskMatchesScope(task, scopeFilter));
+  }, [listedTasks, scopeFilter]);
 
   const filteredTasks = useMemo(() => {
     const filter = statusFilters.find(f => f.id === activeFilter);
@@ -389,29 +416,36 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
                   className="cursor-pointer border-border bg-card p-4 transition-all hover:border-primary hover:shadow-sm"
                   onClick={() => openTaskPanel(task.uuid)}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <h4 className="font-medium text-foreground truncate">{task.title}</h4>
-                      {task.description && (
-                        <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">
-                          {task.description}
-                        </p>
-                      )}
+                  <div className="min-w-0">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <h4 className="font-medium text-foreground truncate">{task.title}</h4>
+                        {task.description && (
+                          <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">
+                            {task.description}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {openQuestionTasks.has(task.uuid) && <QuestionsPendingBadge />}
+                        {task.storyPoints != null && task.storyPoints > 0 && (
+                          <span className="rounded bg-[#FFF3E0] dark:bg-[#3a2a12] px-2 py-0.5 text-xs font-medium text-[#E65100] dark:text-[#F0A050]">
+                            {task.storyPoints}h
+                          </span>
+                        )}
+                        <Badge className={priorityColors[task.priority] || ""}>
+                          {t(`priority.${task.priority}`)}
+                        </Badge>
+                        <Badge className={statusColors[task.status] || ""}>
+                          {t(`status.${statusI18nKeys[task.status] || task.status}`)}
+                        </Badge>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {openQuestionTasks.has(task.uuid) && <QuestionsPendingBadge />}
-                      {task.storyPoints != null && task.storyPoints > 0 && (
-                        <span className="rounded bg-[#FFF3E0] dark:bg-[#3a2a12] px-2 py-0.5 text-xs font-medium text-[#E65100] dark:text-[#F0A050]">
-                          {task.storyPoints}h
-                        </span>
-                      )}
-                      <Badge className={priorityColors[task.priority] || ""}>
-                        {t(`priority.${task.priority}`)}
-                      </Badge>
-                      <Badge className={statusColors[task.status] || ""}>
-                        {t(`status.${statusI18nKeys[task.status] || task.status}`)}
-                      </Badge>
-                    </div>
+                    <TaskBlockerLines
+                      block={task.block}
+                      unfinished={visibleUnresolvedLinks(task.dependsOn ?? [])}
+                      variant="list"
+                    />
                   </div>
                   {task.assignee && (
                     <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">

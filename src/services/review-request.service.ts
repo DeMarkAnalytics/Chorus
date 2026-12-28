@@ -5,7 +5,7 @@
 // named reviewer's wake alone.
 
 import { randomUUID } from "node:crypto";
-import { prisma } from "@/lib/prisma";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import type { AuthContext } from "@/types/auth";
 import { formatSessionAnchor, type SessionAnchorEntityType } from "@/lib/session-anchor";
 import { buildMentionMarker, escapeMentions } from "@/lib/mention-format";
@@ -14,9 +14,13 @@ import * as activityService from "@/services/activity.service";
 import { resolveDirectIdeaUuid } from "@/services/lineage.service";
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { getIdeaTeamProductDelegate } from "@/services/idea-team.service";
+import { enrichAgentLiveness, type Mentionable } from "@/services/mention.service";
 import { computeProjectAccess, filterRecipientsByProjectAccess, levelAtLeast } from "@/services/project-access.service";
 
-import { getReviewVersion, lockReviewTarget, type ReviewTargetType } from "./review-verdict.service";
+import {
+  pickReviewer, reviewCandidates, reviewRequestsOf, type NoReviewerReason, type ReviewRequestRecord,
+} from "./review-picker.service";
+import { getReviewVersion, lockReviewTarget, resolveWorkAuthors, type ReviewTargetType } from "./review-verdict.service";
 export type { ReviewTargetType } from "./review-verdict.service";
 
 export interface RequestReviewParams {
@@ -25,13 +29,33 @@ export interface RequestReviewParams {
   auth?: AuthContext;
   targetType: ReviewTargetType;
   targetUuid: string;
-  reviewerUuid: string;
+  /** Without it, Chorus picks the reviewer and may answer `self_review`. */
+  reviewerUuid?: string;
   round: number;
   note?: string;
 }
 
+/** `no_idea`: the item belongs to no Idea. `not_delivered`: the picked reviewer could not be woken. */
+export type SelfReviewReason = NoReviewerReason | "no_idea" | "not_delivered";
+
+export type RequestReviewResult =
+  | {
+    decision: "requested"; reviewRequestUuid: string; commentUuid: string | null;
+    targetType: ReviewTargetType; targetUuid: string; reviewerUuid: string; round: number;
+    sessionId: string | null; turnUuid: string | null;
+  }
+  /** Nobody else can review now: the agent that asked starts its own reviewer sub-agent. */
+  | { decision: "self_review"; reason: SelfReviewReason };
+
 export class ReviewRequestError extends Error {}
 
+/** Another call recorded a request for the item after this one had looked. The call decides again. */
+class ConcurrentReviewRequest extends Error {}
+
+export const MAX_REVIEW_ROUNDS = 3;
+/** How long a stored request may wait for the wake of its reviewer before another call takes it for lost. */
+const DISPATCH_MS = 10_000;
+const DISPATCH_POLL_MS = 100;
 const KIND: Record<ReviewTargetType, string> = { task: "task", proposal: "proposal", idea: "code" };
 
 async function agentName(companyUuid: string, uuid: string | null): Promise<string> {
@@ -49,85 +73,234 @@ async function targetProject(companyUuid: string, targetType: ReviewTargetType, 
   return prisma.idea.findFirst({ where, select });
 }
 
-export async function requestReview(params: RequestReviewParams) {
+async function isOnline(companyUuid: string, agent: { uuid: string; name: string }): Promise<boolean> {
+  const presence: Mentionable[] = [{ uuid: agent.uuid, name: agent.name, type: "agent" }];
+  await enrichAgentLiveness(companyUuid, presence);
+  return presence[0].online === true;
+}
+
+/** Adds fields to the stored value of review requests. A replaced or undelivered request keeps its other fields. */
+async function patchRequests(db: ExtendedTransactionClient, companyUuid: string, uuids: string[], patch: Record<string, unknown>) {
+  if (!uuids.length) return;
+  await db.$executeRaw`
+    UPDATE "Activity" SET value = COALESCE(value, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb
+    WHERE "companyUuid" = ${companyUuid} AND action = 'review_requested' AND uuid = ANY(${uuids}::text[])`;
+}
+
+const openOnly = (requests: ReviewRequestRecord[]) => requests.filter(({ open }) => open);
+
+/**
+ * The requests of an item, once no other call is still waking the reviewer of one. A request is stored
+ * before that wake, so a call at the same moment waits for its outcome instead of answering too early.
+ */
+async function settledRequests(target: { companyUuid: string; targetType: ReviewTargetType; targetUuid: string }) {
+  for (let waited = 0; ; waited += DISPATCH_POLL_MS) {
+    const requests = await reviewRequestsOf(target);
+    const sending = requests.some(({ open, turnUuid, createdAt }) => open && !turnUuid && Date.now() - createdAt.getTime() < DISPATCH_MS);
+    if (!sending || waited >= DISPATCH_MS) return requests;
+    await new Promise((resolve) => setTimeout(resolve, DISPATCH_POLL_MS));
+  }
+}
+
+export async function requestReview(params: RequestReviewParams): Promise<RequestReviewResult> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await requestReviewOnce(params);
+    } catch (error) {
+      if (!(error instanceof ConcurrentReviewRequest)) throw error;
+      if (attempt === 2) throw new ReviewRequestError("other review requests for this item kept arriving at the same moment; call again");
+    }
+  }
+}
+
+async function requestReviewOnce(params: RequestReviewParams): Promise<RequestReviewResult> {
   const { companyUuid, actorUuid, targetType, targetUuid, reviewerUuid, round, note } = params;
-  if (!Number.isInteger(round) || round < 1 || round > 3) {
-    throw new ReviewRequestError("round must be an integer from 1 to 3");
+  if (!Number.isInteger(round) || round < 1) {
+    throw new ReviewRequestError(`round must be an integer from 1 to ${MAX_REVIEW_ROUNDS}`);
+  }
+  if (round > MAX_REVIEW_ROUNDS) {
+    throw new ReviewRequestError(
+      `round ${round} is over the limit of ${MAX_REVIEW_ROUNDS} review rounds; stop the review loop and ask a person to decide, do not review it yourself`,
+    );
   }
   if (reviewerUuid === actorUuid) {
     throw new ReviewRequestError("reviewer must be a different agent; review your own work in a fresh sub-agent instead");
   }
   const target = await targetProject(companyUuid, targetType, targetUuid);
   if (!target) throw new ReviewRequestError(`${targetType} ${targetUuid} not found`);
+  // The answers below say something about a private Team, so the caller is checked before any of them.
+  if (params.auth && !levelAtLeast((await computeProjectAccess(params.auth, target.projectUuid)).level, "editor")) {
+    throw new ReviewRequestError("Editor access required to request a review");
+  }
   const directIdeaUuid = await resolveDirectIdeaUuid(companyUuid, targetType, targetUuid);
-  if (!directIdeaUuid) throw new ReviewRequestError(`${targetType} ${targetUuid} has no direct Idea; review requests need Idea lineage`);
+  if (!directIdeaUuid) {
+    if (!reviewerUuid) return { decision: "self_review", reason: "no_idea" };
+    throw new ReviewRequestError(`${targetType} ${targetUuid} has no direct Idea; review requests need Idea lineage`);
+  }
 
-  const reviewer = await prisma.agent.findFirst({ where: { uuid: reviewerUuid, companyUuid }, select: { uuid: true, name: true } });
-  if (!reviewer) throw new ReviewRequestError(`reviewer agent ${reviewerUuid} not found`);
-  const allowed = await filterRecipientsByProjectAccess(companyUuid, target.projectUuid, [{ type: "agent", uuid: reviewer.uuid }]);
-  if (allowed.length === 0) throw new ReviewRequestError(`reviewer ${reviewer.name} has no access to this project`);
+  const reviewTarget = { companyUuid, targetType, targetUuid };
+  const requests = await settledRequests(reviewTarget);
+  const open = openOnly(requests);
+  const seenOpen = new Map(open.map(({ uuid, turnUuid }) => [uuid, turnUuid]));
+  const version = await getReviewVersion(prisma, reviewTarget);
+  // A request without a turn after the wait was never sent: the call that stored it stopped, or is very late.
+  const sameWork = (request: ReviewRequestRecord) =>
+    request.round === round && request.reviewedVersion === version && request.turnUuid !== null;
+  const alreadyRequested = (request: ReviewRequestRecord): RequestReviewResult => ({
+    decision: "requested", reviewRequestUuid: request.uuid, commentUuid: request.commentUuid, targetType, targetUuid,
+    reviewerUuid: request.reviewerUuid!, round, sessionId: request.sessionId, turnUuid: request.turnUuid,
+  });
 
-  // Recipients come from authoritative assignments; unresolved ones are a repair
-  // problem for the caller, never a fabricated identity.
+  let reviewer: { uuid: string; name: string };
+  if (reviewerUuid) {
+    const named = await prisma.agent.findFirst({ where: { uuid: reviewerUuid, companyUuid }, select: { uuid: true, name: true } });
+    if (!named) throw new ReviewRequestError(`reviewer agent ${reviewerUuid} not found`);
+    const allowed = await filterRecipientsByProjectAccess(companyUuid, target.projectUuid, [{ type: "agent", uuid: named.uuid }]);
+    if (allowed.length === 0) throw new ReviewRequestError(`reviewer ${named.name} has no access to this project`);
+    const authors = await resolveWorkAuthors(prisma, reviewTarget);
+    if (authors.some(({ type, uuid }) => type === "agent" && uuid === named.uuid)) {
+      throw new ReviewRequestError(`reviewer ${named.name} is an author of this ${targetType}; an author never reviews their own work`);
+    }
+    reviewer = named;
+    const existing = open.find((request) => sameWork(request) && request.reviewerUuid === named.uuid);
+    if (existing && await isOnline(companyUuid, named)) return alreadyRequested(existing);
+  } else {
+    const { candidates, reason } = await reviewCandidates(reviewTarget, { projectUuid: target.projectUuid, callerUuid: actorUuid });
+    const existing = open.find((request) => sameWork(request) && candidates.some(({ agentUuid }) => agentUuid === request.reviewerUuid));
+    if (existing) return alreadyRequested(existing);
+    if (reason) {
+      // Nobody waits for a request whose reviewer is gone or whose work has changed.
+      if (open.length) {
+        await prisma.$transaction(async (tx) => {
+          await lockReviewTarget(tx, reviewTarget);
+          await replaceOpenRequests(tx, reviewTarget, seenOpen);
+        });
+      }
+      return { decision: "self_review", reason };
+    }
+    const picked = await pickReviewer(reviewTarget, candidates, requests);
+    reviewer = { uuid: picked.agentUuid, name: picked.agentName };
+  }
+
+  // Recipients come from authoritative assignments. A named request without them is a repair problem
+  // for the caller. When Chorus picks the reviewer, the caller receives what nobody else is assigned to.
   const idea = await prisma.idea.findFirst({ where: { uuid: directIdeaUuid, companyUuid }, select: { assigneeType: true, assigneeUuid: true } });
-  const orchestratorUuid = await resolveAssigneeAgentUuid(companyUuid, idea?.assigneeType ?? null, idea?.assigneeUuid ?? null);
-  if (!orchestratorUuid) throw new ReviewRequestError(`Idea ${directIdeaUuid} has no agent orchestrator to receive the verdict; assign the Idea first`);
-  let failUuid = orchestratorUuid;
-  let failRole = "the orchestrator";
+  let passUuid = await resolveAssigneeAgentUuid(companyUuid, idea?.assigneeType ?? null, idea?.assigneeUuid ?? null);
+  let passRole = "the orchestrator";
+  if (!passUuid) {
+    if (reviewerUuid) throw new ReviewRequestError(`Idea ${directIdeaUuid} has no agent orchestrator to receive the verdict; assign the Idea first`);
+    passUuid = actorUuid;
+    passRole = "the requester";
+  }
+  let failUuid = passUuid;
+  let failRole = passRole;
   if (targetType === "task") {
     const developer = await resolveAssigneeAgentUuid(companyUuid, target.assigneeType ?? null, target.assigneeUuid ?? null);
-    if (!developer) throw new ReviewRequestError(`task ${targetUuid} has no agent developer to receive a FAIL; assign the task first`);
-    failUuid = developer;
-    failRole = "the task developer";
+    if (!developer && reviewerUuid) throw new ReviewRequestError(`task ${targetUuid} has no agent developer to receive a FAIL; assign the task first`);
+    failUuid = developer ?? actorUuid;
+    failRole = developer ? "the task developer" : "the requester";
   } else if (targetType === "proposal") {
     const delegate = await getIdeaTeamProductDelegate(companyUuid, directIdeaUuid);
     if (delegate) { failUuid = delegate; failRole = "the product delegate"; }
   }
   const kind = KIND[targetType];
   const reviewRequestUuid = randomUUID();
-  const reviewTarget = { companyUuid, targetType, targetUuid };
   const content = [
     `Team review request — ${kind}, round ${round}`,
     `Target: ${targetType} ${targetUuid} (${escapeMentions(target.title)})`,
     `Review request ID: ${reviewRequestUuid}`,
     `Reviewer protocol: load your host's installed ${kind === "code" ? "code" : kind}-reviewer instructions`,
     `Reviewer: ${buildMentionMarker(reviewer.name, "agent", reviewer.uuid)}`,
-    `Expected recipient on PASS / PASS WITH NOTES: ${escapeMentions(await agentName(companyUuid, orchestratorUuid))} (agent ${orchestratorUuid}), the orchestrator`,
+    `Expected recipient on PASS / PASS WITH NOTES: ${escapeMentions(await agentName(companyUuid, passUuid))} (agent ${passUuid}), ${passRole}`,
     `Expected recipient on FAIL: ${escapeMentions(await agentName(companyUuid, failUuid))} (agent ${failUuid}), ${failRole}`,
     ...(note?.trim() ? ["", note.trim()] : []),
   ].join("\n");
 
   const sessionAnchorHint = formatSessionAnchor("review", targetType as SessionAnchorEntityType, targetUuid);
-  const comment = await commentService.createComment({
-    companyUuid, targetType, targetUuid, content, authorType: "agent", authorUuid: actorUuid, auth: params.auth,
-    reviewAnchor: {
-      agentUuid: reviewer.uuid,
-      sessionAnchorHint,
-      expectedProjectUuid: target.projectUuid,
-      // The daemon can post as soon as its turn commits. Persist the request with that turn.
-      recordWakeInTx: async (tx, { commentUuid, turnUuid, sessionId }) => {
-        if (sessionId !== sessionAnchorHint) throw new ReviewRequestError("Review wake resolved to an unexpected session");
-        const lockedProjectUuid = await lockReviewTarget(tx, reviewTarget);
-        if (lockedProjectUuid !== target.projectUuid) throw new ReviewRequestError("Review target moved during dispatch");
-        if (params.auth && !levelAtLeast((await computeProjectAccess(params.auth, lockedProjectUuid, tx)).level, "editor")) {
-          throw new ReviewRequestError("Editor access required to request a review");
-        }
-        const reviewedVersion = await getReviewVersion(tx, reviewTarget);
-        const { publish } = await activityService.createActivityInTx(tx, {
-          uuid: reviewRequestUuid, companyUuid, projectUuid: target.projectUuid, targetType, targetUuid,
-          actorType: "agent", actorUuid, action: "review_requested",
-          value: { kind, round, reviewedVersion, reviewerUuid: reviewer.uuid, commentUuid, sessionId, turnUuid },
-        });
-        return publish;
+  let recorded = false;
+  let retired = false;
+  // A request whose reviewer has a wake turn was delivered, whatever failed after that turn.
+  const markUndelivered = () => prisma.$executeRaw`
+    UPDATE "Activity" SET value = value || ${JSON.stringify({ delivered: false })}::jsonb
+    WHERE "companyUuid" = ${companyUuid} AND action = 'review_requested' AND uuid = ${reviewRequestUuid}
+      AND value->>'turnUuid' IS NULL`;
+  let comment: commentService.CommentResponse;
+  try {
+    comment = await commentService.createComment({
+      companyUuid, targetType, targetUuid, content, authorType: "agent", authorUuid: actorUuid, auth: params.auth,
+      reviewAnchor: {
+        agentUuid: reviewer.uuid,
+        sessionAnchorHint,
+        expectedProjectUuid: target.projectUuid,
+        // Runs in the transaction that stores the comment, which holds the lock of the item. So of two
+        // calls at the same moment, the second finds the request of the first and posts nothing.
+        recordRequestInTx: async (tx, commentUuid) => {
+          await replaceOpenRequests(tx, reviewTarget, seenOpen);
+          const reviewedVersion = await getReviewVersion(tx, reviewTarget);
+          const { publish } = await activityService.createActivityInTx(tx, {
+            uuid: reviewRequestUuid, companyUuid, projectUuid: target.projectUuid, targetType, targetUuid,
+            actorType: "agent", actorUuid, action: "review_requested",
+            value: { kind, round, reviewedVersion, reviewerUuid: reviewer.uuid, commentUuid },
+          });
+          return () => { recorded = true; publish(); };
+        },
+        // The daemon can post as soon as its turn commits. Store the turn on the request with it.
+        recordWakeInTx: async (tx, { turnUuid, sessionId }) => {
+          if (sessionId !== sessionAnchorHint) throw new ReviewRequestError("Review wake resolved to an unexpected session");
+          const lockedProjectUuid = await lockReviewTarget(tx, reviewTarget);
+          if (lockedProjectUuid !== target.projectUuid) throw new ReviewRequestError("Review target moved during dispatch");
+          if (params.auth && !levelAtLeast((await computeProjectAccess(params.auth, lockedProjectUuid, tx)).level, "editor")) {
+            throw new ReviewRequestError("Editor access required to request a review");
+          }
+          // A later call can take this request for lost and retire it. Then its reviewer is not woken.
+          const attached = await tx.$executeRaw`
+            UPDATE "Activity" SET value = value || ${JSON.stringify({ sessionId, turnUuid })}::jsonb
+            WHERE "companyUuid" = ${companyUuid} AND action = 'review_requested' AND uuid = ${reviewRequestUuid}
+              AND value->'delivered' IS DISTINCT FROM 'false'::jsonb AND value->'replaced' IS DISTINCT FROM 'true'::jsonb`;
+          if (attached !== 1) {
+            retired = true;
+            throw new ReviewRequestError("Review request was retired before its reviewer was woken");
+          }
+          return () => {};
+        },
       },
-    },
-  });
+    });
+  } catch (error) {
+    if (retired) throw new ConcurrentReviewRequest();
+    if (recorded) await markUndelivered();
+    throw error;
+  }
+  // Another call retired this request while its wake was on the way. That call's answer counts.
+  if (retired) throw new ConcurrentReviewRequest();
   const dispatch = comment.reviewDispatch;
+  if (dispatch?.turnUuid && dispatch.sessionId === sessionAnchorHint) {
+    return {
+      decision: "requested", reviewRequestUuid, commentUuid: comment.uuid, targetType, targetUuid,
+      reviewerUuid: reviewer.uuid, round, sessionId: sessionAnchorHint, turnUuid: dispatch.turnUuid,
+    };
+  }
+  // The request is stored, but its reviewer got no wake turn. It is never open and can't be answered.
+  await markUndelivered();
+  if (!reviewerUuid) return { decision: "self_review", reason: "not_delivered" };
   if (!dispatch) {
     throw new ReviewRequestError(`request comment ${comment.uuid} was posted but reviewer ${reviewer.name} could not be notified; no review was dispatched`);
   }
-  if (!dispatch.turnUuid || dispatch.sessionId !== sessionAnchorHint) {
-    throw new ReviewRequestError(`request comment ${comment.uuid} was posted but no review wake was queued for ${reviewer.name} (reviewer offline, notify-only, or wake creation failed); no review was dispatched — retry when the reviewer is online`);
-  }
-  return { reviewRequestUuid, commentUuid: comment.uuid, targetType, targetUuid, reviewerUuid: reviewer.uuid, round, sessionId: sessionAnchorHint, turnUuid: dispatch.turnUuid };
+  throw new ReviewRequestError(`request comment ${comment.uuid} was posted but no review wake was queued for ${reviewer.name} (reviewer offline, notify-only, or wake creation failed); no review was dispatched — retry when the reviewer is online`);
+}
+
+/**
+ * Ends the open requests of an item. Needs the lock of the item. A request that was sent is marked as
+ * replaced: a late verdict still answers it. A request without a wake turn was never sent, so it is marked
+ * as not delivered, and its wake is refused if it still arrives. A request that the call has not seen,
+ * or one that got its wake turn since, means that another call was first: this call decides again.
+ */
+async function replaceOpenRequests(
+  tx: ExtendedTransactionClient, target: { companyUuid: string; targetType: ReviewTargetType; targetUuid: string },
+  seen: Map<string, string | null>,
+) {
+  const current = openOnly(await reviewRequestsOf(target, tx));
+  if (current.some(({ uuid, turnUuid }) => !seen.has(uuid) || seen.get(uuid) !== turnUuid)) throw new ConcurrentReviewRequest();
+  const uuids = (sent: boolean) => current.filter(({ turnUuid }) => (turnUuid !== null) === sent).map(({ uuid }) => uuid);
+  await patchRequests(tx, target.companyUuid, uuids(true), { replaced: true });
+  await patchRequests(tx, target.companyUuid, uuids(false), { delivered: false });
 }

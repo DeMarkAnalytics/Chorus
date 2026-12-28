@@ -17,7 +17,6 @@
 import { rankByCapabilities } from "./agent-capabilities.service";
 import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/api-handler";
-import { parseVerdict } from "@/lib/review-verdict";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { getAgentTeamRoleEligibility } from "@/lib/agent-team-roles";
 import { buildMentionMarker } from "@/lib/mention-format";
@@ -29,6 +28,8 @@ import { getProjectAgentTeam, type ProjectTeamClient } from "./project-agent-tea
 import { createActivity } from "./activity.service";
 import { createComment } from "./comment.service";
 import { enrichAgentLiveness, type Mentionable } from "./mention.service";
+import { lowestLoad, previousReviewerUuid, reviewCandidates } from "./review-picker.service";
+import type { ReviewTarget } from "./review-verdict.service";
 
 const MAX_LINEAGE_DEPTH = 10;
 
@@ -268,22 +269,25 @@ export async function recommendIdeaTeamRole(auth: AuthContext, ideaUuid: string,
 
   const eligible = state.team.roles[role].filter((member) => member.eligible);
   if (role === "review") {
-    const online = eligible.filter((member) => member.online);
-    if (!online.length) return result("recommended", "review_orchestrator_subagent_fallback", [], state.orchestratorUuid);
-    const comments = await prisma.comment.findMany({
-      where: { companyUuid: auth.companyUuid, targetType: taskUuid ? "task" : proposalUuid ? "proposal" : "idea", targetUuid: taskUuid ?? proposalUuid ?? ideaUuid, authorType: "agent", content: { contains: "VERDICT:" } },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: { authorUuid: true, content: true },
+    const target: ReviewTarget = {
+      companyUuid: auth.companyUuid, targetType: taskUuid ? "task" : proposalUuid ? "proposal" : "idea", targetUuid: taskUuid ?? proposalUuid ?? ideaUuid,
+    };
+    const proposal = proposalUuid
+      ? await prisma.proposal.findFirst({ where: { uuid: proposalUuid, companyUuid: auth.companyUuid }, select: { projectUuid: true } }) : null;
+    // The same candidates as chorus_request_review without a reviewer: never an author, never the caller.
+    const { candidates } = await reviewCandidates(target, {
+      projectUuid: proposal?.projectUuid ?? state.projectUuid, callerUuid: auth.type === "agent" ? auth.actorUuid : null, team: state.team,
     });
-    const previousReviewer = comments.find((comment) => parseVerdict(comment.content) !== null)?.authorUuid;
-    const preferred = online.find((member) => member.agentUuid === previousReviewer);
+    // "Run your own reviewer sub-agent", also when the orchestrator did the work. It does not name a reviewer.
+    if (!candidates.length) return result("recommended", "review_orchestrator_subagent_fallback", [], state.orchestratorUuid);
+    const previousReviewer = await previousReviewerUuid(target);
+    const preferred = candidates.find((member) => member.agentUuid === previousReviewer);
     if (preferred) return result("recommended", "rereview_affinity", [preferred], preferred.agentUuid);
     if (previousReviewer && previousReviewer === state.orchestratorUuid) return result("recommended", "rereview_affinity", [], previousReviewer);
-    const minimumLoad = Math.min(...online.map((member) => member.activeCount));
-    const candidates = online.filter((member) => member.activeCount === minimumLoad);
-    return candidates.length === 1
-      ? result("recommended", "minimum_load", candidates, candidates[0].agentUuid)
-      : result("lead_decision", "equal_candidates", candidates);
+    const tied = lowestLoad(candidates);
+    return tied.length === 1
+      ? result("recommended", "minimum_load", tied, tied[0].agentUuid)
+      : result("lead_decision", "equal_candidates", tied);
   }
   if (!eligible.length) return result("manual", "role_empty_or_ineligible");
   const online = eligible.filter((member) => member.online);
