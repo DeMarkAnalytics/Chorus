@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ExternalChannelProvider, ExternalIdKind } from "../../provider";
+import { CELL_END, CODE, tablesToLists } from "./table";
 
 const timestampPattern = /^(\d{1,13})(?:\.(\d{1,6}))?$/;
 
@@ -48,16 +49,25 @@ const CHORUS_MENTION = new RegExp(String.raw`@${BRACKETS}\((?:agent|user):[^()\r
 const USER_MENTION = new RegExp(String.raw`@${BRACKETS}\(external:([^()\r\n]*)\)`, "g");
 const LINK = new RegExp(String.raw`${BRACKETS}\((https?:\/\/(?:[^\s()|\uE000]|\([^\s()|\uE000]*\))+)\)`, "g");
 
+const BOLD = /\*\*(?=\S)((?:[^*\n\uE001]|\*(?!\*))+?)(?<=\S)\*\*/g;
+
+const withoutMarkup = (text: string) =>
+  text.replace(USER_MENTION, "@$1").replace(LINK, (match, label: string) => label || match).replace(BOLD, "$1");
+
 function proseToSlack(markdown: string, mentions: boolean): string {
   // Inline code is taken out first and put back unchanged, so bold and links can go around it.
   const codes: string[] = [];
-  const text = escape(markdown.replace(/\uE000/g, "").replace(INLINE_CODE, code => `\uE000${codes.push(code) - 1}\uE000`));
+  const withoutCode = markdown.replace(/[\uE000\uE001]/g, "").replace(INLINE_CODE, code => `\uE000${codes.push(code) - 1}\uE000`);
+  // A list leaves out the first column name and cuts long ones, so a mention there would not ping.
+  const pings = (line: string) => mentions && line.search(USER_MENTION) >= 0;
+  const text = escape(tablesToLists(withoutCode, codes, withoutMarkup, pings));
   return (mentions ? text.replace(USER_MENTION, (_, _name, id: string) => userMention(id)) : text)
     // Bold inside a heading would nest, because Slack shows both as single asterisks.
     .replace(/^#{1,6}[ \t]+(\S.*)$/gm, (_, heading: string) => "*" + heading.replace(/\*\*/g, "").trimEnd() + "*")
-    .replace(/\*\*(?=\S)((?:[^*\n]|\*(?!\*))+?)(?<=\S)\*\*/g, "*$1*")
+    .replace(BOLD, "*$1*")
+    .replaceAll(CELL_END, "")
     .replace(LINK, (match, label: string, url: string) => label ? "<" + url + "|" + label + ">" : match)
-    .replace(/\uE000(\d+)\uE000/g, (_, index: string) => escape(codes[Number(index)]));
+    .replace(CODE, (_, index: string) => escape(codes[Number(index)]));
 }
 
 /** Where a code block starts in this line, if one does. A late fence counts only when a closing one follows. */

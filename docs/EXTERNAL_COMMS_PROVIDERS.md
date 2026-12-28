@@ -166,7 +166,9 @@ Core calls these methods again each time, so an adapter that always asks the ser
 | `link(url, label)` | A plain address, which the helper escapes, and a label that is markup already. |
 | `errorMark` | No input. The sign in front of an error. |
 
-`body` must not take quadratic time, because a comment has no length limit.
+`body` must not take quadratic time, because a comment has no length limit. It also decides what to do with Markdown that the
+service can't show. For Slack it turns a table into a list with one line per row. With `mentions`, a table that mentions a user in a
+column name stays as it was typed, because the list doesn't show every column name in full.
 
 **Chorus's own words are not escaped.** Core puts plain text and line breaks between the parts that the helpers build, such as
 `" on task "`, `"(3 hours ago)"` or `"Reply to this message to answer "`, also inside `bold`, `italic` and the label of `link`.
