@@ -132,7 +132,7 @@ async function findOtherWorkers(companyUuid: string, agentUuid: string, taskUuid
 }
 
 /**
- * The queue of one agent, or null when the viewer's company has no such agent. The caller decides
+ * The queue of one agent, or null for a built-in agent or one the viewer's company doesn't have. The caller decides
  * who may read which agent; titles, ideas and places are hidden here by what the viewer may see.
  */
 export async function getAgentQueue(

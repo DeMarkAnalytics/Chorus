@@ -709,7 +709,7 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
 }
 ```
 
-- **Groups**: a task is in one group at most. `now` has the tasks the agent has checked in to or has a running run for, with `sources` (`checkin`, `run`, `idea_run`) and `assignedToAgent`. `inProgress` has its other in-progress tasks, with the other agents working on them in `workedOnBy`. `nextUp` has its `open` and `assigned` tasks, with `ready`: `false` while the agent can't start the task (see **`ready`** below).
+- **Groups**: a task is in one group at most. `now` has the tasks the agent has checked in to or has a running run for, with `sources` (`checkin`, `run`, `idea_run`) and `assignedToAgent`. `inProgress` has its other in-progress tasks, with the other agents working on them in `workedOnBy`. `nextUp` has its `open` and `assigned` tasks, with `ready` (see **`ready`** below).
 - **Order**: tasks with a queued run first (`queued`), then priority, then the task assigned first. This is the intended order. An agent may still be woken for tasks in a different one.
 - **Hidden values**: `title`, `projectName`, `ideaUuid` and `ideaTitle` are `null` for a task in a project the calling agent can't see; the task keeps its place and its other fields. The idea is also `null` when the task has none or only the idea's project is hidden. `pinnedTo` (`{ host, cwd }`) is the task's own pin, not one from its idea or project. It is `null` when the task has none or the caller may not see the agent's connections.
 - **Project filtering**: with `X-Chorus-Project` or `X-Chorus-Project-Group`, tasks outside those projects are left out and counted in `leftOut`.
@@ -741,7 +741,7 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
   - A blocking task in a project the caller can't see is returned as `{ "kind": "dependency", "task": { "hidden": true } }`, without `clearFirst`. Several of them count as one entry. A chain stops at such a task: `clearFirst` then holds one `{ "hidden": true }`.
   - A queue task in a project the caller can't see has exactly one hidden entry of this kind when unfinished tasks block it, also when those tasks are in visible projects.
   - Blocker titles are shortened to 256 characters, like the other titles.
-- **Kind `manual_block`**: the task is marked as blocked (see `chorus_set_task_block`). A task in any of the three groups can have this entry, and one at most. `block` has the fields that `chorus_get_task` returns: `reason`, `waitingOn`, `since`, `until` and `setBy`. The reason is not shortened. A `nextUp` task with this entry is not `ready`, and it is `ready` again when the flag is cleared or its end time is reached. A task in `now` or `inProgress` keeps its group: work in progress can continue.
+- **Kind `manual_block`**: the task is marked as blocked (see `chorus_set_task_block`). A task in any of the three groups can have this entry, and one at most. `block` has the fields that `chorus_get_task` returns: `reason`, `waitingOn`, `since`, `until` and `setBy`. The reason is not shortened. A `nextUp` task with this entry is not `ready`. When the flag is cleared or its end time is reached, the entry goes, and the task is `ready` again if nothing else holds it. A task in `now` or `inProgress` keeps its group: work in progress can continue.
 
   ```json
   {
