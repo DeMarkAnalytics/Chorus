@@ -8,6 +8,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient, type Prisma } from "../../generated/prisma/client";
+import { parseVerdict } from "@/lib/review-verdict";
 import type { AuthContext } from "@/types/auth";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
@@ -129,21 +130,37 @@ describe("Idea Team (derived, zero-schema) against isolated PostgreSQL", () => {
     expect((await db.task.findUniqueOrThrow({ where: { uuid: task.uuid } })).assigneeUuid).toBeNull();
   });
 
-  async function reviewTarget(targetType: "idea" | "proposal" | "task") {
+  // The task goes to the developer and the proposal to the product agent, so both are authors.
+  async function reviewTarget(targetType: "idea" | "proposal" | "task", taskAssignee: AuthContext = developer) {
     const managed = await idea(lead);
     const source = await proposal([managed.uuid]);
-    const task = await db.task.create({ data: { companyUuid: owner.companyUuid, projectUuid, title: "Review task", proposalUuid: source.uuid, createdByUuid: owner.actorUuid, assigneeType: "agent", assigneeUuid: developer.actorUuid } });
+    const task = await db.task.create({ data: { companyUuid: owner.companyUuid, projectUuid, title: "Review task", proposalUuid: source.uuid, createdByUuid: owner.actorUuid, assigneeType: "agent", assigneeUuid: taskAssignee.actorUuid } });
     return {
       targetUuid: targetType === "task" ? task.uuid : targetType === "proposal" ? source.uuid : managed.uuid,
-      recommend: () => service.recommendIdeaTeamRole(lead, managed.uuid, "review", targetType === "task" ? task.uuid : undefined, targetType === "proposal" ? source.uuid : undefined),
+      recommend: (caller: AuthContext = lead) => service.recommendIdeaTeamRole(caller, managed.uuid, "review", targetType === "task" ? task.uuid : undefined, targetType === "proposal" ? source.uuid : undefined),
     };
   }
 
+  /** A comment, with the verdict record that a direct comment with a verdict line gets. */
   async function verdict(targetType: string, targetUuid: string, author: AuthContext, content = "VERDICT: PASS", createdAt = new Date()) {
-    await db.comment.create({ data: { companyUuid: owner.companyUuid, targetType, targetUuid, authorType: author.type, authorUuid: author.actorUuid, content, createdAt } });
+    const { companyUuid } = owner;
+    const comment = await db.comment.create({ data: { companyUuid, targetType, targetUuid, authorType: author.type, authorUuid: author.actorUuid, content, createdAt } });
+    const parsed = parseVerdict(content);
+    if (parsed) await db.reviewVerdict.create({ data: {
+      commentUuid: comment.uuid, companyUuid, targetType, targetUuid, verdict: parsed, startedByType: author.type, startedByUuid: author.actorUuid,
+      requested: false, authors: [], relation: "unknown", createdAt,
+    } });
   }
 
   describe("review recommendations", () => {
+    // Reviewers that did none of the work.
+    let first: AuthContext;
+    let second: AuthContext;
+    beforeEach(async () => {
+      first = await agent("First reviewer", owner);
+      second = await agent("Second reviewer", owner);
+    });
+
     it.each(["empty", "ineligible", "offline"])("falls back to the orchestrator for %s review members", async (availability) => {
       const managed = await idea(lead);
       if (availability !== "empty") await reviewer(developer, availability !== "offline");
@@ -175,59 +192,103 @@ describe("Idea Team (derived, zero-schema) against isolated PostgreSQL", () => {
     });
 
     it.each(["idea", "proposal", "task"] as const)("uses the latest agent verdict for %s, ahead of load and ignoring mid-line text", async (targetType) => {
-      await reviewer(developer, true, 2);
-      await reviewer(product);
+      await reviewer(first, true, 2);
+      await reviewer(second);
       const target = await reviewTarget(targetType);
       const start = Date.now();
-      await verdict(targetType, target.targetUuid, product, "VERDICT: FAIL", new Date(start));
-      await verdict(targetType, target.targetUuid, developer, "Review round 2\nVERDICT: PASS WITH NOTES\nDetails", new Date(start + 1));
-      await verdict(targetType, target.targetUuid, product, "Forwarded VERDICT: PASS", new Date(start + 2));
-      await verdict(targetType, target.targetUuid, product, "VERDICT: PASSING", new Date(start + 3));
+      await verdict(targetType, target.targetUuid, second, "VERDICT: FAIL", new Date(start));
+      await verdict(targetType, target.targetUuid, first, "Review round 2\nVERDICT: PASS WITH NOTES\nDetails", new Date(start + 1));
+      await verdict(targetType, target.targetUuid, second, "Forwarded VERDICT: PASS", new Date(start + 2));
+      await verdict(targetType, target.targetUuid, second, "VERDICT: PASSING", new Date(start + 3));
       await verdict(targetType, target.targetUuid, owner, "VERDICT: FAIL", new Date(start + 4));
-      await verdict(targetType, randomUUID(), product, "VERDICT: PASS", new Date(start + 5));
-      expect(await target.recommend()).toMatchObject({ decision: "recommended", reason: "rereview_affinity", agentUuid: developer.actorUuid });
+      await verdict(targetType, randomUUID(), second, "VERDICT: PASS", new Date(start + 5));
+      expect(await target.recommend()).toMatchObject({ decision: "recommended", reason: "rereview_affinity", agentUuid: first.actorUuid });
     });
 
     it.each(["PASS", "PASS WITH NOTES", "FAIL"])("recognizes a standalone %s verdict", async (outcome) => {
-      await reviewer(developer, true, 1);
-      await reviewer(product);
+      await reviewer(first, true, 1);
+      await reviewer(second);
       const target = await reviewTarget("idea");
-      await verdict("idea", target.targetUuid, developer, `VERDICT: ${outcome}`);
-      expect(await target.recommend()).toMatchObject({ reason: "rereview_affinity", agentUuid: developer.actorUuid });
+      await verdict("idea", target.targetUuid, first, `VERDICT: ${outcome}`);
+      expect(await target.recommend()).toMatchObject({ reason: "rereview_affinity", agentUuid: first.actorUuid });
+    });
+
+    it("prefers the reviewer of the last delivered request to the agent of a later verdict", async () => {
+      await reviewer(first, true, 1);
+      await reviewer(second);
+      const target = await reviewTarget("task");
+      const request = (reviewerUuid: string, value = {}) => db.activity.create({ data: {
+        companyUuid: owner.companyUuid, projectUuid, targetType: "task", targetUuid: target.targetUuid, action: "review_requested",
+        actorType: "agent", actorUuid: lead.actorUuid, value: { reviewerUuid, ...value },
+      } });
+      await request(first.actorUuid, { turnUuid: "turn-1" });
+      await request(second.actorUuid, { delivered: false, turnUuid: "turn-2" });
+      // A request that a call stored and never sent.
+      await request(second.actorUuid);
+      await verdict("task", target.targetUuid, second);
+      expect(await target.recommend()).toMatchObject({ reason: "rereview_affinity", agentUuid: first.actorUuid });
     });
 
     it("preserves orchestrator sub-agent affinity outside the online roster", async () => {
-      await reviewer(developer);
+      await reviewer(first);
       const target = await reviewTarget("idea");
       await verdict("idea", target.targetUuid, lead);
       expect(await target.recommend()).toEqual({ decision: "recommended", reason: "rereview_affinity", agentUuid: lead.actorUuid, candidates: [] });
     });
 
     it.each(["offline", "ineligible", "removed"])("does not prefer a previous reviewer who is %s", async (availability) => {
-      await reviewer(product);
-      if (availability !== "removed") await reviewer(developer, availability !== "offline");
-      if (availability === "ineligible") await db.agent.update({ where: { uuid: developer.actorUuid }, data: { roles: [], permissions: [] } });
+      await reviewer(second);
+      if (availability !== "removed") await reviewer(first, availability !== "offline");
+      if (availability === "ineligible") await db.agent.update({ where: { uuid: first.actorUuid }, data: { roles: [], permissions: [] } });
       const target = await reviewTarget("proposal");
-      await verdict("proposal", target.targetUuid, product, "VERDICT: PASS", new Date(Date.now() - 1000));
-      await verdict("proposal", target.targetUuid, developer);
-      expect(await target.recommend()).toMatchObject({ reason: "minimum_load", agentUuid: product.actorUuid });
+      await verdict("proposal", target.targetUuid, second, "VERDICT: PASS", new Date(Date.now() - 1000));
+      await verdict("proposal", target.targetUuid, first);
+      expect(await target.recommend()).toMatchObject({ reason: "minimum_load", agentUuid: second.actorUuid });
     });
 
-    it("selects minimum load without excluding the proposal author and defers ties", async () => {
-      await reviewer(product);
-      await reviewer(developer, true, 1);
+    it("selects minimum load and defers ties", async () => {
+      await reviewer(first);
+      await reviewer(second, true, 1);
       const target = await reviewTarget("proposal");
-      expect(await target.recommend()).toMatchObject({ decision: "recommended", reason: "minimum_load", agentUuid: product.actorUuid });
+      expect(await target.recommend()).toMatchObject({ decision: "recommended", reason: "minimum_load", agentUuid: first.actorUuid });
       await db.daemonExecution.deleteMany({ where: { companyUuid: owner.companyUuid } });
       const tied = await target.recommend();
       expect(tied).toMatchObject({ decision: "lead_decision", reason: "equal_candidates", agentUuid: null });
-      expect(tied.candidates.map((candidate) => candidate.agentUuid).sort()).toEqual([product.actorUuid, developer.actorUuid].sort());
+      expect(tied.candidates.map((candidate) => candidate.agentUuid).sort()).toEqual([first.actorUuid, second.actorUuid].sort());
     });
 
-    it("does not exclude the orchestrator from minimum-load selection", async () => {
+    it("never recommends an author of the work or the agent that asks", async () => {
+      for (const member of [developer, product, lead]) await reviewer(member);
+      // The developer did the task, the product agent wrote the proposal, and the lead asks.
+      expect(await (await reviewTarget("task")).recommend()).toMatchObject({ reason: "minimum_load", agentUuid: product.actorUuid });
+      expect(await (await reviewTarget("proposal")).recommend()).toMatchObject({ reason: "minimum_load", agentUuid: developer.actorUuid });
+      expect(await (await reviewTarget("idea")).recommend()).toMatchObject({ reason: "minimum_load", agentUuid: product.actorUuid });
+      // When the owner asks, the lead can review work that others did.
+      const forOwner = await (await reviewTarget("task")).recommend(owner);
+      expect(forOwner).toMatchObject({ decision: "lead_decision", reason: "equal_candidates" });
+      expect(forOwner.candidates.map((candidate) => candidate.agentUuid).sort()).toEqual([product.actorUuid, lead.actorUuid].sort());
+    });
+
+    it("leaves out a reviewer at its plan-limit stop", async () => {
+      await reviewer(first);
+      await reviewer(second, true, 1);
+      const atStop = ({ actorUuid }: AuthContext) => db.agentPlanLimitSample.create({ data: {
+        companyUuid: owner.companyUuid, agentUuid: actorUuid, credentialKey: `${actorUuid}:codex`, credentialKind: "codex", source: "codex",
+        window: "five_hour", usedPercent: 99, observedAt: new Date(), resetsAt: new Date(Date.now() + 3_600_000),
+      } });
+      const target = await reviewTarget("task");
+      await atStop(first);
+      expect(await target.recommend()).toMatchObject({ reason: "minimum_load", agentUuid: second.actorUuid });
+      await atStop(second);
+      expect(await target.recommend()).toMatchObject({ reason: "review_orchestrator_subagent_fallback", agentUuid: lead.actorUuid });
+    });
+
+    it("keeps the sub-agent fallback when the orchestrator did the work itself", async () => {
       await reviewer(lead);
-      const target = await reviewTarget("idea");
-      expect(await target.recommend()).toMatchObject({ reason: "minimum_load", agentUuid: lead.actorUuid });
+      const target = await reviewTarget("task", lead);
+      for (const caller of [lead, owner]) {
+        expect(await target.recommend(caller)).toEqual({ decision: "recommended", reason: "review_orchestrator_subagent_fallback", agentUuid: lead.actorUuid, candidates: [] });
+      }
     });
   });
 

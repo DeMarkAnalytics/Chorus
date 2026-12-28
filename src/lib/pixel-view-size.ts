@@ -11,3 +11,9 @@ export const PIXEL_VIEW_SIZE_KEY = "chorus-pixel-view-size";
  * flips at the same point as Tailwind's `sm` breakpoint, which places the details panel.
  */
 export const PIXEL_VIEW_PHONE_QUERY = "(width < 40rem), (height < 500px)";
+
+/**
+ * A device with a mouse, a trackpad or a pen among its pointers. The Pixel View shows its zoom buttons only there (and
+ * not in a phone-size window): a scene zoomed in by touch alone could not be moved yet.
+ */
+export const PIXEL_VIEW_FINE_POINTER_QUERY = "(any-pointer: fine)";

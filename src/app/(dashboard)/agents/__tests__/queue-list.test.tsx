@@ -4,7 +4,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it } from "vitest";
-import type { AgentQueue, InProgressEntry, NextUpEntry, NowEntry, QueueEntry } from "@/services/agent-queue.service";
+import type { AgentQueue, InProgressEntry, NextUpEntry, NowEntry, QueueBlocker, QueueEntry } from "@/services/agent-queue.service";
 import en from "../../../../../messages/en.json";
 import ja from "../../../../../messages/ja.json";
 import ko from "../../../../../messages/ko.json";
@@ -87,7 +87,7 @@ describe("QueueList", () => {
   });
 
   it("marks a Next up task by `ready` alone, and marks nothing in the other groups", () => {
-    const blockers = [{ kind: "mention" }];
+    const blockers: QueueBlocker[] = [{ kind: "dependency", task: { hidden: true } }];
     mount(queueOf({
       now: [active("a", { blockers })],
       inProgress: [idle("b", [], { blockers })],

@@ -63,6 +63,10 @@ jobs:
       - name: Generate Prisma client
         run: npx prisma generate
 
+      - name: Lint
+        # An ESLint error fails this step. Warnings are printed and do not fail it.
+        run: pnpm lint
+
       - name: Type check
         run: npx tsc --noEmit
 

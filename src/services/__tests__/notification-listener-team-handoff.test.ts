@@ -51,7 +51,9 @@ describe("Idea Team lifecycle handoff", () => {
   it("routes proposal review with the human / YOLO approval rule and no last-task lookup", async () => {
     await notifyIdeaTeamHandoff(event({ targetType: "proposal", targetUuid: "proposal" }));
     const message = mocks.createBatch.mock.calls[0][0][0].message;
-    expect(message).toContain("chorus_recommend_team_agent({ideaUuid, role:'review', proposalUuid:'proposal'})");
+    expect(message).toContain("Ask for the proposal review with chorus_request_review({targetType:'proposal', targetUuid:'proposal', round:<current round>}) without a reviewerUuid.");
+    expect(message).toContain("On decision 'requested', Chorus woke the reviewer: end your turn. On 'self_review', run your own reviewer sub-agent now.");
+    expect(message).not.toContain("role:'review'");
     expect(message).toContain("A human approves");
     expect(message).toContain("only under human-requested YOLO for this Idea");
     expect(message).toContain("current-round PASS or PASS WITH NOTES VERDICT");
@@ -70,9 +72,13 @@ describe("Idea Team lifecycle handoff", () => {
     const message = mocks.createBatch.mock.calls[0][0][0].message;
     expect(message).not.toContain("requires a design");
     expect(message).not.toContain("design task");
-    expect(message).toContain("chorus_recommend_team_agent({ideaUuid, role:'review', taskUuid:'task'})");
-    expect(message).toContain("verify only after a current-round PASS or PASS WITH NOTES VERDICT");
-    expect(message).toContain("whole-Idea code review via chorus_recommend_team_agent({ideaUuid, role:'review'}) without a taskUuid or proposalUuid target");
+    // Only the orchestrator is told to ask: the developer that submitted gets no such text.
+    expect(mocks.createBatch.mock.calls[0][0].map(({ recipientUuid }: { recipientUuid: string }) => recipientUuid)).toEqual(["orchestrator"]);
+    expect(message).toContain("Ask for the task review with chorus_request_review({targetType:'task', targetUuid:'task', round:<current round>}) without a reviewerUuid.");
+    expect(message).toContain("On decision 'requested', Chorus woke the reviewer: end your turn. On 'self_review', run your own reviewer sub-agent now.");
+    expect(message).not.toContain("role:'review'");
+    expect(message).toContain("Verify only after a current-round PASS or PASS WITH NOTES VERDICT");
+    expect(message).toContain("also start the whole-Idea code review with chorus_request_review({targetType:'idea', targetUuid:<that ideaUuid>, round:<current round>}) without a reviewerUuid");
     expect(message).toContain("in parallel with task reviews");
     expect(message).toContain("not individual task verification");
     expect(mocks.prisma.proposal.findMany).toHaveBeenCalledWith({
@@ -90,7 +96,7 @@ describe("Idea Team lifecycle handoff", () => {
     mocks.prisma.task.findFirst.mockResolvedValue({ isDesign: true });
     await notifyIdeaTeamHandoff(event());
     const message = mocks.createBatch.mock.calls[0][0][0].message;
-    expect(message).toContain("Route the task review");
+    expect(message).toContain("Ask for the task review");
     expect(message).toContain("as this is a design task, only once its proposal is approved.");
     expect(message).not.toContain("whole-Idea code review");
     expect(mocks.prisma.task.count).not.toHaveBeenCalled();
@@ -100,7 +106,7 @@ describe("Idea Team lifecycle handoff", () => {
     mocks.prisma.task.findFirst.mockResolvedValue(null);
     await notifyIdeaTeamHandoff(event());
     const message = mocks.createBatch.mock.calls[0][0][0].message;
-    expect(message).toContain("verify only after a current-round PASS or PASS WITH NOTES VERDICT.");
+    expect(message).toContain("Verify only after a current-round PASS or PASS WITH NOTES VERDICT.");
     expect(message).not.toContain("design task");
     expect(mocks.prisma.task.count).toHaveBeenCalled();
   });
@@ -109,7 +115,7 @@ describe("Idea Team lifecycle handoff", () => {
     mocks.prisma.task.count.mockResolvedValue(1);
     await notifyIdeaTeamHandoff(event());
     const message = mocks.createBatch.mock.calls[0][0][0].message;
-    expect(message).toContain("Route the task review");
+    expect(message).toContain("Ask for the task review");
     expect(message).not.toContain("whole-Idea code review");
   });
 

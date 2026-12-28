@@ -108,14 +108,19 @@ export type ManifestStatus = "idle" | "loading" | "ready" | "failed";
  */
 export class ManifestProvider implements AssetProvider {
   status: ManifestStatus = "idle";
-  // URLs of frames the manifest lists that failed to load or decode. A missing manifest is not counted (no baked art shipped).
+  // URLs of frames of the first scale requested that failed to load or decode: the scene has no other art for them, and
+  // falls back to the flat view. A missing manifest is not counted (no baked art shipped), and neither is a frame of a
+  // scale requested later: that scale is then not used at all, and the scale already drawn stays.
   readonly failedFrames: string[] = [];
   private manifest?: SpriteManifest;
   private readonly images = new Map<string, CanvasImageSource>();
   // Manifest scales whose frames have settled, ascending. `get()` serves from these alone, so a scale that is still
   // loading never shows half its frames.
   private readonly loaded: number[] = [];
-  private readonly scales = new Map<number, Promise<void>>();
+  // Each scale requested, with the scale `get()` serves it from once it settles (undefined when none does).
+  private readonly scales = new Map<number, Promise<number | undefined>>();
+  // The first scale requested: the one whose failures count.
+  private first?: number;
   private readonly dir: string;
   private readonly fetchJson: (url: string) => Promise<unknown>;
   private readonly loadImage: (url: string) => Promise<CanvasImageSource>;
@@ -141,8 +146,10 @@ export class ManifestProvider implements AssetProvider {
    * a scene passes to `get()` (scene scale x device pixel ratio). No other scale is requested. Call it again when that
    * value changes: a scale already requested that covers it is reused, so only a scene that grows past what is held
    * fetches more, and the scale already drawn stays in use until the new one settles.
-   * Resolves (never rejects) with the baked scale that now covers the request, or undefined when the manifest is
-   * unavailable: a failure leaves the provider on its fallback.
+   * Resolves (never rejects) with the baked scale the request is now served from, or undefined when the manifest is
+   * unavailable: a failure leaves the provider on its fallback. That is the scale asked for, except when it was
+   * requested after another one and a frame of it failed: then it is not used, and the largest scale that did load
+   * serves the request. A scale that was dropped is not requested again.
    */
   load(dpr: number): Promise<number | undefined> {
     this.manifestLoading ??= this.loadManifest();
@@ -153,8 +160,11 @@ export class ManifestProvider implements AssetProvider {
       const wanted = pickDpr(snapDpr(dpr), m.dprs);
       const scale = m.dprs.find((s) => s >= wanted && this.scales.has(s)) ?? wanted;
       let loading = this.scales.get(scale);
-      if (!loading) this.scales.set(scale, (loading = this.loadScale(m, scale)));
-      return loading.then(() => scale);
+      if (!loading) {
+        this.first ??= scale;
+        this.scales.set(scale, (loading = this.loadScale(m, scale)));
+      }
+      return loading;
     });
   }
 
@@ -168,21 +178,33 @@ export class ManifestProvider implements AssetProvider {
     }
   }
 
-  private async loadScale(manifest: SpriteManifest, d: number): Promise<void> {
+  private async loadScale(manifest: SpriteManifest, d: number): Promise<number | undefined> {
+    const first = this.first === d;
+    // Held apart until the whole scale has settled: a later scale with a failed frame is dropped whole.
+    const images = new Map<string, CanvasImageSource>();
+    const failed: string[] = [];
     await Promise.all(
       scaleFrames(manifest, d).map(async (src) => {
         const url = this.dir + src;
         try {
-          this.images.set(src, await withTimeout(this.loadImage(url), this.timeoutMs));
+          images.set(src, await withTimeout(this.loadImage(url), this.timeoutMs));
         } catch (error) {
-          this.warn(`Iso sprite ${url} failed to load; using placeholder art for it`, error);
-          this.failedFrames.push(url);
+          this.warn(first ? `Iso sprite ${url} failed to load; using placeholder art for it` : `Iso sprite ${url} failed to load; keeping the scale already drawn`, error);
+          failed.push(url);
         }
       }),
     );
+    if (!first && failed.length > 0) {
+      // The first scale may still be loading: this request is served once that one has settled.
+      await this.scales.get(this.first as number);
+      return this.loaded.length ? pickDpr(d, this.loaded) : undefined;
+    }
+    for (const [src, image] of images) this.images.set(src, image);
+    this.failedFrames.push(...failed);
     this.loaded.push(d);
     this.loaded.sort((a, b) => a - b);
     this.status = "ready";
+    return d;
   }
 
   /** True when the loaded manifest lists this prop id (individual frames can still have failed). */
