@@ -292,7 +292,7 @@ What it shows:
 - **Pinching on the tablet at ratio 2:** the scene's own work takes 0.6 ms per frame (95th percentile 1.0 ms), and still about one frame in eight takes two frame times. That time is the browser's, which draws the stretched pictures without a graphics card here.
 - **Dragging across the room on the phone:** a frame that draws a new column of pieces takes 40 to 50 ms of the scene's own work (95th percentile). At ratio 3 a piece is 768 × 768 px, 2.25 times the pixels of a piece at ratio 2.
 - **The tablet at ratio 3:** a walking frame takes 9 ms of the scene's own work, a frame that draws new pieces 60 to 75 ms (95th percentile), and a pinching frame takes two frame times (median 33.3 ms).
-- **Real hardware has not been measured.** A phone or tablet draws a canvas with its graphics card. These figures say what the scene costs per pixel, not what a device shows. The device test before the merge judges smoothness: a long, fast drag across the room on a phone, and a pinch on a tablet.
+- **Real-device check.** On 2026-12-28, after the merge, BillW tried the live build (`da488db7`) on an Android phone in Chrome and reported “It works”. No real tablet, iPhone, or iPad was tried. The check produced no measurements on real hardware.
 - **In the mouse build both canvases had the same size** (1886 × 1002 px at ratio 1), so its walking case drew as many pixels as its zooming case. Here the walking case draws far fewer, and the percentages of the two sections do not compare one to one.
 
 **Time until the room is sharp** after a pinch stops, measured as in the section above: from the last move of a finger to the first frame that copies every piece unscaled, with the 150 ms rest. Two fingers go from one distance to the other in 12 frames and come up. Same build, browser and load rule (the load was 1.6 to 4.9 after each case, once 6.5), three runs each:
@@ -321,7 +321,7 @@ Memory of the kept bitmaps at 4 bytes per pixel, counted as in the section above
 - **The limit of the pieces counts pieces, not bytes, so their memory grows with the square of the pixel ratio.** A piece is 1 MiB at ratio 2 and 2.25 MiB at ratio 3. So the same view keeps 2.25 times the memory at ratio 3.
 - **Some phones have a ratio above 3.** At 3.5 a piece is 896 × 896 px, and the phone's 30 pieces would take about 92 MiB. This is calculated, not measured.
 - **On a phone at ratio 3 the pieces stay under the 77 MiB of the mouse build** (1920 × 1080 at ratio 2), because a phone's view needs fewer pieces, and the total stays under its 133.9 MiB. **On a tablet at ratio 3 both go above it:** 121.5 MiB of pieces and 174.2 MiB in total.
-- **A device short of memory cannot be simulated here.** The device test before the merge looks for it: zoomed in fully, the scene is dragged around the whole room for about half a minute, and the view is closed and opened again a few times. Empty patches in the room, or a page that reloads by itself, would show it.
+- **These bitmap counts are from emulation.** The Android phone check did not measure memory or establish how the scene behaves on a device short of memory.
 - **At rest at the zoom limit** the pieces take 18.0 MiB on the phone, 20.0 MiB on the tablet at ratio 2 and 45.0 MiB at ratio 3.
 - **An agent's area is as large on a phone as on a tablet at the same ratio,** because at the zoom limit an agent is drawn at the art's own size on both. The tablet's view held up to 8 agents in these runs, the phone's up to 5.
 
