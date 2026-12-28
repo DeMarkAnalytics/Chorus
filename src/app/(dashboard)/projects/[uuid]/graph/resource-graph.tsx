@@ -198,7 +198,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     proposals: new Set<string>(),
   }));
   const [fitRequest, setFitRequest] = useState(0);
-  const [clickedNodeId, setClickedNodeId] = useState<string | null>(null);
+  const [clickedProposal, setClickedProposal] = useState<{ id: string; ideaUuid: string } | null>(null);
 
   // --- Node search state (Tech Design D1/D3/D5/D6) --------------------------
   // The search state lives HERE (in the parent, not the canvas) for the same
@@ -298,7 +298,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     setError(null);
     setGraph(null);
     setClosed({ ideas: new Set(), proposals: new Set() });
-    setClickedNodeId(null);
+    setClickedProposal(null);
     // Reset the search session too — the whole graph is foreign on a project
     // switch, so any active query is meaningless.
     setSearchQuery("");
@@ -637,7 +637,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
         return;
       }
 
-      setClickedNodeId(id);
+      if (type !== "proposal") setClickedProposal(null);
       switch (type) {
         case "idea": {
           // Open the IdeaDetailPanel via ?panel=<uuid>, focused on the
@@ -659,6 +659,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
             router.push(`/projects/${projectUuid}/proposals/${id}`);
             return;
           }
+          setClickedProposal({ id, ideaUuid });
           openPanel(ideaUuid, "proposal");
           return;
         }
@@ -680,14 +681,18 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     [chains, openPanel, openTask, projectUuid, router, toggleHubExpand],
   );
 
-  // Which node keeps a selection ring while a panel is open.
-  const selectedNodeId = urlPanelUuid || selectedTaskUuid || selectedDocUuid
-    ? clickedNodeId ?? urlPanelUuid ?? selectedTaskUuid ?? selectedDocUuid
+  // A proposal uses its source idea's panel address. Read the clicked
+  // proposal only while that address still refers to its Proposal tab.
+  const proposalInPanel = urlPanelTab === "proposal" && clickedProposal?.ideaUuid === urlPanelUuid
+    ? clickedProposal.id
     : null;
+  const selectedNodeId = proposalInPanel ?? urlPanelUuid ?? selectedTaskUuid ?? selectedDocUuid;
 
   useEffect(() => {
-    if (!urlPanelUuid && !selectedTaskUuid && !selectedDocUuid) setClickedNodeId(null);
-  }, [urlPanelUuid, selectedTaskUuid, selectedDocUuid]);
+    setClickedProposal((previous) => urlPanelTab === "proposal" && previous?.ideaUuid === urlPanelUuid
+      ? previous
+      : null);
+  }, [urlPanelUuid, urlPanelTab]);
 
   // Reset doc-trigger when the selected doc is closed (keeps re-clicking
   // the same document from being a no-op because setSelectedDocUuid === id).
@@ -712,11 +717,11 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           onClose={() => {
-            setClickedNodeId(null);
+            setClickedProposal(null);
             closePanel();
           }}
           onNavigate={(id) => {
-            setClickedNodeId(null);
+            setClickedProposal(null);
             openPanel(id);
           }}
         />

@@ -81,23 +81,38 @@ function MockForceGraphCanvas({
   );
 }
 
-// usePanelUrl: ResourceGraph uses it for Idea/Proposal panels; we don't
-// exercise panel opening here. Stub to stable no-ops.
+// Mirror panel addresses and allow a deep link to replace the current panel.
 vi.mock("@/hooks/use-panel-url", async () => {
-  const { useState } = await import("react");
+  const { useEffect, useState } = await import("react");
   return {
     usePanelUrl() {
-      const [selectedId, setSelectedId] = useState<string | null>(null);
-      return { selectedId, openPanel: setSelectedId, closePanel: () => setSelectedId(null) };
+      const [panel, setPanel] = useState<{ selectedId: string; selectedTab: string } | null>(null);
+      useEffect(() => {
+        const read = () => {
+          const url = new URLSearchParams(location.search);
+          const selectedId = url.get("panel");
+          setPanel(selectedId ? { selectedId, selectedTab: url.get("tab") ?? "" } : null);
+        };
+        window.addEventListener("popstate", read);
+        return () => window.removeEventListener("popstate", read);
+      }, []);
+      return {
+        selectedId: panel?.selectedId ?? null,
+        selectedTab: panel?.selectedTab ?? null,
+        openPanel: (selectedId: string, selectedTab = "") => setPanel({ selectedId, selectedTab }),
+        closePanel: () => setPanel(null),
+      };
     },
   };
 });
 
 vi.mock(
   "@/app/(dashboard)/projects/[uuid]/dashboard/panels/idea-detail-panel",
-  () => ({ IdeaDetailPanel: ({ onClose }: { onClose: () => void }) => (
+  () => ({
+  IdeaDetailPanel: ({ onClose }: { onClose: () => void }) => (
     <button data-testid="close-idea-panel" onClick={onClose}>Close</button>
-  ) }),
+  ),
+}),
 );
 vi.mock(
   "@/app/(dashboard)/projects/[uuid]/tasks/task-detail-panel",
@@ -423,6 +438,16 @@ describe("ResourceGraph — open by default and refit", () => {
     expect(view.getByTestId("force-canvas").getAttribute("data-selected-id")).toBe("survey");
     expect(view.getByTestId("force-canvas").getAttribute("data-selected-chain")).toBe("idea-1,idea-2,survey");
 
+    const previous = location.pathname + location.search;
+    try {
+      act(() => {
+        history.replaceState(null, "", "?panel=idea-2&tab=elaboration");
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+      expect(view.getByTestId("force-canvas").getAttribute("data-selected-id")).toBe("idea-2");
+    } finally {
+      history.replaceState(null, "", previous);
+    }
     fireEvent.click(view.getByTestId("close-idea-panel"));
     expect(view.getByTestId("force-canvas").getAttribute("data-selected-id")).toBe("");
   });
