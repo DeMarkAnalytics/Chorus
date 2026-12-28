@@ -7,22 +7,24 @@ It used to be one Pencil file, `docs/design.pen`, which is now a read-only archi
 
 | Area | What it holds |
 |---|---|
-| [UI Kit](https://aluminum-falcon.netbird.cloud:8640/documents/613374fe-23ac-4258-a6ca-820e918e72b8) | The color variables with their Light and Dark modes, and the shared components: Path Chip, Graph Node and the Schedule builder set. Published as the library `chorus-ui-kit`. |
-| [Projects](https://aluminum-falcon.netbird.cloud:8640/documents/4a653762-0902-4dfd-8b5e-deab4865e73b) | Project lists and groups, project overview, the graph view, global search, the mobile drawer, and the project dialogs. |
-| [Ideas](https://aluminum-falcon.netbird.cloud:8640/documents/2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b) | The idea tracker and its panels, elaboration, lineage, themes, and the idea dialogs. |
-| [Proposals and Documents](https://aluminum-falcon.netbird.cloud:8640/documents/67cc7f83-d451-4e3f-846a-4f6aecf39dbd) | Proposal board and detail, document list and preview, the Designs panel and its dialogs, and the comment component. |
-| [Tasks](https://aluminum-falcon.netbird.cloud:8640/documents/928f6e13-5ce9-485a-9889-c99b884a6c21) | Kanban and DAG views, the task detail panel, acceptance criteria, and the task dialogs. |
-| [Agents](https://aluminum-falcon.netbird.cloud:8640/documents/c0fa545a-f48f-4805-b2a8-4192a8213790) | The agents dashboard and agent detail, presence, daemon conversations, and the path pickers. |
-| [Schedules](https://aluminum-falcon.netbird.cloud:8640/documents/843c8453-b266-4f05-8398-a31b7b430c7d) | The schedules dashboard, the create and edit dialogs, run history, and the schedule builder states. |
-| [Settings and Admin](https://aluminum-falcon.netbird.cloud:8640/documents/21b5deca-385d-4d2d-8c81-bfa905bffbba) | Settings, Integrations, teams, login, onboarding and the Super Admin pages. |
-| [Pixel View](https://aluminum-falcon.netbird.cloud:8640/documents/0c13f332-4701-4cf2-86f1-7fc39218c0b5) | The pixel workspace, its settings card and its fallback notice. |
-| [Notifications and Questions](https://aluminum-falcon.netbird.cloud:8640/documents/33f80c75-cee4-44d1-867e-c7971703182d) | The notification panel and the question cards, details and dialogs. |
+| [UI Kit](ui-kit.fig) | The color variables with their Light and Dark modes, and the shared components: Path Chip, Graph Node and the Schedule builder set. Published as the library `chorus-ui-kit`. |
+| [Projects](projects.fig) | Project lists and groups, project overview, the graph view, global search, the mobile drawer, and the project dialogs. |
+| [Ideas](ideas.fig) | The idea tracker and its panels, elaboration, lineage, themes, and the idea dialogs. |
+| [Proposals and Documents](proposals-documents.fig) | Proposal board and detail, document list and preview, the Designs panel and its dialogs, and the comment component. |
+| [Tasks](tasks.fig) | Kanban and DAG views, the task detail panel, acceptance criteria, and the task dialogs. |
+| [Agents](agents.fig) | The agents dashboard and agent detail, presence, daemon conversations, and the path pickers. |
+| [Schedules](schedules.fig) | The schedules dashboard, the create and edit dialogs, run history, and the schedule builder states. |
+| [Settings and Admin](settings-admin.fig) | Settings, Integrations, teams, login, onboarding and the Super Admin pages. |
+| [Pixel View](pixel-view.fig) | The pixel workspace, its settings card and its fallback notice. |
+| [Notifications and Questions](notifications-questions.fig) | The notification panel and the question cards, details and dialogs. |
 
 Mobile screens are in the document of their area. A screen that has a Light and a Dark frame keeps both.
 
-Each area name links to its document on the Chorus OpenPencil server. `docs/design/documents.json` lists the same
-documents for the export, and `docs/design/<area>.fig` is the last copy made of each document (see "Copies in the
-repo").
+Each area name links to the last copy made of its document, a `.fig` file in this folder (see "Copies in the repo").
+
+The documents themselves are on a private OpenPencil server. This repository is public and does not name that server:
+its address is kept in Chorus. `docs/design/documents.json` has the ID of each document, and a document's address is
+`<server>/documents/<documentId>`, where `<server>` stands for the address of that server.
 
 ## Who edits
 
@@ -66,9 +68,9 @@ made before this rule does. Delete the file and check it out again to get the re
 `rm docs/design.pen && git checkout -- docs/design.pen`.
 
 `scripts/design/frame-map.json` records which area each Pencil frame went to. For a frame that moved, `documentId` and
-`frameId` record where the move put it: `<server>/documents/<documentId>#node=<frameId>`. The file is a record of the
-move, and nothing updates it when the design changes later. Frames marked `archive` there were out of date and did not
-move, so the archive is the only place they exist.
+`frameId` record where the move put it: `<server>/documents/<documentId>#node=<frameId>`, with `<server>` as under
+"Areas". The file is a record of the move, and nothing updates it when the design changes later. Frames marked
+`archive` there were out of date and did not move, so the archive is the only place they exist.
 
 ## Upstream merges
 
@@ -91,7 +93,8 @@ At each Chorus release, the release steps copy every document whose design chang
 as the last release. The first ones were made on 2026-12-28, when the move from Pencil was signed off. Nobody edits
 them, and nothing reads them back into OpenPencil.
 
-`documents.json` is the list the export reads. `server` is the address of OpenPencil, and each document has an entry:
+`documents.json` is the list the export reads. It names no server: whoever runs the export gives the address with
+`--server`. Each document has an entry:
 
 ```json
 {
@@ -104,5 +107,6 @@ them, and nothing reads them back into OpenPencil.
 ```
 
 Whoever adds a document fills in the first three and leaves the last two as `null`. The export sets them to the
-revision it copied and the day (UTC) it copied it. Every document listed there is also linked from this page, and a test
-keeps the two in step.
+revision it copied and the day (UTC) it copied it. The copy of every document listed there is linked from this page,
+and a test keeps the two in step. A document added since the last export has no copy yet, so its link opens only
+after the next one.

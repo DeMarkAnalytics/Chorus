@@ -5,7 +5,8 @@ import { join } from "node:path";
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-const isServer = (value) => typeof value === "string" && /^https?:$/.test(URL.parse(value)?.protocol ?? "");
+/** Whether `value` can be the address of an OpenPencil server. */
+export const isServer = (value) => typeof value === "string" && /^https?:$/.test(URL.parse(value)?.protocol ?? "");
 
 /** The documents to copy, and what the last export recorded about each. Throws on anything it can't act on. */
 export async function readList(path) {
@@ -13,7 +14,8 @@ export async function readList(path) {
   const fail = (problem) => {
     throw new Error(`${path}: ${problem}`);
   };
-  if (list.server !== null && !isServer(list.server)) fail('"server" is the address of OpenPencil, or null before the move');
+  // The repository is public and names no server: the export gets the address from --server.
+  if ("server" in list) fail('"server" does not belong in the list; give the address with --server');
   if (!Array.isArray(list.documents)) fail('"documents" must be a list');
   for (const d of list.documents) {
     const name = d.title || d.documentId || "a document";
@@ -29,7 +31,6 @@ export async function readList(path) {
     const twice = values.find((value, index) => values.indexOf(value) !== index);
     if (twice) fail(`${twice} is listed twice`);
   }
-  if (list.documents.length > 0 && list.server === null) fail('"server" is missing');
   return list;
 }
 

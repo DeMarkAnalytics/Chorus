@@ -90,16 +90,19 @@ changed there since**.
 ## Export
 
 ```sh
-node scripts/design/export.mjs --token-file <file>
+node scripts/design/export.mjs --server <url> --token-file <file>
 ```
 
-Copies each document listed in `docs/design/documents.json` into that folder as a `.fig` file. The release steps say
-when to run it and whose token to use (`.claude/skills/release/SKILL.md`, step 4.1).
+Copies each document listed in `docs/design/documents.json` from the OpenPencil server at `--server` into that folder
+as a `.fig` file. The list names no server, because the repository is public. The release steps say when to run it and
+whose token to use (`.claude/skills/release/SKILL.md`, step 4.1).
 
 - A document whose saved version is the one already copied is skipped.
 - Each new copy is recorded in the list, with its revision and the day (UTC), as soon as it is written. A run that
   stops halfway can be run again.
-- It ends by printing what to put in the release notes. `--notes` prints only that, without asking the server.
+- It prints `Copying from <url>` before it sends the token, and sends it only to that address.
+- It ends by printing what to put in the release notes. `--notes` prints only that. It asks no server, so it needs
+  neither `--server` nor `--token-file`.
 - `--list <file>` reads another list and writes beside it, for a rehearsal against another server.
 - It says the server "can't be reached" only when nothing answers there, the connection closes, the name lookup
   failed for now, or the server answers with a 5xx status. Those are worth trying again later. Anything else, such as
