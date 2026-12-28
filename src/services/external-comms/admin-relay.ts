@@ -3,17 +3,19 @@ import logger from "@/lib/logger";
 import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
+import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
 import { activeThread } from "./admin-thread";
 import { agentIconUrl } from "./agent-icon";
 import { writeExternalAudit } from "./audit";
 import { activeAdmins, defaultAdmin, linkedUser, workspaceProviders } from "./delivery";
 import { InboundQueue } from "./inbound";
-import { recordLaterParts } from "./message-parts";
+import { messageConversations, recordLaterParts, threadMessage } from "./message-parts";
 import { externalEntityTypes, type ExternalAudit } from "./outbound";
 import { ExternalThreadUnavailable, ReplayRateLimited, findSent, wasRejected, type ExternalChannelProvider, type SentMessage } from "./provider";
+import { providerModule } from "./registry";
 import { relayMessage } from "./relay-message";
-import { DEPLOY_REMINDER, configuredCompany } from "./routing";
-import { findTarget } from "./targets";
+import { configuredCompany } from "./routing";
+import { findTarget, type Target } from "./targets";
 
 const log = logger.child({ module: "external-admin-relay" });
 const LEASE_MS = 120_000;
@@ -66,6 +68,26 @@ async function threadFor(key: ReturnType<typeof threadKey>) {
     thread: (await activeThread(prisma, existing))?.thread,
     questionTs: existing?.questionTs ?? null,
   };
+}
+
+/** The reminder for a person, in the first message from any agent about an unfinished deploy in this conversation. */
+async function deployNote({ provider, channel, companyUuid, entityType, entityUuid }: ReturnType<typeof threadKey>,
+  thread: string | undefined, target: Target | null) {
+  if (!target?.isDeploy || FINISHED_TASK_STATUSES.includes(target.status ?? "")) return;
+  if (thread) {
+    // The admin may have started the thread, so its existence does not mean that an agent wrote in it.
+    const where = { provider, channel, thread };
+    const [root, parts] = await Promise.all([threadMessage(prisma, where), messageConversations(prisma, where)]);
+    const earlier = await prisma.externalPost.findFirst({
+      where: {
+        provider, channel, companyUuid, entityType, entityUuid,
+        OR: [{ ts: root }, { thread: { in: [root, ...parts.map(part => part.thread)] } }],
+      },
+      select: { ts: true },
+    });
+    if (earlier) return;
+  }
+  return "Note: to approve a deploy, answer in Chorus. A " + providerModule(provider).displayName + " reply doesn't count.";
 }
 
 async function finishRelay(
@@ -148,7 +170,7 @@ async function deliverAdminRelay(
     if (!sent) {
       const target = await findTarget(prisma, entityType, entityUuid, job.companyUuid);
       const text = relayMessage(provider, {
-        agentName: agent.name, target, content, inThread: thread !== undefined, note: target?.isDeploy ? DEPLOY_REMINDER : undefined,
+        agentName: agent.name, target, content, inThread: thread !== undefined, note: await deployNote(key, thread, target),
       });
       if (!current() || Date.now() + SEND_BUDGET_MS >= +lease.nextAttemptAt) return;
       if (!job.attemptedAt) {
