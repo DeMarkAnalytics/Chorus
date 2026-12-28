@@ -24,6 +24,7 @@ CAUGHT: G a pinch step that did nothing is still a step -> 5 failing: does not d
 CAUGHT: G pinch does not move with the fingers -> 18 failing: does not divide by a distance of zero: fingers on the same spot only m; goes on from where a key's zoom ends when the key is pressed during th; ignores a third finger
 CAUGHT: G pinch around where the fingers are now -> 15 failing: counts from where the fingers are after a rebase, and drops what they ; does not divide by a distance of zero: fingers on the same spot only m; ignores a third finger
 CAUGHT: S a mouse release over a button selects behind it -> 1 failing: selects nobody behind a zoom button when a mouse press on the scene is
+CAUGHT: S a mouse press on the empty space keeps its click from selecting -> 1 failing: selects the agent that a mouse press on the empty space above the room
 CAUGHT: G pinch factor upside down -> 23 failing: asks for no sharper furniture while it only passes through a closer zo; counts from where the fingers are after a rebase, and drops what they ; follows the fingers as far as they got when one comes up before the ne
 CAUGHT: G fingers on one spot divide by zero -> 1 failing: does not divide by a distance of zero: fingers on the same spot only m
 CAUGHT: G finger left of a pinch drags from the old spot -> 4 failing: ends a finger whose pointer the box loses, and takes its last word aft; follows the fingers as far as they got when one comes up before the ne; goes on as a drag with the finger that is left, without a jump
@@ -68,7 +69,7 @@ CAUGHT: S revealed agent may be behind the buttons -> 2 failing: does not end up
 CAUGHT: S no second look after a turn -> 1 failing: looks once more after a turn, when the name tag sits elsewhere at the 
 CAUGHT: S a second look after every reveal, forever -> 1 failing: is looked at once: what moves the scene right after it is not taken ba
 CAUGHT: S a resize keeps the scale of the smallest scene -> 1 failing: stays as small as it gets when the device is turned, also when a panel
-CAUGHT: S hits measured from the box -> 1 failing: is measured from the canvas, which lies lower than the box's top edge 
+CAUGHT: S hits measured from the box -> 2 failing: is measured from the canvas, which lies lower than the box's top edge ; selects the agent that a mouse press on the empty space above the room
 CAUGHT: S drag counts from the last frame, not its start -> 2 failing: goes on as a drag with the finger that is left, without a jump; stops at the scene's edge, and waits there until the finger is back
 CAUGHT: S drag start state not taken -> 14 failing: does not end up behind the buttons where a panel along the bottom has ; does not end up behind the buttons, which lie over the scene as well; ends a finger whose pointer the box loses, and takes its last word aft
 CAUGHT: S pinch does not move with the fingers -> 8 failing: goes on from where a key's zoom ends when the key is pressed during th; ignores a third finger; keeps what one finger did when the second goes down before the next fr
