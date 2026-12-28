@@ -1458,11 +1458,10 @@ export async function moveIdea(
       activities: activityUpdate.count,
     };
 
-    // The record of the move and the idea for the answer are written and read here, under the project locks. The
-    // new project can be deleted as soon as this transaction ends: its delete then takes the record along, and
-    // nothing after the commit reads or writes a row of that project. (The "moved" event itself lives on the new
-    // project's stream.)
-    const { publish } = await activityService.createActivityInTx(tx, {
+    // The record of the move (it lives on the new project's stream) is written here and the idea for the answer is
+    // read here, under the project locks. The new project can be deleted as soon as this transaction ends: its
+    // delete then takes the record along, and nothing after the commit reads or writes a row of that project.
+    const { publish: publishMoved } = await activityService.createActivityInTx(tx, {
       companyUuid,
       projectUuid: targetProjectUuid,
       targetType: "idea",
@@ -1482,7 +1481,7 @@ export async function moveIdea(
       where: { uuid: ideaUuid, companyUuid },
       include: { project: { select: { uuid: true, name: true } } },
     });
-    return { moved, updated, publishMoved: publish };
+    return { moved, updated, publishMoved };
   });
 
   // After the commit, as listeners read through the global client. None of these needs the new project to exist.
