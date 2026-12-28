@@ -15,15 +15,18 @@ const db = {
   DB_NAME: "test_database",
 };
 
-function runEntrypoint(settings: typeof db & { DATABASE_URL?: string }) {
+/** Runs the real entrypoint and returns the URL the migration gets and the PGlite flag the app gets. */
+function launch(settings: Record<string, string>, { fakeNode = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "chorus-database-url-"));
   try {
     const entrypoint = readFileSync(join(root, "docker-entrypoint.sh"), "utf8")
-      .replace(". /usr/local/bin/ensure-secret.sh", '. "$TEST_SECRET_LIBRARY"');
+      .replace(". /usr/local/bin/ensure-secret.sh", '. "$TEST_SECRET_LIBRARY"')
+      .replace("/app/data/pglite", join(dir, "pglite"));
     const outputFile = join(dir, "migration-url");
     writeFileSync(join(dir, "prisma"), '#!/bin/sh\nprintf "%s" "$DATABASE_URL" > "$TEST_MIGRATION_URL"\n', { mode: 0o755 });
+    if (fakeNode) writeFileSync(join(dir, "node"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
 
-    const result = spawnSync("sh", ["-c", entrypoint, "entrypoint", "true"], {
+    const result = spawnSync("sh", ["-c", entrypoint, "entrypoint", "sh", "-c", 'echo "app flag: ${CHORUS_USE_PGLITE-unset}"'], {
       encoding: "utf8",
       timeout: 5_000,
       env: {
@@ -37,13 +40,21 @@ function runEntrypoint(settings: typeof db & { DATABASE_URL?: string }) {
     });
     expect(result.error).toBeUndefined();
     expect(result.status, result.stderr).toBe(0);
-    const logs = result.stdout + result.stderr;
-    expect(logs).not.toContain(settings.DB_PASSWORD);
-    expect(logs).not.toContain(encodeURIComponent(settings.DB_PASSWORD));
-    return readFileSync(outputFile, "utf8");
+    return {
+      url: readFileSync(outputFile, "utf8"),
+      flag: /^app flag: (.*)$/m.exec(result.stdout)?.[1],
+      logs: result.stdout + result.stderr,
+    };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function runEntrypoint(settings: typeof db & { DATABASE_URL?: string }) {
+  const { url, logs } = launch(settings);
+  expect(logs).not.toContain(settings.DB_PASSWORD);
+  expect(logs).not.toContain(encodeURIComponent(settings.DB_PASSWORD));
+  return url;
 }
 
 describe.skipIf(!shAvailable)("docker-entrypoint.sh database URL", () => {
@@ -75,5 +86,17 @@ describe.skipIf(!shAvailable)("docker-entrypoint.sh database URL", () => {
   it("passes through an explicit URL unchanged", () => {
     const url = "postgresql://user:example%2fpassword@other-db:5433/other?sslmode=require";
     expect(runEntrypoint({ ...db, DATABASE_URL: url })).toBe(url);
+  });
+});
+
+describe.skipIf(!shAvailable)("docker-entrypoint.sh embedded database", () => {
+  it.each<Record<string, string>>([{}, { CHORUS_USE_PGLITE: "0" }])("sets the PGlite flag for the app (%o)", (settings) => {
+    const { url, flag } = launch(settings, { fakeNode: true });
+    expect(url).toBe("postgresql://postgres:postgres@localhost:5433/postgres?sslmode=disable");
+    expect(flag).toBe("1");
+  });
+
+  it("leaves the flag unset with an external database", () => {
+    expect(launch(db).flag).toBe("unset");
   });
 });

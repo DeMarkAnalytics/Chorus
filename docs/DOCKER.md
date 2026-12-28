@@ -58,6 +58,7 @@ Open http://localhost:8637 and log in with `admin@example.com` / `changeme` (or 
 
 The embedded mode:
 - Starts PGlite on an internal port (5433), not exposed externally
+- Uses a single database connection, because PGlite's server mixes up parallel ones. The Slack connection needs a PostgreSQL server and stays off
 - Stores data in a Docker volume — persists across container restarts
 - Auto-generates the JWT signing secret on first start and keeps it in the same volume (see [JWT secret security](#jwt-secret-security))
 - Disables Redis (falls back to in-memory EventBus — single-instance only)
