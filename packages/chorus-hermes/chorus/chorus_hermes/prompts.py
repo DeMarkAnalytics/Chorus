@@ -217,7 +217,7 @@ def _delivery_guidance(n: Mapping[str, Any]) -> Optional[str]:
     repositories = delivery.get("repositories")
     repositories = repositories if isinstance(repositories, list) else []
     if repositories and all(isinstance(entry, Mapping) and entry.get("target") == "own_pr" for entry in repositories):
-        return "The idea's pull requests have merged in every recorded repository. Use a PR of your own in those repositories."
+        return "The idea's pull requests have merged in every recorded repository. Read delivery with chorus_get_task before pushing and use a PR of your own in those repositories."
     pull_requests = []
     for entry in repositories:
         repository = code_text(entry.get("repository")) if isinstance(entry, Mapping) else ""

@@ -136,11 +136,14 @@ line breaks.
 ### Requirement: A wake names the idea's branch when the work goes there
 When a wake's notification carries `delivery` with the mode `idea_branch`, the CLI
 daemon, its Hermes port and the OpenClaw plugin SHALL add one block after the event
-text, in the same words. The block SHALL name the idea's branch. For each repository
+text, in the same words. When all recorded repositories have merged their idea
+pull requests, the block SHALL say to use a pull request of its own in those
+repositories and to read current delivery before pushing. In other cases, the
+block SHALL name the idea's branch. For each repository
 of the idea it SHALL name the pull request, or say that there is none yet, or say
 that the repository is already merged and gets a pull request of its own, which the
-block's permission does not cover. With no
-repository it SHALL say that there is no pull request yet. The block SHALL tell the
+block's permission does not cover. With no repository it SHALL say that there is
+no pull request yet. The shared-branch block SHALL tell the
 agent to read `delivery` with `chorus_get_task` before it pushes and to follow
 "Deliver to the idea's branch" in the develop skill, and SHALL say that turning the
 option on is the permission to push to that branch and to the task's temporary branch

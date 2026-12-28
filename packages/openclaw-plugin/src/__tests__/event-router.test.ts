@@ -569,7 +569,7 @@ describe("ChorusEventRouter — where the work goes (daemon parity)", () => {
   it("only directs the task to its own PR when all recorded repositories have merged", async () => {
     const repositories = delivery().repositories.map((entry) => ({ ...entry, target: "own_pr", status: "merged" }));
     expect(await message({ delivery: delivery({ repositories }) })).toBe(
-      `${await message()}\n\nThe idea's pull requests have merged in every recorded repository. Use a PR of your own in those repositories.`,
+      `${await message()}\n\nThe idea's pull requests have merged in every recorded repository. Read delivery with chorus_get_task before pushing and use a PR of your own in those repositories.`,
     );
   });
 

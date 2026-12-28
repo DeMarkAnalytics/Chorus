@@ -755,7 +755,7 @@ describe("where the work goes: the delivery block", () => {
   it("only directs the task to its own PR when all recorded repositories have merged", () => {
     const repositories = delivery().repositories.map((entry) => ({ ...entry, target: "own_pr", status: "merged" }));
     expect(buildPrompt(mk({ delivery: delivery({ repositories }) }))).toBe(
-      `${buildPrompt(mk())}\n\nThe idea's pull requests have merged in every recorded repository. Use a PR of your own in those repositories.`,
+      `${buildPrompt(mk())}\n\nThe idea's pull requests have merged in every recorded repository. Read delivery with chorus_get_task before pushing and use a PR of your own in those repositories.`,
     );
   });
 

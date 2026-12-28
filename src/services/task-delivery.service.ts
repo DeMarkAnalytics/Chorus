@@ -142,6 +142,8 @@ export interface WakeRef {
   action: string;
   entityType: string;
   entityUuid: string;
+  /** The authorized project of a stored notification, which may predate an entity move. */
+  projectUuid?: string;
   /** The session the wake starts in, where it is known. A review session is told nothing: a reviewer never pushes. */
   sessionId?: string | null;
 }
@@ -173,7 +175,7 @@ export async function wakeDeliveries(companyUuid: string, agentUuid: string, wak
   const ideaUuids = uuidsOf(asked.filter((wake) => wake.entityType === "idea" && IDEA_DELIVERY_ACTIONS.has(wake.action)));
   if (!taskUuids.length && !ideaUuids.length) return result;
 
-  const deliveries = new Map<string, IdeaBranchDelivery>();
+  const deliveries = new Map<string, { projectUuid: string; delivery: IdeaBranchDelivery }>();
   try {
     const select = { uuid: true, assigneeType: true, assigneeUuid: true } as const;
     const [tasks, ideas] = await Promise.all([
@@ -189,24 +191,27 @@ export async function wakeDeliveries(companyUuid: string, agentUuid: string, wak
     const directIdeas = await directIdeasOfTasks(prisma, companyUuid, assignedTasks);
     const candidateUuids = [...new Set([...assignedIdeas.map(({ uuid }) => uuid), ...[...directIdeas.values()].filter(uuid => uuid !== null)])];
     const branches = await branchesOfIdeas(prisma, companyUuid, candidateUuids);
-    const destinations = new Map<string, { ideaUuid: string; branch: string; taskBranch: string | null }>();
+    const destinations = new Map<string, { ideaUuid: string; projectUuid: string; branch: string; taskBranch: string | null }>();
     for (const { uuid } of assignedIdeas) {
       const found = branches.get(uuid);
-      if (found) destinations.set(`idea:${uuid}`, { ideaUuid: uuid, branch: found.branch, taskBranch: null });
+      if (found) destinations.set(`idea:${uuid}`, { ideaUuid: uuid, ...found, taskBranch: null });
     }
     for (const task of assignedTasks) {
       const ideaUuid = directIdeas.get(task.uuid);
       if (!ideaUuid) continue;
       const found = branches.get(ideaUuid);
       if (found?.projectUuid === task.projectUuid) {
-        destinations.set(`task:${task.uuid}`, { ideaUuid, branch: found.branch, taskBranch: taskBranchName(task.uuid) });
+        destinations.set(`task:${task.uuid}`, { ideaUuid, ...found, taskBranch: taskBranchName(task.uuid) });
       }
     }
     const repositories = await repositoriesOfIdeas(prisma, companyUuid,
       new Map([...destinations.values()].map(({ ideaUuid, branch }) => [ideaUuid, branch])),
     );
-    for (const [key, { ideaUuid, branch, taskBranch }] of destinations) {
-      deliveries.set(key, { mode: "idea_branch", branch, taskBranch, repositories: repositories.get(ideaUuid) ?? [] });
+    for (const [key, { ideaUuid, projectUuid, branch, taskBranch }] of destinations) {
+      deliveries.set(key, {
+        projectUuid,
+        delivery: { mode: "idea_branch", branch, taskBranch, repositories: repositories.get(ideaUuid) ?? [] },
+      });
     }
   } catch (err) {
     logger.warn({ err, companyUuid, agentUuid }, "Could not work out where the work goes; the wake is sent without delivery");
@@ -214,8 +219,10 @@ export async function wakeDeliveries(companyUuid: string, agentUuid: string, wak
 
   for (const wake of asked) {
     if (wake.entityType === "idea" && !IDEA_DELIVERY_ACTIONS.has(wake.action)) continue;
-    const delivery = deliveries.get(`${wake.entityType}:${wake.entityUuid}`);
-    if (delivery) result.set(wake.key, delivery);
+    const found = deliveries.get(`${wake.entityType}:${wake.entityUuid}`);
+    if (found && (wake.projectUuid === undefined || wake.projectUuid === found.projectUuid)) {
+      result.set(wake.key, found.delivery);
+    }
   }
   return result;
 }
@@ -231,7 +238,7 @@ export async function wakeDelivery(companyUuid: string, agentUuid: string, wake:
 export async function notificationDeliveries(
   companyUuid: string,
   agentUuid: string,
-  notifications: Array<{ uuid: string; action: string; entityType: string; entityUuid: string; isReviewRequest?: boolean }>,
+  notifications: Array<{ uuid: string; action: string; entityType: string; entityUuid: string; projectUuid: string; isReviewRequest?: boolean }>,
   isWake: (action: string) => boolean,
 ): Promise<Map<string, IdeaBranchDelivery>> {
   try {

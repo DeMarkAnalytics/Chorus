@@ -1,6 +1,7 @@
 // Where a task's work goes, and who is told: the rules, chorus_get_task, the stored wake context, the notification list and the hand-off comment.
 // Runs the real services on an in-memory database. With RESEARCH_DATABASE_URL it runs on PostgreSQL too.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFile } from "node:fs/promises";
 import type { AgentAuthContext } from "@/types/auth";
 import type { PrismaClient } from "../../generated/prisma/client";
 
@@ -394,6 +395,36 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
       expect(listed.notifications.find(({ uuid }) => uuid === mention.notification.uuid)?.delivery).toEqual(await delivery());
     });
 
+    it("backfills pre-upgrade offline review mentions from their recorded requests", async () => {
+      const params = {
+        companyUuid: w.companyUuid, projectUuid: w.projectUuid, projectName: "project",
+        recipientType: "agent", recipientUuid: homer.actorUuid, entityType: "task", entityUuid: taskUuid,
+        entityTitle: "Task", action: "mentioned", actorType: "agent", actorUuid: riker.actorUuid, actorName: "Riker",
+      };
+      const activity = {
+        companyUuid: w.companyUuid, projectUuid: w.projectUuid, targetType: "task", targetUuid: taskUuid,
+        actorType: "agent", actorUuid: riker.actorUuid, action: "review_requested",
+        value: { kind: "task", round: 1, reviewerUuid: homer.actorUuid, delivered: false },
+      };
+      await db.activity.create({ data: activity });
+      const review = await db.notification.create({
+        data: { ...params, message: `Riker mentioned you: "Team review request — task, round 1\nTarget: task ${taskUuid} (Task)\nReview request ID: …"` },
+      });
+      const otherSender = await db.notification.create({
+        data: { ...params, actorUuid: (await w.newAgent("Other", ["developer_agent"])).actorUuid, message: review.message },
+      });
+      const ordinary = await db.notification.create({ data: { ...params, message: 'Riker mentioned you: "Please check your task"' } });
+      const laterQuote = await db.notification.create({ data: { ...params, message: review.message } });
+
+      const migration = await readFile("prisma/migrations/20261228223000_notification_review_request/migration.sql", "utf8");
+      await db.$executeRawUnsafe(migration.slice(migration.indexOf('UPDATE "Notification"')));
+      const listed = await notifications.list({ companyUuid: w.companyUuid, recipientType: "agent", recipientUuid: homer.actorUuid });
+      expect(listed.notifications.find(({ uuid }) => uuid === review.uuid)).not.toHaveProperty("delivery");
+      for (const mention of [ordinary, otherSender, laterQuote]) {
+        expect(listed.notifications.find(({ uuid }) => uuid === mention.uuid)?.delivery).toEqual(await delivery());
+      }
+    });
+
     it("uses the same number of queries to list one or ten deliveries through proposals and inherited settings", async () => {
       const theme = await newIdea("Theme", true, { isContainer: true });
       const instanceUuid = await online(homer, "/batch");
@@ -440,10 +471,22 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
       expect(connected).not.toHaveBeenCalled();
     });
 
+    it("omits delivery on a historical notification after the task changes projects", async () => {
+      const { listed: original } = await wake(homer, "task_assigned", task());
+      const destination = await w.newProject("destination");
+      await editIdea(ideaUuid, { projectUuid: destination });
+      await db.task.update({ where: { uuid: taskUuid }, data: { projectUuid: destination } });
+      expect(await delivery()).toMatchObject({ mode: "idea_branch" });
+
+      const listed = await notifications.list({ companyUuid: w.companyUuid, recipientType: "agent", recipientUuid: homer.actorUuid });
+      expect(listed.notifications.find(({ uuid }) => uuid === original.uuid)).toBeDefined();
+      expect(listed.notifications.find(({ uuid }) => uuid === original.uuid)).not.toHaveProperty("delivery");
+    });
+
     it("lists the notifications without delivery when it can't be worked out for them", async () => {
       const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
       const failure = new Error("no table of wakes");
-      const rows = [{ uuid: "n1", action: "task_assigned", entityType: "task", entityUuid: taskUuid }];
+      const rows = [{ uuid: "n1", action: "task_assigned", entityType: "task", entityUuid: taskUuid, projectUuid: w.projectUuid }];
       expect(await notificationDeliveries(w.companyUuid, homer.actorUuid, rows, () => { throw failure; })).toEqual(new Map());
       expect(warn).toHaveBeenCalledWith(expect.objectContaining({ err: failure }), expect.stringContaining("listed without it"));
       expect(await notificationDeliveries(w.companyUuid, homer.actorUuid, rows, () => true)).toEqual(new Map([["n1", await delivery()]]));
