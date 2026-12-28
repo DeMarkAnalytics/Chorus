@@ -177,20 +177,30 @@ export class CodexSpawner {
    */
   async #reportCapabilities({ launch, ...source }, log) {
     let report, child, lists;
+    const stop = (options) => this.killProcessTreeFn(child, {
+      ...this.killOptions, platform: this.platform, logger: this.logger, sigintTimeoutMs: this.cleanupTimeoutMs, reason: "cleanup", ...options,
+    }).catch(() => log("warn", "[Chorus] Capability list process could not be stopped"));
     try {
       report = await collectCodexCapabilities({ ...source, openLists: async () => {
         child = launch();
+        child.on("error", () => {}); // Without pipes the client throws before it listens.
         lists = new CodexAppServerClient(child, { limits: this.rpcLimits, displayName: this.profile.displayName });
-        source.client.failure.then(() => lists.close());
+        source.client.failure.then(() => {
+          // By force: Codex waits for open lists, and the daemon can exit right after the wake.
+          if (child.exitCode == null && child.signalCode == null) {
+            void stop({ skipStopHook: true, forceOnly: true, cleanupDeadline: Date.now() + this.cleanupTimeoutMs });
+          }
+          lists.close();
+        });
         await this.#initialize(lists);
         return lists;
       } });
     } catch { /* Keep the last report. */ }
-    if (child) {
-      const unregister = registerProcessStopHook(child, () => lists?.close());
-      void this.killProcessTreeFn(child, {
-        ...this.killOptions, platform: this.platform, logger: this.logger, sigintTimeoutMs: this.stdioGraceMs, reason: "cleanup",
-      }).catch(() => log("warn", "[Chorus] Capability list process could not be stopped")).finally(unregister);
+    if (lists) {
+      const unregister = registerProcessStopHook(child, async ({ beforeClose }) => {
+        try { await beforeClose?.(); } finally { lists.close(); }
+      });
+      void stop().finally(unregister);
     }
     if (!report) {
       log("info", `[Chorus] ${this.profile.displayName} capability report skipped`);

@@ -90,7 +90,7 @@ describe("Codex capability report", () => {
     expect(JSON.stringify(report)).not.toContain(SECRET);
     for (const item of report.items) expect(Object.keys(item)).toEqual(["type", "name", "source"]);
     for (const [, , options] of [...client.request.mock.calls, ...lists.request.mock.calls]) {
-      expect(options.fatalTimeout).toBe(false);
+      expect(options.fatal).toBe(false);
       expect(options.timeoutMs).toBeGreaterThan(0);
       expect(options.timeoutMs).toBeLessThanOrEqual(60_000);
       expect(options).not.toHaveProperty("signal");

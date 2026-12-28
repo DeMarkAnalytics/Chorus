@@ -17,7 +17,7 @@ Named exports from `cli/codex-app-server-client.mjs`:
 ```js
 const client = new CodexAppServerClient(child, { limits, onDiagnostic });
 const unsubscribe = client.subscribe(message => adapter.accept(message));
-const result = await client.request(method, params, { timeoutMs, signal, fatalTimeout });
+const result = await client.request(method, params, { timeoutMs, signal, fatal });
 await client.notify(method, params); // params may be omitted
 await client.respond(serverRequestId, { result }); // or { error: { code, message } }
 const error = await client.failure; // resolves on failure OR explicit close; never rejects
@@ -79,10 +79,10 @@ No request is retried. An already-written request may have executed: T2 must not
 resend `turn/start` to recover an uncertain response. Promise-returning operations
 must be awaited/caught; the client's own background handlers consume their errors.
 
-`fatalTimeout: false` is the one exception for a timeout: it rejects only that
-request with `RESPONSE_TIMEOUT`, keeps the connection and ignores a late answer.
-Only the capability report uses it. `signal`, a write timeout and a frame over the
-limit always close the connection.
+`fatal: false` is the exception for a response timeout and for an answer over the
+frame limit: only that request is rejected, with `RESPONSE_TIMEOUT` or `FRAME_LIMIT`,
+the connection stays open and a late answer is ignored. Only the capability report
+uses it. `signal` and a write timeout always close the connection.
 
 After settlement only payload-blind late-error guards remain on still-open
 streams/processes; each removes itself on that emitter's `close`. They protect
@@ -159,7 +159,8 @@ After stdin closes, Codex waits up to 30 seconds for open requests before it exi
 With a ChatGPT login `plugin/installed` waits for the network, up to 60 seconds. On
 the thread's app server that turns a finished wake into a failed one, because the
 cleanup kills the process after 10 seconds. An app server without a thread starts
-no MCP server. It is stopped when the lists are complete or the wake ends.
+no MCP server. It is closed when the lists are complete, and killed at once when
+the wake ends first.
 
 `mcpServerStatus/list` **without** `serverName` starts a second copy of each server
 that is not connected at that moment, also with `threadId`. With both, Codex reads

@@ -234,7 +234,7 @@ export async function collectCodexCapabilities({
   // Resolves to null when this Codex version does not have the method.
   async function request(target, method, params) {
     try {
-      const answer = await target.request(method, params, { timeoutMs: remaining(), fatalTimeout: false });
+      const answer = await target.request(method, params, { timeoutMs: remaining(), fatal: false });
       if (!object(answer)) throw malformed();
       return answer;
     } catch (error) {

@@ -969,11 +969,32 @@ describe("capability report", () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it.each(["throws", "fails later"])("goes on when the second app server can't start (%s)", async (mode) => {
+  it.each(["ends", "is stopped"])("kills a hanging second app server by the time the wake %s", async (how) => {
+    const child = codex();
+    const lists = codex({ skip: CATALOG, closeOnEnd: false });
+    lists.pid = 987654;
+    const killImpl = vi.fn((_, signal) => { if (signal === "SIGKILL") setImmediate(() => lists.exit(null)); });
+    const { callTool, running } = setup(child, { lists, killOptions: { killImpl }, cleanupTimeoutMs: 60_000 });
+    await until(() => methods(lists).includes("skills/list"));
+    expect(killImpl).not.toHaveBeenCalled();
+    if (how === "ends") child.terminal();
+    else void killProcessTree(child, { sigintTimeoutMs: 1_000 });
+    await running;
+    // The daemon can exit right here, so the signal must be out already.
+    expect(killImpl.mock.calls[0]).toEqual([-987654, "SIGKILL"]);
+    expect(callTool).not.toHaveBeenCalled();
+  });
+
+  it.each(["throws", "fails later", "has no pipes"])("goes on when the second app server can't start (%s)", async (mode) => {
     const child = codex();
     const broken = codex({ skip: ["initialize"] });
     const spawnImpl = vi.fn().mockReturnValueOnce(child).mockImplementationOnce(() => {
       if (mode === "throws") throw new Error("PRIVATE");
+      if (mode === "has no pipes") { // What Node returns at the open-file limit.
+        const child = new EventEmitter();
+        process.nextTick(() => child.emit("error", new Error("PRIVATE")));
+        return child;
+      }
       setImmediate(() => broken.emit("error", new Error("PRIVATE")));
       return broken;
     });
