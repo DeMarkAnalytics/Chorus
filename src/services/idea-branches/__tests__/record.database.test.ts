@@ -400,14 +400,24 @@ describe.each(backends)("branch records on $name", { timeout: 30_000 }, ({ start
     const { registerPublicTools } = await import("@/mcp/tools/public");
     const tools = mcpTools((server) => { registerDeveloperTools(server, agent); registerPublicTools(server, agent); });
     const call = async (name: string, input: Record<string, unknown>) => JSON.parse((await tools.call(name, input)).text);
-    const recorded = await call("chorus_record_branch", { taskUuid, repository: REPO, branch: "feat/a", pullRequestUrl: PR(1), status: "open" });
-    await call("chorus_record_branch", { ideaUuid, repository: "acme/api", branch: "feat/a" });
+    const branch = "docs/editor's-notes";
+    const recorded = await call("chorus_record_branch", { taskUuid, repository: REPO, branch, pullRequestUrl: PR(1), status: "open" });
+    const plain = await call("chorus_record_branch", { ideaUuid, repository: "acme/api", branch: "feat/DOCS_v2.0" });
+    const marked = { branch, branchNameWarning: expect.stringContaining("Do not paste it into a shell command") };
+    expect(plain).not.toHaveProperty("branchNameWarning");
     const status = { status: "open", source: "report", at: expect.any(String), by: { type: "agent", uuid: agent.actorUuid, name: "Builder" }, problem: "not_connected" };
-    expect(recorded).toMatchObject({ status });
-    expect((await call("chorus_get_idea", { ideaUuid })).repositories).toMatchObject([
-      { repo: REPO, branches: [{ uuid: recorded.uuid, status, tasks: [{ uuid: taskUuid }] }] }, { repo: "acme/api", branches: [{ tasks: [] }] },
+    expect(recorded).toMatchObject({ ...marked, status });
+    const idea = await call("chorus_get_idea", { ideaUuid });
+    expect(idea.repositories).toMatchObject([
+      { repo: REPO, branches: [{ uuid: recorded.uuid, ...marked, status, tasks: [{ uuid: taskUuid }] }] },
+      { repo: "acme/api", branches: [{ tasks: [] }] },
     ]);
-    expect((await call("chorus_get_task", { taskUuid })).branches).toMatchObject([{ uuid: recorded.uuid, status, repository: { repo: REPO } }]);
+    expect(idea.repositories[1].branches[0]).not.toHaveProperty("branchNameWarning");
+    expect((await call("chorus_get_task", { taskUuid })).branches).toMatchObject([{ uuid: recorded.uuid, ...marked, status, repository: { repo: REPO } }]);
+    const { activities } = await call("chorus_get_activity", { projectUuid: w.projectUuid });
+    const branchActivities = activities.filter(({ action }: { action: string }) => action === "branch_recorded");
+    expect(branchActivities.find(({ value }: { value: { repo: string } }) => value.repo === REPO).value).toMatchObject(marked);
+    expect(branchActivities.find(({ value }: { value: { repo: string } }) => value.repo === "acme/api").value).not.toHaveProperty("branchNameWarning");
     expect(await tools.call("chorus_record_branch", { taskUuid, repository: REPO, branch: "feat/b", status: "open" }))
       .toEqual({ isError: true, text: expect.stringMatching(/pullRequestUrl/) });
     await expect(tools.call("chorus_record_branch", { repository: REPO, branch: "feat/b" })).rejects.toThrow(/either taskUuid or ideaUuid/);
