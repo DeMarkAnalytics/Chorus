@@ -33,6 +33,10 @@ vi.mock("@/contexts/realtime-context", () => ({
   usePresenceSubscription: () => {},
 }));
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
+
 vi.mock("next/dynamic", () => ({
   default: (loader: () => Promise<unknown>) => {
     void loader;
@@ -207,6 +211,7 @@ describe("ResourceGraph — node search state + controls", () => {
   it("typing a deep query auto-expands ancestor hubs and shows current/total count (AC #1, #3)", async () => {
     const view = renderGraph();
     await waitFor(() => view.getByTestId("force-canvas"));
+    fireEvent.click(view.getByTestId("expand-idea-1"));
 
     // Collapsed by default: the deep matches are hidden under collapsed hubs.
     expect(visibleIds(view)).not.toContain("task-1");
@@ -256,6 +261,7 @@ describe("ResourceGraph — node search state + controls", () => {
   it("a zero-hit query shows the no-matches hint and disables stepping (AC #3)", async () => {
     const view = renderGraph();
     await waitFor(() => view.getByTestId("force-canvas"));
+    fireEvent.click(view.getByTestId("expand-idea-1"));
 
     await act(async () => {
       fireEvent.change(view.getByTestId("graph-search-input"), {
@@ -280,8 +286,9 @@ describe("ResourceGraph — node search state + controls", () => {
   it("clearing keeps search-expanded hubs open (sticky) and clears only the search visual state (Q3=a, AC #1, #2)", async () => {
     const view = renderGraph();
     await waitFor(() => view.getByTestId("force-canvas"));
+    fireEvent.click(view.getByTestId("expand-idea-1"));
 
-    // Nothing manually expanded: prop-1 + its tasks are hidden under idea-1.
+    // Closing the idea hides the proposal and its tasks.
     expect(visibleIds(view)).not.toContain("prop-1");
     expect(visibleIds(view)).not.toContain("task-1");
 
@@ -319,6 +326,7 @@ describe("ResourceGraph — node search state + controls", () => {
   it("a hub expanded by search can be manually collapsed after clearing (AC #3)", async () => {
     const view = renderGraph();
     await waitFor(() => view.getByTestId("force-canvas"));
+    fireEvent.click(view.getByTestId("expand-idea-1"));
 
     // Search auto-expands idea-1 → prop-1, then clear (sticky keeps them open).
     await act(async () => {

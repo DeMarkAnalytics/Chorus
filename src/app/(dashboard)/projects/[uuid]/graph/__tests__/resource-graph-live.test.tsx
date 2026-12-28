@@ -29,6 +29,9 @@ vi.mock("@/contexts/realtime-context", () => ({
   },
 }));
 
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
 // next/dynamic — return the resolved module's component synchronously so the
 // canvas mock renders inline (no Suspense/loading dance in the test).
 vi.mock("next/dynamic", () => ({
@@ -46,8 +49,13 @@ vi.mock("next/dynamic", () => ({
 function MockForceGraphCanvas({
   nodes,
   onNodeClick,
+  fitRequest,
+  selectedId,
+  chainOf,
 }: {
-  nodes: { id: string; status?: string }[];
+  nodes: { id: string; type: string; status?: string }[];
+  fitRequest: number;
+  chainOf?: (id: string) => Set<string>;
   links: unknown[];
   selectedId: string | null;
   onNodeClick: (id: string, type: string, onAffordance: boolean) => void;
@@ -56,10 +64,16 @@ function MockForceGraphCanvas({
     <div
       data-testid="force-canvas"
       data-node-count={nodes.length}
+      data-fit-request={fitRequest}
+      data-selected-chain={selectedId ? [...(chainOf?.(selectedId) ?? [])].sort().join(",") : ""}
+      data-selected-id={selectedId ?? ""}
       data-node-statuses={nodes
         .map((n) => `${n.id}:${n.status ?? ""}`)
         .join(",")}
     >
+      {nodes.map(({ id, type }) => (
+        <button key={id} type="button" data-testid={`card-${id}`} onClick={() => onNodeClick(id, type, false)} />
+      ))}
       {nodes.some((n) => n.id === "task-1") && (
         <button type="button" data-testid="open-task-1" onClick={() => onNodeClick("task-1", "task", false)} />
       )}
@@ -69,13 +83,21 @@ function MockForceGraphCanvas({
 
 // usePanelUrl: ResourceGraph uses it for Idea/Proposal panels; we don't
 // exercise panel opening here. Stub to stable no-ops.
-vi.mock("@/hooks/use-panel-url", () => ({
-  usePanelUrl: () => ({ selectedId: null, openPanel: vi.fn(), closePanel: vi.fn() }),
-}));
+vi.mock("@/hooks/use-panel-url", async () => {
+  const { useState } = await import("react");
+  return {
+    usePanelUrl() {
+      const [selectedId, setSelectedId] = useState<string | null>(null);
+      return { selectedId, openPanel: setSelectedId, closePanel: () => setSelectedId(null) };
+    },
+  };
+});
 
 vi.mock(
   "@/app/(dashboard)/projects/[uuid]/dashboard/panels/idea-detail-panel",
-  () => ({ IdeaDetailPanel: () => null }),
+  () => ({ IdeaDetailPanel: ({ onClose }: { onClose: () => void }) => (
+    <button data-testid="close-idea-panel" onClick={onClose}>Close</button>
+  ) }),
 );
 vi.mock(
   "@/app/(dashboard)/projects/[uuid]/tasks/task-detail-panel",
@@ -336,5 +358,82 @@ describe("ResourceGraph — live structural updates", () => {
     await waitFor(() => {
       expect(getByTestId("force-canvas").getAttribute("data-node-count")).toBe("1");
     });
+  });
+});
+
+describe("ResourceGraph — open by default and refit", () => {
+  const initial = {
+    nodes: [
+      ...PAYLOAD_BEFORE.nodes,
+      { uuid: "survey", type: "proposal", title: "Trail survey", sourceIdeaUuids: ["idea-1"] },
+      { uuid: "loose-brief", type: "document", title: "Trail notes" },
+    ],
+    edges: [],
+  };
+
+  it("shows an idea's proposal alongside a loose document and task on the first render", async () => {
+    vi.stubGlobal("fetch", mockFetchSequence([initial]));
+    const view = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
+    const canvas = await view.findByTestId("force-canvas");
+    expect(canvas.getAttribute("data-node-count")).toBe("4");
+    expect(view.getByTestId("card-survey")).toBeTruthy();
+
+    const action = view.getByTestId("graph-expand-toggle");
+    expect(action.getAttribute("aria-label")).toBe("graph.collapseAll");
+    fireEvent.click(action);
+    expect(view.queryByTestId("card-survey")).toBeNull();
+    expect(canvas.getAttribute("data-fit-request")).toBe("1");
+
+    fireEvent.click(action);
+    expect(view.getByTestId("card-survey")).toBeTruthy();
+    expect(canvas.getAttribute("data-fit-request")).toBe("2");
+  });
+
+  it("retains a user's closure without refitting on a live update", async () => {
+    const updated = {
+      ...initial,
+      nodes: [...initial.nodes, { uuid: "refine-survey", type: "task", title: "Refine survey", ideaUuid: "idea-1" }],
+    };
+    vi.stubGlobal("fetch", mockFetchSequence([initial, updated]));
+    const view = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
+    const canvas = await view.findByTestId("force-canvas");
+    fireEvent.click(view.getByTestId("graph-expand-toggle"));
+
+    await act(async () => { realtimeCallbacks.get("task")?.(); });
+    expect(view.queryByTestId("card-refine-survey")).toBeNull();
+    expect(canvas.getAttribute("data-fit-request")).toBe("1");
+
+    fireEvent.click(view.getByTestId("graph-expand-toggle"));
+    expect(view.getByTestId("card-refine-survey")).toBeTruthy();
+  });
+
+  it("keeps the selected proposal's two-source chain while the idea panel is open", async () => {
+    vi.stubGlobal("fetch", mockFetchSequence([{
+      ...initial,
+      nodes: [
+        ...initial.nodes.filter(({ uuid }) => uuid !== "survey"),
+        { uuid: "idea-2", type: "idea", title: "Second trail" },
+        { uuid: "survey", type: "proposal", title: "Trail survey", sourceIdeaUuids: ["idea-1", "idea-2"] },
+        { uuid: "sibling", type: "proposal", title: "Other route", sourceIdeaUuids: ["idea-1"] },
+      ],
+    }]));
+    const view = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
+    fireEvent.click(await view.findByTestId("card-survey"));
+    expect(view.getByTestId("close-idea-panel")).toBeTruthy();
+    expect(view.getByTestId("force-canvas").getAttribute("data-selected-id")).toBe("survey");
+    expect(view.getByTestId("force-canvas").getAttribute("data-selected-chain")).toBe("idea-1,idea-2,survey");
+
+    fireEvent.click(view.getByTestId("close-idea-panel"));
+    expect(view.getByTestId("force-canvas").getAttribute("data-selected-id")).toBe("");
+  });
+
+  it("opens the proposal itself when its source idea is missing", async () => {
+    vi.stubGlobal("fetch", mockFetchSequence([{
+      ...initial,
+      nodes: [...initial.nodes, { uuid: "orphan", type: "proposal", title: "Camp survey", sourceIdeaUuids: ["deleted"] }],
+    }]));
+    const view = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
+    fireEvent.click(await view.findByTestId("card-orphan"));
+    expect(push).toHaveBeenCalledWith(`/projects/${PROJECT}/proposals/orphan`);
   });
 });

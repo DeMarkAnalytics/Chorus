@@ -1,40 +1,7 @@
 "use client";
 
-// Project Resource Graph — the *rendering* layer (deterministic mind-map tree).
-//
-// This is the wave-2 replacement for the force-directed canvas. The data is a
-// rooted FOREST (root Ideas → Proposals → Tasks/Documents, plus Idea→Idea
-// lineage), so instead of a physics simulation we lay it out deterministically
-// with `computeTreeLayout` (d3-hierarchy, in `@/lib/resource-graph-tree-layout`)
-// and tween nodes to their exact coordinates. No d3-force, no reheat — that is
-// the whole point ("不跳动").
-//
-// What this layer owns (purely visual):
-//   - the deterministic horizontal tree layout (left → right; depth = derivation
-//     level; multiple root Ideas stack vertically), with manual pan/zoom.
-//   - a coordinate TWEEN: on every new layout, surviving nodes glide old→new
-//     over ~300ms ease-out; new nodes fade/scale in at their target; removed
-//     nodes fade out. (Tech Design D2.)
-//   - custom node painting (ported from the old force canvas): rounded card,
-//     type-colored chip + glyph, eyebrow type label, truncated title, +/−
-//     expand button with child count, selection ring, and the agent-presence
-//     ring (view = dashed / mutate = solid) reusing usePresence + getAgentColor.
-//   - SOLID directional elbow/bezier connectors for `derive`/`lineage` (toward
-//     the derived node); a DASHED low-opacity overlay for `depends` and
-//     multi-source proposal links that does NOT affect layout, raised to full
-//     opacity only when an endpoint is in the hovered/selected node's family.
-//   - hover/selection family-focus: the connected component of the focused node
-//     (over solid tree edges) stays opaque; everyone else dims.
-//
-// What it does NOT own (delegated up to ResourceGraph): data fetching, the
-// expand/collapse visible-set, the four side panels, the type filter, and the
-// SSE live-reconcile. It receives ready-to-render nodes/links + callbacks.
-//
-// SSR: this file is imported by the parent (resource-graph.tsx) via next/dynamic
-// with ssr:false (it touches the DOM canvas + ResizeObserver). The prop contract
-// (`nodes`, `links`, `selectedId`, `onNodeClick`) and the re-exported
-// `ForceNode`/`ForceLink` type names are preserved from the force era so no
-// other import breaks (Tech Design D5).
+// Paints the resolved graph layout, interpolates node positions during live
+// updates, and handles canvas pan, zoom, hit-testing and tooltips.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -83,12 +50,16 @@ import { NodeTooltip } from "./node-tooltip";
 export type ForceNode = TreeLayoutNode & {
   /** Per-node status string (idea badgeHint / proposal status / task status / document type). */
   status?: string;
+  draftCounts?: { tasks: number; documents: number };
 };
 export type ForceLink = TreeLayoutLink;
 
 interface MindMapCanvasProps {
   nodes: ForceNode[];
   links: ForceLink[];
+  layout?: ReturnType<typeof computeTreeLayout>;
+  chainOf?: (id: string) => Set<string>;
+  fitRequest?: number;
   /** UUID of the currently-selected node (keeps a ring while a panel is open). */
   selectedId: string | null;
   /**
@@ -245,7 +216,7 @@ export function resolveFocusAlpha(
 /**
  * The view transform that centers `pos` (a node's settled graph-space center)
  * in a viewport of `dims`, KEEPING the current `scale` (Tech Design D5 — center
- * without refitting). Same centering math `fitToView` uses; pure + exported so
+ * without refitting). Same centering math as the fit transform; pure + exported so
  * the camera move is unit-testable without a canvas.
  */
 export function centerTransformFor(
@@ -262,6 +233,7 @@ export function centerTransformFor(
 
 // Zoom bounds — shared by the wheel, pinch, and double-tap paths so all three
 // clamp scale identically (Tech Design D1/D3).
+const DEFAULT_DIMS = { width: 800, height: 600 };
 const SCALE_MIN = 0.2;
 const SCALE_MAX = 2.5;
 
@@ -302,10 +274,11 @@ export function pinchTransform(
     view: ViewTransform;
   },
   live: { midpoint: { x: number; y: number }; dist: number },
+  minScale = SCALE_MIN,
 ): ViewTransform {
   const nextScale = Math.min(
     SCALE_MAX,
-    Math.max(SCALE_MIN, start.view.scale * (live.dist / start.dist)),
+    Math.max(minScale, start.view.scale * (live.dist / start.dist)),
   );
   // Graph point under the START midpoint — kept under the LIVE midpoint so the
   // pan-follow is folded into the anchor math (no separate translation term).
@@ -460,6 +433,9 @@ const easeOutCubic = (p: number) => 1 - Math.pow(1 - p, 3);
 export function MindMapCanvas({
   nodes,
   links,
+  layout: sharedLayout,
+  chainOf,
+  fitRequest = 0,
   selectedId,
   onNodeClick,
   matchIds = null,
@@ -517,7 +493,8 @@ export function MindMapCanvas({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [dims, setDims] = useState({ width: 800, height: 600 });
+  const [measuredDims, setDims] = useState<{ width: number; height: number } | null>(null);
+  const dims = measuredDims ?? DEFAULT_DIMS;
 
   const [hoverId, setHoverId] = useState<string | null>(null);
 
@@ -546,8 +523,8 @@ export function MindMapCanvas({
   // --- Deterministic layout (Tech Design D1) --------------------------------
   // Pure: identical visible node/link sets + expand state → identical coords.
   const layout = useMemo(
-    () => computeTreeLayout(nodes, links),
-    [nodes, links],
+    () => sharedLayout ?? computeTreeLayout(nodes),
+    [nodes, sharedLayout],
   );
 
   const nodeById = useMemo(() => {
@@ -560,56 +537,15 @@ export function MindMapCanvas({
   // The title is already in the node payload, so no per-entity fetch is needed.
   const hoveredNode = hoverId ? nodeById.get(hoverId) ?? null : null;
 
-  // --- Directed tree-spine maps -------------------------------------------
-  // The layout resolves exactly one tree-spine parent per non-root node (idea
-  // → parent idea via lineage; proposal/document → owner; task → its first
-  // visible `depends` prerequisite, else its proposal). We reuse THAT map as
-  // the single source of truth — both for "is this link a solid spine edge?"
-  // (see isSpineEdge) and for hover/selection focus, which lights up the
-  // focused node's UPSTREAM (ancestor chain to the root) and DOWNSTREAM (its
-  // whole descendant subtree) and dims everything off that lineage path.
   const treeParentById = layout.treeParentById;
-  const treeChildrenOf = useMemo(() => {
-    const childrenOf = new Map<string, Set<string>>();
-    for (const n of nodes) childrenOf.set(n.id, new Set());
-    for (const [child, parent] of treeParentById) {
-      childrenOf.get(parent)?.add(child);
-    }
-    return childrenOf;
-  }, [nodes, treeParentById]);
-
-  // The focused node's LINEAGE: itself + every ancestor up to the root idea +
-  // every descendant. This is the node's up/down-stream along the derivation
-  // tree — its direct ancestors (proposal → source idea → parent ideas → root)
-  // and its full descendant subtree. Intentionally different from the graph's
-  // connected-component "family": a sibling/cousin branch is NOT on this node's
-  // lineage and stays dimmed. Returns null when nothing is focused (→ everyone
-  // opaque).
   const focusId = hoverId ?? selectedId;
   const focusLineage = useMemo(() => {
     if (!focusId || !nodeById.has(focusId)) return null;
-    const fam = new Set<string>([focusId]);
-    // Upstream: walk the parent chain to the root (fam membership guards cycles).
-    let cur: string | undefined = focusId;
-    while (cur !== undefined) {
-      const parent = treeParentById.get(cur);
-      if (parent === undefined || fam.has(parent)) break;
-      fam.add(parent);
-      cur = parent;
-    }
-    // Downstream: DFS over children.
-    const stack = [focusId];
-    while (stack.length) {
-      const c = stack.pop() as string;
-      for (const kid of treeChildrenOf.get(c) ?? []) {
-        if (!fam.has(kid)) {
-          fam.add(kid);
-          stack.push(kid);
-        }
-      }
-    }
-    return fam;
-  }, [focusId, nodeById, treeParentById, treeChildrenOf]);
+    return chainOf?.(focusId) ?? new Set([focusId]);
+  }, [focusId, nodeById, chainOf]);
+
+  const fit = useMemo(() => fitTransformFor(layout, dims), [layout, dims]);
+  const minScale = Math.min(SCALE_MIN, fit?.scale ?? SCALE_MIN);
 
   // --- Animation state (refs, not React state) ------------------------------
   // `animsRef` carries each node's tween record across frames. `renderedRef`
@@ -618,7 +554,7 @@ export function MindMapCanvas({
   const animsRef = useRef(new Map<string, NodeAnim>());
   const renderedRef = useRef(new Map<string, { x: number; y: number }>());
   const viewRef = useRef<ViewTransform>({ scale: 1, tx: 0, ty: 0 });
-  const fittedRef = useRef(false);
+  const lastFitRequest = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
 
   // Reconcile the tween map whenever the layout (target coords) changes:
@@ -684,27 +620,31 @@ export function MindMapCanvas({
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const apply = (w: number, h: number) =>
-      setDims({ width: Math.max(1, Math.floor(w)), height: Math.max(1, Math.floor(h)) });
+    const apply = (w: number, h: number) => {
+      if (w <= 0 || h <= 0) return;
+      const width = Math.floor(w);
+      const height = Math.floor(h);
+      setDims((previous) => previous?.width === width && previous.height === height
+        ? previous
+        : { width, height });
+
+    };
     const ro = new ResizeObserver((entries) => {
       const r = entries[0]?.contentRect;
       if (r) apply(r.width, r.height);
     });
     ro.observe(el);
-    apply(el.clientWidth, el.clientHeight);
+    apply(el.clientWidth || DEFAULT_DIMS.width, el.clientHeight || DEFAULT_DIMS.height);
     return () => ro.disconnect();
   }, []);
 
-  // --- One-time fit on first non-empty layout (Tech Design: no auto-refit) --
   useEffect(() => {
-    if (fittedRef.current) return;
-    if (layout.positions.size === 0) return;
-    if (dims.width <= 1 || dims.height <= 1) return;
-    fittedRef.current = true;
-    fitToView(layout, dims, viewRef);
+    if (!fit || !measuredDims || lastFitRequest.current === fitRequest) return;
+    lastFitRequest.current = fitRequest;
+    viewRef.current = fit;
     scheduleRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, dims]);
+  }, [fit, fitRequest, measuredDims]);
 
   // --- Render loop ----------------------------------------------------------
   // A single rAF-driven painter. Runs while any tween is in flight; otherwise
@@ -733,22 +673,26 @@ export function MindMapCanvas({
     // Advance every tween, write live centers into `rendered`, GC finished exits.
     let animating = false;
     for (const [id, anim] of anims) {
-      const elapsed = now - anim.start;
-      const p = TWEEN_MS <= 0 ? 1 : Math.min(1, elapsed / TWEEN_MS);
-      const e = easeOutCubic(p);
-      if (p < 1) animating = true;
-      if (anim.exit) {
-        // Stays put; fade handled in the painter via opacity below. GC at end.
-        rendered.set(id, { ...anim.from });
-        if (p >= 1) {
+      if (anim.start === -Infinity) continue;
+      const p = Math.min(1, (now - anim.start) / TWEEN_MS);
+      if (p >= 1) {
+        if (anim.exit) {
           anims.delete(id);
           rendered.delete(id);
+        } else {
+          anim.start = -Infinity;
+          anim.enter = false;
+          rendered.set(id, anim.to);
         }
       } else {
-        rendered.set(id, {
-          x: anim.from.x + (anim.to.x - anim.from.x) * e,
-          y: anim.from.y + (anim.to.y - anim.from.y) * e,
-        });
+        animating = true;
+        if (!anim.exit && !anim.enter) {
+          const e = easeOutCubic(p);
+          rendered.set(id, {
+            x: anim.from.x + (anim.to.x - anim.from.x) * e,
+            y: anim.from.y + (anim.to.y - anim.from.y) * e,
+          });
+        }
       }
     }
 
@@ -765,9 +709,18 @@ export function MindMapCanvas({
     // in graph space.
     ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.tx, dpr * view.ty);
 
+    const viewport = {
+      left: -view.tx / view.scale,
+      right: (width - view.tx) / view.scale,
+      top: -view.ty / view.scale,
+      bottom: (height - view.ty) / view.scale,
+    };
+
     // 1) Links first (under the cards).
     paintLinks(ctx, {
       links,
+      viewport,
+      viewScale: view.scale,
       treeParentById,
       rendered,
       anims,
@@ -779,7 +732,7 @@ export function MindMapCanvas({
     // 2) Node cards.
     for (const [id, anim] of anims) {
       const center = rendered.get(id);
-      if (!center) continue;
+      if (!center || !intersectsViewport(center, center, viewport)) continue;
       const elapsed = now - anim.start;
       const p = TWEEN_MS <= 0 ? 1 : Math.min(1, elapsed / TWEEN_MS);
       const e = easeOutCubic(p);
@@ -794,6 +747,7 @@ export function MindMapCanvas({
       }
       paintNode(ctx, anim.node, center, {
         surface,
+        simplified: view.scale < 0.4,
         opacity,
         scale,
         hoverId,
@@ -812,23 +766,16 @@ export function MindMapCanvas({
     }
 
     const nextActiveAnchors: GraphActiveIndicatorAnchor[] = [];
-    for (const [id, anim] of anims) {
-      if (anim.exit || anim.node.type !== "idea") continue;
-      if ((activeSessionsByIdea.get(id)?.length ?? 0) === 0) continue;
+    for (const [id, sessions] of activeSessionsByIdea) {
+      const anim = anims.get(id);
       const center = rendered.get(id);
-      if (!center) continue;
-      const geometry = graphActiveIndicatorGeometry(center, view);
-      nextActiveAnchors.push({
-        ideaUuid: id,
-        x: geometry.x,
-        y: geometry.y,
-        scale: geometry.scale,
-      });
+      if (!sessions.length || !anim || anim.exit || !center ||
+          !intersectsViewport(center, center, viewport)) continue;
+      const { x, y, scale } = graphActiveIndicatorGeometry(center, view);
+      nextActiveAnchors.push({ ideaUuid: id, x, y, scale });
     }
     setActiveIndicatorAnchors((previous) =>
-      sameActiveAnchors(previous, nextActiveAnchors)
-        ? previous
-        : nextActiveAnchors,
+      sameActiveAnchors(previous, nextActiveAnchors) ? previous : nextActiveAnchors,
     );
 
     // 3) Hover-tooltip anchor (Tech Design D2). Compute the hovered card's
@@ -926,19 +873,25 @@ export function MindMapCanvas({
   // mid-tween rendered center, so we don't chase a moving target while an
   // auto-expand tween is in flight. Keeps the current scale (no refit) and
   // schedules a repaint. Reads layout.positions (the tween target), matching
-  // fitToView's source of truth.
+  // the fit transform's source of truth.
+  const centeredNode = useRef<string | null>(null);
   useEffect(() => {
-    if (!centerNodeId) return;
+    if (!centerNodeId) {
+      centeredNode.current = null;
+      return;
+    }
+    if (centeredNode.current === centerNodeId) return;
     if (dims.width <= 1 || dims.height <= 1) return;
     const pos = layout.positions.get(centerNodeId);
-    if (!pos) return; // not laid out (yet) — a later center signal will catch it
+    if (!pos || !measuredDims) return;
+    centeredNode.current = centerNodeId; // not laid out (yet) — a later center signal will catch it
     viewRef.current = centerTransformFor(
       pos,
       dims,
       viewRef.current.scale,
     );
     scheduleRender();
-  }, [centerNodeId, layout, dims, scheduleRender]);
+  }, [centerNodeId, layout, dims, measuredDims, scheduleRender]);
 
   useEffect(() => {
     return () => {
@@ -1098,7 +1051,7 @@ export function MindMapCanvas({
       if (pinch) {
         const geo = twoPointerGeometry();
         if (geo) {
-          viewRef.current = pinchTransform(pinch, geo);
+          viewRef.current = pinchTransform(pinch, geo, minScale);
           scheduleRender();
         }
         return;
@@ -1125,7 +1078,7 @@ export function MindMapCanvas({
       const nextHover = hit ? hit.id : null;
       setHoverId((prev) => (prev === nextHover ? prev : nextHover));
     },
-    [hitTest, screenToGraph, scheduleRender, twoPointerGeometry],
+    [hitTest, screenToGraph, scheduleRender, twoPointerGeometry, minScale],
   );
 
   // Zoom in centered on a tapped screen point (double-tap, D2). Reuses the
@@ -1136,7 +1089,7 @@ export function MindMapCanvas({
       const fit = fitTransformFor(layout, dims);
       const target = Math.min(
         SCALE_MAX,
-        (fit?.scale ?? v.scale) * DOUBLE_TAP_ZOOM_FACTOR,
+        Math.max(0.4, (fit?.scale ?? v.scale) * DOUBLE_TAP_ZOOM_FACTOR),
       );
       const gx = (sx - v.tx) / v.scale;
       const gy = (sy - v.ty) / v.scale;
@@ -1209,7 +1162,7 @@ export function MindMapCanvas({
       // +/- button hit-test: the right BTN_W strip of the card, same geometry
       // the painter uses (mirrors the old screen2GraphCoords affordance check).
       let onAff = false;
-      if (hit.hasAffordance) {
+      if (hit.hasAffordance && viewRef.current.scale >= 0.4) {
         const center = renderedRef.current.get(hit.id);
         if (center) {
           const right = center.x + CARD_W / 2;
@@ -1268,7 +1221,7 @@ export function MindMapCanvas({
       const v = viewRef.current;
       const nextScale = Math.min(
         SCALE_MAX,
-        Math.max(SCALE_MIN, v.scale * scaleFactor),
+        Math.max(minScale, v.scale * scaleFactor),
       );
       const gx = (sx - v.tx) / v.scale;
       const gy = (sy - v.ty) / v.scale;
@@ -1279,7 +1232,7 @@ export function MindMapCanvas({
       };
       scheduleRender();
     },
-    [scheduleRender],
+    [minScale, scheduleRender],
   );
   // Keep a live ref to zoomAround so the native (non-React) wheel listener below
   // can call the latest closure without re-attaching on every render.
@@ -1357,6 +1310,9 @@ export function MindMapCanvas({
       {hoveredNode && tooltipAnchor && (
         <NodeTooltip
           title={hoveredNode.title}
+          accessibleLabel={hoveredNode.draftCounts && (hoveredNode.draftCounts.tasks || hoveredNode.draftCounts.documents)
+            ? `${hoveredNode.title} — ${t("graph.draftCounts", hoveredNode.draftCounts)}`
+            : undefined}
           x={tooltipAnchor.x}
           y={tooltipAnchor.y}
         />
@@ -1479,6 +1435,7 @@ interface PaintNodeOpts {
     node: ForceNode,
   ) => { bg: string; fg: string; label: string } | null;
   activeSessionCount: number;
+  simplified: boolean;
 }
 
 function paintNode(
@@ -1534,6 +1491,18 @@ function paintNode(
 
   const left = center.x - CARD_W / 2;
   const top = center.y - CARD_H / 2;
+
+  if (opts.simplified) {
+    ctx.fillStyle = color;
+    ctx.fillRect(left, top, CARD_W, CARD_H);
+    if (isSelected || isCurrentMatch) {
+      ctx.strokeStyle = isCurrentMatch ? CURRENT_MATCH_RING_COLOR : surface.title;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(left, top, CARD_W, CARD_H);
+    }
+    ctx.restore();
+    return;
+  }
 
   // Presence ring (view = dashed, mutate = solid) — same convention as
   // PresenceIndicator. Painted first so the card sits on top of its glow.
@@ -1730,7 +1699,9 @@ function paintNode(
   ctx.fillStyle = surface.title;
   ctx.font = "500 12px ui-sans-serif, system-ui";
   ctx.textAlign = "left";
-  ctx.fillText(truncate(ctx, node.title, textW - 4), textX, center.y + 7);
+  const draftWidth = paintDraftCounts(ctx, node.draftCounts, contentRight, center.y + 3, isDark, surface.title);
+  ctx.font = "500 12px ui-sans-serif, system-ui";
+  ctx.fillText(truncate(ctx, node.title, textW - draftWidth - 4), textX, center.y + 7);
 
   // Expand/collapse button — a dedicated, easy-to-hit control on the right.
   if (hasBtn) {
@@ -1776,98 +1747,114 @@ function paintNode(
   ctx.restore();
 }
 
+function paintDraftCounts(
+  ctx: CanvasRenderingContext2D,
+  counts: ForceNode["draftCounts"],
+  right: number,
+  centerY: number,
+  dark: boolean,
+  textColor: string,
+) {
+  if (!counts || (!counts.tasks && !counts.documents)) return 0;
+  const values = [
+    { type: "task" as const, text: String(counts.tasks), count: counts.tasks },
+    { type: "document" as const, text: String(counts.documents), count: counts.documents },
+  ].filter(({ count }) => count > 0);
+
+  ctx.save();
+  ctx.font = "600 9px ui-sans-serif, system-ui";
+  const width = values.reduce((total, { text }) => total + 14 + ctx.measureText(text).width, 4);
+  const left = right - width;
+  ctx.strokeStyle = dark ? "#A29A90" : "#8D8680";
+  ctx.lineWidth = 0.8;
+  ctx.setLineDash([2, 2]);
+  roundRect(ctx, left, centerY - 6.5, width, 13, 4);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  let x = left + 3;
+  for (const { type, text } of values) {
+    const color = (dark ? TYPE_COLOR_DARK : TYPE_COLOR)[type];
+    paintLucideIcon(ctx, TYPE_ICON_PATHS[type], x - 5, centerY - 10, 20, color);
+    ctx.fillStyle = textColor;
+    ctx.fillText(text, x + 9, centerY + 0.5);
+    x += 14 + ctx.measureText(text).width;
+  }
+  ctx.restore();
+  return width + 4;
+}
+
+type Point = { x: number; y: number };
+type Viewport = { left: number; right: number; top: number; bottom: number };
+
+function intersectsViewport(a: Point, b: Point, viewport: Viewport) {
+  // Padding also covers the furthest edge of a card's presence indicator.
+  return Math.max(a.x, b.x) + CARD_W / 2 + 48 >= viewport.left
+    && Math.min(a.x, b.x) - CARD_W / 2 - 48 <= viewport.right
+    && Math.max(a.y, b.y) + CARD_H / 2 + 20 >= viewport.top
+    && Math.min(a.y, b.y) - CARD_H / 2 - 20 <= viewport.bottom;
+}
+
+function cardBorder(from: Point, toward: Point): Point {
+  const dx = toward.x - from.x;
+  const dy = toward.y - from.y;
+  const step = 1 / Math.max(Math.abs(dx) / (CARD_W / 2), Math.abs(dy) / (CARD_H / 2));
+  return { x: from.x + dx * step, y: from.y + dy * step };
+}
+
 interface PaintLinksOpts {
   links: readonly ForceLink[];
-  /** Layout's resolved tree-spine parent per child id (single source of truth). */
-  treeParentById: Map<string, string>;
-  rendered: Map<string, { x: number; y: number }>;
+  treeParentById: ReadonlyMap<string, string>;
+  rendered: Map<string, Point>;
   anims: Map<string, NodeAnim>;
   hoverId: string | null;
   selectedId: string | null;
   focusLineage: Set<string> | null;
+  viewport: Viewport;
+  viewScale: number;
 }
 
 function paintLinks(ctx: CanvasRenderingContext2D, opts: PaintLinksOpts) {
-  const { links, treeParentById, rendered, anims, hoverId, selectedId, focusLineage } =
-    opts;
+  const { links, treeParentById, rendered, anims, hoverId, selectedId, focusLineage, viewport, viewScale } = opts;
   const focusId = hoverId ?? selectedId;
+  const minWidth = 1 / viewScale;
+  const originColor = document.documentElement.classList.contains("dark") ? EDGE_COLOR.derive : "#B0A48E";
 
-  // An edge `source -> target` is a SOLID tree-spine connector iff it is the
-  // very edge the layout used to position `target` — i.e.
-  // treeParentById.get(target) === source. This covers lineage (idea→idea),
-  // derive (idea→proposal, proposal→doc/root-task), AND the `depends` edge that
-  // nested a dependent task under its prerequisite (so the task DAG draws as an
-  // ordinary left→right chain, not a dashed overlay). Everything else — a
-  // multi-source proposal's secondary derive edge, or a multi-prerequisite
-  // task's secondary `depends` edge — is a non-spine cross-link drawn in Pass 2.
-  const isSpine = (l: ForceLink) => treeParentById.get(l.target) === l.source;
+  for (const { source, target, kind } of links) {
+    const a = rendered.get(source);
+    const b = rendered.get(target);
+    if (!a || !b || !intersectsViewport(a, b, viewport)) continue;
+    if (anims.get(source)?.exit || anims.get(target)?.exit) continue;
 
-  // Two passes so non-spine cross-links sit visually above the solid spine when
-  // both share an endpoint.
-  // Pass 1: solid spine connectors. Direction source → target (toward the
-  // derived/child/dependent node). Right-angle-ish bezier elbow + arrowhead.
-  for (const l of links) {
-    if (!isSpine(l)) continue;
-    const a = rendered.get(l.source);
-    const b = rendered.get(l.target);
-    if (!a || !b) continue;
-    // Skip a connector whose endpoint is mid-exit (the card is fading out).
-    if (anims.get(l.source)?.exit || anims.get(l.target)?.exit) continue;
-
-    // A spine connector is "in focus" when it lies on the focused node's
-    // lineage path — i.e. BOTH endpoints are in the lineage set (an ancestor→
-    // descendant edge). A spine edge into a dimmed sibling/cousin branch has
-    // only one endpoint in the lineage and stays dimmed.
-    const inFocus = !focusId || isOnLineage(focusLineage, l);
-    const base = EDGE_COLOR[l.kind];
+    const dashed = kind === "depends" && treeParentById.get(target) !== source;
     ctx.save();
-    ctx.strokeStyle = inFocus ? base : hexWithAlpha(base, 0.35);
-    ctx.lineWidth =
-      focusId && (l.source === focusId || l.target === focusId) ? 2.4 : 1.5;
-    drawElbow(ctx, a, b);
-    ctx.stroke();
-    // Arrowhead toward the derived node (target).
-    drawArrowHead(ctx, a, b, ctx.strokeStyle as string);
+    if (dashed) {
+      const strong = source === hoverId || target === hoverId || source === selectedId || target === selectedId;
+      ctx.strokeStyle = strong ? EDGE_COLOR.depends : hexWithAlpha(EDGE_COLOR.depends, 0.6);
+      ctx.lineWidth = Math.max(minWidth, strong ? 2 : 1.5);
+      ctx.setLineDash([6, 5]);
+      if (a.x !== b.x || a.y !== b.y) {
+        const start = cardBorder(a, b);
+        const end = cardBorder(b, a);
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.stroke();
+        drawArrowHead(ctx, a, end, ctx.strokeStyle as string);
+      }
+    } else {
+      const base = kind === "derive" ? originColor : EDGE_COLOR[kind];
+      const inFocus = !focusLineage || (focusLineage.has(source) && focusLineage.has(target));
+      ctx.strokeStyle = inFocus ? base : hexWithAlpha(base, 0.35);
+      ctx.lineWidth = Math.max(minWidth, focusId && (source === focusId || target === focusId) ? 2.4 : 1.5);
+      drawElbow(ctx, a, b);
+      ctx.stroke();
+      const tip = { x: b.x - CARD_W / 2, y: b.y };
+      drawArrowHead(ctx, { x: (a.x + b.x) / 2, y: tip.y }, tip, ctx.strokeStyle as string);
+    }
     ctx.restore();
   }
-
-  // Pass 2: dashed low-opacity overlay — non-spine cross-links only. A
-  // multi-source proposal's secondary source→proposal `derive` edge and a
-  // task's secondary `depends` prerequisites land here. Does NOT affect layout.
-  // Quiet by default; raised to full opacity only when an endpoint is the
-  // focused node or anywhere on its lineage.
-  for (const l of links) {
-    if (isSpine(l)) continue;
-    const a = rendered.get(l.source);
-    const b = rendered.get(l.target);
-    if (!a || !b) continue;
-    if (anims.get(l.source)?.exit || anims.get(l.target)?.exit) continue;
-
-    const emphasized =
-      !!focusId &&
-      (l.source === focusId ||
-        l.target === focusId ||
-        (focusLineage != null &&
-          (focusLineage.has(l.source) || focusLineage.has(l.target))));
-    const base = EDGE_COLOR[l.kind] ?? "#E8833A";
-    ctx.save();
-    ctx.setLineDash([6, 5]);
-    ctx.lineWidth = emphasized ? 2 : 1.2;
-    ctx.strokeStyle = emphasized ? base : hexWithAlpha(base, 0.18);
-    drawCurve(ctx, a, b);
-    ctx.stroke();
-    if (emphasized) drawArrowHead(ctx, a, b, base);
-    ctx.restore();
-  }
-}
-
-// A spine edge lies ON the focused node's lineage path iff BOTH endpoints are in
-// the lineage set (a parent→child edge along the ancestor chain or within the
-// descendant subtree). An edge with only one endpoint in the lineage leads into
-// a dimmed sibling/cousin branch and is not highlighted.
-function isOnLineage(focusLineage: Set<string> | null, l: ForceLink): boolean {
-  if (!focusLineage) return false;
-  return focusLineage.has(l.source) && focusLineage.has(l.target);
 }
 
 // ============================================================================
@@ -1924,28 +1911,13 @@ function paintLucideIcon(
 
 // Dashed overlay connector: a center-to-center quadratic curve, bowed so it
 // reads as separate from the straight tree elbows.
-function drawCurve(
-  ctx: CanvasRenderingContext2D,
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-) {
-  const cx = (a.x + b.x) / 2;
-  const cy = (a.y + b.y) / 2 - Math.min(40, Math.abs(b.x - a.x) * 0.15);
-  ctx.beginPath();
-  ctx.moveTo(a.x, a.y);
-  ctx.quadraticCurveTo(cx, cy, b.x, b.y);
-}
-
-// Arrowhead pointing toward the derived/target node. For solid tree edges the
-// tip lands on the target card's left edge; for dashed overlays, near the
-// target center. Angle is taken from the incoming segment.
 function drawArrowHead(
   ctx: CanvasRenderingContext2D,
   a: { x: number; y: number },
   b: { x: number; y: number },
   color: string,
 ) {
-  const tipX = b.x - CARD_W / 2;
+  const tipX = b.x;
   const tipY = b.y;
   const angle = Math.atan2(tipY - a.y, tipX - a.x);
   const len = 6;
@@ -2029,8 +2001,7 @@ function hasActivePresence(
  * The view transform that frames the WHOLE tree in `dims` (the one-time
  * first-load fit, and the double-tap reset target). Pure — returns the
  * transform or null when the layout is empty — so the double-tap toggle can
- * read the fit transform without mutating the view. `fitToView` writes it into
- * the ref for the first-load fit path.
+ * read the fit transform without mutating the view.
  */
 export function fitTransformFor(
   layout: ReturnType<typeof computeTreeLayout>,
@@ -2047,18 +2018,13 @@ export function fitTransformFor(
     if (pos.y + CARD_H / 2 > maxY) maxY = pos.y + CARD_H / 2;
   }
   if (!Number.isFinite(minX)) return null;
-  const margin = 60;
+  const margin = Math.min(60, dims.width / 4, dims.height / 4);
   const contentW = maxX - minX || 1;
   const contentH = maxY - minY || 1;
   const scale = Math.min(
     2,
-    Math.max(
-      0.2,
-      Math.min(
-        (dims.width - margin * 2) / contentW,
-        (dims.height - margin * 2) / contentH,
-      ),
-    ),
+    (dims.width - margin * 2) / contentW,
+    (dims.height - margin * 2) / contentH,
   );
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
@@ -2067,13 +2033,4 @@ export function fitTransformFor(
     tx: dims.width / 2 - cx * scale,
     ty: dims.height / 2 - cy * scale,
   };
-}
-
-function fitToView(
-  layout: ReturnType<typeof computeTreeLayout>,
-  dims: { width: number; height: number },
-  viewRef: React.MutableRefObject<ViewTransform>,
-) {
-  const next = fitTransformFor(layout, dims);
-  if (next) viewRef.current = next;
 }

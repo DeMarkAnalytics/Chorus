@@ -3067,6 +3067,7 @@
     }
   },
   "graph": {
+    "draftCounts": "{tasks} 个任务草稿，{documents} 个文档草稿",
     "title": "图谱",
     "subtitle": "本项目想法、提案、任务与文档的思维导图。",
     "emptyTitle": "暂时没有可绘制的内容",

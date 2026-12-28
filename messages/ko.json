@@ -3067,6 +3067,7 @@
     }
   },
   "graph": {
+    "draftCounts": "초안 작업 {tasks}개, 문서 {documents}개",
     "title": "그래프",
     "subtitle": "이 프로젝트의 아이디어, 제안, 작업, 문서를 마인드맵으로 표현합니다.",
     "emptyTitle": "아직 그래프로 표시할 항목이 없습니다",

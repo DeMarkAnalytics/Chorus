@@ -22,9 +22,11 @@
 import { describe, it, expect } from "vitest";
 import {
   computeSearchMatches,
-  expandAncestorsForMatches,
+  expandAncestorsForMatches as findClosedAncestors,
   orderMatchIdsByOutline,
 } from "../resource-graph-search";
+import { buildResourceGraphChains } from "../resource-graph-chains";
+import { computeVisibleSet } from "../resource-graph-visible-set";
 import { computeTreeLayout } from "../resource-graph-tree-layout";
 import type {
   ResourceGraphResult,
@@ -32,7 +34,6 @@ import type {
 } from "@/services/resource-graph.service";
 import type {
   TreeLayoutNode,
-  TreeLayoutLink,
 } from "../resource-graph-tree-layout";
 
 // --- Fixture ----------------------------------------------------------------
@@ -142,6 +143,14 @@ describe("computeSearchMatches", () => {
   });
 });
 
+function expandAncestorsForMatches(graph: ResourceGraphResult, ids: Set<string>) {
+  return findClosedAncestors(
+    buildResourceGraphChains(graph), ids,
+    new Set(graph.nodes.filter(({ type }) => type === "idea").map(({ uuid }) => uuid)),
+    new Set(graph.nodes.filter(({ type }) => type === "proposal").map(({ uuid }) => uuid)),
+  );
+}
+
 describe("expandAncestorsForMatches", () => {
   it("resolves a deep task: proposal expanded + its source idea expanded", () => {
     const g = buildGraph();
@@ -212,6 +221,21 @@ describe("expandAncestorsForMatches", () => {
     expect([...r.ideaUuids]).toEqual(["idea-local"]); // not idea-foreign
   });
 
+  it("opens a linked task's closed idea and keeps an alternate source open", () => {
+    const graph = buildResourceGraphChains({
+      nodes: [
+        { uuid: "north", type: "idea", title: "North trail", status: "open" },
+        { uuid: "south", type: "idea", title: "South trail", status: "open" },
+        { uuid: "proposal", type: "proposal", title: "Survey", status: "draft", sourceIdeaUuids: ["north", "south"] },
+        { uuid: "task", type: "task", title: "Scout", status: "open", ideaUuid: "south" },
+      ],
+      edges: [],
+    });
+    const closedProposals = new Set<string>();
+    expect(findClosedAncestors(graph, new Set(["proposal"]), new Set(["north"]), closedProposals).ideaUuids.size).toBe(0);
+    expect(findClosedAncestors(graph, new Set(["task"]), new Set(["south"]), closedProposals).ideaUuids).toEqual(new Set(["south"]));
+  });
+
   it("handles the empty match set", () => {
     const g = buildGraph();
     const r = expandAncestorsForMatches(g, new Set());
@@ -224,26 +248,12 @@ describe("orderMatchIdsByOutline", () => {
   // Build the same fully-expanded forest the layout sees, then assert the helper
   // returns matches in the REAL pre-order DFS order computeTreeLayout produces.
   function buildLayout() {
-    const g = buildGraph();
-    const nodes: TreeLayoutNode[] = g.nodes.map((n: ResourceGraphNode) => ({
-      id: n.uuid,
-      type: n.type,
-      title: n.title,
-      // ownerId mirrors the renderer: proposal → first source idea,
-      // task/doc → its proposal (when project-local).
-      ownerId:
-        n.type === "proposal"
-          ? (n.sourceIdeaUuids ?? [])[0]
-          : n.type === "task" || n.type === "document"
-            ? n.proposalUuid ?? undefined
-            : undefined,
+    const chains = buildResourceGraphChains(buildGraph());
+    const { parentById } = computeVisibleSet(chains, new Set(), new Set());
+    const nodes: TreeLayoutNode[] = chains.nodes.map(({ uuid, type, title }) => ({
+      id: uuid, type, title, parentId: parentById.get(uuid),
     }));
-    const links: TreeLayoutLink[] = g.edges.map((e) => ({
-      source: e.from,
-      target: e.to,
-      kind: e.kind,
-    }));
-    return computeTreeLayout(nodes, links);
+    return computeTreeLayout(nodes);
   }
 
   it("returns matches in pre-order outline order, not Set insertion order", () => {

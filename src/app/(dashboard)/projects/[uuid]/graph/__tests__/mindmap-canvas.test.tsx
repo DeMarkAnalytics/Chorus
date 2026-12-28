@@ -22,6 +22,8 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, fireEvent, act, waitFor, screen } from "@testing-library/react";
+import { buildResourceGraphChains } from "@/lib/resource-graph-chains";
+import { computeTreeLayout } from "@/lib/resource-graph-tree-layout";
 import type { AgentPresenceValue, ActiveIdeaSession } from "@/contexts/agent-presence-context";
 
 // usePresence: the canvas calls getPresence per node; stub to an empty array so
@@ -57,15 +59,18 @@ class StubResizeObserver {
   disconnect() {}
 }
 
+const paintedAlpha = new Map<string, number>();
+
 function stubCanvas2D(): CanvasRenderingContext2D {
   // Every method the painter calls — record nothing, return reasonable values
   // for the few reads (measureText). We don't assert on context method calls
   // because the painter's exact paint order is not the contract under test.
+  const alphaStack: number[] = [];
   const ctx = {
     setTransform: () => {},
     fillRect: () => {},
-    save: () => {},
-    restore: () => {},
+    save: () => { alphaStack.push(ctx.globalAlpha); },
+    restore: () => { ctx.globalAlpha = alphaStack.pop() ?? 1; },
     translate: () => {},
     scale: () => {},
     rotate: () => {},
@@ -81,7 +86,7 @@ function stubCanvas2D(): CanvasRenderingContext2D {
       void _args;
     },
     arc: () => {},
-    fillText: () => {},
+    fillText: (text: string) => { paintedAlpha.set(text, ctx.globalAlpha); },
     measureText: (text: string) => ({ width: text.length * 6 }) as TextMetrics,
     setLineDash: () => {},
     clearRect: () => {},
@@ -103,6 +108,7 @@ function stubCanvas2D(): CanvasRenderingContext2D {
 
 beforeEach(() => {
   tCalls.length = 0;
+  paintedAlpha.clear();
   vi.restoreAllMocks();
   agentPresence.value = null;
 
@@ -138,6 +144,7 @@ beforeEach(() => {
 });
 
 import {
+  fitTransformFor,
   graphActiveIndicatorGeometry,
   MindMapCanvas,
   type ForceNode,
@@ -411,4 +418,59 @@ describe("MindMapCanvas — daemon activity indicator", () => {
       ).toBeNull();
     });
   });
+});
+
+it("lights both origins on hover and selection and dims the sibling proposal", async () => {
+  const graph = buildResourceGraphChains({
+    nodes: [
+      { uuid: "ridge", type: "idea", title: "Ridge", status: "open" },
+      { uuid: "lake", type: "idea", title: "Lake", status: "open" },
+      { uuid: "survey", type: "proposal", title: "Survey", status: "draft", sourceIdeaUuids: ["ridge", "lake"] },
+      { uuid: "notes", type: "proposal", title: "Notes", status: "draft", sourceIdeaUuids: ["ridge"] },
+    ],
+    edges: [],
+  });
+  const parents = graph.parentById(new Set());
+  const nodes = graph.nodes.map(({ uuid, title, type }) => ({
+    id: uuid, title, type, parentId: parents.get(uuid),
+  }));
+  const layout = computeTreeLayout(nodes);
+  const props = { nodes, layout, links: [], chainOf: graph.chainOf, onNodeClick: vi.fn() };
+  const view = render(<MindMapCanvas {...props} selectedId={null} />);
+  await waitFor(() => expect(paintedAlpha.get("Notes")).toBe(1));
+
+  const canvas = view.container.querySelector("canvas")!;
+  const position = layout.positions.get("survey")!;
+  const transform = fitTransformFor(layout, { width: 800, height: 600 })!;
+  fireEvent.pointerMove(canvas, {
+    pointerType: "mouse",
+    clientX: position.x * transform.scale + transform.tx,
+    clientY: position.y * transform.scale + transform.ty,
+  });
+  const expectChain = () => {
+    expect(paintedAlpha.get("Ridge")).toBe(1);
+    expect(paintedAlpha.get("Lake")).toBe(1);
+    expect(paintedAlpha.get("Survey")).toBe(1);
+    expect(paintedAlpha.get("Notes")).toBeLessThan(0.2);
+  };
+  await waitFor(expectChain);
+  fireEvent.pointerLeave(canvas);
+  view.rerender(<MindMapCanvas {...props} selectedId="survey" />);
+  await waitFor(expectChain);
+});
+
+it("fits every card even when the view requires a scale below 20 percent", () => {
+  const nodes: ForceNode[] = Array.from({ length: 600 }, (_, index) => ({
+    id: String(index), type: "task", title: "Survey point",
+  }));
+  const layout = computeTreeLayout(nodes);
+  const dims = { width: 390, height: 600 };
+  const view = fitTransformFor(layout, dims)!;
+  expect(view.scale).toBeLessThan(0.2);
+  for (const { x, y } of layout.positions.values()) {
+    expect((x - 100) * view.scale + view.tx).toBeGreaterThanOrEqual(0);
+    expect((x + 100) * view.scale + view.tx).toBeLessThanOrEqual(dims.width);
+    expect((y - 23) * view.scale + view.ty).toBeGreaterThanOrEqual(0);
+    expect((y + 23) * view.scale + view.ty).toBeLessThanOrEqual(dims.height);
+  }
 });
