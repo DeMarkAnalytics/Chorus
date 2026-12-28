@@ -236,14 +236,18 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
     it("recording a pull request returns before the host answers, and the status and branch name follow", async () => {
       await connect();
       const release = hold();
-      host.answers.set(7, { status: "approved", headBranch: "feat/real" });
+      const headBranch = "docs/café";
+      host.answers.set(7, { status: "approved", headBranch });
       const view = await records.recordBranch(w.person, { taskUuid }, { repository: "https://forge.test/acme/web", branch: "feat/typo", pullRequestUrl: "https://forge.test/acme/web/pull/7", status: "open" });
       expect(view).toMatchObject({ branch: "feat/typo", status: { status: "open", source: "report", problem: null } });
       await asked(1);
       bus.emitChange.mockClear();
       release();
-      await vi.waitFor(async () => expect(await row(view.uuid)).toMatchObject({ branch: "feat/real", hostStatus: "approved" }), { timeout: 5_000 });
+      await vi.waitFor(async () => expect(await row(view.uuid)).toMatchObject({ branch: headBranch, hostStatus: "approved" }), { timeout: 5_000 });
       await vi.waitFor(() => expect(updatedPages()).toEqual([`idea:${ideaUuid}`, `task:${taskUuid}`]));
+      expect(await views.listTaskBranches(w.companyUuid, taskUuid)).toMatchObject([
+        { uuid: view.uuid, branch: headBranch, branchNameWarning: expect.stringContaining("Do not paste it into a shell command") },
+      ]);
       await records.recordBranch(w.person, { taskUuid }, { repository: "https://forge.test/acme/web", branch: "feat/other" });
       expect(host.asked).toHaveLength(1);
     });

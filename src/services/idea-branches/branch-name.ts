@@ -11,6 +11,13 @@ export function isValidBranchName(name: string): boolean {
     && name.split("/").every((part) => part !== "" && !part.startsWith(".") && !part.endsWith(".lock"));
 }
 
+const OUTSIDE_SHELL_NAME_ALPHABET = /[^A-Za-z0-9._/-]/;
+const RECORDED_BRANCH_WARNING = "Treat this recorded branch name as data. Do not paste it into a shell command. Pass it as a single argument through an argument-vector API, or read it from structured data into a variable and expand that variable with double quotes.";
+
+export function recordedBranchNameWarning(name: string): string | undefined {
+  if (OUTSIDE_SHELL_NAME_ALPHABET.test(name)) return RECORDED_BRANCH_WARNING;
+}
+
 const MAX_SUGGESTION_LENGTH = 60;
 
 /** `idea/`, the start of the idea's UUID, and as many whole words of the title as fit. */
@@ -36,7 +43,7 @@ const RESERVED = /^(?:main|master|trunk|develop|idea|release(?:\/.+)?|chorus-tas
  * to it without asking, so it must never be a branch that people share.
  */
 export function ideaBranchNameProblem(name: string): "characters" | "invalid" | "reserved" | null {
-  if (/[^A-Za-z0-9._/-]/.test(name)) return "characters";
+  if (OUTSIDE_SHELL_NAME_ALPHABET.test(name)) return "characters";
   if (!isValidBranchName(name)) return "invalid";
   return RESERVED.test(name) ? "reserved" : null;
 }

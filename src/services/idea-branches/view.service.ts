@@ -5,12 +5,14 @@ import type { IdeaBranch, IdeaRepository } from "@/generated/prisma/client";
 import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import { getGitHost } from "@/services/git-hosts/registry";
 import { getTaskDelivery } from "@/services/task-delivery.service";
+import { recordedBranchNameWarning } from "./branch-name";
 import { directIdeasOfTasks } from "./direct-idea";
 import { isFinished, shownStatus, type ShownStatus } from "./shown-status";
 
 export interface BranchView {
   uuid: string;
   branch: string;
+  branchNameWarning?: string;
   branchUrl: string | null;
   pullRequest: {
     number: number;
@@ -54,9 +56,11 @@ export async function branchViews(companyUuid: string, rows: (IdeaBranch & { rep
   const actors = await batchResolveActorIdentities(companyUuid, shown.flatMap(({ by }) => by ?? []));
   return rows.map((row, index) => {
     const { by, ...status } = shown[index];
+    const branchNameWarning = recordedBranchNameWarning(row.branch);
     return {
       uuid: row.uuid,
       branch: row.branch,
+      ...(branchNameWarning && { branchNameWarning }),
       branchUrl: getGitHost(row.repository.hostId)?.branchUrl(row.repository.repo, row.branch) ?? null,
       pullRequest: row.prNumber === null ? null : {
         number: row.prNumber, url: row.prUrl, headSha: row.headSha, additions: row.additions, deletions: row.deletions,

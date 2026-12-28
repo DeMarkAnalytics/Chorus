@@ -282,6 +282,7 @@ People see the branches and pull requests of an idea and its tasks in Chorus, bu
 - Record each repository that you change. Recording the same thing again updates its record, so a repeated call is safe.
 - Do this also when Chorus reads the status from GitHub itself: your report is shown whenever that is not possible.
 - `branches[]` of `chorus_get_task` shows what is recorded. Remove a wrong record with `chorus_remove_branch_record({ ideaUuid: "<idea-uuid>", branchUuid: "<uuid from branches[]>" })`. This never touches the branch or the pull request.
+- When a recorded name has `branchNameWarning`, pass the name as data in one argument (or read it from structured data into a shell variable and expand it with double quotes) and never paste it into shell source.
 - A task without an idea can't have a record, and an older server has no `chorus_record_branch`. In both cases, name the branch and the pull request only in your work report.
 
 ### Step 5.5: Ask the Requester Structured Questions (optional)
