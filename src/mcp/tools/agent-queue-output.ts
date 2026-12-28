@@ -12,9 +12,15 @@ const OVER_BUDGET = Symbol("queue payload over budget");
 const shortenName = <T extends { name: string }>(actor: T): T =>
   ({ ...actor, name: truncateCodePoints(actor.name, 64) });
 
-function shortenBlockingTask(task: BlockingTask | HiddenTaskLink) {
+type Reviewers = NonNullable<BlockingTask["reviewers"]>;
+
+function shortenBlockingTask(task: BlockingTask | HiddenTaskLink, cache: WeakMap<Reviewers, Reviewers>) {
   if (!("title" in task)) return task;
-  const reviewers = task.reviewers?.slice(0, MAX_BLOCKING_TASK_REVIEWERS).map(shortenName);
+  let reviewers = task.reviewers && cache.get(task.reviewers);
+  if (task.reviewers && !reviewers) {
+    reviewers = task.reviewers.slice(0, MAX_BLOCKING_TASK_REVIEWERS).map(shortenName);
+    cache.set(task.reviewers, reviewers);
+  }
   const reviewersLeftOut = (task.reviewers?.length ?? 0) - (reviewers?.length ?? 0);
   return {
     ...task,
@@ -36,13 +42,13 @@ function shortenGate(gate: HumanGate, maxRecipients = gate.waitingFor.length) {
   };
 }
 
-function shortenBlocker(blocker: QueueBlocker) {
+function shortenBlocker(blocker: QueueBlocker, cache: WeakMap<Reviewers, Reviewers>) {
   switch (blocker.kind) {
     case "dependency":
       return {
         ...blocker,
-        task: shortenBlockingTask(blocker.task),
-        ...("clearFirst" in blocker && { clearFirst: blocker.clearFirst.map(shortenBlockingTask) }),
+        task: shortenBlockingTask(blocker.task, cache),
+        ...("clearFirst" in blocker && { clearFirst: blocker.clearFirst.map((task) => shortenBlockingTask(task, cache)) }),
       };
     case "manual_block":
       if (!("block" in blocker)) return blocker;
@@ -63,13 +69,13 @@ function shortenBlocker(blocker: QueueBlocker) {
 type OutputBlocker = ReturnType<typeof shortenBlocker> & { clearFirstLeftOut?: number; waitingForLeftOut?: number };
 type OutputEntry<T extends QueueEntry> = Omit<T, "blockers"> & { blockers: OutputBlocker[]; blockersLeftOut?: number };
 
-function shortenEntry<T extends QueueEntry>(entry: T): OutputEntry<T> {
+function shortenEntry<T extends QueueEntry>(entry: T, cache: WeakMap<Reviewers, Reviewers>): OutputEntry<T> {
   return {
     ...entry,
     title: entry.title && truncateSummaryText(entry.title),
     projectName: entry.projectName && truncateSummaryText(entry.projectName),
     ideaTitle: entry.ideaTitle && truncateSummaryText(entry.ideaTitle),
-    blockers: entry.blockers.map(shortenBlocker),
+    blockers: entry.blockers.map((blocker) => shortenBlocker(blocker, cache)),
   };
 }
 
@@ -119,14 +125,16 @@ function serializeIfFits(value: object): string | null {
 }
 
 export function serializeAgentQueue(queue: AgentQueue): string {
+  // The same reviewers can appear under many direct and nested dependencies.
+  const cache = new WeakMap<Reviewers, Reviewers>();
   const full = {
     ...queue,
     agent: shortenName(queue.agent),
     // One wait with many eligible recipients must not crowd every later wait out of the response.
     waiting: queue.waiting.map((gate) => shortenGate(gate, MAX_STANDALONE_RECIPIENTS)),
-    now: queue.now.map(shortenEntry),
-    inProgress: queue.inProgress.map((entry) => ({ ...shortenEntry(entry), workedOnBy: entry.workedOnBy.map(shortenName) })),
-    nextUp: queue.nextUp.map(shortenEntry),
+    now: queue.now.map((entry) => shortenEntry(entry, cache)),
+    inProgress: queue.inProgress.map((entry) => ({ ...shortenEntry(entry, cache), workedOnBy: entry.workedOnBy.map(shortenName) })),
+    nextUp: queue.nextUp.map((entry) => shortenEntry(entry, cache)),
   };
 
   const withoutWaits = { ...full, waiting: [] };
