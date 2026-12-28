@@ -448,19 +448,30 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
   });
 
   it("recognizes a task merging with detached HEAD, and prunes a deleted worktree", () => {
-    const { clone } = scene("detach-merge");
+    const { clone, moveMain, remote } = scene("detach-merge");
     const first = clone("first", TASK_A);
     const dir = path.join(sandbox, "detach-merge", "second with spaces");
     git(first.dir, "worktree", "add", "--quiet", "--detach", dir);
     const second = { dir, task: TASK_A };
     expect(start(second)).toBe("new");
+    commit(second, "base.txt", "task version\n", "task changes the base file");
+    deliver(second);
+    const updatedBase = moveMain("base.txt", "base version\n", "base changes the same file");
+    ok(second, FETCH);
     ok(second, MARK_MERGING);
     ok(second, DETACH);
+    expect(run(second, MERGE_BASE).status).toBe(1);
     expect(worktreesWithTaskBranch(first)).toEqual([realpathSync(second.dir)]);
     expect(start(first)).toBe("in another worktree");
     expect(start(second)).toBe("resume merge");
     expect(git(second.dir, "branch", "--show-current")).toBe("");
-    expect(section).toContain("resume step 6 here before switching branches");
+    expect(section).toContain("Resume step 6 here before switching branches.");
+    expect(git(second.dir, "rev-parse", "MERGE_HEAD")).toBe(updatedBase);
+    write(second, "base.txt", "resolved version\n");
+    git(second.dir, "add", "base.txt");
+    ok(second, "git commit --no-edit");
+    ok(second, DELIVER);
+    expect(remoteRef(remote, `refs/heads/${BRANCH}`)).toBe(head(second));
     ok(second, SWITCH);
     ok(second, CLEAR_MERGING);
     rmSync(second.dir, { recursive: true });

@@ -401,12 +401,13 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
         entityTitle: "Task", action: "mentioned", actorType: "agent", actorUuid: riker.actorUuid, actorName: "Riker",
       };
       const header = `Team review request — task, round 1\nTarget: task ${taskUuid} (`;
-      const insert = async (snippet: string, isReviewRequest?: boolean) => db.notification.create({
-        data: { ...params, message: `Riker mentioned you: "${snippet}"`, isReviewRequest },
-      });
+      const insert = async (snippet: string, isReviewRequest?: boolean, entityTitle = params.entityTitle) =>
+        db.notification.create({ data: { ...params, entityTitle, message: `Riker mentioned you: "${snippet}"`, isReviewRequest } });
       const review = await insert(`${header}Task)\nReview request ID: 12345...`);
-      const truncated = await insert(`${header}${"Long title ".repeat(20)}`.slice(0, 117) + "...");
+      const longTitle = `First line)\n${"Long title ".repeat(20)}`;
+      const truncated = await insert(`${header}${longTitle}`.slice(0, 117) + "...", undefined, longTitle);
       const ordinary = await insert(`${header}Task)\nPlease check your task.`);
+      const ordinaryTruncated = await insert(`${header}${"Please check your task. ".repeat(6)}`.slice(0, 117) + "...");
       const newQuote = await insert(`${header}Task)\nReview request ID: 12345...`, false);
 
       const listed = await notifications.list({ companyUuid: w.companyUuid, recipientType: "agent", recipientUuid: homer.actorUuid });
@@ -414,7 +415,7 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
         expect(mention.isReviewRequest).toBeNull();
         expect(listed.notifications.find(({ uuid }) => uuid === mention.uuid)).not.toHaveProperty("delivery");
       }
-      for (const mention of [ordinary, newQuote]) {
+      for (const mention of [ordinary, ordinaryTruncated, newQuote]) {
         expect(listed.notifications.find(({ uuid }) => uuid === mention.uuid)?.delivery).toEqual(await delivery());
       }
     });
@@ -484,7 +485,7 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
       const failure = new Error("no table of wakes");
       const rows = [{
         uuid: "n1", action: "task_assigned", entityType: "task", entityUuid: taskUuid, projectUuid: w.projectUuid,
-        isReviewRequest: null, actorType: "user", actorName: "person", message: "Assigned",
+        isReviewRequest: null, actorType: "user", actorName: "person", entityTitle: "Task", message: "Assigned",
       }];
       expect(await notificationDeliveries(w.companyUuid, homer.actorUuid, rows, () => { throw failure; })).toEqual(new Map());
       expect(warn).toHaveBeenCalledWith(expect.objectContaining({ err: failure }), expect.stringContaining("listed without it"));

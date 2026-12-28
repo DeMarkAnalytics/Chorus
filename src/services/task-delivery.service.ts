@@ -2,6 +2,7 @@
 // This is the only place that decides it. Tools, wakes and comments read the answer here and never work out a branch themselves.
 import type { Notification } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
+import { escapeMentions } from "@/lib/mention-format";
 import { prisma } from "@/lib/prisma";
 import { parseSessionAnchor } from "@/lib/session-anchor";
 import { connectedGitHosts } from "@/services/git-hosts/connection.service";
@@ -224,7 +225,7 @@ export async function wakeDelivery(companyUuid: string, agentUuid: string, wake:
 }
 
 type StoredWake = Pick<Notification,
-  "uuid" | "action" | "entityType" | "entityUuid" | "projectUuid" | "isReviewRequest" | "actorType" | "actorName" | "message">;
+  "uuid" | "action" | "entityType" | "entityUuid" | "projectUuid" | "isReviewRequest" | "actorType" | "actorName" | "entityTitle" | "message">;
 
 /** Older writers have no review marker. Their canonical review snippet can be truncated mid-envelope. */
 function isLegacyReviewMention(notification: StoredWake): boolean {
@@ -242,8 +243,8 @@ function isLegacyReviewMention(notification: StoredWake): boolean {
   if (detail.includes(`)\n${requestLabel}`)) return true;
   // Mention snippets longer than 120 characters end in an ellipsis.
   if (snippet.length !== 120 || !snippet.endsWith("...")) return false;
-  const endOfTitle = detail.lastIndexOf(")\n");
-  return endOfTitle < 0 || requestLabel.startsWith(detail.slice(endOfTitle + 2, -3));
+  const envelope = `${target}${escapeMentions(notification.entityTitle)})\n${requestLabel}`;
+  return envelope.startsWith(detail.slice(0, -3));
 }
 
 /**

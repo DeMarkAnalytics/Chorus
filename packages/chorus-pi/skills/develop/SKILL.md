@@ -644,7 +644,8 @@ git rev-parse --verify --quiet "$SAVED"
 
 Take the first case that fits:
 
-- **Another worktree shows `[$TASK_BRANCH]` or is detached for this task in step 6.** For each detached worktree, set `OTHER` to its path and check `git -C "$OTHER" rev-parse --verify --quiet "refs/worktree/chorus-merging/$TASK"`. A commit means that worktree is using this task's branch. Stop and read the task before renaming anything. If that session has ended and the task is yours, continue in its worktree. If your worktree is detached and marked for this task, resume step 6 here before switching branches. Finish any merge in progress first. If the merge commit already exists, run its tests and push it as in step 6.
+- **Another worktree shows `[$TASK_BRANCH]` or is detached for this task in step 6.** For each detached worktree, set `OTHER` to its path and check `git -C "$OTHER" rev-parse --verify --quiet "refs/worktree/chorus-merging/$TASK"`. A commit means that worktree is using this task's branch. Stop and read the task before renaming anything. If that session has ended and the task is yours, continue in its worktree.
+- **This worktree is detached and marked for this task.** Resume step 6 here before switching branches. Finish any merge in progress first. If the merge commit already exists, run its tests and push it as in step 6.
 - **You have a local `$TASK_BRANCH`.** Compare the mark `$SAVED` with `origin/$TASK_BRANCH`.
   - They are the same commit, or neither exists: your local branch is current. Run `git switch "$TASK_BRANCH"`. If `origin/$TASK_BRANCH` does not exist, also run `git rebase "origin/$BRANCH"`. This is also how a fix after delivery starts.
   - Otherwise another agent has worked on the task since your last save. Keep your branch under another name with `git branch -m "$TASK_BRANCH" "$TASK_BRANCH-old-$(git rev-parse --short "refs/heads/$TASK_BRANCH")"`. Go on with the next case that fits, and then check the kept branch for work that is missing.

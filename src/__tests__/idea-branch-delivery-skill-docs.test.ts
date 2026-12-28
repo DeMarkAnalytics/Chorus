@@ -59,7 +59,7 @@ const rules = [
   // The list of worktrees is the first command of the block, before the three that read the task's branch and the mark.
   'git worktree list\ngit rev-parse --verify --quiet "refs/heads/$TASK_BRANCH"',
   "If a listed folder was deleted, run `git worktree prune` and list again.",
-  "If your worktree is detached and marked for this task, resume step 6 here before switching branches.",
+  "This worktree is detached and marked for this task.** Resume step 6 here before switching branches.",
   "Another worktree shows `[$TASK_BRANCH]` or is detached for this task in step 6.",
   'git -C "$OTHER" rev-parse --verify --quiet "refs/worktree/chorus-merging/$TASK"',
   'git update-ref "refs/worktree/chorus-merging/$TASK" HEAD',
