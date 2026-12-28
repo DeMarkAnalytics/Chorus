@@ -145,6 +145,22 @@ describe("initial panel tab", () => {
   });
 });
 
+describe("a link from another page", () => {
+  // The router renders the new page before the browser address changes, so only the page knows the tab.
+  it.each([["overview", "overview"], [null, "elaboration"]])("opens the tab that the page read from the link (%s), not the one in the browser address", async (urlTab, shown) => {
+    mocks.getIdea.mockResolvedValue(ideaResponse({ badgeHint: "open" }));
+    go(`/projects/${PROJECT}/tasks?tab=activity`);
+    render(
+      <UnsentTextProvider>
+        <ProjectAccessProvider accessLevel="editor">
+          <IdeaDetailPanel ideaUuid={IDEA} urlTab={urlTab} projectUuid={PROJECT} currentUserUuid="u" onClose={vi.fn()} />
+        </ProjectAccessProvider>
+      </UnsentTextProvider>,
+    );
+    expect(await screen.findByTestId(shown)).toBeVisible();
+  });
+});
+
 describe("a link to the idea that is already open", () => {
   it.each([["without a tab", ""], ["with another tab", "&tab=elaboration"], ["with the same address", "&tab=overview"]])("starts the panel fresh %s", async (_name, query) => {
     const view = render(page(address(query)));

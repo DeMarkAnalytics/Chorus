@@ -1415,6 +1415,76 @@
     "stay": "このページに残る",
     "openLink": "リンクを開く"
   },
+  "taskSets": {
+    "title": "セット",
+    "label": "セット {position}",
+    "reason": "理由：",
+    "state": {
+      "waiting": "待機中",
+      "can_start": "開始可能",
+      "in_progress": "進行中",
+      "done": "完了"
+    },
+    "tasksDone": "課題 {total} 件中 {finished} 件が完了",
+    "count": {
+      "tasks": "課題 {count} 件",
+      "pullRequests": "PR {count} 件",
+      "branches": "PR のないブランチ {count} 件",
+      "two": "{first}、{second}",
+      "three": "{first}、{second}、{third}"
+    },
+    "waitsFor": "{items}を待っています：",
+    "earlierFinished": "前のセットの課題はすべて完了し、記録された PR はすべてマージされています。",
+    "allowedBy": "{name} がこのセットの開始を許可しました",
+    "allowedBySomeone": "このセットの開始が許可されました",
+    "letStart": "このセットの開始を許可",
+    "closedWithoutMerging": "マージされずにクローズされました。代わりの PR がマージされるまで、セット {position} は待機を続けます。",
+    "hiddenRecord": "アクセスできないプロジェクトのブランチまたは PR",
+    "allow": {
+      "title": "このセットの開始を許可",
+      "description": "セット {position}「{title}」は{items}を待っています。開始を許可すると、これらの完了やマージの前に、このセットの課題を開始できます。",
+      "waitsFor": "セット {position} が待っているもの：",
+      "reason": "理由",
+      "reasonPlaceholder": "このセットを今開始できる理由",
+      "reasonRequired": "セットの開始を許可する前に、理由を入力してください。",
+      "note": "Chorus は、誰が、いつ、なぜ許可したかを記録し、着想のページに表示します。着想の担当者に通知されます。",
+      "counter": "{count} / {max}",
+      "confirm": "開始を許可",
+      "notWaiting": "このセットはもう何も待っていません。",
+      "forbidden": "セットの開始を許可できるのは、このプロジェクトを編集できる人だけです。",
+      "failed": "保存できませんでした。もう一度お試しください。"
+    },
+    "task": {
+      "title": "セット",
+      "waitsFor": "この課題はまだ開始できません。セット {position} は{items}を待っています：",
+      "started": "この課題は開始済みのため、別のセットに移動できません。",
+      "seeOnIdea": "着想のページでセットを見る",
+      "move": "別のセットに移動",
+      "moveTo": "この課題の移動先",
+      "option": "セット {position} · {title}",
+      "merged": "完了してマージ済みです。課題をここに移動できません。",
+      "moved": "セット {position} に移動しました。",
+      "refused": {
+        "dependent": "課題は移動されませんでした。セット {position} の「{title}」がこの課題に依存しており、課題は後のセットの課題に依存できません。",
+        "dependency": "課題は移動されませんでした。この課題はセット {position} の「{title}」に依存しており、課題は後のセットの課題に依存できません。",
+        "order": "課題は移動されませんでした。課題は後のセットの課題に依存できません。",
+        "started": "課題は移動されませんでした。作業が開始済みのため、元のセットに残ります。",
+        "empty": "課題は移動されませんでした。セット {position} の唯一の課題であり、セットには課題が 1 件以上必要です。",
+        "merged": "課題は移動されませんでした。セット {position} は完了してマージ済みのため、課題を追加できません。",
+        "forbidden": "課題は移動されませんでした。移動できるのは、このプロジェクトを編集できる人か、着想が割り当てられたエージェントだけです。",
+        "failed": "課題は移動されませんでした。もう一度お試しください。"
+      }
+    },
+    "blocked": {
+      "title": "この課題はまだ開始できません",
+      "set": "「{task}」はセット {position}「{title}」に入っています。前のセットの課題がすべて完了し、記録された PR がすべてマージされるまで、このセットの課題は開始できません。",
+      "both": "「{task}」には未解決の依存関係があり、さらにセット {position}「{title}」に入っています。このセットは前の作業を待っています。",
+      "alsoFlag": "ブロック中にも設定されています。",
+      "waitsFor": "セット {position} は{items}を待っています：",
+      "hint": "このプロジェクトを編集できる人は、着想のページで理由を入力して、このセットの開始を許可できます。",
+      "openIdea": "着想を開く"
+    }
+  },
   "branches": {
     "title": "ブランチと PR",
     "loading": "ブランチと PR を読み込み中…",
@@ -2504,6 +2574,7 @@
       "on": "オン",
       "off": "オフ",
       "description": "オンにすると、この着想の作業を 1 つのフィーチャーブランチで行い、PR はリポジトリごとに 1 つにします。",
+      "descriptionWithSets": "オンにすると、この着想の各セットをそれぞれのフィーチャーブランチで行い、PR はリポジトリごとに 1 つにします。",
       "themeDescription": "このテーマの子の着想の既定値です。テーマ自体はブランチを持ちません。",
       "fromProject": "{state}（プロジェクトの設定）",
       "fromTheme": "{state}（テーマ「{title}」の設定）",

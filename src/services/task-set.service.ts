@@ -22,6 +22,8 @@ export interface AwaitedTask {
   projectUuid: string;
   assigneeType: string | null;
   assigneeUuid: string | null;
+  /** The position of its set. */
+  setPosition: number;
 }
 
 /** A record of an earlier set that isn't merged. */
@@ -36,6 +38,8 @@ export interface AwaitedPullRequest {
   url: string | null;
   /** The status that counts; null without a pull request. */
   status: CountedStatus | null;
+  /** The position of the first set that the record belongs to. */
+  setPosition: number;
 }
 
 export interface WaitingFor {
@@ -59,11 +63,13 @@ export interface SetState {
   allowed: { byUuid: string; reason: string; at: string } | null;
 }
 
+type SetTask = Omit<AwaitedTask, "setPosition">;
+
 interface LoadedSet extends Omit<SetState, "state"> {
   proposalUuid: string;
   /** null: the idea has no branch of its own, so no set of the proposal waits. */
   ideaUuid: string | null;
-  tasks: AwaitedTask[];
+  tasks: SetTask[];
   records: SetRecord[];
   isDone: boolean;
   openNotifiedAt: Date | null;
@@ -71,9 +77,10 @@ interface LoadedSet extends Omit<SetState, "state"> {
 
 const isAwaited = ({ waitingFor }: Pick<SetState, "waitingFor">) => waitingFor.tasks.length + waitingFor.pullRequests.length > 0;
 const isUnfinished = (task: { status: string }) => !FINISHED_TASK_STATUSES.includes(task.status);
+const isMerged = ({ isDone, records }: Pick<LoadedSet, "isDone" | "records">) => isDone && records.some(({ pullRequest }) => pullRequest.status === "merged");
 
 interface SetRecord {
-  pullRequest: AwaitedPullRequest;
+  pullRequest: Omit<AwaitedPullRequest, "setPosition">;
   repositoryUuid: string;
   taskUuids: string[];
   closedNotifiedAt: Date | null;
@@ -135,7 +142,7 @@ async function loadSets(db: ResearchDb, companyUuid: string, proposalUuids: stri
     const branch = ideaUuid && await branchOfIdea(db, companyUuid, ideaUuid, proposal.projectUuid);
     if (ideaUuid && branch) ideaOf.set(proposal.uuid, { ideaUuid, branch });
   }
-  const tasksOfSet = new Map<string, AwaitedTask[]>();
+  const tasksOfSet = new Map<string, SetTask[]>();
   const tasks = await db.task.findMany({
     where: { companyUuid, taskSetUuid: { in: proposals.flatMap(({ taskSets }) => taskSets.map(({ uuid }) => uuid)) } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -163,8 +170,10 @@ async function loadSets(db: ResearchDb, companyUuid: string, proposalUuids: stri
 
       const unfinished = ownTasks.filter(isUnfinished);
       const awaited = unsettled(ownRecords);
-      earlier.tasks.push(...unfinished);
-      for (const { pullRequest } of awaited) earlier.records.set(pullRequest.uuid, pullRequest);
+      earlier.tasks.push(...unfinished.map((task) => ({ ...task, setPosition: row.position })));
+      for (const { pullRequest } of awaited) {
+        if (!earlier.records.has(pullRequest.uuid)) earlier.records.set(pullRequest.uuid, { ...pullRequest, setPosition: row.position });
+      }
       return {
         proposalUuid: proposal.uuid,
         ideaUuid: idea?.ideaUuid ?? null,
@@ -177,13 +186,37 @@ async function loadSets(db: ResearchDb, companyUuid: string, proposalUuids: stri
   });
 }
 
-/** The state of every active set of a proposal, in order. Computed every time, so a task that is reopened makes later sets wait again. */
-export async function evaluateSets(db: ResearchDb, proposalUuid: string): Promise<SetState[]> {
+async function loadStates(db: ResearchDb, proposalUuid: string): Promise<{ loaded: LoadedSet; state: SetState }[]> {
   const proposal = await db.proposal.findUnique({ where: { uuid: proposalUuid }, select: { companyUuid: true, projectUuid: true } });
   if (!proposal) return [];
   const sets = await loadSets(db, proposal.companyUuid, [proposalUuid]);
   const started = await findStartedTasks(db, proposal, sets.flatMap((set) => (set.isDone || isAwaited(set) ? [] : set.tasks)));
-  return sets.map((set) => stateOf(set, started));
+  return sets.map((loaded) => ({ loaded, state: stateOf(loaded, started) }));
+}
+
+/** The state of every active set of a proposal, in order. Computed every time, so a task that is reopened makes later sets wait again. */
+export async function evaluateSets(db: ResearchDb, proposalUuid: string): Promise<SetState[]> {
+  return (await loadStates(db, proposalUuid)).map(({ state }) => state);
+}
+
+/** A set with what the screens say about it besides its state. */
+export interface ShownSet extends SetState {
+  /** `finished`: done or closed, as the rule counts them. */
+  taskCount: { finished: number; total: number };
+  /** Its tasks are finished and its pull requests are merged, so it takes no task from another set. */
+  isMerged: boolean;
+  /** false: the idea has no branch of its own, so no set of this proposal waits, whatever the sets before it are doing. */
+  canWait: boolean;
+}
+
+/** `evaluateSets` for the screens. They show this and never work out a state themselves. */
+export async function evaluateSetsForView(db: ResearchDb, proposalUuid: string): Promise<ShownSet[]> {
+  return (await loadStates(db, proposalUuid)).map(({ loaded, state }) => ({
+    ...state,
+    taskCount: { finished: loaded.tasks.length - loaded.tasks.filter(isUnfinished).length, total: loaded.tasks.length },
+    isMerged: isMerged(loaded),
+    canWait: loaded.ideaUuid !== null,
+  }));
 }
 
 function stateOf({ set, waitingFor, allowed, isDone, tasks }: LoadedSet, started: Set<string>): SetState {
@@ -206,7 +239,7 @@ export async function loadSetsForChange(db: ResearchDb, companyUuid: string, pro
   return (await loadSets(db, companyUuid, [proposalUuid])).map(({ set: { uuid, position, title }, tasks, records, isDone }) => ({
     uuid, position, title,
     taskUuids: tasks.map((task) => task.uuid),
-    isMerged: isDone && records.some(({ pullRequest }) => pullRequest.status === "merged"),
+    isMerged: isMerged({ isDone, records }),
   }));
 }
 

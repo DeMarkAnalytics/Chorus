@@ -25,6 +25,8 @@ import type { UserAuthContext } from "@/types/auth";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
+import type { TaskSetOfTask } from "@/services/task-set-view.service";
+import { setWaitingResult } from "../set-waiting-result";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError } from "@/services/edit-conflict-error";
 
@@ -348,7 +350,7 @@ export async function sendTaskBackFromPendingAction(taskUuid: string, expectedVe
 
 type TaskStatusChangeResult =
   | { success: true; needsAssignee?: true; openItemsPreserved?: true }
-  | { success: false; error: string; openRoundNumber?: number; blocked?: true; blockers?: TaskStartBlockedError["blockers"]; block?: NonNullable<TaskStartBlockedError["block"]> };
+  | { success: false; error: string; openRoundNumber?: number; blocked?: true; blockers?: TaskStartBlockedError["blockers"]; block?: NonNullable<TaskStartBlockedError["block"]>; setWaiting?: TaskSetOfTask };
 
 function changeTaskStatus(taskUuid: string, newStatus: string): Promise<TaskStatusChangeResult>;
 function changeTaskStatus(taskUuid: string, newStatus: string, pendingSendBackVersion: string):
@@ -406,10 +408,7 @@ async function changeTaskStatus(taskUuid: string, newStatus: string, pendingSend
       if (pendingSendBackVersion !== undefined && error.code === "CONFLICT") return STALE_PENDING_TASK;
       return { success: false, error: error.message };
     }
-    if (error instanceof TaskSetWaitingError) {
-      const t = await getTranslations("tasks");
-      return { success: false, error: t("setWaiting", { position: error.refusal.set.position }) };
-    }
+    if (error instanceof TaskSetWaitingError) return setWaitingResult(auth, taskUuid, error);
     if (error instanceof TaskStartBlockedError) {
       return { success: false, error: error.message, blocked: true, blockers: error.blockers, ...(error.block && { block: error.block }) };
     }

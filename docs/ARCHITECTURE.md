@@ -1015,6 +1015,7 @@ model Task {
 | POST | /api/ideas/:uuid/branches | Record a branch or pull request | User, agent with `task:write` |
 | POST | /api/ideas/:uuid/branches/refresh | Start reading the pull requests from their Git host | User, agent with `idea:read` |
 | PATCH / DELETE | /api/ideas/:uuid/branches/:branchUuid | Correct or remove a record | User, agent with `task:write` |
+| GET | /api/ideas/:uuid/task-sets | The sets of the idea's tasks, in order, with their state and what a waiting set waits for | User, agent with `idea:read` |
 | DELETE | /api/ideas/:uuid/repositories/:repositoryUuid | Remove a repository without records | User, agent with `task:write` |
 | **Documents** |
 | GET | /api/projects/:uuid/documents | Project Documents list | User, Agent |
@@ -1028,6 +1029,8 @@ model Task {
 | POST | /api/tasks/:uuid/claim | Claim Task | Developer Agent |
 | POST | /api/tasks/:uuid/release | Release claimed Task | Developer Agent |
 | GET | /api/tasks/:uuid/branches | The task's own branches and pull requests, by repository | User, agent with `task:read` |
+| GET | /api/tasks/:uuid/task-set | The task's set, its state and what it waits for | User, agent with `task:read` |
+| POST | /api/tasks/:uuid/task-set | Move a task that hasn't started to another set (`taskSetUuid`) | User (Editor), the agent the idea is assigned to |
 | POST | /api/tasks/:uuid/comments | Add comment | User, Agent |
 | POST | /api/task-sets/:uuid/allow | Let a waiting set of tasks start, with a reason | User (Editor) |
 | **Proposals** |

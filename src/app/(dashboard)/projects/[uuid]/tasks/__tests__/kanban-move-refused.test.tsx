@@ -33,6 +33,7 @@ vi.mock("@hello-pangea/dnd", () => ({
     <>{children({ draggableProps: {}, dragHandleProps: {} }, { isDragging: false })}</>,
 }));
 vi.mock("sonner", () => ({ toast: { error: mocks.toastError, info: mocks.toastInfo, success: vi.fn() } }));
+vi.mock("@/components/chorus-link", () => ({ ChorusLink: (props: React.ComponentProps<"a">) => <a {...props} /> }));
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string, values?: { count: number }) =>
     key === "tasks.doneHidden" ? `${values?.count} older hidden` : key,
@@ -138,6 +139,27 @@ describe("KanbanBoard — refused move", () => {
     expect(dialog.getByText("tasks.startBlockedBoth")).toBeTruthy();
     expect(dialog.getByText("Waiting for the logo")).toBeTruthy();
     expect(dialog.getByText("Visible blocker")).toBeTruthy();
+  });
+
+  it("names the waiting set of a refused start, without a forced move", async () => {
+    const set = {
+      uuid: "s2", position: 2, title: "App", reason: null, state: "waiting", taskCount: { finished: 0, total: 1 }, allowed: null, earlierFinished: false, isMerged: false,
+      waitingFor: { tasks: [{ uuid: "t0", title: "Build Library", status: "in_progress", setPosition: 1 }], pullRequests: [] },
+    };
+    mocks.move.mockResolvedValue({
+      success: false, error: "Set 2 waits", blocked: true, blockers: [],
+      setWaiting: { idea: { uuid: "i1", projectUuid: "p" }, set, sets: [], hasStarted: false, waits: true },
+    });
+    await drag("in_progress", "todo", "assigned");
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("taskSets.blocked.title")).toBeTruthy();
+    expect(dialog.getByText("taskSets.blocked.set")).toBeTruthy();
+    expect(dialog.getByText("App")).toBeTruthy();
+    expect(dialog.getByText("Build Library")).toBeTruthy();
+    expect(dialog.getByRole("link", { name: "taskSets.blocked.openIdea" }).getAttribute("href")).toBe("/projects/p/dashboard?panel=i1&tab=overview#sets");
+    expect(dialog.queryByText("tasks.manualStartAnyway")).toBeNull();
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(mocks.force).not.toHaveBeenCalled();
   });
 
   it("forces the blocked move and refetches the board", async () => {

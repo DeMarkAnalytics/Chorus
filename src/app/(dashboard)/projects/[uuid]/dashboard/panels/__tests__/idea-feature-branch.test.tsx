@@ -9,7 +9,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../../../../../../messages/en.json";
 
-const mocks = vi.hoisted(() => ({ getIdea: vi.fn(), updateIdea: vi.fn(), events: new Map<string, Set<() => void>>(), toast: { success: vi.fn(), error: vi.fn() } }));
+const mocks = vi.hoisted(() => ({ setCount: 0, getIdea: vi.fn(), updateIdea: vi.fn(), events: new Map<string, Set<() => void>>(), toast: { success: vi.fn(), error: vi.fn() } }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
@@ -44,6 +44,13 @@ vi.mock("../proposal-view", () => ({ ProposalView: () => <div /> }));
 vi.mock("../overview-timeline", () => ({ OverviewTimeline: () => <div data-testid="timeline" /> }));
 vi.mock("../reports-list", () => ({ ReportsList: () => <div /> }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => <div /> }));
+vi.mock("@/components/task-sets/sets-section", () => ({
+  // Reports how many sets the idea has, as the real section does after each load.
+  SetsSection: ({ ideaUuid, onLoaded, children }: { ideaUuid: string; onLoaded?: (loaded: { ideaUuid: string; count: number }) => void; children: React.ReactNode }) => {
+    React.useEffect(() => { onLoaded?.({ ideaUuid, count: mocks.setCount }); }, [ideaUuid, onLoaded]);
+    return mocks.setCount ? <section data-testid="sets" data-idea={ideaUuid}>{children}</section> : null;
+  },
+}));
 vi.mock("@/components/branches/branches-section", () => ({
   BranchesSection: ({ targetType, targetUuid }: { targetType: string; targetUuid: string }) => <div data-testid="branches" data-target={`${targetType}:${targetUuid}`} />,
 }));
@@ -105,6 +112,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => {};
   vi.clearAllMocks();
   mocks.events.clear();
+  mocks.setCount = 0;
   mocks.getIdea.mockReset().mockResolvedValue(ideaResponse(DEFAULT_OFF));
   mocks.updateIdea.mockReset().mockResolvedValue({ success: true });
   vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ success: true, data: {} }) })));
@@ -122,6 +130,35 @@ describe("dashboard IdeaDetailPanel: feature branch", () => {
   it("shows the idea's branches and PRs", async () => {
     renderPanel();
     expect((await screen.findByTestId("branches")).getAttribute("data-target")).toBe(`idea:${IDEA}`);
+  });
+
+  it("shows nothing new for an idea without sets, and says that the work goes on one branch", async () => {
+    renderPanel();
+    const inCard = await card();
+    expect(inCard.getByText(text.description)).toBeTruthy();
+    expect(screen.queryByTestId("sets")).toBeNull();
+    expect(screen.queryByText(en.taskSets.title)).toBeNull();
+  });
+
+  it("shows the idea's sets above its branches and PRs, and says that each set goes on its own branch", async () => {
+    mocks.setCount = 3;
+    renderPanel();
+    const sets = await screen.findByTestId("sets");
+    expect(sets.getAttribute("data-idea")).toBe(IDEA);
+    expect(within(sets).getByText(en.taskSets.title)).toBeTruthy();
+    expect(sets.compareDocumentPosition(screen.getByTestId("branches")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const inCard = await card();
+    expect(await inCard.findByText(text.descriptionWithSets)).toBeTruthy();
+    expect(inCard.queryByText(text.description)).toBeNull();
+  });
+
+  it("keeps the theme's own text on a theme", async () => {
+    mocks.setCount = 3;
+    mocks.getIdea.mockResolvedValue(ideaResponse({ ...DEFAULT_OFF, childDefault: true }, { isContainer: true }));
+    renderPanel();
+    const inCard = await card();
+    expect(inCard.getByText(text.themeDescription)).toBeTruthy();
+    expect(inCard.queryByText(text.descriptionWithSets)).toBeNull();
   });
 
   it("shows a change at once, saves only the choice, then shows what was stored", async () => {

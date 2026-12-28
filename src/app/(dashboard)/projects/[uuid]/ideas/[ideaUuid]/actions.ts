@@ -8,6 +8,7 @@ import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
 import { pinActivityValue, resolveAssignmentTarget, resolveRepin } from "@/services/assignment-target.service";
 import { createActivity } from "@/services/activity.service";
 import { actionErrorText } from "@/lib/action-error";
+import { ApiError } from "@/lib/api-handler";
 import { getAgentInstances, NO_AGENT_INSTANCES, type AgentInstances } from "@/lib/agent-instances";
 import logger from "@/lib/logger";
 import { areIds, areOptionalIds, INVALID_ARGS } from "@/lib/action-args";
@@ -252,7 +253,10 @@ export async function getAgentInstancesAction(agentUuid: string, projectUuid?: s
   return getAgentInstances(auth as UserAuthContext, agentUuid, projectUuid);
 }
 
-/** Lets a waiting set of tasks start. The service checks that the caller is a person with editor access, and the reason. */
+/**
+ * Lets a waiting set of tasks start. The service checks that the caller is a person with editor access, and the reason.
+ * A refusal comes back with its code, so that the dialog can say it in the reader's language.
+ */
 export async function allowSetToStartAction(setUuid: string, reason: string) {
   const auth = await getServerAuthContext();
   if (!auth) return { success: false as const, error: "Unauthorized" };
@@ -260,6 +264,10 @@ export async function allowSetToStartAction(setUuid: string, reason: string) {
   try {
     return { success: true as const, set: await allowSetToStart(auth, setUuid, reason) };
   } catch (error) {
-    return { success: false as const, error: actionErrorText(error, "Failed to let the set start") };
+    return {
+      success: false as const,
+      error: actionErrorText(error, "Failed to let the set start"),
+      ...(error instanceof ApiError && { code: error.code }),
+    };
   }
 }

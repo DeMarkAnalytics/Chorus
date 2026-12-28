@@ -50,6 +50,7 @@ import { clientLogger } from "@/lib/logger-client";
 import { StartDevelopmentButton } from "@/components/start-development-button";
 import { YoloButton } from "@/components/yolo-button";
 import { BranchesSection } from "@/components/branches/branches-section";
+import { SetsSection } from "@/components/task-sets/sets-section";
 import { ReferencesSection } from "@/components/references-section";
 import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { usePinThenWake } from "@/hooks/use-pin-then-wake";
@@ -719,6 +720,12 @@ export function IdeaDetailPanel({
                     />
                   </div>
                 </div>
+
+                <SetsSection ideaUuid={idea.uuid} className="mt-5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <label className="mb-2 block text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                    {t("taskSets.title")}
+                  </label>
+                </SetsSection>
 
                 <div className="mt-5">
                   <label className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">

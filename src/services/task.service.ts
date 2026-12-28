@@ -1164,7 +1164,9 @@ async function startRefusal({ blocked, block, waiting }: StartBlocked, viewer: A
   return new TaskSetWaitingError({
     set: waiting.set,
     tasks: await describe(waiting.tasks.map((dependsOn) => ({ dependsOn }))),
-    pullRequests: waiting.pullRequests.map((pullRequest) => visible.has(pullRequest.projectUuid) ? withoutProject(pullRequest) : HIDDEN_TASK_LINK),
+    // The set an awaited pull request belongs to is for the screens; the documented refusal stays as it was.
+    pullRequests: waiting.pullRequests.map(({ uuid, repository, branch, number, url, status, projectUuid }) =>
+      (visible.has(projectUuid) ? { uuid, repository, branch, number, url, status } : HIDDEN_TASK_LINK)),
     blockers: await describe(blocked.dependencies.filter(({ dependsOn }) => !awaited.has(dependsOn.uuid))),
     ...(block && { block }),
   });

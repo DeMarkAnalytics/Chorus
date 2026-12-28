@@ -1415,6 +1415,76 @@
     "stay": "Stay",
     "openLink": "Open link"
   },
+  "taskSets": {
+    "title": "Sets",
+    "label": "Set {position}",
+    "reason": "Reason:",
+    "state": {
+      "waiting": "Waiting",
+      "can_start": "Can start",
+      "in_progress": "In progress",
+      "done": "Done"
+    },
+    "tasksDone": "{finished} of {total, plural, one {# task} other {# tasks}} done",
+    "count": {
+      "tasks": "{count, plural, one {# task} other {# tasks}}",
+      "pullRequests": "{count, plural, one {# PR} other {# PRs}}",
+      "branches": "{count, plural, one {# branch without a PR} other {# branches without a PR}}",
+      "two": "{first} and {second}",
+      "three": "{first}, {second} and {third}"
+    },
+    "waitsFor": "Waits for {items}:",
+    "earlierFinished": "Every task in the earlier sets is finished and the recorded PRs are merged.",
+    "allowedBy": "{name} let this set start",
+    "allowedBySomeone": "A person let this set start",
+    "letStart": "Let this set start",
+    "closedWithoutMerging": "Closed without merging. Set {position} keeps waiting until a PR that replaces it is merged.",
+    "hiddenRecord": "A branch or PR in a project you can't access",
+    "allow": {
+      "title": "Let this set start",
+      "description": "Set {position}, “{title}”, waits for {items}. If you let it start, its tasks can start before these are finished and merged.",
+      "waitsFor": "Set {position} waits for:",
+      "reason": "Reason",
+      "reasonPlaceholder": "Why can this set start now?",
+      "reasonRequired": "Give a reason before you let the set start.",
+      "note": "Chorus records who allowed it, when and why, and shows this on the idea's page. The idea's owner is told.",
+      "counter": "{count} / {max}",
+      "confirm": "Let it start",
+      "notWaiting": "This set no longer waits for anything.",
+      "forbidden": "Only a person who can edit the project can let a set start.",
+      "failed": "This could not be saved. Try again."
+    },
+    "task": {
+      "title": "Set",
+      "waitsFor": "This task can't start yet. Set {position} waits for {items}:",
+      "started": "This task has started, so it can't move to another set.",
+      "seeOnIdea": "See the sets on the idea",
+      "move": "Move to another set",
+      "moveTo": "Move this task to",
+      "option": "Set {position} · {title}",
+      "merged": "Finished and merged. A task can't move here.",
+      "moved": "Moved to set {position}.",
+      "refused": {
+        "dependent": "The task wasn't moved. “{title}” in set {position} depends on it, and a task can't depend on a task in a later set.",
+        "dependency": "The task wasn't moved. It depends on “{title}” in set {position}, and a task can't depend on a task in a later set.",
+        "order": "The task wasn't moved. A task can't depend on a task in a later set.",
+        "started": "The task wasn't moved. Work on it has started, so it stays in its set.",
+        "empty": "The task wasn't moved. It is the only task of set {position}, and a set needs at least one task.",
+        "merged": "The task wasn't moved. Set {position} is finished and merged, so it takes no more tasks.",
+        "forbidden": "The task wasn't moved. Only a person who can edit the project, or the agent that the idea is assigned to, can move it.",
+        "failed": "The task wasn't moved. Try again."
+      }
+    },
+    "blocked": {
+      "title": "This task can't start yet",
+      "set": "“{task}” is in set {position}, “{title}”. The tasks of this set can't start until every task in the earlier sets is finished and the recorded PRs are merged.",
+      "both": "“{task}” has unresolved dependencies, and it is in set {position}, “{title}”, which waits for earlier work.",
+      "alsoFlag": "It is also marked as blocked.",
+      "waitsFor": "Set {position} waits for {items}:",
+      "hint": "A person who can edit the project can let the set start on the idea's page, with a reason.",
+      "openIdea": "Open the idea"
+    }
+  },
   "branches": {
     "title": "Branches and PRs",
     "loading": "Loading branches and PRs…",
@@ -2504,6 +2574,7 @@
       "on": "On",
       "off": "Off",
       "description": "On: the work of this idea goes on one feature branch, with one PR per repository.",
+      "descriptionWithSets": "On: each set of this idea goes on its own feature branch, with one PR per repository.",
       "themeDescription": "The default for this theme's child ideas. A theme has no branch of its own.",
       "fromProject": "{state}, from the project",
       "fromTheme": "{state}, from the theme {title}",

@@ -26,6 +26,8 @@ interface FeatureBranchCardProps {
   featureBranch: IdeaFeatureBranch;
   /** Null while the idea has no feature branch. */
   branchName: BranchName | null;
+  /** The idea's tasks are in sets: each set then has a feature branch of its own. */
+  hasSets?: boolean;
   canEdit: boolean;
   /** The choice that is being saved; undefined while nothing is. */
   saving: boolean | null | undefined;
@@ -33,7 +35,7 @@ interface FeatureBranchCardProps {
   onSaveName: (name: string | null) => Promise<boolean>;
 }
 
-export function FeatureBranchCard({ featureBranch, branchName, canEdit, saving, onChange, onSaveName }: FeatureBranchCardProps) {
+export function FeatureBranchCard({ featureBranch, branchName, hasSets, canEdit, saving, onChange, onSaveName }: FeatureBranchCardProps) {
   const t = useTranslations("ideaTracker.featureBranch");
   const tShared = useTranslations("featureBranch");
   const { childDefault, source, theme, setByType } = featureBranch;
@@ -94,7 +96,7 @@ export function FeatureBranchCard({ featureBranch, branchName, canEdit, saving, 
         {describe()}
       </p>
       {branchName && !isTheme && <FeatureBranchName branch={branchName} workStarted={featureBranch.fixed} canEdit={canEdit} onSave={onSaveName} />}
-      <p id="feature-branch-description" className={TEXT}>{t(isTheme ? "themeDescription" : "description")}</p>
+      <p id="feature-branch-description" className={TEXT}>{t(isTheme ? "themeDescription" : hasSets ? "descriptionWithSets" : "description")}</p>
       <p className={TEXT}>{tShared("notFollowedYet")}</p>
     </div>
   );

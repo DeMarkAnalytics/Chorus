@@ -140,6 +140,29 @@ describe("NotificationProvider shared transport", () => {
     ).toHaveLength(notificationFetchesBeforeVisible + 1);
   });
 
+  it("opens the idea on its Overview tab from the toast that a set can start", async () => {
+    render(
+      <DashboardEventProvider>
+        <NotificationProvider>
+          <Count />
+        </NotificationProvider>
+      </DashboardEventProvider>,
+    );
+    await act(async () => Promise.resolve());
+    act(() => {
+      MockEventSource.instances[0].onmessage?.({
+        data: JSON.stringify({
+          type: "new_notification", unreadCount: 2, action: "task_set_can_start", actorName: "Chorus",
+          entityTitle: "CSV export", entityType: "idea", entityUuid: "idea-9", projectUuid: "project-a",
+        }),
+      } as MessageEvent);
+    });
+    expect(toast).toHaveBeenCalledTimes(1);
+    const [, options] = toast.mock.calls[0] as [string, { action: { onClick: () => void } }];
+    options.action.onClick();
+    expect(stableMocks.router.push).toHaveBeenCalledWith("/projects/project-a/dashboard?panel=idea-9&tab=overview#sets");
+  });
+
   it("shows a new approval request with its own icon and opens the item it is on", async () => {
     const { container } = render(
       <DashboardEventProvider>

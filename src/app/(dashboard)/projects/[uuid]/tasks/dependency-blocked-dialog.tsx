@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { TriangleAlert } from "lucide-react";
+import { ArrowUpRight, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ChorusLink } from "@/components/chorus-link";
+import { AwaitedList, SetCard, useAwaitedCount } from "@/components/task-sets/set-parts";
 import {
   Dialog,
   DialogContent,
@@ -13,9 +15,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ideaSetsPath } from "@/lib/idea-panel-tab";
 import { clientLogger } from "@/lib/logger-client";
 import { BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
 import type { TaskBlocker } from "@/services/task.service";
+import type { TaskSetOfTask } from "@/services/task-set-view.service";
 import { forceMoveTaskToColumnAction } from "./actions";
 import { BlockerList } from "./blocker-list";
 import { TaskBlockFacts } from "./task-block-facts";
@@ -25,9 +29,32 @@ export interface BlockedStart {
   title: string;
   blockers: TaskBlocker[];
   block?: TaskBlock | null;
+  /** The task's set waits for the sets before it. Starting anyway is not offered then: a person lets the set start on the idea's page. */
+  set?: TaskSetOfTask | null;
 }
 
-/** Shown when a manual block, unfinished tasks or both stop a start. The user can start the task anyway. */
+/** What a waiting set adds to the dialog: the set, what it waits for, and where a person can let it start. */
+function WaitingSet({ taskSet: { set } }: { taskSet: TaskSetOfTask }) {
+  const t = useTranslations("taskSets");
+  const countOf = useAwaitedCount();
+  // The time that "3 h ago" is counted from: when the dialog opened.
+  const [now] = useState(() => Date.now());
+  const heading = t("blocked.waitsFor", { position: set.position, items: countOf(set.waitingFor) });
+  return (
+    <>
+      <SetCard set={set} className="border-0">
+        <p className="text-xs font-medium leading-[18px] text-foreground">{heading}</p>
+        <AwaitedList waitingFor={set.waitingFor} position={set.position} now={now} colors="blocker" label={heading} />
+      </SetCard>
+      <p className="text-sm text-muted-foreground">{t("blocked.hint")}</p>
+    </>
+  );
+}
+
+/**
+ * Shown when a manual block, unfinished tasks, a waiting set or several of them stop a start. The user can start the task
+ * anyway, unless its set waits.
+ */
 export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
   blocked: BlockedStart | null;
   onClose: () => void;
@@ -36,6 +63,8 @@ export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
   const t = useTranslations();
   const [forceMoving, setForceMoving] = useState(false);
   const messageKey = !blocked?.block ? "startBlockedDependencies" : blocked.blockers.length ? "startBlockedBoth" : "startBlockedFlag";
+  const taskSet = blocked?.set ?? null;
+  const idea = taskSet?.idea;
 
   const handleForceMove = async () => {
     if (!blocked) return;
@@ -56,14 +85,19 @@ export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
 
   return (
     <Dialog open={blocked !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="rounded-2xl bg-card sm:max-w-md">
+      <DialogContent className="max-h-[90svh] overflow-y-auto rounded-2xl bg-card sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <TriangleAlert className={`h-5 w-5 ${BLOCKED_TEXT}`} />
-            {t("tasks.manualStartBlocked")}
+            {t(taskSet ? "taskSets.blocked.title" : "tasks.manualStartBlocked")}
           </DialogTitle>
           <DialogDescription>
-            {blocked && t(`tasks.${messageKey}`, { task: blocked.title, count: blocked.blockers.length })}
+            {blocked && (taskSet ? (
+              <>
+                {t(blocked.blockers.length ? "taskSets.blocked.both" : "taskSets.blocked.set", { task: blocked.title, position: taskSet.set.position, title: taskSet.set.title })}
+                {blocked.block && <> {t("taskSets.blocked.alsoFlag")}</>}
+              </>
+            ) : t(`tasks.${messageKey}`, { task: blocked.title, count: blocked.blockers.length }))}
           </DialogDescription>
         </DialogHeader>
 
@@ -77,19 +111,35 @@ export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
           </div>
         )}
         {!!blocked?.blockers.length && <BlockerList blockers={blocked.blockers} />}
+        {blocked && taskSet && <WaitingSet key={blocked.taskUuid} taskSet={taskSet} />}
 
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            {t("common.cancel")}
-          </Button>
-          <Button
-            className="bg-[#E65100] hover:bg-[#BF4400] text-white"
-            onClick={handleForceMove}
-            disabled={forceMoving}
-          >
-            {forceMoving ? t("common.processing") : t("tasks.manualStartAnyway")}
-          </Button>
-        </DialogFooter>
+        {taskSet ? (
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>
+              {t("common.close")}
+            </Button>
+            {idea && (
+              <Button asChild>
+                <ChorusLink href={ideaSetsPath(`/projects/${idea.projectUuid}`, idea.uuid)} onClick={onClose}>
+                  <ArrowUpRight aria-hidden="true" />{t("taskSets.blocked.openIdea")}
+                </ChorusLink>
+              </Button>
+            )}
+          </DialogFooter>
+        ) : (
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              className="bg-[#E65100] hover:bg-[#BF4400] text-white"
+              onClick={handleForceMove}
+              disabled={forceMoving}
+            >
+              {forceMoving ? t("common.processing") : t("tasks.manualStartAnyway")}
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

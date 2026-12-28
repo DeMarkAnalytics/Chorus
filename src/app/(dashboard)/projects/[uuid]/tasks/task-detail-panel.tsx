@@ -50,6 +50,8 @@ import { useTaskBlock } from "./use-task-block";
 import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } from "./[taskUuid]/criteria-actions";
 import { UnifiedComments } from "@/components/unified-comments";
 import { BranchesSection } from "@/components/branches/branches-section";
+import { TaskSetSection } from "@/components/task-sets/task-set-section";
+import type { TaskSetOfTask } from "@/services/task-set-view.service";
 import { ReferencesSection } from "@/components/references-section";
 import { QuestionRoundsSection } from "@/components/question-rounds-section";
 import { ApprovalRequestsSection } from "@/components/approval-requests-section";
@@ -84,6 +86,7 @@ import type { TaskSessionInfo } from "@/services/session.service";
 import { formatDateTime } from "@/lib/format-date";
 import { clientLogger } from "@/lib/logger-client";
 import { useCanEditProject } from "@/contexts/project-access-context";
+import { TASK_PANEL_STATUS_COLORS, TASK_STATUS_KEYS } from "@/lib/task-status-style";
 import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
@@ -174,24 +177,10 @@ interface TaskDetailPanelProps {
 }
 
 // Status color configuration
-const statusColors: Record<string, string> = {
-  open: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]",
-  assigned: "bg-[#E3F2FD] dark:bg-[#13253a] text-[#1976D2] dark:text-[#5AA9F0]",
-  in_progress: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#5A9E6F] dark:text-[#6FD19A]",
-  to_verify: "bg-[#F3E5F5] dark:bg-[#281630] text-[#7B1FA2] dark:text-[#C98FE0]",
-  done: "bg-[#E0F2F1] dark:bg-[#12292a] text-[#00796B] dark:text-[#4FD1C0]",
-  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
-};
+const statusColors = TASK_PANEL_STATUS_COLORS;
 
 // Status to i18n key mapping
-const statusI18nKeys: Record<string, string> = {
-  open: "open",
-  assigned: "assigned",
-  in_progress: "inProgress",
-  to_verify: "toVerify",
-  done: "done",
-  closed: "closed",
-};
+const statusI18nKeys = TASK_STATUS_KEYS;
 
 // Priority color configuration
 const priorityColors: Record<string, string> = {
@@ -589,7 +578,7 @@ export function TaskDetailPanel({
   const [blockedStart, setBlockedStart] = useState<BlockedStart | null>(null);
 
   const runStatusAction = async (
-    action: () => Promise<{ success: boolean; needsAssignee?: boolean; openItemsPreserved?: boolean; error?: string; openRoundNumber?: number; blockers?: TaskBlocker[]; block?: TaskBlock | null; reason?: "statusChanged" | "designTaskStaysFinished" }>
+    action: () => Promise<{ success: boolean; needsAssignee?: boolean; openItemsPreserved?: boolean; error?: string; openRoundNumber?: number; blockers?: TaskBlocker[]; block?: TaskBlock | null; setWaiting?: TaskSetOfTask; reason?: "statusChanged" | "designTaskStaysFinished" }>
   ) => {
     setIsLoading(true);
     const result = await action();
@@ -599,7 +588,7 @@ export function TaskDetailPanel({
       onClose();
       router.refresh();
     } else if (task && result.blockers) {
-      setBlockedStart({ taskUuid: task.uuid, title: task.title, blockers: result.blockers, block: result.block });
+      setBlockedStart({ taskUuid: task.uuid, title: task.title, blockers: result.blockers, block: result.block, set: result.setWaiting });
     } else {
       toast.error(
         result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber })
@@ -1258,6 +1247,13 @@ export function TaskDetailPanel({
                           )}
                         </div>
                       </div>
+
+                      {/* The task's set, with what it waits for */}
+                      <TaskSetSection key={`set-${task.uuid}`} taskUuid={task.uuid} className="mt-5">
+                        <label className="mb-2 block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                          {t("taskSets.task.title")}
+                        </label>
+                      </TaskSetSection>
 
                       {/* Acceptance Criteria Section - legacy only (structured criteria shown below dependencies) */}
                       {task.acceptanceCriteria && !(task.acceptanceCriteriaItems && task.acceptanceCriteriaItems.length > 0) && (

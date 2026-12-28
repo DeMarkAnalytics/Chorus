@@ -1415,6 +1415,76 @@
     "stay": "머무르기",
     "openLink": "링크 열기"
   },
+  "taskSets": {
+    "title": "세트",
+    "label": "세트 {position}",
+    "reason": "이유:",
+    "state": {
+      "waiting": "대기 중",
+      "can_start": "시작 가능",
+      "in_progress": "진행 중",
+      "done": "완료"
+    },
+    "tasksDone": "작업 {total}개 중 {finished}개 완료",
+    "count": {
+      "tasks": "작업 {count}개",
+      "pullRequests": "PR {count}개",
+      "branches": "PR이 없는 브랜치 {count}개",
+      "two": "{first} 및 {second}",
+      "three": "{first}, {second} 및 {third}"
+    },
+    "waitsFor": "대기 대상: {items}",
+    "earlierFinished": "이전 세트의 모든 작업이 끝났고 기록된 PR이 모두 병합되었습니다.",
+    "allowedBy": "{name}님이 이 세트의 시작을 허용했습니다",
+    "allowedBySomeone": "이 세트의 시작이 허용되었습니다",
+    "letStart": "이 세트 시작 허용",
+    "closedWithoutMerging": "병합되지 않고 닫혔습니다. 이를 대신하는 PR이 병합될 때까지 세트 {position}은(는) 계속 기다립니다.",
+    "hiddenRecord": "접근할 수 없는 프로젝트의 브랜치 또는 PR",
+    "allow": {
+      "title": "이 세트 시작 허용",
+      "description": "세트 {position} “{title}”의 대기 대상: {items}. 시작을 허용하면 이들이 끝나고 병합되기 전에 이 세트의 작업을 시작할 수 있습니다.",
+      "waitsFor": "세트 {position}의 대기 대상:",
+      "reason": "이유",
+      "reasonPlaceholder": "이 세트를 지금 시작해도 되는 이유",
+      "reasonRequired": "세트 시작을 허용하기 전에 이유를 입력하세요.",
+      "note": "Chorus는 누가, 언제, 왜 허용했는지 기록하고 아이디어 페이지에 표시합니다. 아이디어 담당자에게 알립니다.",
+      "counter": "{count} / {max}",
+      "confirm": "시작 허용",
+      "notWaiting": "이 세트는 더 이상 기다리는 것이 없습니다.",
+      "forbidden": "프로젝트를 편집할 수 있는 사람만 세트 시작을 허용할 수 있습니다.",
+      "failed": "저장하지 못했습니다. 다시 시도하세요."
+    },
+    "task": {
+      "title": "세트",
+      "waitsFor": "이 작업은 아직 시작할 수 없습니다. 세트 {position}의 대기 대상: {items}",
+      "started": "이 작업은 이미 시작되어 다른 세트로 옮길 수 없습니다.",
+      "seeOnIdea": "아이디어에서 세트 보기",
+      "move": "다른 세트로 옮기기",
+      "moveTo": "이 작업을 옮길 곳",
+      "option": "세트 {position} · {title}",
+      "merged": "완료되고 병합되었습니다. 작업을 여기로 옮길 수 없습니다.",
+      "moved": "세트 {position}(으)로 옮겼습니다.",
+      "refused": {
+        "dependent": "작업을 옮기지 않았습니다. 세트 {position}의 “{title}” 작업이 이 작업에 의존하며, 작업은 뒤 세트의 작업에 의존할 수 없습니다.",
+        "dependency": "작업을 옮기지 않았습니다. 이 작업은 세트 {position}의 “{title}” 작업에 의존하며, 작업은 뒤 세트의 작업에 의존할 수 없습니다.",
+        "order": "작업을 옮기지 않았습니다. 작업은 뒤 세트의 작업에 의존할 수 없습니다.",
+        "started": "작업을 옮기지 않았습니다. 이미 시작되어 원래 세트에 남습니다.",
+        "empty": "작업을 옮기지 않았습니다. 세트 {position}의 유일한 작업이며, 세트에는 작업이 하나 이상 있어야 합니다.",
+        "merged": "작업을 옮기지 않았습니다. 세트 {position}은(는) 완료되고 병합되어 작업을 더 받지 않습니다.",
+        "forbidden": "작업을 옮기지 않았습니다. 프로젝트를 편집할 수 있는 사람이나 아이디어가 할당된 에이전트만 옮길 수 있습니다.",
+        "failed": "작업을 옮기지 않았습니다. 다시 시도하세요."
+      }
+    },
+    "blocked": {
+      "title": "이 작업은 아직 시작할 수 없습니다",
+      "set": "“{task}” 작업은 세트 {position} “{title}”에 속합니다. 이전 세트의 모든 작업이 끝나고 기록된 PR이 모두 병합될 때까지 이 세트의 작업은 시작할 수 없습니다.",
+      "both": "“{task}” 작업에는 해결되지 않은 의존성이 있고, 이전 작업을 기다리는 세트 {position} “{title}”에 속합니다.",
+      "alsoFlag": "차단됨으로도 표시되어 있습니다.",
+      "waitsFor": "세트 {position}의 대기 대상: {items}",
+      "hint": "프로젝트를 편집할 수 있는 사람이 아이디어 페이지에서 이유를 적고 이 세트의 시작을 허용할 수 있습니다.",
+      "openIdea": "아이디어 열기"
+    }
+  },
   "branches": {
     "title": "브랜치와 PR",
     "loading": "브랜치와 PR을 불러오는 중…",
@@ -2504,6 +2574,7 @@
       "on": "켜짐",
       "off": "꺼짐",
       "description": "켜면 이 아이디어의 작업을 기능 브랜치 하나에서 진행하고, 저장소마다 PR을 하나만 만듭니다.",
+      "descriptionWithSets": "켜면 이 아이디어의 세트마다 기능 브랜치를 따로 쓰고, 저장소마다 PR을 하나만 만듭니다.",
       "themeDescription": "이 테마의 하위 아이디어에 적용되는 기본값입니다. 테마 자체에는 브랜치가 없습니다.",
       "fromProject": "{state}, 프로젝트 설정",
       "fromTheme": "{state}, 테마 \"{title}\" 설정",

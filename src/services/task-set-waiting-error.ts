@@ -9,7 +9,7 @@ export interface TaskSetRefusal {
   /** The unfinished tasks of the earlier sets. */
   tasks: TaskBlocker[];
   /** The pull requests and branches of the earlier sets that aren't merged. */
-  pullRequests: (Omit<AwaitedPullRequest, "projectUuid"> | HiddenTaskLink)[];
+  pullRequests: (Omit<AwaitedPullRequest, "projectUuid" | "setPosition"> | HiddenTaskLink)[];
   /** Other unfinished dependencies of the task. */
   blockers: TaskBlocker[];
   /** A manual block of the task. */

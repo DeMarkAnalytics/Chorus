@@ -287,11 +287,23 @@ describe.each(backends)("sets of tasks on $name", { timeout: 30_000 }, ({ start,
 
     it("reaches the Kanban and the task's page, also for a forced move", async () => {
       const text = "This task can't start yet. Set 2 waits for earlier tasks or pull requests.";
+      // With the set as the screens show it, so that the dialog names what the set waits for.
+      const refused = {
+        success: false, error: text, blocked: true, blockers: [],
+        setWaiting: {
+          idea: { uuid: expect.any(String), projectUuid: w.projectUuid }, hasStarted: false, waits: true,
+          set: expect.objectContaining({ uuid: sets[1], position: 2, title: "App", state: "waiting", waitingFor: {
+            tasks: [{ uuid: tasks[0], title: "Build Library", status: "assigned", setPosition: 1 }], pullRequests: [],
+          } }),
+          sets: [1, 2, 3].map((position) => expect.objectContaining({ position })),
+        },
+      };
       for (const column of ["in_progress", "to_verify", "done"]) {
-        expect(await moveTaskToColumnAction(tasks[1], column, w.projectUuid)).toEqual({ success: false, error: text });
+        expect(await moveTaskToColumnAction(tasks[1], column, w.projectUuid)).toEqual(refused);
       }
+      // A forced move gets the text only: the dialog offers no forced move for a set that waits.
       expect(await forceMoveTaskToColumnAction(tasks[1], "in_progress")).toEqual({ success: false, error: text });
-      expect(await updateTaskStatusAction(tasks[1], "in_progress")).toEqual({ success: false, error: text });
+      expect(await updateTaskStatusAction(tasks[1], "in_progress")).toEqual(refused);
       expect(await statusOf(tasks[1])).toBe("assigned");
     });
 

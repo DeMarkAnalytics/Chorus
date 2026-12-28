@@ -6,17 +6,10 @@ import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { Badge } from "@/components/ui/badge";
 import { isAgentAssignee } from "@/lib/assignee-identity";
 import { isHiddenTaskLink } from "@/lib/task-links";
+import { BLOCKER_STATUS_COLORS, BLOCKER_STATUS_FALLBACK } from "@/lib/task-status-style";
 import type { TaskBlocker } from "@/services/task.service";
 import { STATUS_I18N } from "../graph/node-status";
 import { HiddenTaskLine } from "./hidden-task-line";
-
-// Blocker status badge colors
-const blockerStatusColors: Record<string, string> = {
-  in_progress: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]",
-  assigned: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#2E7D32] dark:text-[#5FD07E]",
-  open: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
-  to_verify: "bg-[#E3F2FD] dark:bg-[#13253a] text-[#1565C0] dark:text-[#5AA9F0]",
-};
 
 /** The unfinished tasks that keep a task from starting. */
 export function BlockerList({ blockers }: { blockers: TaskBlocker[] }) {
@@ -60,7 +53,7 @@ export function BlockerList({ blockers }: { blockers: TaskBlocker[] }) {
               </div>
             </div>
             <Badge
-              className={`shrink-0 ${blockerStatusColors[blocker.status] || "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground"}`}
+              className={`shrink-0 ${BLOCKER_STATUS_COLORS[blocker.status] || BLOCKER_STATUS_FALLBACK}`}
             >
               {t(`status.${STATUS_I18N[blocker.status] || blocker.status}`)}
             </Badge>

@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { authFetch } from "@/lib/auth-client";
 import { useNotification } from "@/contexts/notification-context";
+import { ideaNotificationPath } from "@/lib/idea-panel-tab";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
 
 // ===== Types =====
@@ -161,7 +162,7 @@ function getEntityPath(notification: Notification): string {
       return taskNotificationPath(base, entityUuid, action);
     case "idea":
       // Ideas open in the Dashboard side panel (the /ideas page was removed).
-      return `${base}/dashboard?panel=${entityUuid}`;
+      return ideaNotificationPath(base, entityUuid, action);
     case "proposal":
       return `${base}/proposals/${entityUuid}`;
     case "document":
