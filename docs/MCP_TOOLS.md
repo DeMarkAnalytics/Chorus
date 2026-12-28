@@ -709,13 +709,13 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
 }
 ```
 
-- **Groups**: a task is in one group at most. `now` has the tasks the agent has checked in to or has a running run for, with `sources` (`checkin`, `run`, `idea_run`) and `assignedToAgent`. `inProgress` has its other in-progress tasks, with the other agents working on them in `workedOnBy`. `nextUp` has its `open` and `assigned` tasks, with `ready`: `false` while the agent can't start the task. `blockers` then says what it waits for.
+- **Groups**: a task is in one group at most. `now` has the tasks the agent has checked in to or has a running run for, with `sources` (`checkin`, `run`, `idea_run`) and `assignedToAgent`. `inProgress` has its other in-progress tasks, with the other agents working on them in `workedOnBy`. `nextUp` has its `open` and `assigned` tasks, with `ready`: `false` while the agent can't start the task (see **`ready`** below).
 - **Order**: tasks with a queued run first (`queued`), then priority, then the task assigned first. This is the intended order. An agent may still be woken for tasks in a different one.
 - **Hidden values**: `title`, `projectName`, `ideaUuid` and `ideaTitle` are `null` for a task in a project the calling agent can't see; the task keeps its place and its other fields. The idea is also `null` when the task has none or only the idea's project is hidden. `pinnedTo` (`{ host, cwd }`) is the task's own pin, not one from its idea or project. It is `null` when the task has none or the caller may not see the agent's connections.
 - **Project filtering**: with `X-Chorus-Project` or `X-Chorus-Project-Group`, tasks outside those projects are left out and counted in `leftOut`.
 - **Size**: task titles, idea titles and project names are shortened to 256 characters. Each group has at most 100 entries. A result over 65,536 bytes is cut from the end, first `nextUp`, then `inProgress`, then `now`. `totals` always has the full counts.
 - **Blockers**: `blockers` says what a task waits for. There are two kinds so far, `dependency` and `manual_block`. Entries of the kind `dependency` come first.
-- **`ready`**: a `nextUp` task is `ready` when it has no blocker and the agent can start it. It is also `false`, with no entry in `blockers` for that, when the agent may not edit the task's project. This happens when the agent's owner was removed from a private project or can only view it. The task stays assigned, and the start is refused.
+- **`ready`**: a `nextUp` task is `ready` when it has no blocker and the agent may change tasks in its project. `ready: false` with empty `blockers` means that the agent may not change tasks in that project, for example because the agent's owner was removed from a private project or can only view it. The task stays assigned to the agent, and its start is refused. A task with blockers can be in such a project too; nothing in the answer says so then.
 - **Kind `dependency`**: an unfinished task (not `done` or `closed`) that the task depends on directly. Only `nextUp` tasks have this kind: one entry for each such task, in the order the dependencies were added.
 
   ```json
