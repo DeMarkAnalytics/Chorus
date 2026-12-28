@@ -1315,7 +1315,8 @@ export function MindMapCanvas({
   const hasNodes = layout.positions.size > 0;
 
   return (
-    <div ref={containerRef} className="absolute inset-0">
+    // Keep the canvas overlays below the graph page controls.
+    <div ref={containerRef} className="absolute inset-0 isolate">
       <canvas
         ref={canvasRef}
         className="block h-full w-full touch-none"

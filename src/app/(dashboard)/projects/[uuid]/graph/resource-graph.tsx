@@ -191,8 +191,9 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // their existing hosts (see dashboard/panels/idea-detail-panel.tsx —
   // openTask / openDoc use setState there too). We mirror that here so the
   // panels behave identically to elsewhere in the app.
-  const [selectedTaskUuid, setSelectedTaskUuid] = useState<string | null>(null);
-  const [selectedTask, setSelectedTask] = useState<TaskForPanel | null>(null);
+  const [taskSelection, setTaskSelection] = useState<{ uuid: string; data: TaskForPanel | null } | null>(null);
+  const selectedTaskUuid = taskSelection?.uuid;
+  const selectedTask = taskSelection?.data;
   const [taskReloadKey, setTaskReloadKey] = useState(0);
   const [selectedDoc, setSelectedDoc] = useState<DocumentForPanel | null>(null);
   const [selectedDocUuid, setSelectedDocUuid] = useState<string | null>(null);
@@ -314,7 +315,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     setClickedNode(null);
     setChainRootId(null);
     setActionSource("selection");
-    setSelectedTaskUuid(null);
+    setTaskSelection(null);
     setSelectedDoc(null);
     setSelectedDocUuid(null);
     // Reset the search session too — the whole graph is foreign on a project
@@ -608,14 +609,16 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // sibling panel first so two non-URL panels are never live at once.
   const openTask = useCallback((taskUuid: string) => {
     setSelectedDoc(null);
-    setSelectedTaskUuid(taskUuid);
+    setSelectedDocUuid(null);
+    setTaskSelection((previous) => previous?.uuid === taskUuid
+      ? previous
+      : { uuid: taskUuid, data: null });
   }, []);
 
   // Open the Document panel directly with the props the panel expects.
   // Like task above, clear the sibling state-driven panel first.
   const openDoc = useCallback((doc: DocumentForPanel) => {
-    setSelectedTaskUuid(null);
-    setSelectedTask(null);
+    setTaskSelection(null);
     setSelectedDoc(doc);
   }, []);
 
@@ -623,23 +626,23 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // UUID change or a status refusal). Same pattern as the host's useEffect chain — keeps
   // TaskDetailPanel's `task` prop fresh without making it the fetcher.
   useEffect(() => {
-    if (!selectedTaskUuid) {
-      setSelectedTask(null);
-      return;
-    }
+    if (!selectedTaskUuid) return;
     let cancelled = false;
     getTaskAction(selectedTaskUuid)
       .then((result) => {
         if (cancelled) return;
-        if (result.success) {
-          setSelectedTask(result.data);
-        } else {
-          clientLogger.error("Failed to load task for graph panel:", result.error);
-        }
+        if (!result.success) throw new Error(result.error);
+        setTaskSelection((previous) => previous?.uuid === selectedTaskUuid
+          ? { uuid: selectedTaskUuid, data: result.data }
+          : previous);
       })
-      .catch((e) => {
+      .catch((error) => {
         if (cancelled) return;
-        clientLogger.error("Failed to load task for graph panel:", e);
+        // A failed refresh can keep showing the last loaded task.
+        setTaskSelection((previous) => previous?.uuid === selectedTaskUuid && !previous.data
+          ? null
+          : previous);
+        clientLogger.error("Failed to load task for graph panel:", error);
       });
     return () => {
       cancelled = true;
@@ -666,20 +669,17 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
         } = await res.json();
         if (ac.signal.aborted) return;
         if (!res.ok || !json.success || !json.data) {
-          clientLogger.error(
-            "Failed to load document for graph panel:",
-            json.error,
-          );
-          return;
+          throw new Error(json.error ?? `Document request failed (${res.status})`);
         }
         openDoc({
           title: json.data.title,
           type: json.data.type,
           content: json.data.content ?? "",
         });
-      } catch (err) {
+      } catch (error) {
         if (ac.signal.aborted) return;
-        clientLogger.error("Failed to load document for graph panel:", err);
+        setSelectedDocUuid(null);
+        clientLogger.error("Failed to load document for graph panel:", error);
       }
     })();
     return () => ac.abort();
@@ -731,8 +731,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
           setClickedNode({ id });
           // Trigger the document fetch; once content arrives the effect
           // above calls openDoc and the panel mounts.
-          setSelectedTaskUuid(null);
-          setSelectedTask(null);
+          setTaskSelection(null);
           setSelectedDoc(null);
           setSelectedDocUuid(id);
           return;
@@ -743,12 +742,14 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   );
 
   // A proposal's panel is addressed by its source idea. Keep the actual
-  // clicked card selected after closing the panel, but honor a new deep link.
+  // clicked card when it matches the panel, or retain the idea from a new address.
   useEffect(() => {
     if (!urlPanelUuid) return;
-    setClickedNode((previous) => previous?.panelUuid === urlPanelUuid ? previous : null);
+    setClickedNode((previous) => previous?.panelUuid === urlPanelUuid
+      ? previous
+      : { id: urlPanelUuid, panelUuid: urlPanelUuid });
     setActionSource("selection");
-  }, [urlPanelUuid]);
+  }, [projectUuid, urlPanelUuid]);
 
   const clickedId = clickedNode?.id;
   const selectedNodeId = clickedId && fullChains?.byId.has(clickedId) ? clickedId : urlPanelUuid;
@@ -794,10 +795,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           onClose={closePanel}
-          onNavigate={(id) => {
-            setClickedNode(null);
-            openPanel(id);
-          }}
+          onNavigate={openPanel}
         />
       )}
       {selectedTaskUuid && selectedTask && (
@@ -812,10 +810,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
           currentUserUuid={currentUserUuid}
           mode="overlay"
           onStatusRefused={() => setTaskReloadKey((key) => key + 1)}
-          onClose={() => {
-            setSelectedTaskUuid(null);
-            setSelectedTask(null);
-          }}
+          onClose={() => setTaskSelection(null)}
         />
       )}
       {selectedDoc && (
@@ -886,7 +881,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
             fitBarRef={chainRoot ? chainBarRef : undefined}
             chainOf={chains?.chainOf}
             selectedId={selectedNodeId}
-            dimSelection={Boolean(urlPanelUuid || selectedTask || selectedDoc)}
+            dimSelection={Boolean(urlPanelUuid || selectedTaskUuid || selectedDocUuid)}
             onBackgroundClick={clearSelection}
             onNodeClick={handleNodeClick}
             matchIds={matchIds}
