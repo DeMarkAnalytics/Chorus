@@ -1472,9 +1472,7 @@ async function applyTaskUpdate(
       const finished = FINISHED_TASK_STATUSES.includes(updated.status);
       const finishedChanged = current && FINISHED_TASK_STATUSES.includes(current.status) !== finished;
       if (finishedChanged || (!finished && data.title !== undefined && data.title !== current?.title)) {
-        refreshWaitingTasks = await prepareWaitingTaskRefresh(
-          tx, { companyUuid: updated.companyUuid, projectUuid: updated.project.uuid }, [uuid],
-        );
+        refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, updated.companyUuid, [uuid]);
       }
       return updated;
     } catch (error) {
@@ -1721,7 +1719,7 @@ export async function deleteTask(uuid: string) {
       }
       // A branch record that links this task commits first, so the delete also removes its link.
       await tx.$queryRaw`SELECT "uuid" FROM "Task" WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
-      refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, anchor, [uuid]);
+      refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, anchor.companyUuid, [uuid]);
     }
     return tx.task.delete({ where: { uuid } });
   });

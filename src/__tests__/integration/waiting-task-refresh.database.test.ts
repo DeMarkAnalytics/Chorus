@@ -170,15 +170,19 @@ it.each([
   ["revoked", "approved", false, (uuid: string) => revokeProposal(uuid, companyUuid, insider.actorUuid)],
   ["closed", "pending", true, (uuid: string) => closeProposal(uuid, insider.actorUuid, "not needed")],
   ["deleted", "draft", true, (uuid: string) => deleteProposal(uuid, companyUuid)],
-] as const)("refreshes a waiting task once when the proposal of its dependencies is %s", async (_name, status, isDesign, end) => {
+] as const)("refreshes the closed tasks, and the waiting task once, when the proposal of its dependencies is %s", async (_name, status, isDesign, end) => {
   const proposalUuid = (await db.proposal.create({ data: {
     companyUuid, projectUuid: secret, title: "secret proposal", status, inputType: "idea", inputUuids: [], createdByUuid: insider.actorUuid,
   } })).uuid;
   await db.task.update({ where: { uuid: dependency }, data: { proposalUuid, isDesign } });
-  await waitsFor(waiting, await newTask(secret, "second dependency", { proposalUuid, isDesign }));
-  const [inside, outside] = [await openStream(insider, open), await openStream(outsider)];
+  const second = await newTask(secret, "second dependency", { proposalUuid, isDesign });
+  await waitsFor(waiting, second);
+  const [inside, own, outside] = [await openStream(insider, open), await openStream(insider), await openStream(outsider)];
   await end(proposalUuid);
   expect(await inside()).toEqual([update(open, waiting)]);
+  const taskEvents = (await own()).filter((event) => event.entityType === "task");
+  expect(taskEvents).toHaveLength(3);
+  expect(taskEvents).toEqual(expect.arrayContaining([update(secret, dependency), update(secret, second), update(open, waiting)]));
   expect(await outside()).toEqual([]);
   expect(await blockerLines(insider)).toEqual([[], []]);
 });

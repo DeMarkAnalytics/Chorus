@@ -47,7 +47,7 @@ const mockPrisma = vi.hoisted(() => {
       deleteMany: vi.fn(),
     },
     taskDependency: {
-      findMany: vi.fn(),
+      findMany: vi.fn(async (): Promise<unknown[]> => []),
       create: vi.fn(),
       deleteMany: vi.fn(),
     },
@@ -75,7 +75,7 @@ const mockPrisma = vi.hoisted(() => {
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
 const mockEventBus = vi.hoisted(() => ({
-  emitChange: vi.fn(),
+  emitChange: vi.fn(), emitDependencyChanged: vi.fn(),
 }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: mockEventBus }));
 
@@ -993,6 +993,18 @@ describe("deleteTask", () => {
         entityType: "task",
         action: "deleted",
       }),
+    );
+  });
+
+  it("names the project a task is in once it is locked, not the one it was read in", async () => {
+    mockPrisma.task.delete.mockResolvedValue(rawTask());
+    const waiting = { uuid: "waiting", projectUuid: PROJECT_UUID };
+    mockPrisma.taskDependency.findMany.mockResolvedValueOnce([{ task: waiting, dependsOn: { projectUuid: "moved-to" } }]);
+
+    await deleteTask(TASK_UUID);
+
+    expect(mockEventBus.emitDependencyChanged).toHaveBeenCalledExactlyOnceWith(
+      { companyUuid: COMPANY_UUID, projectUuid: "moved-to", waitingTasks: [waiting] },
     );
   });
 

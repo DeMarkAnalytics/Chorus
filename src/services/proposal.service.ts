@@ -1325,7 +1325,7 @@ export async function revokeProposal(
       ORDER BY "uuid" FOR UPDATE`;
     const closedTasks = lockedTasks.filter((task) => task.status !== "closed").map(({ uuid, title }) => ({ uuid, title }));
     const taskUuids = closedTasks.map((task) => task.uuid);
-    const refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, { companyUuid, projectUuid: updated.projectUuid }, taskUuids);
+    const refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, companyUuid, taskUuids);
 
     const scope = { companyUuid, proposalUuid };
     const deletedDocuments = await tx.document.findMany({ where: scope, select: { uuid: true, title: true } });
@@ -1385,6 +1385,7 @@ export async function revokeProposal(
 
   eventBus.emitChange({ companyUuid, projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
   if (changedIdeaUuid) eventBus.emitChange({ companyUuid, projectUuid, entityType: "idea", entityUuid: changedIdeaUuid, action: "updated" });
+  emitTasksUpdated(companyUuid, projectUuid, closedTasks.map((task) => task.uuid));
   refreshWaitingTasks();
   activity?.publish();
 
@@ -1415,13 +1416,17 @@ async function closeDesignTasksInTx(
     select: { uuid: true },
   });
   const taskUuids = closed.map((task) => task.uuid);
-  const refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, { companyUuid, projectUuid }, taskUuids);
+  const refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, companyUuid, taskUuids);
   return () => {
-    for (const entityUuid of taskUuids) {
-      eventBus.emitChange({ companyUuid, projectUuid, entityType: "task", entityUuid, action: "updated" });
-    }
+    emitTasksUpdated(companyUuid, projectUuid, taskUuids);
     refreshWaitingTasks();
   };
+}
+
+function emitTasksUpdated(companyUuid: string, projectUuid: string, taskUuids: string[]) {
+  for (const entityUuid of taskUuids) {
+    eventBus.emitChange({ companyUuid, projectUuid, entityType: "task", entityUuid, action: "updated" });
+  }
 }
 
 // Close Proposal (terminal state)
