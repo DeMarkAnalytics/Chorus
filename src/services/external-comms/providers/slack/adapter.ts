@@ -5,13 +5,13 @@ import type { ConfigValues } from "../../settings";
 import { ExternalThreadUnavailable, ReplayRateLimited } from "../../provider";
 import { agentEmoji, isSlackDm, slackPlatform, slackTime } from "./platform";
 import { slackTokens } from "./settings";
+import { SPLIT_SPAN_MS, hasMetadata, isNear, messageMetadata, partRoute, postedParts, sentMessage, sentParts, sentRoute, wasSentWith } from "./split";
 import { isRecord, slackRichText } from "./text";
 import type {
   ExternalChannelProvider,
   ExternalMessage,
   ExternalProviderHealth,
   InboundReceiver,
-  MessageRoute,
   ProviderLifecycle,
   ReadPage,
   ReadRequest,
@@ -134,14 +134,6 @@ function withRichText(message: ExternalMessage): ExternalMessage {
 function isInbound(raw: Record<string, unknown>, botUser: string): boolean {
   if (raw.bot_id || raw.user === botUser || typeof raw.user !== "string") return false;
   return raw.subtype === undefined || (typeof raw.subtype === "string" && messageSubtypes.has(raw.subtype));
-}
-
-/** Messages that were already sent carry these names, so they cannot change. A notice has no route. */
-function messageMetadata(sendId: string | undefined, route: MessageRoute | undefined) {
-  const receipt: Record<string, string> = sendId === undefined ? {} : { relayUuid: sendId };
-  if (!route) return sendId === undefined ? undefined : { event_type: "chorus_notice", event_payload: receipt };
-  const { agentUuid, entityType = "", entityUuid = "" } = route;
-  return { event_type: "chorus_post", event_payload: { agentUuid, entityType, entityUuid, ...receipt } };
 }
 
 export class SlackProvider implements ExternalChannelProvider {
@@ -284,10 +276,10 @@ export class SlackProvider implements ExternalChannelProvider {
         text,
         username: displayName,
         ...(iconUrl ? { icon_url: iconUrl } : { icon_emoji: displayName === undefined ? undefined : agentEmoji(displayName) }),
-        metadata: messageMetadata(sendId, route),
+        metadata: messageMetadata(text, sendId, route),
       })).catch(error => throwThreadError(conversation.channel, conversation.thread, error));
       if (!sent.channel || !sent.ts) throw new Error("Slack did not return a posted message ID");
-      return { channel: sent.channel, ts: sent.ts };
+      return sentMessage(sent.channel, postedParts(sent, sent.ts), conversation.thread);
     });
   }
 
@@ -306,36 +298,44 @@ export class SlackProvider implements ExternalChannelProvider {
       throw error;
     });
     const root = page?.messages?.[0];
-    if (root?.ts !== thread || !isBotAuthor(root, bot)) return;
-    const payload: unknown = root.metadata?.event_payload;
-    if (!isRecord(payload)) return;
-    const { agentUuid, entityType, entityUuid, relayUuid } = payload;
-    if (root.metadata?.event_type === "chorus_notice" && typeof relayUuid === "string") return { sendId: relayUuid };
-    if (root.metadata?.event_type !== "chorus_post") return;
-    if (typeof agentUuid === "string" && typeof entityType === "string" && typeof entityUuid === "string") {
-      return { agentUuid, entityType, entityUuid };
-    }
+    if (!isRecord(root) || root.ts !== thread || !isBotAuthor(root, bot)) return;
+    if (hasMetadata(root)) return sentRoute(root);
+    const part = messageFromSlack(root, channel);
+    return part && partRoute(part, await this.ownMessagesAround(part, bot));
+  }
+
+  /** Our messages that may be parts of the same split message. Nothing when there are too many messages to be sure. */
+  private async ownMessagesAround({ channel, originalAt }: ExternalMessage, bot: SlackBotIdentity): Promise<ExternalMessage[] | undefined> {
+    const position = (offset: number) => ((+originalAt + offset) / 1_000).toFixed(6);
+    const { messages, cursor } = await this.replayCall("conversations.history", () => this.readPage({
+      channel, after: position(-SPLIT_SPAN_MS - 1), cursor: timeCursorPrefix + position(SPLIT_SPAN_MS + 1), limit: 200,
+    }));
+    return cursor ? undefined : messages.filter(({ raw }) => isBotAuthor(raw, bot));
   }
 
   async findRelayedMessage({ channel, thread, after, sendId }: ReadRequest & { sendId: string }) {
     const bot = await this.getBotIdentity();
     const method = thread ? "conversations.replies" : "conversations.history";
     const seen = new Set<string>();
+    const own: ExternalMessage[] = [];
+    // Enough for the other parts, and for messages that could be confused with them.
+    const span = 3 * SPLIT_SPAN_MS;
+    let receipt: ExternalMessage | undefined;
     let cursor: string | undefined;
     do {
       const page = await this.replayCall(method, () => this.readPage({ channel, thread, after, cursor }))
         .catch(error => throwThreadError(channel, thread, error));
-      const receipt = page.messages.find(message => {
-        const metadata = message.raw.metadata;
-        return isBotAuthor(message.raw, bot) && isRecord(metadata) &&
-          (metadata.event_type === "chorus_post" || metadata.event_type === "chorus_notice") &&
-          isRecord(metadata.event_payload) && metadata.event_payload.relayUuid === sendId;
-      });
-      if (receipt) return { channel: receipt.channel, ts: receipt.ts };
+      const ours = page.messages.filter(message => isBotAuthor(message.raw, bot));
+      own.push(...ours);
+      receipt ??= ours.find(message => wasSentWith(message, sendId));
+      const last = page.messages.at(-1);
+      if (receipt && last && !isNear(last, receipt, span)) break;
       cursor = page.cursor;
       if (cursor && seen.has(cursor)) throw new Error("Slack relay history returned a repeated cursor");
       if (cursor) seen.add(cursor);
     } while (cursor);
+    if (!receipt) return;
+    return sentMessage(channel, sentParts(sendId, own.filter(message => isNear(message, receipt, span))), thread);
   }
 
   async userDisplayName(user: string): Promise<string | undefined> {

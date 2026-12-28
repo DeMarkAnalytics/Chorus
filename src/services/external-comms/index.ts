@@ -133,7 +133,7 @@ async function supervise(runner: Runner, replay: ReplaySettings) {
         try {
           await runOwnedSocket(lock, runner, replay);
         } finally {
-          await lock.close();
+          await lock.close({ switchedOff: replay.stop.aborted });
         }
       }
     } catch {
@@ -182,7 +182,7 @@ async function runOwnedSocket(
     socketGeneration++;
     readyGeneration = undefined;
     if (!connected) worker.setConnected(false);
-  }, notice => { notices.push(notice); }, lock.initialHealth, () => settings().watchdog);
+  }, notice => { notices.push(notice); }, lock.outage, () => settings().watchdog);
 
   let lastPublished = "";
   let publishAt = 0;

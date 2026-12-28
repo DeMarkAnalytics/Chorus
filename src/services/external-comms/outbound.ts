@@ -6,6 +6,7 @@ import { agentIconUrl } from "./agent-icon";
 import { workspaceProviders } from "./delivery";
 import { externalProviders } from "./index";
 import { storeOutboundPost } from "./outbound-receipts";
+import { recordLaterParts, threadMessage } from "./message-parts";
 import {
   wasRejected, type ExternalChannelProvider, type ExternalIdKind, type ExternalProviderModule, type ReadRequest, type SendRequest,
 } from "./provider";
@@ -67,8 +68,9 @@ export function requireId(provider: ExternalChannelProvider, kind: ExternalIdKin
 
 export async function requireDirectMessageAccess(provider: ExternalChannelProvider, auth: AgentAuthContext, channel: string, thread?: string) {
   if (thread) {
+    const ts = await threadMessage(prisma, { provider: provider.id, channel, thread });
     const root = await prisma.externalPost.findUnique({
-      where: { provider_channel_ts: { provider: provider.id, channel, ts: thread } },
+      where: { provider_channel_ts: { provider: provider.id, channel, ts } },
     });
     if (root?.thread === null && root.companyUuid === auth.companyUuid && root.agentUuid === auth.actorUuid) {
       if (!root.entityType || !root.entityUuid) return;
@@ -172,18 +174,22 @@ export async function postExternal(
     }
     throw error;
   });
-  Object.assign(audit, sent);
+  Object.assign(audit, { channel: sent.channel, ts: sent.ts });
 
   try {
-    await prisma.$transaction(tx => storeOutboundPost(tx, {
-      provider: provider.id,
-      ...sent,
-      thread: thread ?? null,
-      companyUuid: auth.companyUuid,
-      agentUuid: auth.actorUuid,
-      entityType: entity?.type ?? null,
-      entityUuid: entity?.uuid ?? null,
-    }, receipt?.uuid));
+    await prisma.$transaction(async tx => {
+      await storeOutboundPost(tx, {
+        provider: provider.id,
+        channel: sent.channel,
+        ts: sent.ts,
+        thread: thread ?? null,
+        companyUuid: auth.companyUuid,
+        agentUuid: auth.actorUuid,
+        entityType: entity?.type ?? null,
+        entityUuid: entity?.uuid ?? null,
+      }, receipt?.uuid);
+      await recordLaterParts(tx, provider.id, sent);
+    });
   } catch {
     throw new Error(`Message already sent to ${sent.channel} at ${sent.ts}, but Chorus could not record it`);
   }

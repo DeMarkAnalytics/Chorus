@@ -9,9 +9,9 @@ import type { AgentAuthContext } from "@/types/auth";
 import { drainAdminRelays } from "../admin-relay";
 import { deliveryProvider, workspaceProviders } from "../delivery";
 import { InboundQueue } from "../inbound";
-import { chooseProvider, postExternal } from "../outbound";
+import { chooseProvider, postExternal, requireDirectMessageAccess, type ExternalAudit } from "../outbound";
 import {
-  ReplayRateLimited, wasRejected, type ExternalChannelProvider, type ExternalMessage, type ProviderCapabilities, type SendRequest,
+  ReplayRateLimited, wasRejected, type ExternalChannelProvider, type ExternalMessage, type ProviderCapabilities, type SendRequest, type SentMessage,
 } from "../provider";
 import { slackModule } from "../providers/slack";
 import { registerProviderModule } from "../registry";
@@ -46,7 +46,7 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
   let agentUuid: string;
   let taskUuid: string;
   let channel: string;
-  let send: ReturnType<typeof vi.fn<(request: SendRequest) => Promise<{ channel: string; ts: string }>>>;
+  let send: ReturnType<typeof vi.fn<(request: SendRequest) => Promise<SentMessage>>>;
   let provider: ExternalChannelProvider;
   let capabilities: ProviderCapabilities;
   let nextId = 0;
@@ -514,6 +514,263 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
       await postExternal(provider, auth(), { channel, thread: "m1" }, "x".repeat(1_989), audit());
       expect(sent()).toMatchObject([{ destination: { channel }, text: "<b>Bob</b>\n" + "x".repeat(1_989) }]);
       expect(await db.externalPost.findFirst({ where: { companyUuid } })).toMatchObject({ thread: null });
+    });
+  });
+
+  describe("a message that the platform splits into parts that can each start a thread", () => {
+    let otherAgentUuid: string;
+    let otherTaskUuid: string;
+    let nextParts: string[];
+
+    beforeEach(async () => {
+      capabilities.directMessageThreads = true;
+      capabilities.sendReceipts = true;
+      nextParts = [messageId(), messageId(), messageId()];
+      send.mockImplementation(async ({ destination }) => {
+        if ("thread" in destination && destination.thread) return { channel, ts: messageId() };
+        return { channel, ts: nextParts[0], laterParts: nextParts.slice(1) };
+      });
+      otherAgentUuid = (await db.agent.create({ data: { companyUuid, name: "Other", ownerUuid: adminUuid } })).uuid;
+      otherTaskUuid = (await db.task.create({ data: {
+        companyUuid, projectUuid, title: "Other item", assigneeType: "agent", assigneeUuid: otherAgentUuid, createdByUuid: otherAgentUuid,
+      } })).uuid;
+    });
+
+    async function mentionOther(text: string) {
+      await createComment({
+        companyUuid, targetType: "task", targetUuid: otherTaskUuid, authorType: "agent", authorUuid: otherAgentUuid,
+        content: `@[Admin](user:${adminUuid}) ${text}`,
+      });
+      await drainRelays();
+    }
+    async function sendSummary() {
+      await raiseEarlier();
+      await enqueuePendingSummaries(new Date());
+      await drainNotices();
+    }
+    /** Moves everything that was sent or said so far this many days into the past. */
+    async function daysLater(days: number) {
+      const age = days + " days";
+      await db.$executeRaw`UPDATE "ExternalPost" SET "createdAt" = "createdAt" - ${age}::interval WHERE "channel" = ${channel}`;
+      await db.$executeRaw`UPDATE "ExternalThreadSubscription" SET "subscribedAt" = "subscribedAt" - ${age}::interval WHERE "channel" = ${channel}`;
+      await db.$executeRaw`
+        UPDATE "ExternalConversation" SET "subscribedAt" = "subscribedAt" - ${age}::interval, "lastActivityAt" = "lastActivityAt" - ${age}::interval
+        WHERE "channel" = ${channel}`;
+    }
+    const lastDelivery = async () => {
+      const { content, targetUuid } = (await inboundComments()).at(-1)!;
+      return { item: targetUuid, agents: [...content.matchAll(/\(agent:([^)]*)\)/g)].map(([, uuid]) => uuid), eligible: eligible(content) };
+    };
+    const sender = (uuid: string): AgentAuthContext => ({
+      type: "agent", companyUuid, actorUuid: uuid, ownerUuid: undefined, roles: [], permissions: ["task:read", "task:write"], agentName: "Other",
+    });
+    const audit = (entity: ExternalAudit["entity"]) => ({ provider: PLAIN, channel: null, ts: null, permalink: null, entity });
+    const toOther = () => ({ item: otherTaskUuid, agents: [otherAgentUuid], eligible: true });
+    const replayed = async (since: Date) => (await queue.subscriptions(since)).filter(request => request.channel === channel).map(({ thread }) => thread).sort();
+
+    it("keeps its item under every part, for as long as any part is in use", async () => {
+      await mentionOther("Long");
+      expect(await db.externalPost.findMany({ where: { channel }, select: { ts: true } })).toEqual([{ ts: nextParts[0] }]);
+      const [first, second, third] = nextParts;
+      for (const used of [second, third, first, third, second]) {
+        await daysLater(10);
+        expect(await replayed(new Date(Date.now() - 14 * DAY_MS))).toEqual(nextParts);
+        await receive("Still here", used);
+        expect(await lastDelivery()).toEqual(toOther());
+      }
+      await daysLater(20);
+      expect(await replayed(new Date(Date.now() - 14 * DAY_MS))).toEqual([]);
+      await receive("Too late", third);
+      expect(await lastDelivery()).toMatchObject({ item: taskUuid, agents: [agentUuid] });
+    });
+
+    it("reaches an agent that joined under another part", async () => {
+      await mentionOther("Long");
+      await provider.subscribe({ channel, thread: nextParts[1], route: { companyUuid, agentUuid, entityType: "task", entityUuid: otherTaskUuid } });
+      for (const thread of nextParts) {
+        await receive("Both of you", thread);
+        expect((await lastDelivery()).agents.sort()).toEqual([agentUuid, otherAgentUuid].sort());
+      }
+    });
+
+    it("is read whole after a reconnect when it was linked to an item only after it was sent", async () => {
+      await postExternal(provider, sender(otherAgentUuid), { user: "someone" }, "Long", audit(null));
+      expect(await replayed(new Date(0))).toEqual([]);
+      await provider.subscribe({
+        channel, thread: nextParts[0], route: { companyUuid, agentUuid: otherAgentUuid, entityType: "task", entityUuid: otherTaskUuid },
+      });
+      expect(await replayed(new Date(0))).toEqual(nextParts);
+    });
+
+    it("never takes a reply for an approval under any part of a notice, however old it is", async () => {
+      await sendSummary();
+      expect(await notices()).toMatchObject([{ ts: nextParts[0] }]);
+      await daysLater(20);
+      for (const thread of nextParts) {
+        await provider.subscribe({ channel, thread, route: { companyUuid, agentUuid: otherAgentUuid, entityType: "task", entityUuid: otherTaskUuid } });
+        await receive("Yes", thread);
+        expect(await lastDelivery()).toMatchObject({ item: otherTaskUuid, eligible: false });
+      }
+    });
+
+    it("sends a reply under any part of a request to the agent that asked", async () => {
+      await db.approvalRequest.deleteMany({ where: { companyUuid } });
+      await createRequest({
+        companyUuid, actor: { type: "agent", uuid: otherAgentUuid }, targetType: "task", targetUuid: otherTaskUuid, question: "Go?",
+        options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }], addressees: [{ type: "user", uuid: adminUuid }],
+      });
+      await drainNotices();
+      for (const thread of nextParts) {
+        await receive("Why?", thread);
+        expect(await lastDelivery()).toEqual({ ...toOther(), eligible: false });
+      }
+    });
+
+    it("never continues with an agent's answer under a part of a notice", async () => {
+      await sendSummary();
+      for (const thread of nextParts) {
+        await receive("What is this about?", thread);
+        const question = (await inboundComments()).at(-1)!;
+        expect(await mention("An answer", question.uuid)).toMatchObject({ replyToCommentUuidUsed: false });
+        await drainRelays();
+        expect(sent().at(-1)!.destination).toEqual({ channel, thread: undefined });
+        await db.externalAdminThread.deleteMany({ where: { channel } });
+      }
+    });
+
+    it.each([true, false])("lets only the agent that sent it use each of its threads (about an item: %s)", async withItem => {
+      await postExternal(provider, sender(otherAgentUuid), { user: "someone" }, "Long", audit(withItem ? { type: "task", uuid: otherTaskUuid } : null));
+      for (const thread of nextParts) {
+        await expect(requireDirectMessageAccess(provider, sender(otherAgentUuid), channel, thread)).resolves.toBeUndefined();
+        await expect(requireDirectMessageAccess(provider, sender(agentUuid), channel, thread)).rejects.toThrow("outside the calling agent's access");
+      }
+      expect(await replayed(new Date(0))).toEqual(withItem ? nextParts : []);
+    });
+
+    it.each(["mention", "notice"])("is recorded the same way when the send of a %s is confirmed only later", async kind => {
+      const found = { channel, ts: nextParts[0], laterParts: nextParts.slice(1) };
+      provider.findRelayedMessage = vi.fn(async () => found);
+      send.mockRejectedValueOnce(new Error("no answer"));
+      if (kind === "mention") await mentionOther("Long");
+      else await sendSummary();
+      expect(await db.externalConversation.count({ where: { channel } })).toBe(0);
+      // This reply was handled before the send was confirmed.
+      await receive("Quick", nextParts[2]);
+      await makeDue();
+      await (kind === "mention" ? drainRelays() : drainNotices());
+      expect(send).toHaveBeenCalledTimes(1);
+      const parts = await db.externalConversation.findMany({ where: { channel, partOf: { not: null } }, orderBy: { thread: "asc" } });
+      expect(parts.map(({ thread, partOf }) => ({ thread, partOf }))).toEqual(found.laterParts.map(thread => ({ thread, partOf: found.ts })));
+      expect(await replayed(new Date(0))).toEqual(nextParts);
+      await receive("Later", nextParts[1]);
+      expect(await lastDelivery()).toMatchObject(kind === "mention" ? toOther() : { item: taskUuid, eligible: false });
+    });
+
+    it("moves an answer out of the notice when it was queued before the send of the notice was confirmed", async () => {
+      send.mockRejectedValueOnce(new Error("no answer"));
+      await sendSummary();
+      await receive("Quick", nextParts[2]);
+      await mention("An answer", (await inboundComments())[0].uuid);
+      expect(await relays()).toMatchObject([{ thread: nextParts[2] }]);
+      provider.findRelayedMessage = async () => ({ channel, ts: nextParts[0], laterParts: nextParts.slice(1) });
+      await makeDue();
+      await drainNotices();
+      await drainRelays();
+      expect(sent().at(-1)).toMatchObject({ destination: { channel, thread: undefined }, text: expect.stringContaining("An answer") });
+    });
+
+    it("keeps every part of a notice when the first reply knows fewer of them than the sender", async () => {
+      send.mockImplementationOnce(async () => {
+        const [{ uuid }] = await notices();
+        provider.ownThreadRoute = async () => ({ sendId: uuid });
+        provider.findRelayedMessage = async () => undefined;
+        await receive("Quick", nextParts[2]);
+        return { channel, ts: nextParts[0], laterParts: nextParts.slice(1) };
+      });
+      await sendSummary();
+      delete provider.ownThreadRoute;
+      await daysLater(20);
+      for (const thread of nextParts) {
+        await provider.subscribe({ channel, thread, route: { companyUuid, agentUuid: otherAgentUuid, entityType: "task", entityUuid: otherTaskUuid } });
+        await receive("Yes", thread);
+        expect(await lastDelivery()).toMatchObject({ item: otherTaskUuid, eligible: false });
+      }
+    });
+
+    it("asks the platform about a direct message without a record, however old it is", async () => {
+      const root = "m" + (Date.now() - 20 * DAY_MS) + "-root";
+      provider.ownThreadRoute = vi.fn(async () => ({ sendId: "unknown" }));
+      await provider.subscribe({ channel, thread: root, route: { companyUuid, agentUuid: otherAgentUuid, entityType: "task", entityUuid: otherTaskUuid } });
+      await receive("Yes", root);
+      expect(await lastDelivery()).toMatchObject({ item: otherTaskUuid, eligible: false });
+
+      // The message was about another item than the one the agent joined it for.
+      provider.ownThreadRoute = async () => ({ agentUuid, entityType: "task", entityUuid: taskUuid });
+      await db.externalConversation.updateMany({ where: { channel }, data: { lastActivityAt: null } });
+      await receive("Yes", root);
+      expect(await lastDelivery()).toMatchObject({ item: otherTaskUuid, agents: [otherAgentUuid], eligible: false });
+    });
+
+    it("does not bring an old direct message without a record back to life", async () => {
+      const root = "m" + (Date.now() - 20 * DAY_MS) + "-root";
+      provider.ownThreadRoute = async () => ({ agentUuid: otherAgentUuid, entityType: "task", entityUuid: otherTaskUuid });
+      for (const text of ["First", "Yes"]) {
+        await receive(text, root);
+        expect(await lastDelivery()).toEqual({ item: taskUuid, agents: [agentUuid], eligible: false });
+      }
+      // The default item's agent answers there, which keeps the thread in use.
+      await mention("An answer", (await inboundComments()).at(-1)!.uuid);
+      await drainRelays();
+      expect(sent().at(-1)).toMatchObject({ destination: { channel, thread: root } });
+      for (const text of ["Yes", "Yes!"]) {
+        await receive(text, root);
+        expect(await lastDelivery()).toEqual({ item: taskUuid, agents: [agentUuid], eligible: false });
+      }
+    });
+
+    it("does not let an old direct message without a record decide between two items", async () => {
+      const root = "m" + (Date.now() - 20 * DAY_MS) + "-root";
+      provider.ownThreadRoute = async () => ({ agentUuid: otherAgentUuid, entityType: "task", entityUuid: otherTaskUuid });
+      await provider.subscribe({ channel, thread: root, route: { companyUuid, agentUuid: otherAgentUuid, entityType: "task", entityUuid: otherTaskUuid } });
+      await receive("Yes", root);
+      expect(await lastDelivery()).toEqual(toOther());
+
+      await daysLater(20);
+      await provider.subscribe({ channel, thread: root, route: { companyUuid, agentUuid, entityType: "task", entityUuid: taskUuid } });
+      for (const text of ["Yes", "Yes!"]) {
+        const before = (await inboundComments()).length;
+        await receive(text, root);
+        const added = (await inboundComments()).slice(before);
+        expect(added.length).toBeGreaterThan(0);
+        expect(added.filter(({ content }) => eligible(content))).toEqual([]);
+      }
+    });
+
+    it("continues its comment thread while a later part is in use", async () => {
+      await mentionOther("Long");
+      await db.externalAdminThread.updateMany({ where: { channel }, data: { lastSentAt: new Date(Date.now() - 2 * DAY_MS) } });
+      await db.externalConversation.updateMany({ where: { channel, thread: nextParts[1] }, data: { lastActivityAt: new Date() } });
+      const [first] = nextParts;
+      await mentionOther("More");
+      expect(sent().at(-1)).toMatchObject({ destination: { channel, thread: first } });
+    });
+
+    it("is recorded whole when the first reply comes before the send of a notice is confirmed", async () => {
+      send.mockRejectedValueOnce(new Error("no answer"));
+      await sendSummary();
+      const [{ uuid }] = await notices();
+      provider.ownThreadRoute = async () => ({ sendId: uuid });
+      provider.findRelayedMessage = vi.fn(async () => { throw new Error("unavailable"); });
+      await receive("Quick", nextParts[2]);
+      expect(await inboundComments()).toEqual([]);
+      expect(await notices()).toMatchObject([{ ts: null }]);
+
+      provider.findRelayedMessage = async () => ({ channel, ts: nextParts[0], laterParts: nextParts.slice(1) });
+      await db.externalInboundEvent.updateMany({ where: { channel }, data: { retryAt: new Date(0) } });
+      await queue.drain(router(), [], () => true);
+      expect(await lastDelivery()).toMatchObject({ item: taskUuid, eligible: false });
+      expect(await notices()).toMatchObject([{ ts: nextParts[0] }]);
+      expect(await replayed(new Date(0))).toEqual(nextParts);
     });
   });
 });

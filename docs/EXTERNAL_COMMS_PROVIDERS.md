@@ -90,9 +90,13 @@ to several enabled providers gets messages from the first one only. An answer to
   routine, and then deliver what was missed. The adapter can resume such a session itself and not report it. When the service
   refuses, or it takes more than a few seconds, call `disconnected()`: only then does core reconnect and replay what was missed.
   `disconnect()` must also end an attempt to resume.
-- **`disconnected()` notifies people.** When the connection was healthy, every workspace admin gets "inbound is unhealthy", and
-  "inbound recovered" once a new connection has lasted as long as the watchdog's short-session setting. More losses before that send
-  no further "unhealthy" notice. Nobody is notified while neither an ops entity nor a default DM entity is set.
+- **An outage of five minutes notifies people.** It starts with the first `disconnected()` or failed `connect()`, and ends once
+  a new connection has lasted as long as the watchdog's short-session setting. Shorter connections in between don't end it. When
+  there is still no connection after five minutes, every workspace admin gets "inbound is unhealthy" once, and "inbound
+  recovered" when the outage ends. "Failed to rebuild three times" never comes before "unhealthy". A shorter outage is only
+  logged, with its length, but `chorus_external_health` shows it at once. A restart of Chorus neither starts the five minutes
+  again nor loses the "recovered", but turning the provider off ends an outage that was not reported yet. Nobody is notified
+  while neither an ops entity nor a default DM entity is set.
 - `disconnect()` can be called when nothing is connected.
 - `configure(values)` brings new credentials. Sends and reads use them at once, the live connection from the next `connect()`.
 - `health().lastInboundAt` is the time of the last event from the service. `chorus_external_health` reports its age.
@@ -108,6 +112,14 @@ Never return `false` as a guess. Every `ExternalMessage` also carries `directMes
 - `send` gets text that is already in the service's markup, apart from [Chorus's own words](#text).
 - `isDefinitiveSendRejection(error)` returns true only when the service certainly did not accept the message. Everything else,
   such as a timeout or an internal error of the service, counts as "may have arrived".
+- **When the service splits a long text into several messages**, return the ID of the first one as `ts` from `send` and
+  `findRelayedMessage`, so that the next answer goes there, and the others as `laterParts` when each of them can start a thread.
+  Core records them for good and treats all parts as one conversation, also for notices and approvals. A service that never splits
+  a text needs none of this.
+- `ownThreadRoute` is only asked about a message without such a record, for example when a reply comes before the send is confirmed.
+  Answer for each part with the route or `sendId` of the whole message. When it is not certain which message a part belongs to,
+  return nothing, or a `sendId` that no notice has when it may be a notice: replies there then never count as approvals.
+  `providers/slack/split.ts` shows how Slack's parts are recognized.
 - Throw `ReplayRateLimited` with the time to try again when the service limits the rate, and `ExternalThreadUnavailable` when a
   thread is gone. Core counts both as certain rejections, and names the provider when it passes them to an agent.
 
@@ -158,7 +170,10 @@ Core calls these methods again each time, so an adapter that always asks the ser
 | `link(url, label)` | A plain address, which the helper escapes, and a label that is markup already. |
 | `errorMark` | No input. The sign in front of an error. |
 
-`body` must not take quadratic time, because a comment has no length limit.
+`body` must not take quadratic time, because a comment has no length limit. It also decides what to do with Markdown that the
+service can't show. For Slack it turns a table into a list with one line per row, and leaves out the `Claude-Session`, `Codex-Session`
+and `Session-Origin` lines at the end of a comment. With `mentions`, a table that mentions a user in a column name stays as it was typed,
+because the list doesn't show every column name in full.
 
 **Chorus's own words are not escaped.** Core puts plain text and line breaks between the parts that the helpers build, such as
 `" on task "`, `"(3 hours ago)"` or `"Reply to this message to answer "`, also inside `bold`, `italic` and the label of `link`.
@@ -190,6 +205,10 @@ lose the line breaks. For such a service:
 - **Lost replies.** A reply sent while Chorus is offline is lost when it answers a message that is not linked to a Chorus item,
   because the replay reads only the threads that Chorus knows. In Slack this needs a reply in the thread of such a message.
   Without direct message threads it is more common: there every reply quotes a message.
+- **Replies under a later part of a split Slack message, before the send is confirmed.** If Slack does not copy the metadata to every
+  part, and the same agent sent another split message within ten seconds, such a reply is handled like one to an unknown message.
+- **Later parts of Slack messages from before parts were recorded.** They are recognized only when Slack copied the metadata to them.
+  Otherwise a reply under such a part is handled like one to an unknown message, and never as an approval if it may be a notice.
 - **Name and icon are always passed.** Core gives `send` the agent's name and icon for every service. A provider without
   `agentIdentity` must ignore `displayName` and `iconUrl`.
 - **Very short text limits.** When `maxTextLength` is below about 110 to 170 characters, depending on the length of

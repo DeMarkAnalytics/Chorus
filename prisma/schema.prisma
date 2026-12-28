@@ -1460,6 +1460,10 @@ model ExternalConnectionLock {
   socketErrorCount Int       @default(0)
   lastRebuildAt    DateTime?
   pendingHealthNotices String[] @default([])
+  /// When the current outage started. Null while the connection works.
+  unhealthySince    DateTime?
+  /// The admins were told about the current outage, so they are also told when it ends.
+  unhealthyReported Boolean   @default(false)
   outboundOk       Boolean?
   lastOutboundAt   DateTime?
 }
@@ -1499,9 +1503,11 @@ model ExternalConversation {
   lastProcessedAt     DateTime?
   backfilledThroughTs String?
   replayAfterTs       String?
+  partOf              String? // The first part of our message, when the platform split it and `thread` is a later part
 
   @@id([provider, channel, thread])
   @@index([provider, subscribedAt, lastActivityAt])
+  @@index([provider, channel, partOf])
 }
 
 model ExternalPost {

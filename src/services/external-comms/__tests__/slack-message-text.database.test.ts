@@ -133,7 +133,7 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
     const { ts } = await db.externalPost.findFirstOrThrow({ where: { companyUuid } });
     const second = await mention("**Again**");
     const metadata = (relayUuid: string) => ({
-      event_type: "chorus_post", event_payload: { agentUuid, entityType: "task", entityUuid: taskUuid, relayUuid },
+      event_type: "chorus_post", event_payload: { agentUuid, entityType: "task", entityUuid: taskUuid, relayUuid, textLength: expect.any(String) },
     });
     expect(posts).toEqual([
       {
@@ -168,7 +168,7 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
     await raise(TITLE);
     const relayUuid = await sendNotice();
     expect(posts).toEqual([{
-      channel, ...identity(), metadata: { event_type: "chorus_notice", event_payload: { relayUuid } },
+      channel, ...identity(), metadata: { event_type: "chorus_notice", event_payload: { relayUuid, textLength: expect.any(String) } },
       text: `*${NAME_UNLINKED}* needs a decision on task <${taskUrl()}|${TITLE_SHOWN}>:\n\n> ${TITLE_UNLINKED}\n\n`
         + `<${ORIGIN}/pending|Answer on the Pending page>`,
     }]);
@@ -183,7 +183,7 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
     await enqueuePendingSummaries(new Date());
     const relayUuid = await sendNotice();
     expect(posts).toEqual([{
-      channel, metadata: { event_type: "chorus_notice", event_payload: { relayUuid } },
+      channel, metadata: { event_type: "chorus_notice", event_payload: { relayUuid, textLength: expect.any(String) } },
       text: "*2 approval requests are waiting for your answer*\n"
         + `• ${TITLE_UNLINKED} (${NAME_UNLINKED}, 3 days ago)\n• Merge? (${NAME_UNLINKED}, 2 days ago)\n\n`
         + `<${ORIGIN}/pending|Open the Pending page>`,

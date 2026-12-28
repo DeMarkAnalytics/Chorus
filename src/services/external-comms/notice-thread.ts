@@ -2,17 +2,30 @@ import type { ExternalUserNotice } from "@/generated/prisma/client";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
 import { retireThread } from "./admin-thread";
 import { InboundQueue } from "./inbound";
+import { recordLaterParts } from "./message-parts";
 import type { SentMessage } from "./provider";
 
 /** Records the sent message, so its thread is known as a notice thread. Returns false if one was recorded before. */
 export async function recordNotice(
-  tx: ExtendedTransactionClient, notice: ExternalUserNotice, { channel, ts }: SentMessage,
+  tx: ExtendedTransactionClient, notice: ExternalUserNotice, sent: SentMessage,
 ): Promise<boolean> {
+  const { channel, ts } = sent;
   const { uuid, provider, companyUuid, kind, refKey } = notice;
+  const recordParts = async (message: string) => {
+    const laterParts = [ts, ...sent.laterParts ?? []].filter(part => part !== message);
+    await recordLaterParts(tx, provider, { channel, ts: message, laterParts });
+    // A reply handled before this could have made the thread an agent's comment thread.
+    for (const thread of [message, ...laterParts]) await retireThread(tx, { provider, companyUuid, channel, thread });
+  };
   // The sender and the first reply can both get here.
   const unrecorded = await tx.$queryRaw<unknown[]>`
     SELECT 1 AS locked FROM "ExternalUserNotice" WHERE "uuid" = ${uuid} AND "ts" IS NULL FOR UPDATE`;
-  if (!unrecorded.length) return false;
+  if (!unrecorded.length) {
+    // The first reply can know fewer parts than the sender.
+    const recorded = await tx.externalUserNotice.findUnique({ where: { uuid }, select: { ts: true } });
+    if (recorded?.ts) await recordParts(recorded.ts);
+    return false;
+  }
   await tx.externalUserNotice.update({ where: { uuid }, data: { channel, ts, nextAttemptAt: null } });
 
   // Locked, so a hand-off of the task that gives the request to another agent is either read here or finds this route.
@@ -33,9 +46,7 @@ export async function recordNotice(
   }
   // Without a route, this only replays replies that were sent while Chorus was offline.
   await new InboundQueue(provider).subscribe({ channel, thread: ts }, tx);
-
-  // A reply handled before this could have made the thread an agent's comment thread.
-  await retireThread(tx, { provider, companyUuid, channel, thread: ts });
+  await recordParts(ts);
   return true;
 }
 

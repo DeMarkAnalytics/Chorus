@@ -6,8 +6,9 @@ import { escapeMentions } from "@/lib/mention-format";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
 import { findNotice, recordQuestion } from "./admin-thread";
 import { recordNotice } from "./notice-thread";
+import { messageConversations, threadMessage } from "./message-parts";
 import { InboundQueue, type InboundDelivery, type InboundHandler } from "./inbound";
-import { EXTERNAL_ACTOR_KIND, type ExternalChannelProvider, type SubscriptionRoute } from "./provider";
+import { EXTERNAL_ACTOR_KIND, findSent, type ExternalChannelProvider, type SubscriptionRoute } from "./provider";
 import { noticeReplyFeedback, withinLimit } from "./relay-message";
 import { providerCompanyUuid, providerModule } from "./registry";
 import { defaultDmTarget, findTarget, type Target } from "./targets";
@@ -118,14 +119,16 @@ async function threadRoutes(
   const { channel } = message;
   const where = { provider, channel, thread };
   if (!companyUuid) return { matched: false, expired: false, groups: [], inNotice: false, notice: null };
-  const findRoot = () => db.externalPost.findUnique({
-    where: { provider_channel_ts: { provider, channel, ts: thread }, companyUuid },
+  const findRoot = async () => db.externalPost.findUnique({
+    where: { provider_channel_ts: { provider, channel, ts: await threadMessage(db, where) }, companyUuid },
     select: { companyUuid: true, agentUuid: true, entityType: true, entityUuid: true, createdAt: true },
   });
-  const [foundRoot, conversation, subscriptions] = await Promise.all([
+  const conversations = await messageConversations(db, where);
+  const [foundRoot, subscriptions] = await Promise.all([
     findRoot(),
-    db.externalConversation.findUnique({ where: { provider_channel_thread: where } }),
-    db.externalThreadSubscription.findMany({ where: { ...where, companyUuid } }),
+    db.externalThreadSubscription.findMany({
+      where: { provider, channel, thread: { in: [thread, ...conversations.map(conversation => conversation.thread)] }, companyUuid },
+    }),
   ]);
   // Read last: the sender commits the root post and the notice together, so a post seen above has its notice here.
   let notice = await findNotice(db, where);
@@ -134,16 +137,17 @@ async function threadRoutes(
   const root = foundRoot ?? (notice && await findRoot());
   const cutoff = +event.receivedAt - quietWindowMs;
   const active = (at: Date | null | undefined) => at != null && +at >= cutoff;
+  const inUse = conversations.some(({ lastActivityAt }) => active(lastActivityAt));
   const routes: SubscriptionRoute[] = [];
   // The root still defines approval scope when a newer subscription keeps an old thread active.
   let rootEntity = root?.entityType && root.entityUuid
     ? JSON.stringify([root.companyUuid, root.entityType, root.entityUuid])
     : null;
-  if (root?.entityType && root.entityUuid && (active(root.createdAt) || active(conversation?.lastActivityAt))) {
+  if (root?.entityType && root.entityUuid && (active(root.createdAt) || inUse)) {
     routes.push({ ...root, entityType: root.entityType, entityUuid: root.entityUuid });
   }
   for (const subscription of subscriptions) {
-    if (active(subscription.subscribedAt) || active(conversation?.lastActivityAt)) routes.push(subscription);
+    if (active(subscription.subscribedAt) || inUse) routes.push(subscription);
   }
   const question = !root && message.directMessage && message.user
     ? await db.externalInboundEvent.findUnique({
@@ -154,26 +158,41 @@ async function threadRoutes(
       select: { originalAt: true, commentUuids: true },
     }) : null;
   const activeSubscriptions = question ? [...routes] : [];
-  if (question?.commentUuids.length && (active(question.originalAt) || active(conversation?.lastActivityAt))) {
+  if (question?.commentUuids.length && (active(question.originalAt) || inUse)) {
     routes.push(...await questionRoutes(db, companyUuid, question.commentUuids));
   }
-  let routeLookupFailed = false;
-  if (!root && !notice && !question && adapter.ownThreadRoute && +event.receivedAt - +adapter.messageTime(thread) <= quietWindowMs) {
+  let rootUncertain = false;
+  const recent = active(adapter.messageTime(thread));
+  // A direct message can be a notice, which stays one however old it is.
+  if (!root && !notice && !question && adapter.ownThreadRoute && (recent || message.directMessage)) {
+    // Known subscriptions still receive the reply when a lookup fails.
+    const failed = (error: unknown) => { if (!routes.length) throw error; };
     const metadata = await adapter.ownThreadRoute({ channel, thread }).catch(error => {
-      // Known subscriptions still receive the reply, but uncertain root metadata cannot authorize it.
-      if (!routes.length) throw error;
-      routeLookupFailed = true;
-      return undefined;
+      failed(error);
+      // Uncertain root metadata cannot authorize it.
+      rootUncertain = true;
     });
     if (metadata && "sendId" in metadata) {
       notice = await db.externalUserNotice.findFirst({ where: { uuid: metadata.sendId, provider, companyUuid } });
       // The reply proves that the message was sent. Record it unless the sender just did, and route from that record.
-      if (notice) await recordNotice(db, notice, { channel, ts: thread });
+      if (notice?.ts === null) {
+        // The reply can be under a later part.
+        const found = adapter.findRelayedMessage
+          ? findSent(adapter, { channel, sendId: notice.uuid, since: adapter.messageTime(thread) }) : Promise.resolve(undefined);
+        const sent = await found.then(message => message ?? { channel, ts: thread }).catch(failed);
+        if (sent) await recordNotice(db, notice, sent);
+      }
       if (await findNotice(db, where)) return threadRoutes(db, event, quietWindowMs, adapter);
       inNotice = true;
     } else if (metadata) {
-      routes.push({ ...metadata, companyUuid });
-      rootEntity = JSON.stringify([companyUuid, metadata.entityType, metadata.entityUuid]);
+      const { entityType, entityUuid } = metadata;
+      if (recent) {
+        routes.push({ ...metadata, companyUuid });
+        rootEntity = JSON.stringify([companyUuid, entityType, entityUuid]);
+      } else {
+        // An old one gets no replies, but they cannot approve another item instead.
+        rootUncertain = routes.some(route => route.entityType !== entityType || route.entityUuid !== entityUuid);
+      }
     }
   }
   const grouped = new Map<string, { target: Target; agents: Agent[] }>();
@@ -194,7 +213,7 @@ async function threadRoutes(
     if (agent && await canReceive(db, group.target, agent.uuid)) group.agents.push(agent);
   }
   let approvalEntity = rootEntity;
-  if (!rootEntity && !routeLookupFailed && grouped.size === 1) {
+  if (!rootEntity && !rootUncertain && grouped.size === 1) {
     const [[key, { target }]] = grouped;
     if (!question) {
       approvalEntity = key;

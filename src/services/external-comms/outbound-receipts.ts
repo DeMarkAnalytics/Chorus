@@ -2,6 +2,7 @@ import type { ExternalPost } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { InboundQueue } from "./inbound";
+import { recordLaterParts } from "./message-parts";
 import { ExternalThreadUnavailable, ReplayRateLimited, findSent, type ExternalChannelProvider, type ReadRequest } from "./provider";
 import { configuredCompany } from "./routing";
 
@@ -66,6 +67,7 @@ export async function reconcileOutboundReceipts(
         await storeOutboundPost(tx, {
           provider: provider.id, channel, ts: sent.ts, thread, companyUuid, agentUuid, entityType, entityUuid,
         }, sendId);
+        await recordLaterParts(tx, provider.id, sent);
         // Preserve the earliest repair bound even if this owner dies before starting replay.
         await tx.externalConversation.updateMany({
           where: {

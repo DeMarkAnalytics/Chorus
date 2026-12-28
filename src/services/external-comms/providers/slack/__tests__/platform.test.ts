@@ -120,6 +120,147 @@ describe("Markdown for Slack", () => {
     expect(body(markdown)).toBe(markup);
   });
 
+  describe("a table", () => {
+    const table = (...rows: string[]) => ["| Task | Owner | State |", "|---|:-:|--:|", ...rows].join("\n");
+
+    it("becomes a list with one line per row", () => {
+      expect(body(`Before\n\n${table("| T1 | Ann | done |", "| T2 | Ben | open |")}\n\nAfter`)).toBe(
+        "Before\n\n• *T1* · Owner: Ann · State: done\n• *T2* · Owner: Ben · State: open\n\nAfter",
+      );
+    });
+
+    it.each([
+      ["a link", "| [T1](https://a.test/x_(1)) | [Ben](https://b.test/y) | |", "• *<https://a.test/x_(1)|T1>* · Owner: <https://b.test/y|Ben>"],
+      ["bold text", "| **T1** | **Ben** *B* | a **b** |", "• *T1* · Owner: *Ben* *B* · State: a *b*"],
+      ["an italic first cell", "| *T1* | *Ben* | |", "• *T1* · Owner: *Ben*"],
+      ["a partly italic first cell", "| *T1* now *a* | Ben | |", "• *T1* now *a* · Owner: Ben"],
+      ["a partly bold first cell", "| **T1** now | Ben | |", "• *T1* now · Owner: Ben"],
+      ["bold and italic text as outside a table", "| ***T1*** | Ben | |", `• ${body("***T1***")} · Owner: Ben`],
+      ["a path pattern in the first cell", "| src/**/*.ts | Ben | |", "• src/**/*.ts · Owner: Ben"],
+      ["a pattern at the start", "| **/*.test.ts | Ben | |", "• **/*.test.ts · Owner: Ben"],
+      ["patterns in several cells", "| src/**/*.ts | lib/**/*.ts | a/**/b |", "• src/**/*.ts · Owner: lib/**/*.ts · State: a/**/b"],
+      ["two patterns", "| *.ts,*.js | Ben | |", "• *.ts,*.js · Owner: Ben"],
+      ["calls", "| count(*) / sum(*) | Ben | |", "• count(*) / sum(*) · Owner: Ben"],
+      ["addresses", "| *:80,*:443 | Ben | |", "• *:80,*:443 · Owner: Ben"],
+      ["a power", "| 2**10 | Ben | |", "• 2**10 · Owner: Ben"],
+      ["a product", "| 2*3*4 | Ben | |", "• 2*3*4 · Owner: Ben"],
+      ["a pattern in inline code", "| `src/**/*.ts` | Ben | |", "• *`src/**/*.ts`* · Owner: Ben"],
+      ["inline code", "| `T1` | ``a ` b`` | `**x**` |", "• *`T1`* · Owner: ``a ` b`` · State: `**x**`"],
+      ["pipes", "| a\\|b | `c\\|d` | `e|f` |", "• *a|b* · Owner: `c|d` · State: `e|f`"],
+      ["a Chorus mention", "| T1 | @[Max](agent:11111111-1111-4111-8111-111111111111) | <!here> & |", "• *T1* · Owner: @Max · State: &lt;!here&gt; &amp;"],
+      ["empty cells", "| | Ben | |", "• Owner: Ben"],
+      ["fewer cells", "| T1 |", "• *T1*"],
+      ["more cells", "| T1 | Ben | open | extra |", "• *T1* · Owner: Ben · State: open · extra"],
+      ["no outer pipes", "T1 | Ben | open", "• *T1* · Owner: Ben · State: open"],
+    ])("keeps %s in a cell", (_, row, line) => {
+      expect(body(table(row))).toBe(line);
+    });
+
+    it("keeps asterisks in a column name and its value", () => {
+      expect(body("| Package | Matches src/** |\n|---|---|\n| core | lib/**/*.ts |")).toBe("• *core* · Matches src/**: lib/**/*.ts");
+      expect(body("| A | **B** |\n|---|---|\n| a | **b** |")).toBe("• *a* · *B*: *b*");
+    });
+
+    it("pings a mentioned user", () => {
+      expect(body(table("| T1 | @[Ben](external:U012) | |"), { mentions: true })).toBe("• *T1* · Owner: <@U012>");
+    });
+
+    it("stays as typed when a column name mentions a user, so that each mention pings", () => {
+      const long = "reviews and signs off the release and its notes";
+      const rows = "| - | - |\n| - | - |\n| a | b |";
+      for (const names of ["@[Ben](external:U012) | Owner", "Task | @[Ben](external:U012)", `Task | @[Ben](external:U012) ${long}`]) {
+        const text = `| ${names} |\n|---|---|\n${rows}\n\nAfter`;
+        expect(body(text, { mentions: true })).toBe(text.replace("@[Ben](external:U012)", "<@U012>"));
+        expect(body(`${text}\n\n${table("| T1 | Ann | |")}`, { mentions: true })).toMatch(/\nAfter\n\n• \*T1\* · Owner: Ann$/);
+        expect(() => body(text.replace("U012", "ben"), { mentions: true })).toThrow("Invalid mention");
+      }
+      expect(body(`| Task | @[Ben](external:U012) ${long} |\n|---|---|\n| a | b |`)).toBe(`• *a* · @Ben ${long}: b`);
+      expect(body("| Task | `@[Ben](external:U012)` |\n|---|---|\n| a | b |", { mentions: true })).toBe("• *a* · `@[Ben](external:U012)`: b");
+    });
+
+    it("skips an empty row, and works without a column name, with one column and with Windows line ends", () => {
+      expect(body(table("| | | |", "| T1 | | |"))).toBe("• *T1*");
+      expect(body("| | |\n|-|-|\n| a | b |")).toBe("• *a* · b");
+      expect(body("| Name |\n|---|\n| a |")).toBe("• *a*");
+      expect(body("| A | B |\r\n|---|---|\r\n| a | b |\r\n\r\nAfter")).toBe("• *a* · B: b\n\r\nAfter");
+      expect(body("- item\n  | A | B |\n  |---|---|\n  | a | b |")).toBe("- item\n  • *a* · B: b");
+    });
+
+    it("ends at the next block or at a line without a pipe", () => {
+      for (const next of ["", "text", "# Head", "> a | b", "- a | b", "1. a | b", "```\n| a | b |\n```"]) {
+        expect(body(`${table("| T1 | | |")}\n${next}`)).toBe(`• *T1*\n${body(next)}`);
+      }
+    });
+
+    it.each([
+      ["lines with pipes only", "a | b\nc | d"],
+      ["a separator row with another number of cells", "| a | b |\n|---|\n| c | d |"],
+      ["no data rows", "| a | b |\n|---|---|"],
+      ["a rule under text with a pipe", "a | b\n---\nc | d"],
+      ["a fence", "```\n| a | b |\n|---|---|\n| c | d |\n```"],
+      ["a fence that is never closed", "```\n| a | b |\n|---|---|\n| c | d |"],
+      ["indented code", "Text:\n\n    | a | b |\n    |---|---|\n    | c | d |"],
+    ])("stays as typed: %s", (_, text) => {
+      expect(body(text)).toBe(text);
+    });
+
+    it("cuts a repeated column name to 60 characters, without its markup", () => {
+      const name = "n".repeat(60);
+      const lineFor = (column: string) => body(`| A | ${column} |\n|---|---|\n| a | b |`);
+      expect(lineFor(name)).toBe(`• *a* · ${name}: b`);
+      expect(lineFor(`${name}n`)).toBe(`• *a* · ${"n".repeat(59)}…: b`);
+      expect(lineFor("`" + name + "`")).toBe(`• *a* · ${name}: b`);
+      expect(lineFor(`**[Owner](https://a.test/${name})**`)).toBe("• *a* · Owner: b");
+      expect(lineFor(`[Owner](https://a.test/A_(b)/${name})`)).toBe("• *a* · Owner: b");
+      expect(lineFor(`Cost (USD) [1], see [rates](https://a.test/${name})`)).toBe("• *a* · Cost (USD) [1], see rates: b");
+      expect(lineFor(`src/**/*.ts [docs](https://a.test/${name})`)).toBe("• *a* · src/**/*.ts docs: b");
+      expect(lineFor(`src/**/*.ts ${name}`)).toBe(`• *a* · src/**/*.ts ${"n".repeat(47)}…: b`);
+      expect(lineFor(`[Rates [USD]](https://a.test/${name})`)).toBe("• *a* · Rates [USD]: b");
+      expect(lineFor(`@[Ben [Ops]](external:U012) ${name}`)).toBe(`• *a* · @Ben [Ops] ${"n".repeat(48)}…: b`);
+      expect(lineFor("Matches `src/**/*.ts` but not `lib/**/*.ts` or `a[i](x)` in it")).toBe("• *a* · Matches src/**/*.ts but not lib/**/*.ts or a[i](x) in it: b");
+      expect(lineFor(`*${name}*`)).toBe(`• *a* · ${name}: b`);
+      expect(lineFor(`[](https://a.test/${name})`)).toBe(`• *a* · [](https://a.test/${"n".repeat(41)}…: b`);
+      expect(lineFor(`**${name}n**`)).toBe(`• *a* · ${"n".repeat(59)}…: b`);
+      expect(lineFor("&".repeat(61))).toBe(`• *a* · ${"&amp;".repeat(59)}…: b`);
+      expect(lineFor("n".repeat(58) + "😀😀")).toBe(`• *a* · ${"n".repeat(58)}…: b`);
+    });
+  });
+
+  describe("session lines", () => {
+    const lines = "Claude-Session: 11111111-1111-4111-8111-111111111111\nSession-Origin: dev@devbox";
+
+    it.each([
+      ["at the end", `Done.\n\n${lines}`],
+      ["with empty lines around and between them", `Done.\n\n\nCodex-Session: https://a.test/1\n \n${lines}\n\n`],
+      ["with Windows line ends", "Done.\r\n\r\nClaude-Session: a\r\nSession-Origin: b\r\n"],
+      ["directly under the text", "Done.\nCodex-Session: a"],
+    ])("are hidden %s", (_, text) => {
+      expect(body(text)).toBe("Done.");
+    });
+
+    it.each([
+      ["before other text", `${lines}\n\nDone.`],
+      ["inside a line", "The last line is Claude-Session: a"],
+      ["in a quote", "Done.\n> Claude-Session: a"],
+      ["in code", `Done.\n\`\`\`\n${lines}\n\`\`\``],
+      ["in code that is never closed", `Done.\n\`\`\`\nx\n${lines}`],
+      ["without a value", "Done.\n\nClaude-Session:"],
+      ["as the whole text", lines],
+      ["as the whole text, with empty lines", `\n${lines}\n`],
+    ])("stay %s", (_, text) => {
+      expect(body(text)).toBe(text.replace(/^>/gm, "&gt;"));
+    });
+
+    it("are hidden after a code block", () => {
+      expect(body(`\`\`\`\na\n\`\`\`\n\n${lines}`)).toBe("```\na\n```");
+      expect(body(`Done. \`\`\`a\`\`\`\n${lines}\n`)).toBe("Done. ```a```");
+    });
+
+    it("hides only the last ones", () => {
+      expect(body(`Claude-Session: a\nDone.\n\n${lines}`)).toBe("Claude-Session: a\nDone.");
+    });
+  });
+
   const expectQuick = (text: string) => {
     const started = performance.now();
     body(text);
@@ -129,6 +270,18 @@ describe("Markdown for Slack", () => {
   // A comment has no length limit, so no pattern may take quadratic time.
   it.each(["@[", "[", "@[a](user:", "@[a](external:", "[a](https://a.test/(", "**a ", "`` ` ", "~~~~ ", "[[a]"])("converts a long run of %j quickly", unit => {
     expectQuick(unit.repeat(200_000 / unit.length));
+  });
+
+  it("converts a very long table, and one with a very long column name, in linear time and size", () => {
+    const rows = "| a | b |\n".repeat(20_000);
+    for (const name of ["B", "B".repeat(200_000), "`" + "B|".repeat(100_000) + "`", `[B](https://a.test/${"b".repeat(200_000)})`, "](".repeat(100_000), "` x" + "`".repeat(200_000) + " x`"]) {
+      const text = `| A | ${name} |\n|---|---|\n${rows}`;
+      expectQuick(text);
+      expect(body(text).length).toBeLessThan(20_000 * 80);
+    }
+    for (const unit of ["Claude-Session: a\n", "Claude-Session:\n", " \n", "| ", "a | b\n", "| a |\n|---|\n", "|-", "\\|"]) expectQuick(unit.repeat(200_000 / unit.length));
+    const wide = "| a ".repeat(50_000) + "|\n";
+    expectQuick(wide + "|---".repeat(50_000) + "|\n" + wide);
   });
 
   it("converts runs of backticks that never match quickly", () => {
