@@ -82,6 +82,9 @@ vi.mock("@/services/activity.service", () => ({
   get createActivity() {
     return (hoistedActivity.current as { createActivity: unknown }).createActivity;
   },
+  get createActivityInTx() {
+    return (hoistedActivity.current as { createActivityInTx: unknown }).createActivityInTx;
+  },
 }));
 
 import { moveIdea, moveIdeaPreview } from "@/services/idea.service";

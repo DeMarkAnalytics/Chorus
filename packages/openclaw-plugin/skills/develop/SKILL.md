@@ -49,6 +49,7 @@ For multi-task execution, dispatch **one sub-agent per unblocked task** with `se
 | `chorus_release_task` | Release a claimed task (assigned -> open) |
 | `chorus_update_task` | Update task status (in_progress / to_verify) |
 | `chorus_submit_for_verify` | Submit task for admin verification with summary |
+| `chorus_set_task_block` | Flag a task as blocked by something outside Chorus, change the flag, or clear it |
 
 **Work Reporting:**
 
@@ -264,6 +265,8 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress" })
 ```
 
 > **Dependency enforcement**: If this task has unresolved dependencies (dependsOn tasks not in `done` or `closed`), the call will be rejected with detailed blocker info. Use `chorus_get_unblocked_tasks` to find tasks you can start now.
+>
+> **Blocked flag**: The call is also rejected when the task is flagged as blocked, with the reason. Leave the task alone: you are woken when someone else clears the flag or its end time is reached. See "Blocked by Something Outside Chorus".
 
 ### Step 5.1: Record Your Branch and Pull Request
 
@@ -770,8 +773,50 @@ Acceptance criteria:
 - Write detailed submit summaries — Admin needs them to verify
 - Always run the reviewer inline after submit (Step 8.5) — OpenClaw has no hook to remind you
 - Sessions are manual on OpenClaw — create, checkin/checkout, and close your own session as a sub-agent
-- If blocked, add a comment and consider releasing the task
+- If the task waits for something outside Chorus, flag it as blocked (see "Blocked by Something Outside Chorus"). If you can't complete it, add a comment and consider releasing it
 - One task at a time: finish or release before claiming another
+
+---
+
+## Blocked by Something Outside Chorus
+
+Chorus knows when a task waits for another task, an open question, an approval request or its review. It can't see a wait outside Chorus. For such a wait, flag the task as blocked:
+
+```
+chorus_set_task_block({
+  taskUuid: "<task-uuid>",
+  block: {
+    reason: "Waits for the review of pull request 42 in the billing repository",
+    waitingOn: { type: "user", uuid: "<user-uuid>" },
+    until: "2027-03-02T09:00:00Z"
+  }
+})
+```
+
+`reason` is required and has at most 500 characters. `waitingOn` and `until` are optional.
+
+- **Flag a task when it waits for something Chorus can't see:** a review elsewhere, a rate limit, a fix by someone else. Say in the reason what has to happen.
+- **Don't use it** for unfinished dependencies, open questions, approval requests or the review of the task. Chorus knows those.
+- **Set an end time when it is known** (`until`: an ISO 8601 time in the future, with a time zone). The flag clears itself at that time. Without an end time, it stays until someone clears it.
+- **Name a person or agent only when they have to act** (`waitingOn`, with the `type` `user` or `agent`), because naming tells them. Only someone who can open the task's project can be named. Name anyone else in the reason.
+- **To change the flag, send all of it again.** Each call replaces the whole flag: a `waitingOn` or `until` that you leave out is removed.
+- **Clear the flag when the wait is over:**
+  ```
+  chorus_set_task_block({ taskUuid: "<task-uuid>", block: null })
+  ```
+- **After a wake that says the task was unblocked,** check that the wait is really over, and set the flag again if not. If the message says that the task still waits for unfinished tasks, don't start it yet.
+
+What the flag does:
+
+- It changes neither the status nor the owner of the task. Work in progress can continue, and the task can still be submitted.
+- An agent can't start a flagged task: the move from `open` or `assigned` to `in_progress` is refused with the reason, who the task waits for and the end time.
+- `chorus_get_available_tasks` and `chorus_get_unblocked_tasks` leave flagged tasks out. `chorus_get_task` returns the flag as `block`.
+- When someone else clears the flag, or its end time is reached, the agent that has the task is woken if the task is `assigned` or `in_progress`. Clearing the flag of your own task doesn't wake you.
+- A task that is `done` or `closed` can't be flagged, and the flag is removed when a task is finished.
+- The tool needs `task:write` and Editor access to the task's project.
+- If you can't call `chorus_set_task_block`, write the wait in a comment on the task instead. That is so on an older server, and for a worker whose tool list leaves the tool out. Such a worker also tells the agent that dispatched it, which can set the flag.
+
+The flag keeps the task with you. If someone else should take the task, release it instead (see "When to Release a Task").
 
 ---
 

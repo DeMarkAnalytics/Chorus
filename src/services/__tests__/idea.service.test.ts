@@ -2,11 +2,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // ===== Mocks (hoisted so vi.mock factories can reference them) =====
 
-const { mockPrisma, mockEventBus, mockFormatAssigneeComplete, mockFormatCreatedBy, mockFormatReview, mockBuildAssigneeMatch, mockCreateActivity, mockParseMentions, mockCreateMentions } = vi.hoisted(() => ({
+const { mockPrisma, mockEventBus, mockFormatAssigneeComplete, mockFormatCreatedBy, mockFormatReview, mockBuildAssigneeMatch, mockCreateActivity, mockCreateActivityInTx, mockPublishMoved, mockParseMentions, mockCreateMentions } = vi.hoisted(() => ({
   mockPrisma: {
     idea: {
       create: vi.fn(),
       findFirst: vi.fn(),
+      findFirstOrThrow: vi.fn(),
       findUnique: vi.fn(),
       findMany: vi.fn(),
       groupBy: vi.fn(),
@@ -77,6 +78,9 @@ const { mockPrisma, mockEventBus, mockFormatAssigneeComplete, mockFormatCreatedB
   mockFormatReview: vi.fn().mockResolvedValue(null),
   mockBuildAssigneeMatch: vi.fn().mockResolvedValue([]),
   mockCreateActivity: vi.fn().mockResolvedValue(undefined),
+  // The record of a move is written inside its transaction and published after the commit.
+  mockCreateActivityInTx: vi.fn(),
+  mockPublishMoved: vi.fn(),
   mockParseMentions: vi.fn().mockReturnValue([]),
   mockCreateMentions: vi.fn().mockResolvedValue(undefined),
 }));
@@ -96,6 +100,7 @@ vi.mock("@/services/mention.service", () => ({
 }));
 vi.mock("@/services/activity.service", () => ({
   createActivity: mockCreateActivity,
+  createActivityInTx: mockCreateActivityInTx,
 }));
 // Assignee project-access check (add-private-project-access). Default: allowed;
 // the access matrix itself is covered in task-assignment-access.test.ts.
@@ -155,6 +160,7 @@ beforeEach(() => {
   mockPrisma.agent.findFirst.mockImplementation(liveRow("Agent"));
   mockPrisma.agentInstance.findFirst.mockReset();
   mockPrisma.$transaction.mockImplementation(async (fn: (tx: typeof mockPrisma) => Promise<unknown>) => fn(mockPrisma));
+  mockCreateActivityInTx.mockResolvedValue({ activity: { uuid: "activity-moved" }, publish: mockPublishMoved });
 });
 
 describe("createIdea", () => {
@@ -1041,7 +1047,8 @@ describe("moveIdea", () => {
   ] as const)("skips a deleted %s assignee (%s) and completes the move", async (where, assigneeType) => {
     const dangling = { assigneeType, assigneeUuid: `deleted-${assigneeType}` };
     const idea = makeIdeaRecord(where === "root idea" ? dangling : {});
-    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea).mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(idea);
     mockPrisma.project.findFirst.mockResolvedValue({ uuid: TARGET_PROJECT_UUID, name: "Target" });
     mockPrisma.agentInstance.findFirst.mockResolvedValue(null);
     setupCascadeMocks({
@@ -1066,7 +1073,8 @@ describe("moveIdea", () => {
 
   it("treats an agent_instance whose agent row is gone as dangling", async () => {
     const idea = makeIdeaRecord({ assigneeType: "agent_instance", assigneeUuid: "inst-orphan" });
-    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea).mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(idea);
     mockPrisma.project.findFirst.mockResolvedValue({ uuid: TARGET_PROJECT_UUID, name: "Target" });
     mockPrisma.agentInstance.findMany.mockResolvedValueOnce([{ uuid: "inst-orphan", agentUuid: "deleted-agent", host: "h", cwd: "/w" }]);
     setupCascadeMocks({});
@@ -1079,7 +1087,8 @@ describe("moveIdea", () => {
 
   it("checks a live agent_instance assignee as its agent (owner inheritance)", async () => {
     const idea = makeIdeaRecord({ assigneeType: "agent_instance", assigneeUuid: "inst-1" });
-    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea).mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(idea);
     mockPrisma.project.findFirst.mockResolvedValue({ uuid: TARGET_PROJECT_UUID, name: "Target" });
     mockPrisma.agentInstance.findMany.mockResolvedValueOnce([{ uuid: "inst-1", agentUuid: "agent-1", host: "h", cwd: "/w" }]);
     setupCascadeMocks({});
@@ -1093,7 +1102,8 @@ describe("moveIdea", () => {
 
   it("treats an unknown assignee type as dangling", async () => {
     const idea = makeIdeaRecord({ assigneeType: "robot", assigneeUuid: "r-1" });
-    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea).mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(idea);
     mockPrisma.project.findFirst.mockResolvedValue({ uuid: TARGET_PROJECT_UUID, name: "Target" });
     setupCascadeMocks({});
     txPassthrough();
@@ -1105,7 +1115,8 @@ describe("moveIdea", () => {
 
   it("skips the assignee check for an unassigned idea", async () => {
     const idea = makeIdeaRecord({ assigneeType: null, assigneeUuid: null });
-    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea).mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(idea);
     mockPrisma.project.findFirst.mockResolvedValue({ uuid: TARGET_PROJECT_UUID, name: "Target" });
     setupCascadeMocks({});
     mockPrisma.$transaction.mockImplementation(async (fn: (tx: typeof mockPrisma) => Promise<unknown>) => fn(mockPrisma));
@@ -1122,9 +1133,8 @@ describe("moveIdea", () => {
       project: targetProject,
     });
 
-    mockPrisma.idea.findFirst
-      .mockResolvedValueOnce(idea)
-      .mockResolvedValueOnce(movedIdea);
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(movedIdea);
     mockPrisma.project.findFirst.mockResolvedValue(targetProject);
 
     setupCascadeMocks({
@@ -1205,9 +1215,11 @@ describe("moveIdea", () => {
     ]);
     expect(activityUpdate.data).toEqual({ projectUuid: TARGET_PROJECT_UUID });
 
-    // Activity record for the move event itself.
-    expect(mockCreateActivity).toHaveBeenCalledWith(
+    // Activity record for the move event itself: written with the transaction's client, published once after it.
+    expect(mockCreateActivityInTx).toHaveBeenCalledWith(
+      mockPrisma,
       expect.objectContaining({
+        projectUuid: TARGET_PROJECT_UUID,
         action: "moved",
         value: expect.objectContaining({
           fromProjectUuid: PROJECT_UUID,
@@ -1216,6 +1228,14 @@ describe("moveIdea", () => {
         }),
       })
     );
+    expect(mockCreateActivity).not.toHaveBeenCalled();
+    expect(mockPublishMoved).toHaveBeenCalledTimes(1);
+    // The answer is the idea as read inside the transaction; nothing is read after it.
+    expect(mockPrisma.idea.findFirstOrThrow).toHaveBeenCalledWith({
+      where: { uuid: IDEA_UUID, companyUuid: COMPANY_UUID },
+      include: { project: { select: { uuid: true, name: true } } },
+    });
+    expect(mockPrisma.idea.findFirst).toHaveBeenCalledTimes(1);
 
     // Both project streams are pinged.
     expect(mockEventBus.emitChange).toHaveBeenCalledTimes(2);
@@ -1226,12 +1246,26 @@ describe("moveIdea", () => {
     expect(result.moved).toEqual({ ideas: 1, proposals: 1, documents: 1, tasks: 1, activities: 5 });
   });
 
+  it("publishes nothing when the record of the move cannot be written", async () => {
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(makeIdeaRecord());
+    mockPrisma.project.findFirst.mockResolvedValue({ uuid: TARGET_PROJECT_UUID, name: "Target Project" });
+    setupCascadeMocks({});
+    txPassthrough();
+    // Inside the transaction, so the move is rolled back with it.
+    mockCreateActivityInTx.mockRejectedValueOnce(new Error("no record"));
+
+    await expect(moveIdea(COMPANY_UUID, IDEA_UUID, TARGET_PROJECT_UUID, ACTOR_UUID)).rejects.toThrow("no record");
+    expect(mockPublishMoved).not.toHaveBeenCalled();
+    expect(mockEventBus.emitChange).not.toHaveBeenCalled();
+  });
+
   it("returns counts equal to each updateMany().count", async () => {
     const idea = makeIdeaRecord();
     const targetProject = { uuid: TARGET_PROJECT_UUID, name: "Target Project" };
     const movedIdea = makeIdeaRecord({ projectUuid: TARGET_PROJECT_UUID, project: targetProject });
 
-    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea).mockResolvedValueOnce(movedIdea);
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(movedIdea);
     mockPrisma.project.findFirst.mockResolvedValue(targetProject);
 
     // Multi-proposal scenario covering the spec's "any non-draft status follows
@@ -1260,7 +1294,8 @@ describe("moveIdea", () => {
     const targetProject = { uuid: TARGET_PROJECT_UUID, name: "Target Project" };
     const movedIdea = makeIdeaRecord({ projectUuid: TARGET_PROJECT_UUID, project: targetProject });
 
-    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea).mockResolvedValueOnce(movedIdea);
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(movedIdea);
     mockPrisma.project.findFirst.mockResolvedValue(targetProject);
     setupCascadeMocks({ proposals: [{ uuid: PROPOSAL_A }], documents: [], tasks: [] });
 
@@ -1299,7 +1334,8 @@ describe("moveIdea", () => {
     const targetProject = { uuid: TARGET_PROJECT_UUID, name: "Target Project" };
     const movedIdea = makeIdeaRecord({ projectUuid: TARGET_PROJECT_UUID, project: targetProject });
 
-    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea).mockResolvedValueOnce(movedIdea);
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(movedIdea);
     mockPrisma.project.findFirst.mockResolvedValue(targetProject);
     setupCascadeMocks({
       proposals: [{ uuid: PROPOSAL_A }],
@@ -1342,7 +1378,8 @@ describe("moveIdea", () => {
     const targetProject = { uuid: TARGET_PROJECT_UUID, name: "Target Project" };
     const movedIdea = makeIdeaRecord({ projectUuid: TARGET_PROJECT_UUID, project: targetProject });
 
-    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea).mockResolvedValueOnce(movedIdea);
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(movedIdea);
     mockPrisma.project.findFirst.mockResolvedValue(targetProject);
     mockPrisma.idea.findMany.mockResolvedValue([]); // getDescendantUuids: no descendants
     mockPrisma.idea.updateMany.mockResolvedValueOnce({ count: 1 }); // moved subtree = just the root
@@ -1376,7 +1413,8 @@ describe("moveIdea", () => {
     const idea = makeIdeaRecord();
     const targetProject = { uuid: TARGET_PROJECT_UUID, name: "Target Project" };
     const movedIdea = makeIdeaRecord({ projectUuid: TARGET_PROJECT_UUID, project: targetProject });
-    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea).mockResolvedValueOnce(movedIdea);
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(movedIdea);
     mockPrisma.project.findFirst.mockResolvedValue(targetProject);
     setupCascadeMocks({
       tasks: [
@@ -1411,7 +1449,8 @@ describe("moveIdea", () => {
   it("includes Quick Tasks linked to a moved descendant idea", async () => {
     const idea = makeIdeaRecord();
     const targetProject = { uuid: TARGET_PROJECT_UUID, name: "Target Project" };
-    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea).mockResolvedValueOnce(makeIdeaRecord({ projectUuid: TARGET_PROJECT_UUID, project: targetProject }));
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(makeIdeaRecord({ projectUuid: TARGET_PROJECT_UUID, project: targetProject }));
     mockPrisma.project.findFirst.mockResolvedValue(targetProject);
     setupCascadeMocks({
       descendants: [{ uuid: "child-1", title: "C", assigneeType: null, assigneeUuid: null } as { uuid: string }],
@@ -1504,7 +1543,8 @@ describe("moveIdeaPreview", () => {
     expect(preview.blockedAssignees).toEqual([]);
 
     // ----- real move (same fixture, no concurrent writes) -----
-    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea).mockResolvedValueOnce(movedIdea);
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(idea);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(movedIdea);
     mockPrisma.project.findFirst.mockResolvedValueOnce(targetProject);
     mockPrisma.idea.findMany.mockResolvedValueOnce([]); // getDescendantUuids: none
     mockPrisma.idea.updateMany.mockResolvedValueOnce({ count: 1 });
@@ -1546,6 +1586,7 @@ describe("moveIdeaPreview", () => {
     expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     // No move-activity record either.
     expect(mockCreateActivity).not.toHaveBeenCalled();
+    expect(mockCreateActivityInTx).not.toHaveBeenCalled();
     // Short-circuit: empty proposal set means document/task findMany must NOT
     // run, and proposal.count is no longer called at all (count = uuids.length).
     expect(mockPrisma.document.findMany).not.toHaveBeenCalled();

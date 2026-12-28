@@ -62,9 +62,12 @@ vi.mock("@/services/activity.service", () => ({
   // The shared activity-service mock pushes to cascadeMoveStore.activities
   // every time moveIdea emits the "moved" event. We expose every named
   // export the tool module imports as a wildcard import — only
-  // createActivity is actually called by moveIdea.
+  // createActivityInTx is actually called by moveIdea.
   get createActivity() {
     return (hoistedActivity.current as { createActivity: unknown }).createActivity;
+  },
+  get createActivityInTx() {
+    return (hoistedActivity.current as { createActivityInTx: unknown }).createActivityInTx;
   },
 }));
 
