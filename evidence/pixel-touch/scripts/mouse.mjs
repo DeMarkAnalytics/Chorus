@@ -308,6 +308,39 @@ await run("press", async () => {
   check("no console errors or warnings", log.length === 0, j(log.slice(0, 3)));
 });
 
+// A plain mouse click on a zoom button, then a click on an agent (Copilot on #315: would the scene skip that click?).
+// Every press on the scene clears the skip, so the click selects.
+await run("afterbutton", async () => {
+  const { page, dialog, ref, log } = await open({ reducedMotion: "reduce" });
+  const W = ref.box.w, H = ref.box.h;
+  const buttons = (await state(page)).buttons;
+  const center = (name) => { const b = buttons.find((q) => q.name === name).box; return [b.x + b.w / 2, b.y + b.h / 2]; };
+  const c0 = await cam(page, ref);
+  await page.mouse.click(...center("Zoom in"));
+  await page.waitForTimeout(500);
+  const c1 = await cam(page, ref);
+  check("a mouse click on Zoom in zooms", c1.a > c0.a, `${c0.a} → ${c1.a}`);
+  await page.mouse.click(...center("Show whole scene"));
+  await page.waitForTimeout(700);
+  const c2 = await cam(page, ref);
+  check("a mouse click on Show whole scene shows the whole scene again", near(c2.a, c0.a, 0.001), `${c2.a}`);
+  check("nobody is selected by the two clicks", (await selected(dialog)).length === 0);
+  const f0 = await frame(page);
+  await page.waitForTimeout(600);
+  const f = await frame(page);
+  const c = camera(ref, f);
+  const height = 50 * c.a * (ref.box.h / 686);
+  const same = (s) => f0.shadows.some((q) => Math.abs(q[0] - s[0]) < 0.6 && Math.abs(q[1] - s[1]) < 0.6);
+  const list = agentsIn(f, c).filter((s) => s[0] > 220 && s[0] < W - 120 && s[1] - height > 20 && s[1] < H - 20 && same(s));
+  check("an agent that stands still is in view", list.length > 0, `${list.length}`);
+  const a = list[0];
+  await page.mouse.click(...(await boxAt(page, a[0], a[1] - height * 0.45)));
+  await page.waitForTimeout(800);
+  const names = await selected(dialog);
+  check("the first click on an agent after the button clicks selects it", names.length >= 1, j(names));
+  check("no console errors or warnings", log.length === 0, j(log.slice(0, 3)));
+});
+
 // Two buttons at once. The browser sends no pointerup until the last button comes up: the release of the first arrives
 // as a move, followed by its click.
 await run("chord", async () => {

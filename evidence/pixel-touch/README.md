@@ -19,6 +19,7 @@ The checks in the built app were run on 2026-12-28 against a production build of
 | The flat 2D view on a phone and a tablet | 8 of 8 | `results/checks/flat.log` |
 | The mouse build's checks (wheel, drags, keys, buttons, slides), Chromium, normal and full size | 121 of 121, 127 of 127 | `results/checks/mouse-chromium-*.log` |
 | The same in Firefox | 121 of 121, 127 of 127 | `results/checks/mouse-firefox-*.log` |
+| A mouse click on two zoom buttons, then a click on an agent: it selects (added for a review comment; section `afterbutton` of `scripts/mouse.mjs`), Chromium and Firefox | 6 of 6, 6 of 6 | `results/checks/mouse-afterbutton-*.log` |
 
 - **`scripts/checks.mjs`** covers the pinch and its limits, the point between the fingers, drags, taps on agents and name tags whole and zoomed, a pinch that starts above or below the room, interrupted gestures (a drag and a pinch that the browser cancels, and the touch after them), the details panel along the bottom and on the right, turning the device, the buttons, and that the page itself never zooms or scrolls.
 - **`scripts/mouse.mjs`** is the check script of the mouse build (`evidence/pixel-zoom-pan` on its own branch), with two changes. The cursor is read from the scene box, which now takes the pointer, not from the canvas. And a section `press` is new: a mouse press on a zoom button that is released over an agent, and a press on the scene that is released over a button. In both the browser sends the click to the scene box, and nobody is selected.
