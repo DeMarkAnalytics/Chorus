@@ -235,56 +235,49 @@ const LEGACY_TASK_REVIEW = new RegExp(
   "i",
 );
 
-/** Recognize a full request UUID or its visible prefix when the preview ends in an ellipsis. */
-function hasLegacyRequestId(snippet: string): boolean {
-  const shown = /\)\nReview request ID: ([^\n]*)/.exec(snippet)?.[1];
-  if (!shown) return false;
-  const truncated = snippet.length === 120 && shown.endsWith("...");
-  const id = truncated ? shown.slice(0, -3) : shown;
-  if (!id.length || id.length > 36 || (!truncated && id.length !== 36)) return false;
-  const layout = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
-  return [...id].every((char, index) => layout[index] === "-" ? char === "-" : /^[0-9a-f]$/i.test(char));
-}
-
-/** Match older notifications to their stored review comments when the preview omits the request ID. */
+/** Older writers did not store the review flag. Resolve their previews against the original comment mentions. */
 async function legacyReviewNotifications(companyUuid: string, agentUuid: string, notifications: StoredWake[]): Promise<Set<string>> {
-  const result = new Set<string>();
   const candidates = notifications.flatMap(n => {
     if (n.isReviewRequest !== null || n.action !== "mentioned" || n.actorType !== "agent" || n.entityType !== "task") return [];
     const prefix = `${n.actorName} mentioned you: "`;
     if (!n.message.startsWith(prefix) || !n.message.endsWith('"')) return [];
     const snippet = n.message.slice(prefix.length, -1);
-    const header = /^Team review request — task, round [0-9]+\n/.exec(snippet);
-    if (!header || !snippet.startsWith(`Target: task ${n.entityUuid} (`, header[0].length)) return [];
-    if (!hasLegacyRequestId(snippet)) return [{ ...n, snippet }];
-    result.add(n.uuid);
-    return [];
+    const heading = /^Team review request — task, round [0-9]+\n/.exec(snippet);
+    if (!heading || !snippet.startsWith(`Target: task ${n.entityUuid} (`, heading[0].length)) return [];
+    return [{ ...n, snippet }];
   });
-  if (!candidates.length) return result;
+  if (!candidates.length) return new Set();
 
-  const comments = await prisma.comment.findMany({
-    where: {
-      companyUuid, targetType: "task", authorType: "agent",
-      targetUuid: { in: [...new Set(candidates.map(n => n.entityUuid))] },
-      authorUuid: { in: [...new Set(candidates.map(n => n.actorUuid))] },
-      content: { startsWith: LEGACY_TASK_REVIEW_HEADING },
-      createdAt: { lte: new Date(Math.max(...candidates.map(n => n.createdAt.getTime()))) },
-    },
-    select: { targetUuid: true, authorUuid: true, content: true, createdAt: true },
-  });
+  const taskUuids = [...new Set(candidates.map(n => n.entityUuid))];
+  const actorUuids = [...new Set(candidates.map(n => n.actorUuid))];
+  const latest = new Date(Math.max(...candidates.map(n => n.createdAt.getTime())));
+  const mentions = await prisma.$queryRaw<Array<{ targetUuid: string; authorUuid: string; content: string; mentionedAt: Date }>>`
+    SELECT c."targetUuid", c."authorUuid", c.content, m."createdAt" AS "mentionedAt"
+    FROM "Mention" AS m
+    JOIN "Comment" AS c ON c.uuid = m."sourceUuid" AND c."companyUuid" = m."companyUuid" AND c."authorUuid" = m."actorUuid"
+    WHERE m."companyUuid" = ${companyUuid} AND m."sourceType" = 'comment'
+      AND m."mentionedType" = 'agent' AND m."mentionedUuid" = ${agentUuid}
+      AND m."actorType" = 'agent' AND m."createdAt" <= ${latest}
+      AND c."targetType" = 'task' AND c."authorType" = 'agent'
+      AND c."targetUuid" = ANY(${taskUuids}::text[]) AND c."authorUuid" = ANY(${actorUuids}::text[])
+      AND c.content LIKE ${LEGACY_TASK_REVIEW_HEADING + "%"}
+    ORDER BY m."createdAt" DESC, m.id DESC`;
+
   const key = (target: string, actor: string, snippet: string) => JSON.stringify([target, actor, snippet]);
-  const earliestReview = new Map<string, number>();
-  for (const comment of comments) {
-    const reviewer = LEGACY_TASK_REVIEW.exec(comment.content);
-    if (reviewer?.[2] !== "agent" || reviewer[3] !== agentUuid) continue;
-    const match = key(comment.targetUuid, comment.authorUuid, mentionContextSnippet(comment.content));
-    earliestReview.set(match, Math.min(earliestReview.get(match) ?? Infinity, comment.createdAt.getTime()));
+  const sources = new Map<string, Array<{ mentionedAt: Date; review: boolean }>>();
+  for (const mention of mentions) {
+    const match = key(mention.targetUuid, mention.authorUuid, mentionContextSnippet(mention.content));
+    const copies = sources.get(match) ?? [];
+    const reviewer = LEGACY_TASK_REVIEW.exec(mention.content);
+    copies.push({ mentionedAt: mention.mentionedAt, review: reviewer?.[2] === "agent" && reviewer[3] === agentUuid });
+    sources.set(match, copies);
   }
-  for (const n of candidates) {
-    const created = earliestReview.get(key(n.entityUuid, n.actorUuid, n.snippet));
-    if (created !== undefined && created <= n.createdAt.getTime()) result.add(n.uuid);
-  }
-  return result;
+
+  return new Set(candidates.flatMap(n => {
+    // A later ordinary mention can share the same preview with an older review.
+    const source = sources.get(key(n.entityUuid, n.actorUuid, n.snippet))?.find(m => m.mentionedAt <= n.createdAt);
+    return source?.review ? [n.uuid] : [];
+  }));
 }
 
 /**

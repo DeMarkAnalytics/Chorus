@@ -402,39 +402,47 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
         entityTitle: "Task", action: "mentioned", actorType: "agent", actorUuid: riker.actorUuid, actorName: "Riker",
       };
       const header = `Team review request — task, round 1\nTarget: task ${taskUuid} (`;
+      const mention = buildMentionMarker("Homer", "agent", homer.actorUuid);
       const envelope = (title: string) => [
         `${header}${escapeMentions(title)})`,
         "Review request ID: 12345678-1234-4234-8234-123456789abc",
         "Reviewer protocol: load your host's installed task-reviewer instructions",
-        `Reviewer: ${buildMentionMarker("Homer", "agent", homer.actorUuid)}`,
+        `Reviewer: ${mention}`,
         "Expected recipient on PASS / PASS WITH NOTES: Coordinator",
       ].join("\n");
+      let tick = 0;
       const insert = async (content: string, isReviewRequest?: boolean, entityTitle = params.entityTitle) => {
-        await db.comment.create({ data: {
+        const createdAt = new Date(2026, 0, 1, 0, 0, tick++);
+        const comment = await db.comment.create({ data: {
           companyUuid: w.companyUuid, targetType: "task", targetUuid: taskUuid,
-          authorType: "agent", authorUuid: riker.actorUuid, content,
+          authorType: "agent", authorUuid: riker.actorUuid, content, createdAt,
+        } });
+        await db.mention.create({ data: {
+          companyUuid: w.companyUuid, sourceType: "comment", sourceUuid: comment.uuid,
+          mentionedType: "agent", mentionedUuid: homer.actorUuid, actorType: "agent", actorUuid: riker.actorUuid, createdAt,
         } });
         return db.notification.create({ data: {
-          ...params, entityTitle, message: `Riker mentioned you: "${mentionContextSnippet(content)}"`, isReviewRequest,
+          ...params, entityTitle, message: `Riker mentioned you: "${mentionContextSnippet(content)}"`, isReviewRequest, createdAt,
         } });
       };
       const review = await insert(envelope("Task"));
-      const deletedSource = await db.notification.create({ data: {
-        ...params, message: `Riker mentioned you: "${mentionContextSnippet(envelope("Task").replace("12345678", "98765432"))}"`,
-      } });
       const longTitle = `First line)\n${"Long title ".repeat(20)}`;
       const truncated = await insert(envelope(longTitle), undefined, "Renamed after review started");
       const oldTemplate = await insert(envelope(`Older template ${longTitle}`).replace(/Review request ID: [^\n]+\n/, ""));
-      const ordinary = await insert(`${header}Task)\nReview request ID: none — cancelled. Continue delivery.`);
-      const ordinaryTruncated = await insert(`${header}${"Please check your task. ".repeat(6)}`);
+      const ordinary = await insert(`${header}Tasks)\nReview request ID: dead request, cancelled. Continue delivery. ${mention}`);
+      expect(ordinary.message).toContain("Review request ID: dead...");
+      const ordinaryTruncated = await insert(`${header}${"Please check your task. ".repeat(6)}${mention}`);
+      const laterQuote = await insert(envelope(longTitle).slice(0, 117) + ` — continue implementation. ${mention}`, undefined, "Renamed after review started");
+      expect(laterQuote.message).toBe(truncated.message);
+      const anotherTaskQuote = await insert(envelope("Other task").replace(taskUuid, await newTask()));
       const newQuote = await insert(envelope("Task"), false);
 
       const listed = await notifications.list({ companyUuid: w.companyUuid, recipientType: "agent", recipientUuid: homer.actorUuid });
-      for (const mention of [review, truncated, deletedSource, oldTemplate]) {
+      for (const mention of [review, truncated, oldTemplate]) {
         expect(mention.isReviewRequest).toBeNull();
         expect(listed.notifications.find(({ uuid }) => uuid === mention.uuid)).not.toHaveProperty("delivery");
       }
-      for (const mention of [ordinary, ordinaryTruncated, newQuote]) {
+      for (const mention of [ordinary, ordinaryTruncated, laterQuote, anotherTaskQuote, newQuote]) {
         expect(listed.notifications.find(({ uuid }) => uuid === mention.uuid)?.delivery).toEqual(await delivery());
       }
     });
