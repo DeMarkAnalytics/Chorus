@@ -477,6 +477,17 @@ describe("Pixel View details panel over the scene", () => {
     expect(scene.props!.covered).toBe(same);
   });
 
+  it("measures the panel again for a selection that shows the same agent first, before any resize is told", async () => {
+    await mount();
+    uprightPhone(180);
+    act(() => scene.props!.onAgentsSelect!(["q", "w"]));
+    expect(scene.props!.covered).toEqual({ right: 0, bottom: 180 });
+    // One of the two: the panel is lower now, and the scene's next frame must know.
+    layout.panelHeight = 120;
+    act(() => scene.props!.onAgentsSelect!(["q"]));
+    expect(scene.props!.covered).toEqual({ right: 0, bottom: 120 });
+  });
+
   it("asks for the selected agent again when the device is turned, and not for a resize that keeps it upright", async () => {
     const resized = observeResizes();
     await mount();

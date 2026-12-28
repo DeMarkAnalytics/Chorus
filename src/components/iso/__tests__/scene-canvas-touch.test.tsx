@@ -787,9 +787,10 @@ describe("a press that is not the scene's", () => {
     finger("pointerDown", 1, 400, 300, undefined, { isPrimary: true });
     finger("pointerMove", 1, 440, 300);
     finger("pointerUp", 1, 440, 300);
-    // A finger on a button, which the scene does not count, lifts between the press and the release of the mouse.
-    finger("pointerDown", 1, 30, 400, button("Zoom in"), { isPrimary: true });
+    // A finger on a button, which the scene does not count, goes down and lifts between the press and the release
+    // of the mouse.
     mouse("pointerDown", canvas(), at.x, at.y);
+    finger("pointerDown", 1, 30, 400, button("Zoom in"), { isPrimary: true });
     finger("pointerUp", 1, 30, 400, button("Zoom in"));
     mouse("pointerUp", canvas(), at.x, at.y);
     fireEvent.click(sceneBox(), { clientX: at.x, clientY: at.y });
@@ -980,6 +981,18 @@ describe("the buttons under a finger", () => {
     expect(onAgentsSelect).not.toHaveBeenCalled();
   });
 
+  it("keep the keyboard's click to themselves, also when it comes with the place of an agent", () => {
+    const onAgentsSelect = vi.fn();
+    mount({ onAgentsSelect });
+    const at = onAgent(viewFor(null, box));
+    // Enter or Space on a button: a click with no press before it.
+    fireEvent.click(button("Zoom out"), { clientX: at.x, clientY: at.y });
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+    // And the scene's next click is the scene's.
+    fireEvent.click(canvas(), { clientX: at.x, clientY: at.y });
+    expect(onAgentsSelect.mock.calls).toEqual([[["a"]]]);
+  });
+
   it("open no tooltip for a tap, and still open it for the keyboard and the mouse", () => {
     // The tooltip places itself with a ResizeObserver, which jsdom does not have.
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -1036,6 +1049,26 @@ describe("the buttons under a finger", () => {
     act(() => out.focus());
     expect(tips().length).toBeGreaterThan(0);
     expect(tips()[0].textContent).toContain("Zoom out");
+    act(() => out.blur());
+    expect(tips()).toHaveLength(0);
+    // A finger that slid off the button has no click either. The focus that follows may be the tap's own; once the
+    // focus has left, the next one is not.
+    const whole = button("Show whole scene");
+    fireEvent.pointerDown(whole, touch);
+    fireEvent.pointerUp(document, touch);
+    act(() => whole.focus());
+    expect(tips()).toHaveLength(0);
+    act(() => whole.blur());
+    act(() => whole.focus());
+    expect(tips().length).toBeGreaterThan(0);
+    expect(tips()[0].textContent).toContain("Show whole scene");
+    act(() => whole.blur());
+    // A mouse press that slid off a button is no finger: the keyboard's next focus opens the tooltip.
+    fireEvent.pointerDown(zoom, { pointerId: 2, pointerType: "mouse" });
+    fireEvent.pointerUp(document, { pointerId: 2, pointerType: "mouse" });
+    act(() => zoom.focus());
+    expect(tips().length).toBeGreaterThan(0);
+    expect(tips()[0].textContent).toContain("Zoom in");
   });
 });
 

@@ -454,9 +454,9 @@ export function SceneCanvas({
       next = panBy(zoomAt(was, box, step.factor, step.x, step.y), box, step.dx, step.dy);
     }
     // Fingers that move where the scene cannot follow (the whole scene, an edge) change nothing: there is nothing to
-    // draw for them.
+    // draw for them, and a slide that a key started goes on.
     const same = next === was || (next !== null && was !== null && next.scale === was.scale && next.gx === was.gx && next.gy === was.gy);
-    if (same && !slideRef.current) return;
+    if (same) return;
     moveTo(next, false, true);
   }, [gesture, moveTo, viewBox, viewportAt]);
 
