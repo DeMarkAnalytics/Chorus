@@ -28,6 +28,7 @@ import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { assertText } from "./text-field-guard";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
 import { createTasksFromProposal } from "./task.service";
+import { prepareWaitingTaskRefresh } from "./waiting-task-refresh.service";
 import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
@@ -1296,7 +1297,7 @@ export async function revokeProposal(
     throw new Error("Only approved proposals can be revoked");
   }
 
-  const { projectUuid, closedTasks, deletedDocuments, activity, changedIdeaUuid } = await withProposalLock(proposal, async (tx) => {
+  const { projectUuid, closedTasks, deletedDocuments, activity, changedIdeaUuid, refreshWaitingTasks } = await withProposalLock(proposal, async (tx) => {
     // Like move and approval, lock the proposal before touching its tasks or documents.
     const updated = await tx.proposal.update({
       where: { uuid: proposalUuid, companyUuid, status: "approved" },
@@ -1324,6 +1325,7 @@ export async function revokeProposal(
       ORDER BY "uuid" FOR UPDATE`;
     const closedTasks = lockedTasks.filter((task) => task.status !== "closed").map(({ uuid, title }) => ({ uuid, title }));
     const taskUuids = closedTasks.map((task) => task.uuid);
+    const refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, { companyUuid, projectUuid: updated.projectUuid }, taskUuids);
 
     const scope = { companyUuid, proposalUuid };
     const deletedDocuments = await tx.document.findMany({ where: scope, select: { uuid: true, title: true } });
@@ -1378,11 +1380,12 @@ export async function revokeProposal(
       value: { reviewNote, closedTaskCount: closedTasks.length, deletedDocumentCount: deletedDocuments.length },
     });
 
-    return { projectUuid: updated.projectUuid, closedTasks, deletedDocuments, activity, changedIdeaUuid };
+    return { projectUuid: updated.projectUuid, closedTasks, deletedDocuments, activity, changedIdeaUuid, refreshWaitingTasks };
   });
 
   eventBus.emitChange({ companyUuid, projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
   if (changedIdeaUuid) eventBus.emitChange({ companyUuid, projectUuid, entityType: "idea", entityUuid: changedIdeaUuid, action: "updated" });
+  refreshWaitingTasks();
   activity?.publish();
 
   return { proposalUuid, projectUuid, closedTasks, deletedDocuments };
@@ -1398,8 +1401,10 @@ export async function rejectProposal(
   return endPendingProposal(proposalUuid, reviewedByUuid, reviewNote, "draft", actor, "rejected_to_draft");
 }
 
-// Closes the proposal's unfinished design tasks and returns their uuids. All other tasks are left alone.
-async function closeDesignTasksInTx(tx: ExtendedTransactionClient, companyUuid: string, proposalUuid: string): Promise<string[]> {
+// Closes the proposal's unfinished design tasks. All other tasks are left alone. Call the result after the commit.
+async function closeDesignTasksInTx(
+  tx: ExtendedTransactionClient, { companyUuid, projectUuid }: { companyUuid: string; projectUuid: string }, proposalUuid: string,
+): Promise<() => void> {
   // Finished tasks too: one that is being reopened right now must be seen with its new status.
   await tx.$queryRaw`SELECT "uuid" FROM "Task"
     WHERE "companyUuid" = ${companyUuid} AND "proposalUuid" = ${proposalUuid} AND "isDesign"
@@ -1409,13 +1414,14 @@ async function closeDesignTasksInTx(tx: ExtendedTransactionClient, companyUuid: 
     data: { status: "closed", completedAt: new Date(), ...CLEAR_TASK_BLOCK },
     select: { uuid: true },
   });
-  return closed.map((task) => task.uuid);
-}
-
-function emitTasksUpdated(companyUuid: string, projectUuid: string, taskUuids: string[]) {
-  for (const entityUuid of taskUuids) {
-    eventBus.emitChange({ companyUuid, projectUuid, entityType: "task", entityUuid, action: "updated" });
-  }
+  const taskUuids = closed.map((task) => task.uuid);
+  const refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, { companyUuid, projectUuid }, taskUuids);
+  return () => {
+    for (const entityUuid of taskUuids) {
+      eventBus.emitChange({ companyUuid, projectUuid, entityType: "task", entityUuid, action: "updated" });
+    }
+    refreshWaitingTasks();
+  };
 }
 
 // Close Proposal (terminal state)
@@ -1437,7 +1443,7 @@ async function endPendingProposal(
   actor?: AuthContext,
   activityAction?: "closed" | "rejected_to_draft",
 ) {
-  const { proposal, closedTasks, activity } = await prisma.$transaction(async (tx) => {
+  const { proposal, publishClosedTasks, activity } = await prisma.$transaction(async (tx) => {
     const proposal = await tx.proposal.update({
       where: { uuid: proposalUuid, status: "pending", ...(actor && { companyUuid: actor.companyUuid }) },
       data: { status, reviewedByUuid, reviewNote, reviewedAt: new Date() },
@@ -1445,7 +1451,7 @@ async function endPendingProposal(
     }).catch(pendingProposalConflict);
 
     if (actor) await requireProjectAccess(actor, proposal.projectUuid, "editor", tx);
-    const closedTasks = status === "closed" ? await closeDesignTasksInTx(tx, proposal.companyUuid, proposalUuid) : [];
+    const publishClosedTasks = status === "closed" ? await closeDesignTasksInTx(tx, proposal, proposalUuid) : undefined;
     const activity = actor && activityAction && await createActivityInTx(tx, {
       companyUuid: proposal.companyUuid,
       projectUuid: proposal.projectUuid,
@@ -1457,11 +1463,11 @@ async function endPendingProposal(
       value: reviewNote ? { reviewNote } : undefined,
     });
 
-    return { proposal, closedTasks, activity };
+    return { proposal, publishClosedTasks, activity };
   });
 
   eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposal.uuid, action: "updated" });
-  emitTasksUpdated(proposal.companyUuid, proposal.projectUuid, closedTasks);
+  publishClosedTasks?.();
   if (activity) activity.publish();
 
   return { ...await formatProposalResponse(proposal), project: proposal.project };
@@ -1480,17 +1486,17 @@ export async function deleteProposal(
     throw new Error("Proposal not found");
   }
 
-  const closedTasks = await prisma.$transaction(async (tx) => {
+  const publishClosedTasks = await prisma.$transaction(async (tx) => {
     // Parent first: a concurrent link or design task holds the proposal row lock, and must be visible once we proceed.
     await tx.proposal.delete({ where: { uuid: proposalUuid } });
     await tx.designLink.deleteMany({ where: { companyUuid, proposalUuid } });
-    const closed = await closeDesignTasksInTx(tx, companyUuid, proposalUuid);
+    const publishClosed = await closeDesignTasksInTx(tx, proposal, proposalUuid);
     await tx.task.updateMany({ where: { companyUuid, proposalUuid, isDesign: true }, data: { proposalUuid: null } });
-    return closed;
+    return publishClosed;
   });
 
   eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposal.uuid, action: "deleted" });
-  emitTasksUpdated(companyUuid, proposal.projectUuid, closedTasks);
+  publishClosedTasks();
 }
 
 // ===== Draft Management Functions =====

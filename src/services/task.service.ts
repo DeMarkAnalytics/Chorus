@@ -29,6 +29,7 @@ import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import { visibleLinkProjects, withoutProject } from "@/services/task-link-access.service";
+import { prepareWaitingTaskRefresh } from "@/services/waiting-task-refresh.service";
 import { assigneeForViewer, assigneeWithInstance, loadAssigneeInstances } from "@/services/assignee-access.service";
 import { HIDDEN_TASK_LINK, isHiddenTaskLink, TASK_IDEA_LINK_CROSS_PROJECT_MESSAGE, type HiddenTaskLink } from "@/lib/task-links";
 import type { AuthContext } from "@/types/auth";
@@ -1225,6 +1226,7 @@ async function applyTaskUpdate(
   let publishForcedStart: (() => void) | undefined;
   let publishRelease: (() => void) | undefined;
   let publishVerification: (() => void) | undefined;
+  let refreshWaitingTasks: (() => void) | undefined;
   let reviewWarning: ReviewWarning | undefined;
   const publishFixedIdeas: (() => void)[] = [];
   const task = await prisma.$transaction(async (tx) => {
@@ -1455,7 +1457,7 @@ async function applyTaskUpdate(
     const endAssignmentDelivery = moveToTodo && status === "assigned";
     // A project move can put concurrent status changes under a different project lock.
     try {
-      return await tx.task.update({
+      const updated = await tx.task.update({
         where: { uuid, ...previous },
         data: previous && status !== undefined
           ? {
@@ -1466,6 +1468,15 @@ async function applyTaskUpdate(
           : { ...data, ...descriptionRevision },
         include,
       });
+      // The blocker lines of other tasks show this task's title while it is unfinished.
+      const finishedChanged = current && status !== undefined &&
+        FINISHED_TASK_STATUSES.includes(current.status) !== FINISHED_TASK_STATUSES.includes(status);
+      if (finishedChanged || (data.title !== undefined && data.title !== current?.title)) {
+        refreshWaitingTasks = await prepareWaitingTaskRefresh(
+          tx, { companyUuid: updated.companyUuid, projectUuid: updated.project.uuid }, [uuid],
+        );
+      }
+      return updated;
     } catch (error) {
       if (previous && isPrismaNotFound(error)) {
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
@@ -1477,6 +1488,7 @@ async function applyTaskUpdate(
   const visibility = actorContext?.actorType === "agent" && tracksMentions && data.description !== oldDescription
     ? confirmDescriptionVisible(prisma) : null;
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.project.uuid, entityType: "task", entityUuid: task.uuid, action: "updated" });
+  refreshWaitingTasks?.();
   publishForcedStart?.();
   publishRelease?.();
   for (const publish of publishFixedIdeas) publish();
@@ -1697,6 +1709,7 @@ export async function releaseTask(
 // Delete Task
 export async function deleteTask(uuid: string) {
   let publishFixedIdeas = () => {};
+  let refreshWaitingTasks = () => {};
   const task = await prisma.$transaction(async (tx) => {
     const anchor = await tx.task.findUnique({ where: { uuid }, select: { companyUuid: true, projectUuid: true } });
     if (anchor) {
@@ -1708,10 +1721,12 @@ export async function deleteTask(uuid: string) {
       }
       // A branch record that links this task commits first, so the delete also removes its link.
       await tx.$queryRaw`SELECT "uuid" FROM "Task" WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
+      refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, anchor, [uuid]);
     }
     return tx.task.delete({ where: { uuid } });
   });
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: task.uuid, action: "deleted" });
+  refreshWaitingTasks();
   publishFixedIdeas();
   return task;
 }

@@ -7,6 +7,7 @@ import { getAuthContext, isAgent } from "@/lib/auth";
 import { createSseAuthGate } from "@/lib/sse-auth";
 import {
   eventBus,
+  type DependencyChangedEvent,
   type RealtimeEvent,
   type PresenceEvent,
   type ProjectAccessChangedEvent,
@@ -338,6 +339,29 @@ export async function GET(request: NextRequest) {
       eventBus.off("change", connectWindowGroupHandler);
       for (const event of missedGroupChanges) handler(event);
 
+      // Sent as an update of the waiting task, and only to viewers who can also see the task it waits for.
+      // Everyone else gets nothing, as even the time of the change would tell them something.
+      const dependencyHandler = (event: DependencyChangedEvent) => {
+        if (event.companyUuid !== auth.companyUuid) return;
+        for (const waiting of event.waitingTasks) {
+          if (projectUuid && waiting.projectUuid !== projectUuid) continue;
+          const payload: RealtimeEvent = {
+            companyUuid: auth.companyUuid,
+            projectUuid: waiting.projectUuid,
+            entityType: "task",
+            entityUuid: waiting.uuid,
+            action: "updated",
+          };
+          gateDeliver({ projectUuid: event.projectUuid }, (sourceAllowed) => {
+            gateDeliver(payload, (allowed) => {
+              void send(`data: ${JSON.stringify(payload)}\n\n`, undefined, () => sourceAllowed() && allowed());
+            });
+          });
+        }
+      };
+
+      eventBus.on("dependency_changed", dependencyHandler);
+
       // Subscribe to presence events
       const presenceHandler = (event: PresenceEvent) => {
         // Filter by company (multi-tenancy)
@@ -514,6 +538,7 @@ export async function GET(request: NextRequest) {
         closeProjectAccess();
         bufferedActivityEvents.length = 0;
         eventBus.off("change", handler);
+        eventBus.off("dependency_changed", dependencyHandler);
         eventBus.off("presence", presenceHandler);
         eventBus.off("project_access_changed", accessChangedHandler);
         if (notificationChannel) {

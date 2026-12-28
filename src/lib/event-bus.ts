@@ -30,6 +30,17 @@ export interface ProjectAccessChangedEvent {
   userUuids: string[];
 }
 
+/**
+ * A task changed that tasks in other projects wait for. Server only: `projectUuid` names a project that a viewer
+ * of a waiting task may not see, so never send this event to a client.
+ */
+export interface DependencyChangedEvent {
+  companyUuid: string;
+  /** The project of the changed task. */
+  projectUuid: string;
+  waitingTasks: { uuid: string; projectUuid: string }[];
+}
+
 export interface PresenceEvent {
   companyUuid: string;
   projectUuid: string;
@@ -138,7 +149,7 @@ interface KeptEvent {
  * newer one, and transcript or session activity events have no real size limit.
  */
 function isKeptUntilPublisherReady(channel: string, data: unknown): boolean {
-  if (channel === "change" || channel === "project_access_changed" || channel === "account_access_changed") {
+  if (["change", "dependency_changed", "project_access_changed", "account_access_changed"].includes(channel)) {
     return true;
   }
   if (channel.startsWith("notification:")) return true;
@@ -343,6 +354,10 @@ class ChorusEventBus extends EventEmitter {
 
   emitChange(event: RealtimeEvent) {
     this.emit("change", event);
+  }
+
+  emitDependencyChanged(event: DependencyChangedEvent) {
+    this.emit("dependency_changed", event);
   }
 
   emitProjectAccessChanged(event: ProjectAccessChangedEvent) {
