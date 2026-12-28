@@ -96,10 +96,14 @@ export async function getHumanGates(
   companyUuid: string,
   agentUuid: string,
   tasks: { uuid: string; status: string }[],
-  options: { visibleProjects: ReadonlySet<string>; projectUuids?: string[] },
+  options: {
+    visibleProjects: ReadonlySet<string>;
+    visibleItemTypes?: ReadonlySet<QuestionTargetType>;
+    projectUuids?: string[];
+  },
 ): Promise<{ byTask: Map<string, HumanGate[]>; waiting: HumanGate[]; waitingLeftOut: number }> {
   const byTask = new Map<string, HumanGate[]>();
-  if (options.visibleProjects.size === 0) return { byTask, waiting: [], waitingLeftOut: 0 };
+  if (options.visibleProjects.size === 0 || options.visibleItemTypes?.size === 0) return { byTask, waiting: [], waitingLeftOut: 0 };
 
   const taskUuids = [...new Set(tasks.map((task) => task.uuid))];
   const inVisibleProjects = { in: [...options.visibleProjects] };
@@ -372,6 +376,7 @@ export async function getHumanGates(
   const waiting: HumanGate[] = [];
   let waitingLeftOut = 0;
   for (const gate of gates.sort((a, b) => a.since.localeCompare(b.since) || a.uuid.localeCompare(b.uuid))) {
+    if (options.visibleItemTypes && !options.visibleItemTypes.has(gate.item.type)) continue;
     if (gate.item.type === "task" && taskStatus.has(gate.item.uuid) && gate.kind !== "verification") {
       const list = byTask.get(gate.item.uuid) ?? [];
       list.push(gate);

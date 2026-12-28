@@ -5,6 +5,7 @@ import type { HiddenTaskLink } from "@/lib/task-links";
 import { MAX_COLLECTION_JSON_BYTES, serializeBoundedGroups, truncateCodePoints, truncateSummaryText } from "./collection-contract";
 
 const TASK_GROUPS = ["nextUp", "inProgress", "now"] as const;
+const MAX_STANDALONE_RECIPIENTS = 32;
 
 const shortenName = <T extends { name: string }>(actor: T): T =>
   ({ ...actor, name: truncateCodePoints(actor.name, 64) });
@@ -15,11 +16,14 @@ function shortenBlockingTask(task: BlockingTask | HiddenTaskLink) {
     : task;
 }
 
-function shortenGate(gate: HumanGate) {
+function shortenGate(gate: HumanGate, maxRecipients = gate.waitingFor.length) {
+  const waitingFor = gate.waitingFor.slice(0, maxRecipients).map(shortenName);
+  const leftOut = gate.waitingFor.length - waitingFor.length;
   return {
     ...gate,
     item: { ...gate.item, title: truncateSummaryText(gate.item.title) },
-    waitingFor: gate.waitingFor.map(shortenName),
+    waitingFor,
+    ...(leftOut > 0 && { waitingForLeftOut: leftOut }),
   };
 }
 
@@ -78,7 +82,8 @@ export function serializeAgentQueue(queue: AgentQueue): string {
   const full = {
     ...queue,
     agent: shortenName(queue.agent),
-    waiting: queue.waiting.map(shortenGate),
+    // One wait with many eligible recipients must not crowd every later wait out of the response.
+    waiting: queue.waiting.map((gate) => shortenGate(gate, MAX_STANDALONE_RECIPIENTS)),
     now: queue.now.map(shortenEntry),
     inProgress: queue.inProgress.map((entry) => ({ ...shortenEntry(entry), workedOnBy: entry.workedOnBy.map(shortenName) })),
     nextUp: queue.nextUp.map(shortenEntry),

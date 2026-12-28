@@ -3,6 +3,7 @@
 
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { isAgent } from "@/lib/auth";
 import { parseSessionAnchor } from "@/lib/session-anchor";
 import { comparePickupOrder } from "@/lib/task-pickup-order";
 import { resolveTaskIdeas, taskIdeaUuids } from "@/services/agent-dashboard.service";
@@ -15,6 +16,7 @@ import { accessibleProjectUuids, editableProjectsByAgent } from "@/services/proj
 import { freshSessionWhereClause } from "@/services/session.service";
 import { taskBlockSelect } from "@/services/task-block-fields";
 import type { AuthContext } from "@/types/auth";
+import { QUESTION_TARGET_TYPES } from "@/types/question-round";
 
 export const MAX_QUEUE_GROUP_ENTRIES = 100;
 
@@ -216,15 +218,22 @@ export async function getAgentQueue(
   const shownTasks = [...shown.now, ...shown.inProgress, ...shown.nextUp];
   const uuidsOf = (tasks: QueueTask[]) => tasks.map((task) => task.uuid);
   const visibleProjectsRead = accessibleProjectUuids(viewer).then((uuids) => new Set(uuids));
-  const [ideas, visibleProjects, instances, dependencyBlockers, manualBlockers, humanGates, held, editable, workers] = await Promise.all([
+  const visibleItemTypes = isAgent(viewer)
+    ? new Set(QUESTION_TARGET_TYPES.filter((type) => viewer.permissions?.includes(`${type}:read`)))
+    : undefined;
+  const [ideas, visibleProjects, instances, dependencyBlockers, manualBlockers, humanGates, hiddenHolds, editable, workers] = await Promise.all([
     resolveTaskIdeas(companyUuid, shownTasks),
     visibleProjectsRead,
     loadAssigneeInstances(companyUuid, viewer, shownTasks),
     visibleProjectsRead.then((visible) => getDependencyBlockers(viewer, shown.nextUp, visible)),
     visibleProjectsRead.then((visible) => getManualBlockers(companyUuid, shownTasks, visible)),
-    visibleProjectsRead.then((visibleProjects) => getHumanGates(companyUuid, agent.uuid, all, { visibleProjects, projectUuids })),
-    // Read holds independently of viewer access so a redacted task still has accurate readiness.
-    heldTaskUuids(companyUuid, uuidsOf(shown.nextUp)),
+    visibleProjectsRead.then((visibleProjects) =>
+      getHumanGates(companyUuid, agent.uuid, all, { visibleProjects, visibleItemTypes, projectUuids }),
+    ),
+    // A separate lookup is only needed when the visible gates cannot supply readiness.
+    visibleProjectsRead.then((visible) => heldTaskUuids(companyUuid, uuidsOf(
+      shown.nextUp.filter((task) => visibleItemTypes?.has("task") === false || !visible.has(task.projectUuid)),
+    ))),
     editableProjectsByAgent(companyUuid, shown.nextUp.map((task) => ({ agentUuid: agent.uuid, projectUuid: task.projectUuid }))),
     findOtherWorkers(companyUuid, agent.uuid, uuidsOf(shown.inProgress), now),
   ]);
@@ -269,8 +278,9 @@ export async function getAgentQueue(
     inProgress: shown.inProgress.map((task) => ({ ...entryOf(task), workedOnBy: workers.get(task.uuid) ?? [] })),
     nextUp: shown.nextUp.map((task) => {
       const entry = entryOf(task);
+      const held = hiddenHolds.has(task.uuid) || humanGates.byTask.get(task.uuid)?.some((gate) => gate.holdsStart);
       return { ...entry, ready: !dependencyBlockers.has(task.uuid) && !manualBlockers.has(task.uuid) &&
-        !held.has(task.uuid) && mayStart.has(task.projectUuid) };
+        !held && mayStart.has(task.projectUuid) };
     }),
     waiting: humanGates.waiting.slice(0, MAX_QUEUE_GROUP_ENTRIES),
     waitingLeftOut: humanGates.waitingLeftOut,

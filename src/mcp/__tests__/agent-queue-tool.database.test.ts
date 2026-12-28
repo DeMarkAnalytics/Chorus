@@ -269,6 +269,32 @@ describe("chorus_get_my_queue", () => {
     ]);
   });
 
+  it("applies the agent key’s resource read permissions to human waits and their counts", async () => {
+    const taskUuid = await newTask("Held task");
+    const document = await db.document.create({ data: {
+      companyUuid, projectUuid: openProject, title: "Restricted document", type: "prd", createdByUuid: worker.actorUuid,
+    } });
+    const rounds = await Promise.all([
+      { targetType: "task", targetUuid: taskUuid },
+      { targetType: "document", targetUuid: document.uuid },
+    ].map((target) => db.questionRound.create({ data: {
+      ...target, companyUuid, roundNumber: 1, createdByType: "agent", createdByUuid: worker.actorUuid,
+      addressees: [{ type: "user", uuid: owner.actorUuid }],
+    } })));
+
+    const restricted: AgentAuthContext = { ...worker, roles: [], permissions: ["task:read"] };
+    const queue = await read(restricted);
+    expect(queue.nextUp[0]).toMatchObject({ ready: false, blockers: [{ uuid: rounds[0].uuid, kind: "questions" }] });
+    expect(queue.waiting).toEqual([]);
+    expect(queue.totals.waiting).toBe(0);
+    expect((await read({ ...restricted, projectUuids: [privateProject] })).waitingLeftOut).toBe(0);
+
+    const withDocumentRead = await read({ ...restricted, permissions: ["task:read", "document:read"] });
+    expect(withDocumentRead.waiting).toMatchObject([{ uuid: rounds[1].uuid, kind: "questions" }]);
+    const withoutTaskRead = await read({ ...restricted, permissions: ["document:read"] });
+    expect(withoutTaskRead.nextUp[0]).toMatchObject({ ready: false, blockers: [] });
+  });
+
   it("returns every wait through the service, web route and MCP and skips held tasks on every page", async () => {
     const now = await newTask("now", { status: "in_progress" });
     await checkIn(now);
@@ -440,6 +466,34 @@ describe("chorus_get_my_queue", () => {
     await db.projectMember.updateMany({ where: { projectUuid: privateProject, userUuid: owner.actorUuid }, data: { role: "editor" } });
     expect((await read(worker)).nextUp.map((e) => [e.title, e.ready])).toEqual([["Secret", true], ["open", true]]);
     expect(await start(secret)).toMatchObject({ isError: false });
+  });
+
+  it("retains newer waits when an older approval has many fallback recipients", async () => {
+    await db.user.createMany({ data: Array.from({ length: 250 }, () => ({
+      companyUuid, name: "界".repeat(64), oidcSub: randomUUID(),
+      authType: "local", workspaceAdmin: true, status: "active",
+    })) });
+    const document = await db.document.create({ data: {
+      companyUuid, projectUuid: openProject, title: "Document", type: "prd", createdByUuid: worker.actorUuid,
+    } });
+    const approval = await db.approvalRequest.create({ data: {
+      companyUuid, targetType: "document", targetUuid: document.uuid, addressees: [],
+      question: "Which choice?", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }],
+      createdByUuid: worker.actorUuid, createdAt: new Date("2025-01-01"),
+    } });
+    const round = await db.questionRound.create({ data: {
+      companyUuid, targetType: "document", targetUuid: document.uuid, roundNumber: 1,
+      createdByType: "agent", createdByUuid: worker.actorUuid,
+      addressees: [{ type: "user", uuid: owner.actorUuid }],
+    } });
+
+    const queue = await read(worker);
+    expect(queue.totals.waiting).toBe(2);
+    expect(queue.waiting.map((gate) => gate.uuid)).toEqual([approval.uuid, round.uuid]);
+    const older = queue.waiting[0];
+    expect(older).toHaveProperty("waitingForLeftOut", 250 - older.waitingFor.length);
+    expect(older.waitingFor.length).toBeGreaterThan(0);
+    expect(older.waitingFor.length).toBeLessThan(250);
   });
 
   it("cuts a queue with blockers that is too large from the end and keeps the full counts", async () => {
