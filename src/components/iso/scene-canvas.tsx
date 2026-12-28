@@ -436,8 +436,10 @@ export function SceneCanvas({
       moveTo(panBy(touchFromRef.current, box, step.dx, step.dy), false, true);
       return;
     }
-    // From the frame before: the point between the fingers stays between them, as far as the limits allow.
-    moveTo(panBy(zoomAt(viewportAt(now), box, step.factor, step.x, step.y), box, step.dx, step.dy), false, true);
+    // From the frame before: the point between the fingers stays between them, as far as the limits allow. That is
+    // the state the scene is going to: a key or a button during a pinch starts a slide, and the pinch goes on from
+    // where the slide ends, as a drag does.
+    moveTo(panBy(zoomAt(viewportRef.current, box, step.factor, step.x, step.y), box, step.dx, step.dy), false, true);
   }, [gesture, moveTo, viewBox, viewportAt]);
 
   // A new box (size, room, or panel) keeps the scale and the middle point as far as the scene's edges allow. `was`
@@ -1062,7 +1064,8 @@ export function SceneCanvas({
   }, [boxPoint, moveTo, viewBox, viewportAt]);
 
   // A drag can end in a click on the scene, which must not select what the pointer was released on: a left drag, a
-  // right drag that ends while the left button is down, and a touch that was more than a tap.
+  // right drag that ends while the left button is down, and a touch that was more than a tap. The same for a mouse
+  // press on a zoom button that is released over the scene.
   const skipClickRef = useRef(false);
   const menuGuardRef = useRef<ReturnType<typeof guardContextMenu> | null>(null);
   useEffect(() => () => menuGuardRef.current?.off(), []);
@@ -1129,7 +1132,13 @@ export function SceneCanvas({
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (!onScene(event.target) || dragRef.current) return;
+    if (!onScene(event.target)) {
+      // A mouse press on a zoom button. Released over the scene, it ends in a click on the box, the nearest element
+      // that holds both places: that click is not the scene's. A finger's click stays on the button it tapped.
+      if (event.pointerType !== "touch") skipClickRef.current = true;
+      return;
+    }
+    if (dragRef.current) return;
     // A drag that ended outside the scene may have had no click to skip: no later press inherits it.
     skipClickRef.current = false;
     if (event.pointerType === "touch") {

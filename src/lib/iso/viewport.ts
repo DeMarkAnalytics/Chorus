@@ -183,7 +183,7 @@ export function settled(v: Viewport, box: ViewBox): Viewport {
  * in, which the whole scene in its normal position (null) never is.
  */
 export function resized(v: Viewport, from: ViewBox, to: ViewBox): Viewport {
-  if (v === null || from.width <= 0) return settled(v, to);
+  if (v === null) return settled(v, to);
   const smallest = v.scale <= frameOf(from).fitScale * (1 + SAME_SCALE);
   return settled(smallest ? { ...v, scale: frameOf(to).fitScale } : v, to);
 }

@@ -197,7 +197,9 @@ describe("Pixel View zoom buttons", () => {
     expect(scene.props!.largeButtons).toBe(true);
     setMedia(PIXEL_VIEW_PHONE_QUERY, false);
     expect(scene.props!.largeButtons).toBe(false);
-    // A tablet: a large window whose main pointer is a finger.
+    // A tablet: a large window whose main pointer is a finger. A laptop with a touch screen has a finger among its
+    // pointers too, and keeps the mouse's size: the query asks for the main pointer.
+    expect(PIXEL_VIEW_COARSE_POINTER_QUERY).toBe("(pointer: coarse)");
     setMedia(PIXEL_VIEW_COARSE_POINTER_QUERY, true);
     expect(scene.props!.zoomLabels).not.toBeNull();
     expect(scene.props!.largeButtons).toBe(true);
@@ -387,6 +389,66 @@ describe("Pixel View details panel over the scene", () => {
     act(() => scene.props!.onAgentsSelect!(["w", "q"]));
     expect(scene.props!.covered).toEqual({ right: 0, bottom: 300 });
     expect(scene.props!.reveal).toEqual({ key: "w" });
+  });
+
+  it("does not measure again for a refresh of the agents that keeps the selection", async () => {
+    let observers = 0;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor() {
+          observers++;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    await mount();
+    uprightPhone(180);
+    pick("q");
+    const built = observers;
+    expect(built).toBeGreaterThan(0);
+    const covered = scene.props!.covered;
+    // The same agents again, in a new list.
+    fetchAction.mockResolvedValue({ success: true, data: agentsData.map((agent) => ({ ...agent })) });
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(fetchAction.mock.calls.length).toBeGreaterThan(1);
+    expect(scene.props!.selectedKeys).toEqual(["q"]);
+    expect(observers).toBe(built);
+    expect(scene.props!.covered).toBe(covered);
+  });
+
+  it("does not ask when the view goes to full size with an agent selected, also when the window was turned meanwhile", async () => {
+    window.localStorage.setItem(PIXEL_VIEW_SIZE_KEY, "full");
+    await mount();
+    pick("q");
+    expect(scene.props!.covered).toEqual({ right: 320, bottom: 0 });
+    const asked = scene.props!.reveal;
+    // Normal size: the details are below the scene and cover nothing.
+    fireEvent.click(screen.getByRole("button", { name: "normalSize" }));
+    expect(scene.props!.covered).toEqual({ right: 0, bottom: 0 });
+    // The window becomes taller than wide while nothing is covered, and then the view fills it again.
+    Object.assign(win, { width: 900, height: 1200 });
+    fireEvent.click(screen.getByRole("button", { name: "fullSize" }));
+    expect(scene.props!.covered).toEqual({ right: 320, bottom: 0 });
+    expect(scene.props!.selectedKeys).toEqual(["q"]);
+    expect(scene.props!.reveal).toBe(asked);
+  });
+
+  it("asks again when the panel changes sides in a window that stays wider than tall", async () => {
+    const resized = observeResizes();
+    window.localStorage.setItem(PIXEL_VIEW_SIZE_KEY, "full");
+    await mount();
+    pick("q");
+    expect(scene.props!.covered).toEqual({ right: 320, bottom: 0 });
+    const asked = scene.props!.reveal;
+    // A window made narrow: the panel is now as wide as the scene, along its bottom. Still wider than tall.
+    Object.assign(win, { width: 600, height: 500 });
+    Object.assign(layout, { panel: 566, area: 566, panelHeight: 200 });
+    resized();
+    expect(scene.props!.covered).toEqual({ right: 0, bottom: 200 });
+    expect(scene.props!.reveal).toEqual({ key: "q" });
+    expect(scene.props!.reveal).not.toBe(asked);
   });
 
   it("follows the panel's size when it changes, without asking for the agent again", async () => {

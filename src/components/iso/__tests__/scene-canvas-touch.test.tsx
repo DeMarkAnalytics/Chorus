@@ -338,6 +338,41 @@ describe("a pinch", () => {
     expectDrawn(panBy(zoomAt(start, box, 1.5, 400, 250), box, 20, -10));
   });
 
+  it("keeps what one finger did when the second goes down before the next frame", () => {
+    mount();
+    const v = zoomIn();
+    finger("pointerDown", 1, 400, 300, undefined, { isPrimary: true });
+    finger("pointerMove", 1, 440, 320);
+    // No frame yet, and the pinch begins: the drag up to here is not lost with it.
+    finger("pointerDown", 2, 500, 320);
+    tick();
+    const dragged = panBy(v, box, 40, 20);
+    expectDrawn(dragged);
+    // And the pinch counts from where both fingers are then.
+    finger("pointerMove", 2, 560, 320);
+    tick();
+    expectDrawn(panBy(zoomAt(dragged, box, 120 / 60, 470, 320), box, 30, 0));
+    finger("pointerUp", 1, 440, 320);
+    finger("pointerUp", 2, 560, 320);
+  });
+
+  it("goes on from where a key's zoom ends when the key is pressed during the pinch", () => {
+    mount();
+    const mid = { x: 450, y: 250 };
+    pinch(mid, 100, 200, { lift: false });
+    const before = pinched(null, mid, 100, 200);
+    expectDrawn(before);
+    // The key's zoom slides for 200 ms. The fingers move on at once: nothing of it is lost.
+    fireEvent.keyDown(sceneBox(), { key: "+" });
+    const zoomed = zoomAt(before, box, 1.5, BOX.width / 2, BOX.height / 2);
+    finger("pointerMove", 1, 350 + 10, 250);
+    finger("pointerMove", 2, 550 + 10, 250);
+    tick();
+    expectDrawn(panBy(zoomed, box, 10, 0));
+    finger("pointerUp", 1, 360, 250);
+    finger("pointerUp", 2, 560, 250);
+  });
+
   it("ignores a third finger", () => {
     mount();
     const start = zoomIn();
@@ -512,6 +547,26 @@ describe("a tap", () => {
     tick();
     expect(onAgentsSelect).toHaveBeenCalledTimes(3);
     expectDrawn(v);
+  });
+
+  it("is measured from the canvas, which lies lower than the box's top edge while a low room is centred", () => {
+    const onAgentsSelect = vi.fn();
+    mount({ onAgentsSelect });
+    const whole = viewFor(null, box);
+    const top = 130;
+    vi.spyOn(canvas(), "getBoundingClientRect").mockReturnValue({ left: 0, top, x: 0, y: top, width: whole.width, height: whole.height, right: whole.width, bottom: top + whole.height, toJSON: () => ({}) });
+    const at = onAgent(whole);
+    const tap = (x: number, y: number) => {
+      finger("pointerDown", 1, x, y, canvas(), { isPrimary: true });
+      finger("pointerUp", 1, x, y, canvas());
+      fireEvent.click(canvas(), { clientX: x, clientY: y });
+    };
+    // Where the agent is drawn in the window.
+    tap(at.x, at.y + top);
+    expect(onAgentsSelect.mock.calls).toEqual([[["a"]]]);
+    // And not where it would be if the canvas began at the box's top edge.
+    tap(at.x, at.y);
+    expect(onAgentsSelect).toHaveBeenCalledTimes(1);
   });
 
   it("selects nobody after a drag or a pinch that starts or ends on an agent, also where the scene cannot move", () => {
@@ -693,6 +748,55 @@ describe("fingers and the mouse", () => {
   });
 });
 
+describe("a press that is not the scene's", () => {
+  const mouse = (type: "pointerDown" | "pointerUp", on: Element, x: number, y: number) =>
+    fireEvent[type](on, { pointerId: 9, pointerType: "mouse", button: 0, buttons: type === "pointerDown" ? 1 : 0, clientX: x, clientY: y });
+
+  it("selects nobody when a mouse press on a button is released over an agent, and the next click selects again", () => {
+    const onAgentsSelect = vi.fn();
+    mount({ onAgentsSelect });
+    const at = onAgent(viewFor(null, box));
+    // The browser sends the click of such a press to the nearest element that holds both places: the scene box.
+    mouse("pointerDown", button("Zoom in"), 30, 400);
+    mouse("pointerUp", canvas(), at.x, at.y);
+    fireEvent.click(sceneBox(), { clientX: at.x, clientY: at.y });
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+    // A press and release on the agent itself.
+    mouse("pointerDown", canvas(), at.x, at.y);
+    mouse("pointerUp", canvas(), at.x, at.y);
+    fireEvent.click(sceneBox(), { clientX: at.x, clientY: at.y });
+    expect(onAgentsSelect.mock.calls).toEqual([[["a"]]]);
+  });
+
+  it("leaves a finger's tap on the scene alone while the mouse is pressed on a button", () => {
+    const onAgentsSelect = vi.fn();
+    mount({ onAgentsSelect });
+    const at = onAgent(viewFor(null, box));
+    mouse("pointerDown", button("Zoom in"), 30, 400);
+    finger("pointerDown", 1, at.x, at.y, canvas(), { isPrimary: true });
+    finger("pointerUp", 1, at.x, at.y, canvas());
+    fireEvent.click(canvas(), { clientX: at.x, clientY: at.y });
+    expect(onAgentsSelect.mock.calls).toEqual([[["a"]]]);
+  });
+
+  it("lets a mouse click on the scene select while a finger lifts from a button", () => {
+    const onAgentsSelect = vi.fn();
+    mount({ onAgentsSelect });
+    const at = onAgent(viewFor(null, box));
+    // A touch that was no tap, so the scene knows of no tap when the next finger comes up.
+    finger("pointerDown", 1, 400, 300, undefined, { isPrimary: true });
+    finger("pointerMove", 1, 440, 300);
+    finger("pointerUp", 1, 440, 300);
+    // A finger on a button, which the scene does not count, lifts between the press and the release of the mouse.
+    finger("pointerDown", 1, 30, 400, button("Zoom in"), { isPrimary: true });
+    mouse("pointerDown", canvas(), at.x, at.y);
+    finger("pointerUp", 1, 30, 400, button("Zoom in"));
+    mouse("pointerUp", canvas(), at.x, at.y);
+    fireEvent.click(sceneBox(), { clientX: at.x, clientY: at.y });
+    expect(onAgentsSelect.mock.calls).toEqual([[["a"]]]);
+  });
+});
+
 describe("who handles the touch", () => {
   const touchAction = () => [sceneBox().style.touchAction, canvas().style.touchAction];
 
@@ -720,6 +824,11 @@ describe("who handles the touch", () => {
     view.update({ fill: false, covered: { right: 320, bottom: 0 } });
     tick();
     expect(limits(null, boxOf(320))).toMatchObject({ whole: true, canPanX: true });
+    expect(touchAction()).toEqual(["none", "none"]);
+    // The same for room to move up and down only.
+    view.update({ fill: false, covered: { right: 0, bottom: 220 } });
+    tick();
+    expect(limits(null, boxOf(0, 220))).toMatchObject({ whole: true, canPanX: false, canPanY: true });
     expect(touchAction()).toEqual(["none", "none"]);
   });
 });
@@ -870,6 +979,49 @@ describe("an agent that is brought into view", () => {
     // Clear of the column, by the room an agent gets around it, less the half pixel of a whole-pixel camera.
     expect(shown.x).toBeGreaterThanOrEqual(column.x + column.w + 16 - 0.5);
     expect(shown.x).toBeLessThan(column.x + column.w + 60);
+  });
+
+  it("does not end up behind the buttons where a panel along the bottom has raised them", () => {
+    reducedMotion = true;
+    const bottom = 250;
+    const view = mount({ largeButtons: true, covered: { right: 0, bottom } });
+    zoomIn(8);
+    const column = zoomButtonsRect(BOX.height, bottom, true)!;
+    // Nowhere near where the column is without a panel.
+    expect(column.y + column.h).toBeLessThan(zoomButtonsRect(BOX.height, 0, true)!.y - 60);
+    const tag = tagOf("a");
+    finger("pointerDown", 1, 400, 150, undefined, { isPrimary: true });
+    finger("pointerMove", 1, 400 + (column.x + 10 - tag.x), 150 + (column.y + 4 - tag.y));
+    finger("pointerUp", 1, 0, 0);
+    tick();
+    expect(rectsTouch(tagOf("a"), column)).toBe(true);
+    view.update({ largeButtons: true, covered: { right: 0, bottom }, reveal: { key: "a" } });
+    tick(1);
+    tick(1);
+    expect(tagOf("a").x).toBeGreaterThanOrEqual(column.x + column.w + 16 - 0.5);
+  });
+
+  it("is looked at once: what moves the scene right after it is not taken back", () => {
+    reducedMotion = true;
+    const view = mount({ zoomLabels: null });
+    zoomIn(8);
+    // Agent a out of view on the left, and brought back.
+    const tag = tagOf("a");
+    finger("pointerDown", 1, 400, 250, undefined, { isPrimary: true });
+    finger("pointerMove", 1, 400 - (tag.x + tag.w + 40), 250);
+    finger("pointerUp", 1, 0, 0);
+    tick();
+    expect(tagOf("a").x + tagOf("a").w).toBeLessThan(0);
+    view.update({ zoomLabels: null, reveal: { key: "a" } });
+    tick(1);
+    const shown = tagOf("a");
+    expect(shown.x).toBeGreaterThanOrEqual(16 - 0.5);
+    // The arrow key shows what lies to the right: the agent leaves on the left again, and stays out.
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(sceneBox(), { key: "ArrowRight" });
+    tick(1);
+    expect(tagOf("a").x).toBeCloseTo(shown.x - 240, 0);
+    tick(1);
+    expect(tagOf("a").x).toBeCloseTo(shown.x - 240, 0);
   });
 
   it("stays where it is when the buttons are hidden, or not there", () => {

@@ -499,6 +499,8 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   // changes one of the two, and the selected agent is then brought into view once more. No other resize does that.
   const turnedRef = useRef<{ side: PanelSide; wide: boolean } | null>(null);
   const shownKey = selectedKeys[0];
+  // The selection as one value: a refresh of the agents makes a new list of the same keys, which is no new selection.
+  const selection = selectedKeys.join("\n");
   // Before the browser paints, and before the scene's next frame brings the selected agent into view. Again for each
   // selection: the panel along the bottom is as tall as what it shows.
   useLayoutEffect(() => {
@@ -525,7 +527,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     if (panelRef.current) observer.observe(panelRef.current);
     if (sceneAreaRef.current) observer.observe(sceneAreaRef.current);
     return () => observer.disconnect();
-  }, [coversScene, selectedKeys, shownKey]);
+  }, [coversScene, selection, shownKey]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

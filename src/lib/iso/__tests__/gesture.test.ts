@@ -120,6 +120,23 @@ describe("tap, drag and pinch are told apart", () => {
     expect(g.tap).toBe(true);
   });
 
+  it("takes a finger that goes down twice for one finger, and for no tap", () => {
+    const g = new Gesture();
+    expect(g.down(1, 100, 100)).toBe(true);
+    expect(g.down(1, 100, 100)).toBe(false);
+    expect(g.fingers).toBe(1);
+    g.up(1);
+    expect(g.tap).toBe(false);
+  });
+
+  it("knows of no tap after a reset", () => {
+    const g = new Gesture();
+    g.down(1, 100, 100);
+    g.reset();
+    expect(g.fingers).toBe(0);
+    expect(g.tap).toBe(false);
+  });
+
   it("forgets fingers the browser never took back", () => {
     const g = new Gesture();
     g.down(1, 100, 100);
