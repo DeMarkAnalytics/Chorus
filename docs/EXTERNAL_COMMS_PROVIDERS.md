@@ -108,6 +108,13 @@ Never return `false` as a guess. Every `ExternalMessage` also carries `directMes
 - `send` gets text that is already in the service's markup, apart from [Chorus's own words](#text).
 - `isDefinitiveSendRejection(error)` returns true only when the service certainly did not accept the message. Everything else,
   such as a timeout or an internal error of the service, counts as "may have arrived".
+- **When the service splits a long text into several messages**, return the ID of the first one as `ts` from `send` and
+  `findRelayedMessage`, so that the next answer goes there, and the others as `laterParts` when each of them can start a thread.
+  Core records them for good and treats all parts as one conversation, also for notices and approvals. A service that never splits
+  a text needs none of this.
+- `ownThreadRoute` is only asked about a message without such a record, for example when a reply comes before the send is confirmed.
+  Answer for each part with the route or `sendId` of the whole message. When it is not certain which message a part belongs to,
+  return nothing, or a `sendId` that no notice has when it may be a notice: replies there then never count as approvals.
 - Throw `ReplayRateLimited` with the time to try again when the service limits the rate, and `ExternalThreadUnavailable` when a
   thread is gone. Core counts both as certain rejections, and names the provider when it passes them to an agent.
 

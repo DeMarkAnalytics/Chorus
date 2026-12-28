@@ -8,6 +8,7 @@ import { agentIconUrl } from "./agent-icon";
 import { writeExternalAudit } from "./audit";
 import { activeAdmins, defaultAdmin, linkedUser, workspaceProviders } from "./delivery";
 import { InboundQueue } from "./inbound";
+import { recordLaterParts } from "./message-parts";
 import { externalEntityTypes, type ExternalAudit } from "./outbound";
 import { ExternalThreadUnavailable, ReplayRateLimited, findSent, wasRejected, type ExternalChannelProvider, type SentMessage } from "./provider";
 import { relayMessage } from "./relay-message";
@@ -81,7 +82,7 @@ async function finishRelay(
     }));
     if (!completed) return;
 
-    await tx.externalPost.createMany({ data: { ...key, ...sent, thread }, skipDuplicates: true });
+    await tx.externalPost.createMany({ data: { ...key, ts: sent.ts, thread }, skipDuplicates: true });
     const root = thread ?? sent.ts;
     const where = { provider_channel_companyUuid_agentUuid_entityType_entityUuid: key };
     if (!thread) {
@@ -103,6 +104,7 @@ async function finishRelay(
     await new InboundQueue(key.provider).subscribe({
       channel: key.channel, thread: root, route: { companyUuid, agentUuid, entityType, entityUuid },
     }, tx);
+    await recordLaterParts(tx, key.provider, sent);
   });
 }
 
@@ -181,7 +183,7 @@ async function deliverAdminRelay(
       });
     }
     if (sent.channel !== channel) throw new Error("External provider returned a receipt for a different direct message channel");
-    Object.assign(audit, sent);
+    audit.ts = sent.ts;
     await finishRelay(lease, key, thread, { sent, sentAt: provider.messageTime(sent.ts) }, questionTs, job.externalUser);
     ok = true;
   } finally {

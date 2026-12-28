@@ -124,7 +124,10 @@ export interface ProviderText {
 
 export interface SentMessage {
   channel: string;
+  /** The first part, when the platform split the text into several messages. */
   ts: string;
+  /** The IDs of the other parts that can start a thread. */
+  laterParts?: string[];
 }
 
 export interface SubscriptionRoute {
@@ -182,7 +185,8 @@ export interface ExternalChannelProvider {
   /** Like `read`, for replay: only what people wrote, and only messages of the requested conversation. */
   readInbound(request: ReadRequest): Promise<ReadPage>;
   openDirectMessage(user: string, options?: { reportOutboundFailure?: boolean }): Promise<string>;
-  /** What our own message at the root of a thread was sent with: its `route`, or the `sendId` of a user notice. Needs `sendReceipts`. */
+  /** What our own message at the root of a thread was sent with: its `route`, or the `sendId` of a user notice. Needs `sendReceipts`.
+   * Core asks only when it has no record of the message. */
   ownThreadRoute?(conversation: Conversation & { thread: string }): Promise<Required<MessageRoute> | { sendId: string } | undefined>;
   /** Our own message that was sent with this `sendId`. Needs `sendReceipts`. */
   findRelayedMessage?(request: Conversation & { sendId: string; after: string }): Promise<SentMessage | undefined>;

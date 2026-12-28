@@ -2,6 +2,7 @@ import type { ExternalAdminThread } from "@/generated/prisma/client";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
 import type { InboundDelivery } from "./inbound";
 import { linkedUser, type Delivery } from "./delivery";
+import { messageConversations, threadMessage } from "./message-parts";
 import type { ExternalMessage, SubscriptionRoute } from "./provider";
 
 const THREAD_WINDOW_MS = 24 * 60 * 60_000;
@@ -9,9 +10,10 @@ const THREAD_WINDOW_MS = 24 * 60 * 60_000;
 /** The notice whose message started this thread. Replies there never approve, and comments never
  * continue there. Not limited to one company, so this also holds after the provider moves to another workspace. */
 export async function findNotice(
-  db: ExtendedTransactionClient, { provider, channel, thread }: { provider: string; channel: string; thread: string },
+  db: ExtendedTransactionClient, thread: { provider: string; channel: string; thread: string },
 ) {
-  return db.externalUserNotice.findFirst({ where: { provider, channel, ts: thread } });
+  const { provider, channel } = thread;
+  return db.externalUserNotice.findFirst({ where: { provider, channel, ts: await threadMessage(db, thread) } });
 }
 
 /** Ends an agent's comment thread. Later comments, and relays already queued for it, start a new one. */
@@ -50,14 +52,11 @@ export async function recordQuestion(db: ExtendedTransactionClient, event: Inbou
 
 export async function activeThread(db: ExtendedTransactionClient, existing: ExternalAdminThread | null) {
   if (!existing?.thread) return;
-  const { provider, channel, thread, questionTs, lastSentAt } = existing;
+  const { channel, thread, questionTs, lastSentAt } = existing;
   const cutoff = Date.now() - THREAD_WINDOW_MS;
   if (+lastSentAt < cutoff) {
-    const conversation = await db.externalConversation.findUnique({
-      where: { provider_channel_thread: { provider, channel, thread } },
-      select: { lastActivityAt: true },
-    });
-    if (!conversation?.lastActivityAt || +conversation.lastActivityAt < cutoff) return;
+    const conversations = await messageConversations(db, existing);
+    if (!conversations.some(({ lastActivityAt }) => lastActivityAt && +lastActivityAt >= cutoff)) return;
   }
   if (await findNotice(db, existing)) return;
   return { channel, thread, questionTs };

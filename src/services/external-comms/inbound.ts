@@ -79,14 +79,18 @@ export class InboundQueue {
   }
 
   async subscriptions(since: Date): Promise<Subscription[]> {
-    return prisma.externalConversation.findMany({
-      where: {
-        provider: this.provider,
-        subscribedAt: { not: null },
-        OR: [{ subscribedAt: { gte: since } }, { lastActivityAt: { gte: since } }, { replayAfterTs: { not: null } }],
-      },
-      select: { channel: true, thread: true },
-    });
+    // All parts of a message are followed for as long as any of them is in use.
+    return prisma.$queryRaw<{ channel: string; thread: string }[]>`
+      SELECT "channel", "thread"
+      FROM (
+        SELECT "channel", "thread", "replayAfterTs",
+          MAX("subscribedAt") OVER message AS "subscribedAt", MAX("lastActivityAt") OVER message AS "lastActivityAt"
+        FROM "ExternalConversation"
+        WHERE "provider" = ${this.provider}
+        WINDOW message AS (PARTITION BY "channel", COALESCE("partOf", "thread"))
+      ) AS conversation
+      WHERE "subscribedAt" IS NOT NULL
+        AND ("subscribedAt" >= ${since} OR "lastActivityAt" >= ${since} OR "replayAfterTs" IS NOT NULL)`;
   }
 
   async backfill(
@@ -312,7 +316,7 @@ export class InboundQueue {
         log.warn({ provider: this.provider, channel: row.channel, ts: row.ts }, "External relay feedback failed and will retry");
         continue;
       }
-      writeExternalAudit("relay_feedback", null, { ...audit, ...sent }, true);
+      writeExternalAudit("relay_feedback", null, { ...audit, channel: sent.channel, ts: sent.ts }, true);
       await prisma.externalInboundEvent.update({
         where, data: { feedbackText: null, feedbackThread: null, feedbackRetryAt: null },
       });

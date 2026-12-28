@@ -1499,9 +1499,11 @@ model ExternalConversation {
   lastProcessedAt     DateTime?
   backfilledThroughTs String?
   replayAfterTs       String?
+  partOf              String? // The first part of our message, when the platform split it and `thread` is a later part
 
   @@id([provider, channel, thread])
   @@index([provider, subscribedAt, lastActivityAt])
+  @@index([provider, channel, partOf])
 }
 
 model ExternalPost {
