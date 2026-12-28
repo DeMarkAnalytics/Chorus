@@ -10,7 +10,7 @@ import { resolveTaskIdeas, taskIdeaUuids } from "@/services/agent-dashboard.serv
 import { assigneeWithInstance, loadAssigneeInstances } from "@/services/assignee-access.service";
 import { findLiveRuns } from "@/services/daemon-execution.service";
 import { getDependencyBlockers, type DependencyBlocker } from "@/services/dependency-blockers.service";
-import { getHumanGates, heldTaskUuids, type HumanGate } from "@/services/human-gates.service";
+import { getHumanGates, getTaskReviewers, heldTaskUuids, type HumanGate, type VerificationTask } from "@/services/human-gates.service";
 import { getManualBlockers, type ManualBlocker } from "@/services/manual-blockers.service";
 import { accessibleProjectUuids, editableProjectsByAgent } from "@/services/project-access.service";
 import { freshSessionWhereClause } from "@/services/session.service";
@@ -221,15 +221,31 @@ export async function getAgentQueue(
   const visibleItemTypes = isAgent(viewer)
     ? new Set(QUESTION_TARGET_TYPES.filter((type) => viewer.permissions?.includes(`${type}:read`)))
     : undefined;
+  const dependencyReviews = Promise.withResolvers<VerificationTask[]>();
+  const standaloneReviews = Promise.withResolvers<VerificationTask[]>();
+  // Route the union once. A read that exits before requesting reviewers contributes an empty batch.
+  const queueReviewers = Promise.all([dependencyReviews.promise, standaloneReviews.promise]).then(async ([dependencies, standalone]) => {
+    const tasks = [...new Map([...dependencies, ...standalone].map((task) => [task.uuid, task])).values()];
+    return tasks.length ? getTaskReviewers(companyUuid, tasks, await visibleProjectsRead) : new Map();
+  });
   const [ideas, visibleProjects, instances, dependencyBlockers, manualBlockers, humanGates, hiddenHolds, editable, workers] = await Promise.all([
     resolveTaskIdeas(companyUuid, shownTasks),
     visibleProjectsRead,
     loadAssigneeInstances(companyUuid, viewer, shownTasks),
-    visibleProjectsRead.then((visible) => getDependencyBlockers(viewer, shown.nextUp, visible)),
+    visibleProjectsRead.then((visible) => getDependencyBlockers(viewer, shown.nextUp, visible, (tasks) => {
+      dependencyReviews.resolve(tasks);
+      return queueReviewers;
+    })).finally(() => dependencyReviews.resolve([])),
     visibleProjectsRead.then((visible) => getManualBlockers(companyUuid, shownTasks, visible)),
     visibleProjectsRead.then((visibleProjects) =>
-      getHumanGates(companyUuid, agent.uuid, inScope, { visibleProjects, visibleItemTypes, projectUuids }),
-    ),
+      getHumanGates(companyUuid, agent.uuid, inScope, {
+        visibleProjects, visibleItemTypes, projectUuids,
+        loadReviewers: (tasks) => {
+          standaloneReviews.resolve(tasks);
+          return queueReviewers;
+        },
+      }),
+    ).finally(() => standaloneReviews.resolve([])),
     // A separate lookup is only needed when the visible gates cannot supply readiness.
     visibleProjectsRead.then((visible) => heldTaskUuids(companyUuid, uuidsOf(
       shown.nextUp.filter((task) => visibleItemTypes?.has("task") === false || !visible.has(task.projectUuid)),

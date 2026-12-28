@@ -97,7 +97,7 @@ export const verificationTaskSelect = {
   ...itemSelect, ...assigneeSelect, ...requesterSelect, proposalUuid: true, ideaUuid: true, isDesign: true,
 } as const;
 
-type VerificationTask = ItemWithoutType & Assignment & {
+export type VerificationTask = ItemWithoutType & Assignment & {
   createdByUuid: string;
   assignedByType: string | null;
   assignedByUuid: string | null;
@@ -106,6 +106,7 @@ type VerificationTask = ItemWithoutType & Assignment & {
   isDesign: boolean;
 };
 type ItemWithoutType = Omit<Item, "type">;
+export type LoadTaskReviewers = (tasks: VerificationTask[]) => Promise<Map<string, Recipient[]>>;
 
 /** Routes verification to an eligible Idea agent, then the requesters, then the task agent's owner.
  * Missing entries are design tasks that cannot be verified yet.
@@ -207,6 +208,7 @@ export async function getHumanGates(
   options: {
     visibleProjects: ReadonlySet<string>;
     visibleItemTypes?: ReadonlySet<QuestionTargetType>;
+    loadReviewers?: LoadTaskReviewers;
     projectUuids?: string[];
   },
 ): Promise<{ byTask: Map<string, HumanGate[]>; waiting: HumanGate[]; waitingLeftOut: number }> {
@@ -305,7 +307,9 @@ export async function getHumanGates(
       orderBy: { createdAt: "desc" },
       select: { targetType: true, targetUuid: true, action: true, value: true, createdAt: true },
     }),
-    getTaskReviewers(companyUuid, toVerify, options.visibleProjects),
+    options.loadReviewers
+      ? options.loadReviewers(toVerify)
+      : getTaskReviewers(companyUuid, toVerify, options.visibleProjects),
   ]);
   const ideaByUuid = new Map(ideas.map((i) => [i.uuid, i]));
   const instances = await loadAssigneeInstances(companyUuid, [...ideas, ...taskRows]);

@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { HIDDEN_TASK_LINK, type HiddenTaskLink } from "@/lib/task-links";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { assigneeForViewer, loadAssigneeInstances } from "@/services/assignee-access.service";
-import { getTaskReviewers, verificationTaskSelect, type HumanGate } from "@/services/human-gates.service";
+import { getTaskReviewers, verificationTaskSelect, type HumanGate, type LoadTaskReviewers } from "@/services/human-gates.service";
 import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
 import type { AuthContext } from "@/types/auth";
 
@@ -138,6 +138,7 @@ export async function getDependencyBlockers(
   viewer: AuthContext,
   tasks: { uuid: string; projectUuid: string }[],
   visibleProjects: ReadonlySet<string>,
+  loadReviewers: LoadTaskReviewers = (reviewTasks) => getTaskReviewers(viewer.companyUuid, reviewTasks, visibleProjects),
 ): Promise<Map<string, DependencyBlocker[]>> {
   const { companyUuid } = viewer;
   const uuidsWhere = (visible: boolean) =>
@@ -170,7 +171,7 @@ export async function getDependencyBlockers(
       shown.flatMap((task) => (task.assigneeType && task.assigneeUuid ? [{ type: task.assigneeType, uuid: task.assigneeUuid }] : [])),
     ),
     loadAssigneeInstances(companyUuid, viewer, shown),
-    canReadReviewers ? getTaskReviewers(companyUuid, shown.filter((task) => task.status === "to_verify"), visibleProjects) : null,
+    canReadReviewers ? loadReviewers(shown.filter((task) => task.status === "to_verify")) : null,
   ]);
 
   const describe = (link: GraphLink): BlockingTask | HiddenTaskLink => {

@@ -17,11 +17,15 @@ const NOW = new Date("2026-03-01T12:00:00Z");
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000);
 
 let queries = 0;
+let reviewerReads = 0;
 let db: PrismaClient;
 let stop: () => Promise<void>;
 
 beforeAll(async () => {
-  ({ db, stop } = await startDatabase(() => { queries += 1; }));
+  ({ db, stop } = await startDatabase(({ query }) => {
+    queries += 1;
+    if (query.includes('"Agent"."permissions"') && query.includes('"Agent"."ownerUuid"')) reviewerReads += 1;
+  }));
   state.db = db;
 }, 60_000);
 afterAll(() => stop?.());
@@ -491,7 +495,9 @@ describe("getAgentQueue against an isolated database", () => {
     await depend(intermediate, personTask);
     await depend(intermediate, noOwnerTask);
 
+    reviewerReads = 0;
     const queue = await read();
+    expect(reviewerReads).toBe(1);
     const reviewers = [{ type: "agent", uuid: otherAgentUuid, name: "Zed" }];
     expect(queue.waiting).toContainEqual(expect.objectContaining({ kind: "verification", uuid: blocker, waitingFor: reviewers }));
     expect(queue.nextUp[0].blockers).toEqual([
