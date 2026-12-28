@@ -144,6 +144,15 @@ describe("KanbanBoard — dropping a card on Done", () => {
     expect(screen.getByTestId("card").dataset.dragDisabled).toBe("false");
     expect(mocks.toast).toHaveBeenCalledWith(en.tasks.statusChanged);
     expect(cardIn("to_verify")).toBe(true);
+    expect(mocks.fetchBoard).toHaveBeenCalled();
+  });
+
+  it.each(["open", "assigned", "in_progress"])("submits a card shown as %s only while the task still has that status", async (status) => {
+    renderBoard([{ ...task, status }]);
+    await drop();
+    expect(mocks.move).toHaveBeenCalledWith("t1", "done", "p", status);
+    expect(mocks.notice).not.toHaveBeenCalled();
+    expect(cardIn("to_verify")).toBe(true);
   });
 
   it("keeps each card locked until its own status is there", async () => {

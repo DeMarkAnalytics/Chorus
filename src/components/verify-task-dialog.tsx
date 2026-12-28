@@ -1,9 +1,7 @@
 "use client";
 
-// Shared "Verify task" confirm dialog (openspec add-pending-actions-view D7):
-// shows the AcceptanceScope (AC passed/total, required unmet) and any review
-// warning before the caller's verify action runs. The caller supplies the action
-// so each surface keeps its own server path; this component only confirms.
+// Shows the acceptance criteria and any review warning before a task is verified.
+// It only confirms: the caller supplies the verify action.
 
 import { useEffect, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";

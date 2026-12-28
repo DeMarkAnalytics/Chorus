@@ -339,8 +339,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       tasks: previous.tasks.map((row) => row === task ? optimisticTask : row),
     }));
 
-    // Call the server action
-    const result2 = await moveTaskToColumnAction(taskUuid, newColumnId, projectUuid, newStatus === "done" ? "to_verify" : undefined);
+    // On Done the server picks submit or verify from the task's real status, so it must be the one shown here.
+    const result2 = await moveTaskToColumnAction(taskUuid, newColumnId, projectUuid, newColumnId === "done" ? task.status : undefined);
 
     if (!result2.success) {
       // Only revert the optimistic row if a board refetch hasn't replaced it.
@@ -367,6 +367,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         setGateDialogOpen(true);
       } else if ("reason" in result2 && result2.reason === "statusChanged") {
         toast.error(t("tasks.statusChanged"));
+        currentRefetch.current?.();
       } else if (result2.error) {
         toast.error("openRoundNumber" in result2 && result2.openRoundNumber != null ? t("questions.submitBlocked", { number: result2.openRoundNumber }) : result2.error);
       }
