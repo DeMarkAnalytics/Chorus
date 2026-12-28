@@ -852,6 +852,7 @@ describe('eventBus', () => {
       eventBus.emitProjectAccessChanged({ companyUuid: 'comp-1', projectUuid: 'proj-1', userUuids: ['user-1'] });
       eventBus.emit('account_access_changed', { companyUuid: 'comp-1' });
       eventBus.emitChange(change('task-1'));
+      eventBus.emitDependencyChanged({ companyUuid: 'comp-1', projectUuid: 'proj-1', waitingTasks: [{ uuid: 'task-2', projectUuid: 'proj-2' }] });
 
       becomeReady(publisher);
 
@@ -861,6 +862,7 @@ describe('eventBus', () => {
         ['project_access_changed', null],
         ['account_access_changed', null],
         ['change', null],
+        ['dependency_changed', null],
       ]);
       expect(mockLogger.warn).not.toHaveBeenCalled();
     });

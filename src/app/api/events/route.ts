@@ -7,6 +7,7 @@ import { getAuthContext, isAgent } from "@/lib/auth";
 import { createSseAuthGate } from "@/lib/sse-auth";
 import {
   eventBus,
+  type DependencyChangedEvent,
   type RealtimeEvent,
   type PresenceEvent,
   type ProjectAccessChangedEvent,
@@ -246,6 +247,8 @@ export async function GET(request: NextRequest) {
       const gateDeliver = (
         event: { projectUuid?: string; entityType?: string; entityUuid?: string },
         deliver: (allowed: () => boolean) => void,
+        /** A second project that the subscriber must be able to see. */
+        otherProjectUuid?: string,
       ) => {
         if (event.entityType === "project_group") {
           enqueueGate(async () => {
@@ -275,8 +278,9 @@ export async function GET(request: NextRequest) {
           return;
         }
         const decide = () => {
-          if (isProjectScoped(event) && (projectAccessClosed || !accessibleProjects.has(event.projectUuid!))) return;
-          deliver(() => !isProjectScoped(event) || (!projectAccessClosed && accessibleProjects.has(event.projectUuid!)));
+          const allowed = () => !isProjectScoped(event) || (!projectAccessClosed && accessibleProjects.has(event.projectUuid!) &&
+            (otherProjectUuid === undefined || accessibleProjects.has(otherProjectUuid)));
+          if (allowed()) deliver(allowed);
         };
         if (gateOutstanding === 0) decide();
         else enqueueGate(decide);
@@ -337,6 +341,25 @@ export async function GET(request: NextRequest) {
       eventBus.on("change", handler);
       eventBus.off("change", connectWindowGroupHandler);
       for (const event of missedGroupChanges) handler(event);
+
+      // Sent as an update of the waiting task, and only to viewers who can also see the task it waits for.
+      // Everyone else gets nothing, as even the time of the change would tell them something.
+      const dependencyHandler = (event: DependencyChangedEvent) => {
+        if (event.companyUuid !== auth.companyUuid) return;
+        for (const waiting of event.waitingTasks) {
+          if (projectUuid && waiting.projectUuid !== projectUuid) continue;
+          const payload: RealtimeEvent = {
+            companyUuid: auth.companyUuid,
+            projectUuid: waiting.projectUuid,
+            entityType: "task",
+            entityUuid: waiting.uuid,
+            action: "updated",
+          };
+          gateDeliver(payload, (allowed) => { void send(`data: ${JSON.stringify(payload)}\n\n`, undefined, allowed); }, event.projectUuid);
+        }
+      };
+
+      eventBus.on("dependency_changed", dependencyHandler);
 
       // Subscribe to presence events
       const presenceHandler = (event: PresenceEvent) => {
@@ -514,6 +537,7 @@ export async function GET(request: NextRequest) {
         closeProjectAccess();
         bufferedActivityEvents.length = 0;
         eventBus.off("change", handler);
+        eventBus.off("dependency_changed", dependencyHandler);
         eventBus.off("presence", presenceHandler);
         eventBus.off("project_access_changed", accessChangedHandler);
         if (notificationChannel) {

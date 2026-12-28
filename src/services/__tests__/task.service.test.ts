@@ -47,7 +47,7 @@ const mockPrisma = vi.hoisted(() => {
       deleteMany: vi.fn(),
     },
     taskDependency: {
-      findMany: vi.fn(),
+      findMany: vi.fn(async (): Promise<unknown[]> => []),
       create: vi.fn(),
       deleteMany: vi.fn(),
     },
@@ -75,7 +75,7 @@ const mockPrisma = vi.hoisted(() => {
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
 const mockEventBus = vi.hoisted(() => ({
-  emitChange: vi.fn(),
+  emitChange: vi.fn(), emitDependencyChanged: vi.fn(),
 }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: mockEventBus }));
 
@@ -993,6 +993,19 @@ describe("deleteTask", () => {
         entityType: "task",
         action: "deleted",
       }),
+    );
+  });
+
+  it("still deletes and refreshes the others when a waiting task is deleted while it is looked up", async () => {
+    mockPrisma.task.delete.mockResolvedValue(rawTask());
+    const waiting = { uuid: "waiting", projectUuid: "other-project" };
+    const dependsOn = { projectUuid: PROJECT_UUID };
+    mockPrisma.taskDependency.findMany.mockResolvedValueOnce([{ task: null, dependsOn }, { task: waiting, dependsOn }]);
+
+    await deleteTask(TASK_UUID);
+
+    expect(mockEventBus.emitDependencyChanged).toHaveBeenCalledExactlyOnceWith(
+      { companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, waitingTasks: [waiting] },
     );
   });
 
