@@ -1,3 +1,4 @@
+import pg from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const username = "team/user:@%";
@@ -69,5 +70,40 @@ describe("Prisma database connection", () => {
       port: 5433,
       database: "other_db",
     });
+  });
+});
+
+describe("Prisma connection pool in a production build", () => {
+  beforeEach(() => {
+    vi.stubGlobal("prisma", undefined);
+    vi.stubGlobal("pool", undefined);
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DATABASE_URL", "postgresql://user:password@db.example:5432/chorus");
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  // The build bundles prisma.ts more than once; a module reset stands in for the second copy.
+  async function poolsOfTwoCopies() {
+    const on = vi.spyOn(pg.Pool.prototype, "on");
+    for (let copy = 0; copy < 2; copy++) {
+      vi.resetModules();
+      await import("../prisma");
+    }
+    return [...new Set(on.mock.contexts as pg.Pool[])].map((pool) => pool.options.max);
+  }
+
+  it("shares one connection between the copies with PGlite", async () => {
+    vi.stubEnv("CHORUS_USE_PGLITE", "1");
+    expect(await poolsOfTwoCopies()).toEqual([1]);
+  });
+
+  it("keeps a pool for each copy with PostgreSQL", async () => {
+    vi.stubEnv("CHORUS_USE_PGLITE", undefined);
+    expect(await poolsOfTwoCopies()).toEqual([10, 10]);
   });
 });
