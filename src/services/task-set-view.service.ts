@@ -111,9 +111,11 @@ async function viewsOf(auth: AuthContext, proposalUuid: string, ownProjectUuid: 
   }));
 }
 
+const noSets = (): IdeaTaskSets => ({ proposalUuid: null, sets: [] });
+
 /**
  * The sets of an idea's tasks, in order. An idea is the first input idea of its proposal, and only one proposal of an idea can
- * have sets. The caller has checked access to the idea.
+ * have sets. The caller has checked access to the idea. A viewer who can't open the proposal's project gets no sets.
  */
 export async function listIdeaTaskSets(auth: AuthContext, ideaUuid: string): Promise<IdeaTaskSets> {
   const { companyUuid } = auth;
@@ -123,7 +125,11 @@ export async function listIdeaTaskSets(auth: AuthContext, ideaUuid: string): Pro
     select: { uuid: true, projectUuid: true, inputType: true, inputUuids: true },
   });
   const proposal = proposals.find((candidate) => directIdeaUuidOfProposal(candidate) === ideaUuid);
-  if (!proposal) return { proposalUuid: null, sets: [] };
+  if (!proposal) return noSets();
+  // A proposal can be in another project than its idea. The caller checked the idea's project only.
+  const idea = await prisma.idea.findFirst({ where: { uuid: ideaUuid, companyUuid }, select: { projectUuid: true } });
+  const visible = await visibleLinkProjects(auth, [idea?.projectUuid], [proposal.projectUuid]);
+  if (!visible.has(proposal.projectUuid)) return noSets();
   return { proposalUuid: proposal.uuid, sets: await viewsOf(auth, proposal.uuid, proposal.projectUuid) };
 }
 

@@ -229,6 +229,8 @@ describe("moving a task to another set", () => {
     expect(part()).toHaveTextContent("Docs");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(moveButton()).toBeEnabled();
+    // The menu gives the focus back to its button, so the keyboard goes on from here.
+    await waitFor(() => expect(moveButton()).toHaveFocus());
   });
 
   it("sends nothing for the set the task is already in", async () => {
@@ -303,9 +305,14 @@ describe("moving a task to another set", () => {
     await openMenu();
     mocks.fetch.mockImplementationOnce(() => new Promise((resolve) => { done = resolve; }));
     await userEvent.click(screen.getByRole("menuitemcheckbox", { name: "Set 3 · Docs" }));
-    await waitFor(() => expect(moveButton()).toBeDisabled());
+    // Busy, not disabled: a disabled button could not take the focus back from the menu.
+    await waitFor(() => expect(moveButton()).toHaveAttribute("aria-busy", "true"));
+    expect(moveButton()).toBeEnabled();
+    // A second choice while the first is on its way sends nothing.
+    await openMenu();
+    await userEvent.click(screen.getByRole("menuitemcheckbox", { name: "Set 3 · Docs" }));
     await act(async () => done(change));
-    await waitFor(() => expect(moveButton()).toBeEnabled());
+    await waitFor(() => expect(moveButton()).not.toHaveAttribute("aria-busy"));
     expect(posts()).toHaveLength(1);
   });
 });

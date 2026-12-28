@@ -33,6 +33,7 @@ import { ProposalView, type ProposalData } from "./proposal-view";
 import { OverviewTimeline } from "./overview-timeline";
 import { FeatureBranchCard } from "./feature-branch-card";
 import { SetsSection } from "@/components/task-sets/sets-section";
+import { SETS_ANCHOR } from "@/lib/idea-panel-tab";
 import { IncludesUiCard } from "./includes-ui-card";
 import { ReportsList } from "./reports-list";
 import { TaskListView } from "./task-list-view";
@@ -564,6 +565,19 @@ function IdeaDetailPanelContent({
       setActiveTab("overview");
     }
   }, [visibleTabs, activeTab]);
+
+  // A link about the sets can arrive while this idea is open on another tab: a notification's, which is a plain navigation
+  // and so not a link that opens the panel fresh. The panel's own writes to the address never end in "#sets".
+  const [setsLinks, setSetsLinks] = useState(0);
+  const lastUrlTab = useRef(urlTab);
+  useEffect(() => {
+    const changed = lastUrlTab.current !== urlTab;
+    lastUrlTab.current = urlTab;
+    if (!changed || urlTab !== "overview" || window.location.hash !== SETS_ANCHOR) return;
+    setActiveTab("overview");
+    setUserHasSwitchedTab(true);
+    setSetsLinks((count) => count + 1);
+  }, [urlTab]);
 
   const handleTabChange = (tab: TabId) => {
     setActiveTab(tab);
@@ -1148,7 +1162,7 @@ function IdeaDetailPanelContent({
                         />
                       </div>
 
-                      <SetsSection ideaUuid={idea.uuid} onLoaded={setSetCount} className="mt-5 space-y-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <SetsSection ideaUuid={idea.uuid} onLoaded={setSetCount} bring={setsLinks} className="mt-5 space-y-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <div className="flex items-center gap-1.5">
                           <Layers className="h-3.5 w-3.5 text-primary" />
                           <span className="text-[12px] font-semibold text-foreground/80">{t("taskSets.title")}</span>

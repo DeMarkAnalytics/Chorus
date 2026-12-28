@@ -48,11 +48,11 @@ let stored: TaskSetView[];
 let reply: () => ReturnType<typeof answer>;
 const onLoaded = vi.fn();
 
-type Options = { level?: ProjectAccessLevel; locale?: [string, object]; ideaUuid?: string };
-const section = ({ level = "editor", locale: [locale, messages] = ["en", en], ideaUuid = "i1" }: Options = {}) => (
+type Options = { level?: ProjectAccessLevel; locale?: [string, object]; ideaUuid?: string; bring?: number };
+const section = ({ level = "editor", locale: [locale, messages] = ["en", en], ideaUuid = "i1", bring }: Options = {}) => (
   <NextIntlClientProvider locale={locale} messages={messages as typeof en} timeZone="UTC" onError={(error) => { throw error; }}>
     <ProjectAccessProvider accessLevel={level}>
-      <SetsSection ideaUuid={ideaUuid} onLoaded={onLoaded}><h3>Sets</h3></SetsSection>
+      <SetsSection ideaUuid={ideaUuid} onLoaded={onLoaded} bring={bring}><h3>Sets</h3></SetsSection>
     </ProjectAccessProvider>
   </NextIntlClientProvider>
 );
@@ -226,6 +226,23 @@ describe("a link about the sets", () => {
     stored = WAITING;
     await goLive("idea:i1");
     expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("comes into view again when the page says that such a link arrived, also when the address no longer ends in it", async () => {
+    const view = await show(WAITING);
+    expect(scroll).not.toHaveBeenCalled();
+    view.rerender(section({ bring: 1 }));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    view.rerender(section({ bring: 1 }));
+    await goLive("task");
+    expect(scroll).toHaveBeenCalledTimes(1);
+    view.rerender(section({ bring: 2 }));
+    expect(scroll).toHaveBeenCalledTimes(2);
+  });
+
+  it("has the name that the end of the link asks for", async () => {
+    await show(WAITING);
+    expect(screen.getByTestId("task-sets-section")).toHaveAttribute("id", "sets");
   });
 
   it.each(["", "#notes"])("leaves the page where it is for an address that ends in '%s'", async (hash) => {
@@ -405,5 +422,10 @@ describe("letting a waiting set start", () => {
     stored = [set(1, { state: "done" }), set(2, { state: "can_start", earlierFinished: true })];
     await goLive("task");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The set waits again later: the dialog that nobody asked for stays away.
+    stored = WAITING;
+    await goLive("task");
+    expect(card(2)).toHaveTextContent("Waiting");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

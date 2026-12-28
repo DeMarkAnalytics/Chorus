@@ -137,7 +137,8 @@ function Section({ taskUuid, className, children }: TaskSetSectionProps) {
             {canMove && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 bg-transparent text-xs" disabled={moving}>
+                  {/* Not `disabled` while it moves: the menu gives the focus back to this button when it closes. */}
+                  <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 bg-transparent text-xs" aria-busy={moving || undefined}>
                     <ChevronDown aria-hidden="true" className="size-3.5" />{t("task.move")}
                   </Button>
                 </DropdownMenuTrigger>

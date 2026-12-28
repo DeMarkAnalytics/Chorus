@@ -160,6 +160,20 @@ describe.each(backends)("the sets as the screens read them, on $name", { timeout
       expect(elsewhere).not.toBe(w.projectUuid);
     });
 
+    it("gives no sets to a viewer who can't open the project of the proposal", async () => {
+      // A proposal can be in another project than the idea it is for.
+      const elsewhere = await w.newProject("elsewhere");
+      await db.proposal.update({ where: { uuid: proposalUuid }, data: { projectUuid: elsewhere } });
+      await db.task.updateMany({ where: { proposalUuid }, data: { projectUuid: elsewhere } });
+      // The outsider can open the idea's project only.
+      await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: w.outsider.actorUuid, role: "viewer" } });
+      expect(await listIdeaTaskSets(w.outsider, ideaUuid)).toEqual({ proposalUuid: null, sets: [] });
+      // With access to the proposal's project too, the sets are there, as for the person who can open every project.
+      await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: elsewhere, userUuid: w.outsider.actorUuid, role: "viewer" } });
+      expect((await listIdeaTaskSets(w.outsider, ideaUuid)).sets.map(({ title }) => title)).toEqual(["Library", "App", "Docs"]);
+      expect((await listIdeaTaskSets(w.person, ideaUuid)).sets).toHaveLength(3);
+    });
+
     it("gives nothing for an idea without sets, and for an idea that is not the first of its proposal", async () => {
       const plain = await w.newIdea({ title: "Plain" });
       await w.newProposal([plain], { status: "approved" });

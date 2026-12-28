@@ -21,6 +21,8 @@ const RELOAD_MS = 60_000;
 interface SetsSectionProps {
   ideaUuid: string;
   className?: string;
+  /** Raise it to bring the section into view again: a link about the sets arrived while the page already shows this idea. */
+  bring?: number;
   /** Told how many sets the idea has, after each load. */
   onLoaded?: (loaded: { ideaUuid: string; count: number }) => void;
   /** The heading. It is shown with the sets, so an idea without sets shows nothing new. */
@@ -32,7 +34,7 @@ export function SetsSection(props: SetsSectionProps) {
   return <Section key={props.ideaUuid} {...props} />;
 }
 
-function Section({ ideaUuid, className, onLoaded, children }: SetsSectionProps) {
+function Section({ ideaUuid, className, bring = 0, onLoaded, children }: SetsSectionProps) {
   const canEdit = useCanEditProject();
   const [sets, setSets] = useState<TaskSetView[]>([]);
   const [now, setNow] = useState(() => Date.now());
@@ -59,6 +61,8 @@ function Section({ ideaUuid, className, onLoaded, children }: SetsSectionProps) 
     if (order.accept(mine)) {
       const loaded = (result.data as IdeaTaskSets).sets;
       setSets(loaded);
+      // A set that stopped waiting takes its dialog with it for good, also when it waits again later.
+      setAllowing((current) => (loaded.some(({ uuid, state }) => uuid === current && state === "waiting") ? current : null));
       setNow(Date.now());
       onLoadedRef.current?.({ ideaUuid, count: loaded.length });
     }
@@ -77,26 +81,28 @@ function Section({ ideaUuid, className, onLoaded, children }: SetsSectionProps) 
     return () => clearInterval(timer);
   }, [load]);
 
-  // A link about the sets ends in "#sets". The section comes into view once, when its sets are first shown: the page above it is long.
+  // A link about the sets ends in "#sets". The section comes into view once, when its sets are first shown: the page above
+  // it is long. Later it comes into view only when the page asks with `bring`, so a reload never moves the page under the reader.
   const hasSets = sets.length > 0;
-  const broughtRef = useRef(false);
+  const broughtRef = useRef<number | null>(null);
   useEffect(() => {
-    if (!hasSets || broughtRef.current) return;
-    broughtRef.current = true;
-    if (window.location.hash === SETS_ANCHOR) sectionRef.current?.scrollIntoView({ block: "start" });
-  }, [hasSets]);
+    if (!hasSets || broughtRef.current === bring) return;
+    const isFirst = broughtRef.current === null;
+    broughtRef.current = bring;
+    if (!isFirst || window.location.hash === SETS_ANCHOR) sectionRef.current?.scrollIntoView({ block: "start" });
+  }, [hasSets, bring]);
 
   if (!hasSets) return null;
   const allowed = sets.find(({ uuid, state }) => uuid === allowing && state === "waiting");
   const close = () => setAllowing(null);
   return (
-    <section ref={sectionRef} tabIndex={-1} className={cn("scroll-mt-4", className)} data-testid="task-sets-section">
+    <section ref={sectionRef} id={SETS_ANCHOR.slice(1)} tabIndex={-1} className={cn("scroll-mt-4", className)} data-testid="task-sets-section">
       {children}
       <ol className="space-y-2.5">
         {sets.map((set) => (
           <li key={set.uuid}>
             <SetOfIdea set={set} now={now}
-              {...(canEdit && { onAllow: (opener: HTMLElement) => { openerRef.current = opener; setAllowing(set.uuid); } })} />
+              {...(canEdit && { onAllow: (opener: HTMLElement) => { openerRef.current = opener; allowedRef.current = false; setAllowing(set.uuid); } })} />
           </li>
         ))}
       </ol>
