@@ -11,10 +11,11 @@ export const TAP_SLOP_PX = 10;
 const MIN_SPAN_PX = 1;
 
 /**
- * A pinch starts, and turns round (from apart to together, or back), only once the distance between the fingers has
- * changed by this much (CSS px). Fingers that rest on the glass still tremble by a fraction of a pixel: at the whole
- * scene and at a zoom limit every tremble would otherwise take the scene off the limit and back, frame after frame.
- * The scale then follows the whole change, so nothing of a pinch is lost.
+ * Two fingers change the scene only once they have really moved. The distance between them, and the point between
+ * them along each axis, start to count, and turn round, only after a change of this much (CSS px). Fingers that rest
+ * on the glass still tremble by a fraction of a pixel: at the whole scene and at a zoom limit every tremble would
+ * otherwise take the scene off the limit and back, frame after frame. The scene then follows the whole change, so
+ * nothing of a pinch is lost.
  */
 export const PINCH_TURN_PX = 3;
 
@@ -27,7 +28,7 @@ export type GestureMove =
   | { kind: "pan"; dx: number; dy: number; start: boolean }
   /**
    * Two fingers, since the last step: zoom by `factor` at (x, y), the point that was between the fingers, then move
-   * by (dx, dy), which is how far that point moved.
+   * by (dx, dy), which is how far that point moved. Both as far as the scene follows them: see PINCH_TURN_PX.
    */
   | { kind: "pinch"; factor: number; x: number; y: number; dx: number; dy: number };
 
@@ -39,14 +40,38 @@ interface Point {
 const span = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 const middle = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
+// A measure of two fingers as the scene follows it: at once on its way, and from rest or the other way only after
+// PINCH_TURN_PX.
+class Followed {
+  at = 0;
+  // 1 up, -1 down, 0 at rest.
+  private way = 0;
+
+  rest(at: number): void {
+    this.at = at;
+    this.way = 0;
+  }
+
+  /** Takes the measure as it is now, as far as it is followed. Gives back what it was before. */
+  to(now: number): number {
+    const before = this.at;
+    const way = Math.sign(now - before);
+    if (now !== before && (way === this.way || Math.abs(now - before) >= PINCH_TURN_PX)) {
+      this.at = now;
+      this.way = way;
+    }
+    return before;
+  }
+}
+
 export class Gesture {
   // The fingers that count, at most two, by pointer id.
   private readonly points = new Map<number, Point>();
-  // Where the two fingers of a pinch were at the last step.
-  private from: [Point, Point] | null = null;
-  // The distance between them that the scale last followed, and which way it went: 1 apart, -1 together, 0 not yet.
-  private reach = 0;
-  private way = 0;
+  // Two fingers count. The distance between them, and the point between them, as the scene has followed them.
+  private pinching = false;
+  private readonly reach = new Followed();
+  private readonly midX = new Followed();
+  private readonly midY = new Followed();
   // A finger has moved since the last step.
   private moved = false;
   // Where the one finger's drag counts from. Null while that finger may still be a tap.
@@ -112,21 +137,19 @@ export class Gesture {
     if (!this.moved) return null;
     this.moved = false;
     const [a, b] = [...this.points.values()];
-    if (a && b && this.from) {
-      const [wasA, wasB] = this.from;
-      this.from = [a, b];
-      const before = this.reach;
-      const now = span(a, b);
-      const way = Math.sign(now - before);
-      // The scale follows the fingers on their way. It starts, and turns round, only after PINCH_TURN_PX.
-      const after = way === this.way || Math.abs(now - before) >= PINCH_TURN_PX ? now : before;
-      if (after !== before) this.way = way;
-      this.reach = after;
-      const from = middle(wasA, wasB);
+    if (a && b && this.pinching) {
       const to = middle(a, b);
+      const before = this.reach.to(span(a, b));
+      const x = this.midX.to(to.x);
+      const y = this.midY.to(to.y);
+      const after = this.reach.at;
       // Fingers on the same spot have no distance: they only move the scene.
       const factor = before >= MIN_SPAN_PX && after >= MIN_SPAN_PX ? after / before : 1;
-      return { kind: "pinch", factor, x: from.x, y: from.y, dx: to.x - from.x, dy: to.y - from.y };
+      const dx = this.midX.at - x;
+      const dy = this.midY.at - y;
+      // Fingers that only tremble did nothing.
+      if (factor === 1 && dx === 0 && dy === 0) return null;
+      return { kind: "pinch", factor, x, y, dx, dy };
     }
     if (!a || !this.anchor) return null;
     const start = this.starting;
@@ -178,9 +201,13 @@ export class Gesture {
   // goes down or comes up, so nothing is lost here but what `rebase` is meant to drop.
   private settle(): void {
     const [a, b] = [...this.points.values()];
-    this.from = a && b ? [a, b] : null;
-    this.reach = a && b ? span(a, b) : 0;
-    this.way = 0;
+    this.pinching = Boolean(a && b);
+    if (a && b) {
+      const at = middle(a, b);
+      this.reach.rest(span(a, b));
+      this.midX.rest(at.x);
+      this.midY.rest(at.y);
+    }
     this.moved = false;
   }
 }

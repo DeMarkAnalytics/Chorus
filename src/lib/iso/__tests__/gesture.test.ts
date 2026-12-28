@@ -92,7 +92,9 @@ describe("tap, drag and pinch are told apart", () => {
     expect(g.fingers).toBe(2);
     // A finger that is told of twice counts once.
     expect(g.down(1, 0, 0)).toBe(false);
-    expect(one(g, 1, 100, 100)).toMatchObject({ kind: "pinch", factor: 1, dx: 0, dy: 0 });
+    expect(one(g, 1, 100, 100)).toBeNull();
+    // It is still where it was: 200 px from the other one.
+    expect(one(g, 1, 90, 100)).toEqual({ kind: "pinch", factor: 1.05, x: 200, y: 100, dx: -5, dy: 0 });
   });
 
   it("ends a cancelled touch without a tap, and leaves the next touch working", () => {
@@ -229,14 +231,20 @@ describe("a pinch", () => {
     g.down(2, 500, 250);
     const state = { v: zoomAt(null, box, 2.5, 450, 250), from: null as Viewport };
     const held = under(state.v, 450, 250);
-    // Out to twice the distance, around a middle that drifts, one finger at a time.
+    // Out to twice the distance, around a middle that drifts by a pixel per frame.
     for (let i = 1; i <= 10; i++) {
-      apply(state, one(g, 1, 400 - 4 * i, 250 + 3 * i));
-      apply(state, one(g, 2, 500 + 6 * i, 250 - i));
+      for (const id of i % 2 ? [1, 2] : [2, 1]) g.move(id, id === 1 ? 400 - 4 * i : 500 + 6 * i, id === 1 ? 250 + 3 * i : 250 - i);
+      apply(state, g.step());
       const mid = { sx: (400 - 4 * i + 500 + 6 * i) / 2, sy: (250 + 3 * i + 250 - i) / 2 };
       const at = drawnAt(state.v, held);
-      expect(at.sx).toBeCloseTo(mid.sx, 6);
-      expect(at.sy).toBeCloseTo(mid.sy, 6);
+      // The middle is followed once it has moved PINCH_TURN_PX, and from then on at once.
+      if (i < PINCH_TURN_PX) {
+        expect(Math.abs(at.sx - mid.sx)).toBeLessThan(PINCH_TURN_PX);
+        expect(Math.abs(at.sy - mid.sy)).toBeLessThan(PINCH_TURN_PX);
+      } else {
+        expect(at.sx).toBeCloseTo(mid.sx, 6);
+        expect(at.sy).toBeCloseTo(mid.sy, 6);
+      }
     }
     const far = scaleOf(state.v);
     expect(far).toBeGreaterThan(scaleOf(zoomAt(null, box, 2.5, 450, 250)) * 1.9);
@@ -244,8 +252,9 @@ describe("a pinch", () => {
     expect(limits(state.v, box).canZoomIn).toBe(true);
     // And in again, to where it began.
     for (let i = 9; i >= 0; i--) {
-      apply(state, one(g, 1, 400 - 4 * i, 250 + 3 * i));
-      apply(state, one(g, 2, 500 + 6 * i, 250 - i));
+      g.move(1, 400 - 4 * i, 250 + 3 * i);
+      g.move(2, 500 + 6 * i, 250 - i);
+      apply(state, g.step());
     }
     expect(scaleOf(state.v)).toBeCloseTo(scaleOf(zoomAt(null, box, 2.5, 450, 250)), 6);
     const back = drawnAt(state.v, held);
@@ -275,25 +284,47 @@ describe("a pinch", () => {
     expect(state.v).toBeNull();
   });
 
-  it("starts and turns round only after PINCH_TURN_PX, so fingers that tremble at rest change no scale", () => {
+  it("starts and turns round only after PINCH_TURN_PX, so fingers that tremble at rest do nothing", () => {
     const g = new Gesture();
     g.down(1, 100, 200);
     g.down(2, 200, 200);
-    // At rest: less than PINCH_TURN_PX either way is a tremble. The middle still moves with the fingers.
-    expect(one(g, 2, 201, 200)).toEqual({ kind: "pinch", factor: 1, x: 150, y: 200, dx: 0.5, dy: 0 });
-    expect(one(g, 2, 199, 200)).toMatchObject({ kind: "pinch", factor: 1 });
+    // At rest: less than PINCH_TURN_PX either way is a tremble.
+    expect(one(g, 2, 201, 200)).toBeNull();
+    expect(one(g, 2, 199, 200)).toBeNull();
     // Apart: the scale follows the whole change, and then at once, also by a fraction of a pixel.
-    expect(one(g, 2, 250, 200)).toMatchObject({ factor: 1.5 });
-    expect(one(g, 2, 250.5, 200)).toMatchObject({ factor: 150.5 / 150 });
+    expect(one(g, 2, 250, 200)).toEqual({ kind: "pinch", factor: 1.5, x: 150, y: 200, dx: 25, dy: 0 });
+    expect(one(g, 2, 250.5, 200)).toEqual({ kind: "pinch", factor: 150.5 / 150, x: 175, y: 200, dx: 0.25, dy: 0 });
     // Back by less than PINCH_TURN_PX: a tremble again.
-    expect(one(g, 2, 249, 200)).toMatchObject({ factor: 1, dx: -0.75 });
-    expect(one(g, 2, 250.5, 200)).toMatchObject({ factor: 1 });
+    expect(one(g, 2, 249, 200)).toBeNull();
+    expect(one(g, 2, 250.5, 200)).toBeNull();
     // On the same way: followed at once, from the distance the scale had.
-    expect(one(g, 2, 251, 200)).toMatchObject({ factor: 151 / 150.5 });
-    // Back by PINCH_TURN_PX: the pinch has turned round, and is followed that way now.
-    expect(one(g, 2, 251 - PINCH_TURN_PX, 200)).toMatchObject({ factor: (151 - PINCH_TURN_PX) / 151 });
-    expect(one(g, 2, 250 - PINCH_TURN_PX, 200)).toMatchObject({ factor: (150 - PINCH_TURN_PX) / (151 - PINCH_TURN_PX) });
-    expect(one(g, 2, 251 - PINCH_TURN_PX, 200)).toMatchObject({ factor: 1 });
+    expect(one(g, 2, 251, 200)).toMatchObject({ factor: 151 / 150.5, dx: 0.25 });
+    // Back by PINCH_TURN_PX: the pinch has turned round, and is followed that way now. The point between the
+    // fingers has come back by half of that, and stays.
+    expect(one(g, 2, 251 - PINCH_TURN_PX, 200)).toMatchObject({ factor: (151 - PINCH_TURN_PX) / 151, dx: 0 });
+    expect(one(g, 2, 250 - PINCH_TURN_PX, 200)).toMatchObject({ factor: (150 - PINCH_TURN_PX) / (151 - PINCH_TURN_PX), dx: 0 });
+    expect(one(g, 2, 251 - PINCH_TURN_PX, 200)).toBeNull();
+  });
+
+  it("moves with the point between the fingers only after PINCH_TURN_PX, each way on its own", () => {
+    const g = new Gesture();
+    g.down(1, 100, 200);
+    g.down(2, 300, 200);
+    const both = (dx: number, dy: number) => {
+      g.move(1, 100 + dx, 200 + dy);
+      g.move(2, 300 + dx, 200 + dy);
+      return g.step();
+    };
+    // To the right by less than PINCH_TURN_PX: nothing. Then the whole move; the pixel down is still a tremble.
+    expect(both(PINCH_TURN_PX - 1, 0)).toBeNull();
+    expect(both(PINCH_TURN_PX, 1)).toEqual({ kind: "pinch", factor: 1, x: 200, y: 200, dx: PINCH_TURN_PX, dy: 0 });
+    // On to the right at once.
+    expect(both(PINCH_TURN_PX + 0.5, -1)).toEqual({ kind: "pinch", factor: 1, x: 200 + PINCH_TURN_PX, y: 200, dx: 0.5, dy: 0 });
+    // Back to the left by less than PINCH_TURN_PX: nothing. Down for good: followed, with the whole way down.
+    expect(both(PINCH_TURN_PX - 1, 0)).toBeNull();
+    expect(both(PINCH_TURN_PX - 1, PINCH_TURN_PX)).toEqual({ kind: "pinch", factor: 1, x: 200 + PINCH_TURN_PX + 0.5, y: 200, dx: 0, dy: PINCH_TURN_PX });
+    // And back to the left for good.
+    expect(both(0, PINCH_TURN_PX)).toEqual({ kind: "pinch", factor: 1, x: 200 + PINCH_TURN_PX + 0.5, y: 200 + PINCH_TURN_PX, dx: -(PINCH_TURN_PX + 0.5), dy: 0 });
   });
 
   it("starts anew after the scene was moved by something else", () => {
@@ -304,8 +335,8 @@ describe("a pinch", () => {
     g.move(2, 191, 200);
     g.rebase();
     // The way the fingers went before does not count any more, and the distance is the one they have now.
-    expect(one(g, 2, 190.5, 200)).toMatchObject({ factor: 1 });
-    expect(one(g, 2, 180, 200)).toMatchObject({ factor: 80 / 91 });
+    expect(one(g, 2, 190.5, 200)).toBeNull();
+    expect(one(g, 2, 180, 200)).toEqual({ kind: "pinch", factor: 80 / 91, x: 145.5, y: 200, dx: -5.5, dy: 0 });
   });
 
   it("does not divide by a distance of zero: fingers on the same spot only move the scene", () => {
@@ -315,9 +346,8 @@ describe("a pinch", () => {
     // Apart from the same spot, and back onto it.
     expect(one(g, 2, 300, 200)).toEqual({ kind: "pinch", factor: 1, x: 200, y: 200, dx: 50, dy: 0 });
     expect(one(g, 2, 200, 200)).toEqual({ kind: "pinch", factor: 1, x: 250, y: 200, dx: -50, dy: 0 });
-    const step = one(g, 1, 200.5, 200);
-    expect(step).toMatchObject({ kind: "pinch", factor: 1 });
-    expect(Number.isFinite((step as { dx: number }).dx)).toBe(true);
+    expect(one(g, 1, 200.5, 200)).toBeNull();
+    expect(one(g, 1, 210, 200)).toEqual({ kind: "pinch", factor: 1, x: 200, y: 200, dx: 5, dy: 0 });
   });
 });
 

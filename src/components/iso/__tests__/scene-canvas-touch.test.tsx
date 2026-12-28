@@ -752,6 +752,32 @@ describe("a press that is not the scene's", () => {
   const mouse = (type: "pointerDown" | "pointerUp", on: Element, x: number, y: number) =>
     fireEvent[type](on, { pointerId: 9, pointerType: "mouse", button: 0, buttons: type === "pointerDown" ? 1 : 0, clientX: x, clientY: y });
 
+  it("selects nobody behind a zoom button when a mouse press on the scene is released over the button", () => {
+    const onAgentsSelect = vi.fn();
+    const view = mount({ onAgentsSelect });
+    zoomIn();
+    // Agent `a` is moved behind the column of buttons, at the bottom left.
+    const from = onAgent(lastView());
+    finger("pointerDown", 1, 450, 250, undefined, { isPrimary: true });
+    finger("pointerMove", 1, 450 + 24 - from.x, 250 + 440 - from.y);
+    tick();
+    finger("pointerUp", 1, 450 + 24 - from.x, 250 + 440 - from.y);
+    const at = onAgent(lastView());
+    expect(at.x).toBeCloseTo(24, 0);
+    expect(at.y).toBeCloseTo(440, 0);
+    // The browser sends the click of such a press to the box, with the place of the release.
+    mouse("pointerDown", canvas(), 450, 100);
+    mouse("pointerUp", button("Zoom out"), at.x, at.y);
+    fireEvent.click(sceneBox(), { clientX: at.x, clientY: at.y });
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+    // Without the buttons the same click selects the agent there.
+    view.update({ onAgentsSelect, zoomLabels: null });
+    mouse("pointerDown", canvas(), 450, 100);
+    mouse("pointerUp", canvas(), at.x, at.y);
+    fireEvent.click(sceneBox(), { clientX: at.x, clientY: at.y });
+    expect(onAgentsSelect.mock.calls).toEqual([[["a"]]]);
+  });
+
   it("selects nobody when a mouse press on a button is released over an agent, and the next click selects again", () => {
     const onAgentsSelect = vi.fn();
     mount({ onAgentsSelect });
@@ -820,7 +846,39 @@ describe("fingers that change nothing", () => {
     // at the point that was between the fingers, and moves as far as that point did.
     finger("pointerMove", 2, 550, 250);
     tick();
-    expectDrawn(panBy(zoomAt(null, box, 1.5, 449.7, 250), box, 475 - 449.7, 0));
+    expectDrawn(panBy(zoomAt(null, box, 1.5, 450, 250), box, 25, 0));
+  });
+
+  it("two that rest and tremble leave the whole scene whole where a panel gives it room to move", () => {
+    // The point between the fingers trembles towards the panel and back: along the bottom of a phone, and on the
+    // right of a wide box.
+    for (const [box, covered, dx, dy] of [[PHONE, { right: 0, bottom: 335 }, 0, 0.6], [BOX, { right: 320, bottom: 0 }, 0.5, 0]] as const) {
+      size = box;
+      const view = mount({ covered });
+      const at = boxOf(covered.right, covered.bottom, box);
+      expect(limits(null, at).canPanX || limits(null, at).canPanY).toBe(true);
+      finger("pointerDown", 1, 100, 200, undefined, { isPrimary: true });
+      finger("pointerDown", 2, 220, 200);
+      tick();
+      tick();
+      const frames = drawn.items.length;
+      const canvasSize = sizeOf();
+      for (let i = 0; i < 8; i++) {
+        const sign = i % 2 === 0 ? 1 : -1;
+        finger("pointerMove", 1, 100 + sign * dx, 200 + sign * dy);
+        finger("pointerMove", 2, 220 + sign * dx, 200 + sign * dy);
+        tick();
+        expect(button("Show whole scene").getAttribute("aria-disabled")).toBe("true");
+      }
+      expect(drawn.items.length).toBe(frames);
+      expect(sizeOf()).toEqual(canvasSize);
+      // Moved for good, the whole scene follows.
+      finger("pointerMove", 1, 100 - 8 * Math.sign(dx), 200 - 8 * Math.sign(dy));
+      finger("pointerMove", 2, 220 - 8 * Math.sign(dx), 200 - 8 * Math.sign(dy));
+      tick();
+      expect(button("Show whole scene").getAttribute("aria-disabled")).toBe("false");
+      view.unmount();
+    }
   });
 
   it("two that tremble at the zoom limit leave the scene at the limit", () => {

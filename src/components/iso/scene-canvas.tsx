@@ -1312,6 +1312,11 @@ export function SceneCanvas({
         }
         // Another button clicked in the middle of a drag, or a finger still on the scene: that goes on, and selects nobody.
         if (dragRef.current?.moved || gesture.fingers > 0) return;
+        // A mouse press on the scene that is released over a zoom button ends in a click on the box as well, the
+        // nearest element that holds both places: nobody behind a button is selected.
+        const column = buttonsShow ? zoomButtonsRect(boxHeight, covered.bottom, largeButtons) : null;
+        const at = boxPoint(event.clientX, event.clientY);
+        if (column && at.sx >= column.x && at.sx <= column.x + column.w && at.sy >= column.y && at.sy <= column.y + column.h) return;
         const keys = hits(event.clientX, event.clientY);
         if (keys.length > 0) onAgentsSelect?.(keys);
       }}
