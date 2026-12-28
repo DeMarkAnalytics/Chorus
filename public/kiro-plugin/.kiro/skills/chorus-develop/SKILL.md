@@ -4,7 +4,7 @@ description: Chorus Development workflow — claim tasks, report work, manage se
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.7"
+  version: "0.25.0-demark.8"
   category: project-management
   mcp_server: chorus
 ---
