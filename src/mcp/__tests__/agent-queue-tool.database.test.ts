@@ -321,6 +321,27 @@ describe("chorus_get_my_queue", () => {
     expect(nested).not.toHaveProperty("clearFirst.0.reviewers");
   });
 
+  it.each(["task", "comment"])("returns a non-blocking mention on a %s with the same Queue fields", async (sourceType) => {
+    const taskUuid = await newTask("Mentioned task");
+    const comment = sourceType === "comment" ? await db.comment.create({ data: {
+      companyUuid, targetType: "task", targetUuid: taskUuid, content: "Please review this",
+      authorType: "agent", authorUuid: worker.actorUuid,
+    } }) : null;
+    const mention = await db.mention.create({ data: {
+      companyUuid, sourceType, sourceUuid: comment?.uuid ?? taskUuid,
+      actorType: "agent", actorUuid: worker.actorUuid, mentionedType: "user", mentionedUuid: owner.actorUuid,
+    } });
+    const queue = await read(worker);
+    expect(queue.nextUp[0]).toMatchObject({ ready: true });
+    expect(queue.nextUp[0].blockers).toEqual([{
+      uuid: mention.uuid, kind: "mention", item: {
+        type: "task", uuid: taskUuid, title: "Mentioned task", projectUuid: openProject,
+      },
+      waitingFor: [{ type: "user", uuid: owner.actorUuid, name: "Owner" }],
+      since: (comment?.createdAt ?? mention.createdAt).toISOString(), holdsStart: false, questionCount: null,
+    }]);
+  });
+
   it("returns every wait through the service, web route and MCP and skips held tasks on every page", async () => {
     const now = await newTask("now", { status: "in_progress" });
     await checkIn(now);

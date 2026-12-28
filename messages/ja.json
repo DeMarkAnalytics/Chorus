@@ -661,7 +661,7 @@
       "hiddenTask": "アクセスできないプロジェクトのタスク",
       "questions": "このタスクの {count, number} 件の質問が{named, select, yes {{names} からの} other {}}回答待ちです。",
       "approval": "このタスクの承認リクエストが{named, select, yes {{names} からの} other {}}回答待ちです。",
-      "mention": "このタスクのコメントが{named, select, yes {{names} からの} other {}}返信待ちです。",
+      "mention": "このタスクのメンションが{named, select, yes {{names} からの} other {}}返信待ちです。",
       "manual": "ブロック中：{reason}。{details}。",
       "waitingOn": "{name} の対応待ち",
       "outside": "Chorus 外での対応待ち",
@@ -670,7 +670,6 @@
       "detailSeparator": " · ",
       "openQuestions": "質問を開く",
       "openRequest": "リクエストを開く",
-      "openComment": "コメントを開く",
       "openTask": "タスクを開く"
     }
   },

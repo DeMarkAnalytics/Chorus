@@ -661,7 +661,7 @@
       "hiddenTask": "a task in a project you can’t access",
       "questions": "{count, plural, one {# question on this task waits for an answer} other {# questions on this task wait for an answer}}{named, select, yes { from {names}} other {}}.",
       "approval": "An approval request on this task waits for an answer{named, select, yes { from {names}} other {}}.",
-      "mention": "A comment on this task waits for a reply{named, select, yes { from {names}} other {}}.",
+      "mention": "A mention on this task waits for a reply{named, select, yes { from {names}} other {}}.",
       "manual": "Blocked: {reason}. {details}.",
       "waitingOn": "Waiting for {name}",
       "outside": "Outside Chorus",
@@ -670,7 +670,6 @@
       "detailSeparator": " · ",
       "openQuestions": "Open questions",
       "openRequest": "Open request",
-      "openComment": "Open comment",
       "openTask": "Open task"
     }
   },

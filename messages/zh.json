@@ -661,7 +661,7 @@
       "hiddenTask": "你无权访问的项目中的任务",
       "questions": "此任务中有 {count, number} 个问题{named, select, yes {等待 {names} 回答} other {等待回答}}。",
       "approval": "此任务中的一项审批请求{named, select, yes {等待 {names} 回答} other {等待回答}}。",
-      "mention": "此任务中的一条评论{named, select, yes {等待 {names} 回复} other {等待回复}}。",
+      "mention": "此任务中的一条提及{named, select, yes {等待 {names} 回复} other {等待回复}}。",
       "manual": "已阻塞：{reason}。{details}。",
       "waitingOn": "等待 {name}",
       "outside": "Chorus 外部",
@@ -670,7 +670,6 @@
       "detailSeparator": " · ",
       "openQuestions": "打开问题",
       "openRequest": "打开请求",
-      "openComment": "打开评论",
       "openTask": "打开任务"
     }
   },

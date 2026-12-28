@@ -76,7 +76,7 @@ export function QueueBlockers({ entry, viewerUuid }: { entry: QueueEntry; viewer
         if (blocker.kind === "approval_request") {
           return { Icon: ThumbsUp, text: <>{t("approval", details)} {openEntry(t("openRequest"))}</> };
         }
-        return { Icon: MessageCircle, text: <>{t("mention", details)} {openEntry(t("openComment"))}</> };
+        return { Icon: MessageCircle, text: <>{t("mention", details)} {openEntry(t("openTask"))}</> };
       }
       case "manual_block": {
         if (!("block" in blocker) || entry.title === null) return null;

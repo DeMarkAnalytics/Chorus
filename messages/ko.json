@@ -661,7 +661,7 @@
       "hiddenTask": "접근할 수 없는 프로젝트의 작업",
       "questions": "이 작업의 질문 {count, number}개가 {named, select, yes {{names}의 } other {}}답변을 기다리고 있습니다.",
       "approval": "이 작업의 승인 요청이 {named, select, yes {{names}의 } other {}}답변을 기다리고 있습니다.",
-      "mention": "이 작업의 댓글이 {named, select, yes {{names}의 } other {}}답글을 기다리고 있습니다.",
+      "mention": "이 작업의 멘션이 {named, select, yes {{names}의 } other {}}답글을 기다리고 있습니다.",
       "manual": "차단됨: {reason}. {details}.",
       "waitingOn": "{name}의 조치 대기 중",
       "outside": "Chorus 외부",
@@ -670,7 +670,6 @@
       "detailSeparator": " · ",
       "openQuestions": "질문 열기",
       "openRequest": "요청 열기",
-      "openComment": "댓글 열기",
       "openTask": "작업 열기"
     }
   },

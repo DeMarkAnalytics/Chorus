@@ -110,7 +110,9 @@ describe("QueueList", () => {
     expect(within(blocked).getByText("Blocked")).toBeVisible();
     expect(within(unblocked).queryByText("Blocked")).toBeNull();
     expect(rows("Next up")[0]).toHaveTextContent("Task 1MediumBlockedStorefront");
-    expect(rows("Next up")[2]).toHaveTextContent("A comment on this task waits for a reply.");
+    const mentioned = rows("Next up")[2];
+    expect(mentioned).toHaveTextContent("A mention on this task waits for a reply.");
+    expect(within(mentioned).getByRole("link", { name: "Open task" })).toHaveAttribute("href", "/projects/project/tasks/3");
   });
 
   it("describes and links ready, in-progress, waiting, review and hidden dependencies", () => {
@@ -173,11 +175,11 @@ describe("QueueList", () => {
       expect(within(current).getByRole("link", { name: action })).toHaveAttribute("href", "/projects/project/tasks/a");
     }
     const [working] = rows("In progress, not active");
-    expect(working).toHaveTextContent("A comment on this task waits for a reply from Mina (you).");
+    expect(working).toHaveTextContent("A mention on this task waits for a reply from Mina (you).");
     expect(working).toHaveTextContent("Blocked: Sandbox account pending. Outside Chorus · Until Jan 4, 2027, 9:00 AM · Set by Rowan.");
-    for (const action of ["Open comment", "Open task"]) {
-      expect(within(working).getByRole("link", { name: action })).toHaveAttribute("href", "/projects/project/tasks/b");
-    }
+    const links = within(working).getAllByRole("link", { name: "Open task" });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute("href", "/projects/project/tasks/b");
     const [waiting, privateTask] = rows("Next up");
     expect(waiting).toHaveTextContent("Blocked: Sandbox account pending. Waiting for Mina (you).");
     expect(within(waiting).getByRole("link", { name: "Open task" })).toHaveAttribute("href", "/projects/project/tasks/1");
@@ -268,7 +270,7 @@ describe("QueueList", () => {
       expect(container).not.toHaveTextContent(/agentQueue|Now|Next up|waiting|Blocked|Queued|Worked|tasks|\{|\}/);
       if (queue === full) {
         expect(within(container).getByRole("link", { name: messages.agentQueue.blockers.openQuestions })).toBeVisible();
-        expect(within(container).getByRole("link", { name: messages.agentQueue.blockers.openComment })).toBeVisible();
+        expect(within(container).getAllByRole("link", { name: messages.agentQueue.blockers.openTask })[0]).toBeVisible();
         expect(within(container).getByRole("link", { name: messages.agentQueue.blockers.openRequest })).toBeVisible();
       }
       unmount();
