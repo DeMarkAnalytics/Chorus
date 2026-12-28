@@ -15,7 +15,7 @@ import { PixelFlatScene, type FlatZoneLabels } from "@/components/pixel-flat-sce
 import { usePixelViewPreference } from "@/contexts/pixel-view-preference-context";
 import { selectPixelViewMode, type PixelFallbackReason } from "@/lib/pixel-view-mode";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
-import { PIXEL_VIEW_FINE_POINTER_QUERY, PIXEL_VIEW_PHONE_QUERY, PIXEL_VIEW_SIZE_KEY, PIXEL_VIEW_SIZES } from "@/lib/pixel-view-size";
+import { PIXEL_VIEW_COARSE_POINTER_QUERY, PIXEL_VIEW_PHONE_QUERY, PIXEL_VIEW_SIZE_KEY, PIXEL_VIEW_SIZES } from "@/lib/pixel-view-size";
 import { isImeComposing } from "@/lib/ime";
 import { cn } from "@/lib/utils";
 import { Maximize2, Minimize2, X } from "lucide-react";
@@ -85,14 +85,8 @@ function useMediaQuery(media: string): boolean {
 // True while the browser is phone-size: the view then always fills it, whatever size is remembered.
 const usePhoneWindow = (): boolean => useMediaQuery(PIXEL_VIEW_PHONE_QUERY);
 
-// The one condition for moving the scene on its own: a window that is not phone-size, on a device with a mouse or a
-// trackpad. Where it is false the zoom buttons are hidden, the details panel covers nothing as far as the scene knows,
-// and a selection does not move the scene: zooming in would leave a finger no way to move it. The touch build
-// removes this condition.
-function useMovableScene(phone: boolean): boolean {
-  const finePointer = useMediaQuery(PIXEL_VIEW_FINE_POINTER_QUERY);
-  return !phone && finePointer;
-}
+// Where the open details panel lies over the scene: beside it, or along its bottom edge in a narrow window.
+type PanelSide = "right" | "bottom" | null;
 
 // Where focus should go when the view closes: the element that had it on open, then the control that opened the
 // popover or menu that element sat in. The view is opened from inside a popover that closes as the view takes focus,
@@ -230,15 +224,14 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   // Whether the window covers the page. A phone-size browser always does, and leaves the remembered size alone.
   const full = phone || size === "full";
   const toggleSize = () => setSize(size === "full" ? "normal" : "full");
-  const movable = useMovableScene(phone);
+  // A finger needs larger zoom buttons than a mouse: in a phone-size window, and where the main pointer is a finger.
+  const coarsePointer = useMediaQuery(PIXEL_VIEW_COARSE_POINTER_QUERY);
   const zoomLabels = useMemo(() => ({ zoomIn: t("zoomIn"), zoomOut: t("zoomOut"), wholeScene: t("wholeScene") }), [t]);
   // The scene box, which takes the zoom keys, while the isometric scene is mounted.
   const sceneBoxRef = useRef<HTMLDivElement>(null);
   // The agent the scene is asked to bring into view. A new object asks again, also for the same agent.
   const [revealRequest, setRevealRequest] = useState<{ key: string } | null>(null);
-  const revealAgent = useCallback((key: string) => {
-    if (movable) setRevealRequest({ key });
-  }, [movable]);
+  const revealAgent = useCallback((key: string) => setRevealRequest({ key }), []);
   const inspectRef = useRef<HTMLButtonElement>(null);
   // At normal size the details sit under a scene that can fill the window, so a selection would open them out of
   // sight. Scroll the window just far enough to show them; the scene keeps its size.
@@ -496,23 +489,35 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     </Select>
   );
   const panelOpen = full && selectedAgents.length > 0;
-  // How much of the scene the details panel covers on the right, measured: the scene may then move left until its
-  // right edge meets the panel. Along the bottom of a narrow window the panel is as wide as the scene and covers
-  // nothing on the right; that case is left to the touch build.
+  // How much of the scene the details panel covers, measured: on the right, or along the bottom of a narrow window,
+  // where its height follows what it shows. The scene may then move until its own edge meets the panel.
   const sceneAreaRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
-  const [coveredRight, setCoveredRight] = useState(0);
-  const coversScene = panelOpen && movable && mode !== "flat";
-  // Before the browser paints, and before the scene's next frame brings the selected agent into view.
+  const [covered, setCovered] = useState({ right: 0, bottom: 0 });
+  const coversScene = panelOpen && mode !== "flat";
+  // How the panel lay when it was last measured, and whether the window was wider than tall: a device that is turned
+  // changes one of the two, and the selected agent is then brought into view once more. No other resize moves the scene.
+  const turnedRef = useRef<{ side: PanelSide; wide: boolean } | null>(null);
+  const shownKey = selectedKeys[0];
+  // Before the browser paints, and before the scene's next frame brings the selected agent into view. Again for each
+  // selection: the panel along the bottom is as tall as what it shows.
   useLayoutEffect(() => {
+    const cover = (right: number, bottom: number) => setCovered((was) => (was.right === right && was.bottom === bottom ? was : { right, bottom }));
     if (!coversScene) {
-      setCoveredRight(0);
+      turnedRef.current = null;
+      cover(0, 0);
       return undefined;
     }
     const measure = () => {
       const panel = panelRef.current;
       const area = sceneAreaRef.current;
-      setCoveredRight(panel && area && panel.offsetWidth < area.clientWidth ? panel.offsetWidth : 0);
+      if (!panel || !area) return;
+      const side: PanelSide = panel.offsetWidth < area.clientWidth ? "right" : "bottom";
+      cover(side === "right" ? panel.offsetWidth : 0, side === "bottom" ? panel.offsetHeight : 0);
+      const wide = window.innerWidth > window.innerHeight;
+      const was = turnedRef.current;
+      turnedRef.current = { side, wide };
+      if (was && (was.side !== side || was.wide !== wide) && shownKey !== undefined) setRevealRequest({ key: shownKey });
     };
     measure();
     if (typeof ResizeObserver === "undefined") return undefined;
@@ -520,8 +525,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     if (panelRef.current) observer.observe(panelRef.current);
     if (sceneAreaRef.current) observer.observe(sceneAreaRef.current);
     return () => observer.disconnect();
-  }, [coversScene]);
-  const covered = useMemo(() => ({ right: coveredRight, bottom: 0 }), [coveredRight]);
+  }, [coversScene, selectedKeys, shownKey]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -662,7 +666,8 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
                   covered={covered}
                   reveal={revealRequest}
                   sceneLabel={t("scene")}
-                  zoomLabels={movable ? zoomLabels : null}
+                  zoomLabels={zoomLabels}
+                  largeButtons={phone || coarsePointer}
                   boxRef={sceneBoxRef}
                 />
               </SceneErrorBoundary>

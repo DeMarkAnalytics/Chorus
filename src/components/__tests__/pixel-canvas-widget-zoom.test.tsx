@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { SceneCanvasProps } from "@/components/iso/scene-canvas";
 
-// What the window gives the scene for zooming and moving: the one condition that shows the buttons, the width the
-// details panel covers, the agent to bring into view, and the first focus. The shared Dialog is the real one, so the
+// What the window gives the scene for zooming and moving: the buttons and their size, how much the details panel
+// covers on the right or along the bottom, the agent to bring into view, and the first focus. The shared Dialog is the real one, so the
 // first focus is Radix's own; the scene is a stub that keeps its props and offers the box the window focuses.
 
 const fetchAction = vi.hoisted(() => vi.fn());
@@ -65,14 +65,14 @@ vi.mock("@/components/iso/scene-canvas", () => ({
 }));
 
 import { PixelCanvasWidget } from "@/components/pixel-canvas-widget";
-import { PIXEL_VIEW_FINE_POINTER_QUERY, PIXEL_VIEW_PHONE_QUERY, PIXEL_VIEW_SIZE_KEY } from "@/lib/pixel-view-size";
+import { PIXEL_VIEW_COARSE_POINTER_QUERY, PIXEL_VIEW_PHONE_QUERY, PIXEL_VIEW_SIZE_KEY } from "@/lib/pixel-view-size";
 
 const agentsData = [
   { key: "w", name: "Wren", activity: "working", source: "lifecycle" },
   { key: "q", name: "Quill", activity: "waiting", source: "lifecycle", wait: { kind: "human", on: "human" } },
 ];
 
-// The two media queries of the condition, switchable mid-test.
+// The media queries the window reads, switchable mid-test.
 const media = new Map<string, { matches: boolean; listeners: Set<() => void> }>();
 function setMedia(query: string, matches: boolean) {
   const entry = media.get(query)!;
@@ -80,8 +80,39 @@ function setMedia(query: string, matches: boolean) {
   act(() => entry.listeners.forEach((fn) => fn()));
 }
 
-// Layout that jsdom does not have: the details panel's width and the scene area's.
-const layout = { panel: 320, area: 1886 };
+// Layout that jsdom does not have: the details panel's width and height, and the scene area's width.
+const layout = { panel: 320, panelHeight: 600, area: 1886 };
+// The window, wider than tall unless a test turns it.
+const win = { width: 1920, height: 1080 };
+
+/** A ResizeObserver whose callback the test calls: the browser's word that the panel or the scene area changed size. */
+function observeResizes(): () => void {
+  let resize: (() => void) | undefined;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resize = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  return () => act(() => resize!());
+}
+
+/** An upright phone: a phone-size window, the panel along the bottom as wide as the scene. */
+function uprightPhone(panelHeight = 180) {
+  setMedia(PIXEL_VIEW_PHONE_QUERY, true);
+  Object.assign(layout, { panel: 356, area: 356, panelHeight });
+  Object.assign(win, { width: 390, height: 844 });
+}
+/** The same phone held sideways: still phone-size, the panel on the right. */
+function sidewaysPhone() {
+  setMedia(PIXEL_VIEW_PHONE_QUERY, true);
+  Object.assign(layout, { panel: 320, area: 810, panelHeight: 312 });
+  Object.assign(win, { width: 844, height: 390 });
+}
 
 async function mount() {
   const view = render(<PixelCanvasWidget defaultScope={{ kind: "all" }} />);
@@ -100,11 +131,11 @@ beforeEach(() => {
   ctx.setOpen = vi.fn();
   pref.flat2d = false;
   scene.props = null;
-  layout.panel = 320;
-  layout.area = 1886;
+  Object.assign(layout, { panel: 320, panelHeight: 600, area: 1886 });
+  Object.assign(win, { width: 1920, height: 1080 });
   media.clear();
   media.set(PIXEL_VIEW_PHONE_QUERY, { matches: false, listeners: new Set() });
-  media.set(PIXEL_VIEW_FINE_POINTER_QUERY, { matches: true, listeners: new Set() });
+  media.set(PIXEL_VIEW_COARSE_POINTER_QUERY, { matches: false, listeners: new Set() });
   vi.stubGlobal("matchMedia", (query: string) => {
     const entry = media.get(query);
     if (!entry) return { matches: false, addEventListener: () => {}, removeEventListener: () => {} };
@@ -119,9 +150,14 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
     return this.tagName === "ASIDE" ? layout.panel : 0;
   });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.tagName === "ASIDE" ? layout.panelHeight : 0;
+  });
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
     return this.dataset.testid === "pixel-scene-area" ? layout.area : 0;
   });
+  vi.spyOn(window, "innerWidth", "get").mockImplementation(() => win.width);
+  vi.spyOn(window, "innerHeight", "get").mockImplementation(() => win.height);
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -148,26 +184,30 @@ describe("Pixel View first focus", () => {
 });
 
 describe("Pixel View zoom buttons", () => {
-  it("are shown in a window that is not phone-size on a device with a mouse or trackpad", async () => {
+  it("are shown at the mouse's size in a window that is not phone-size on a device with a mouse or trackpad", async () => {
     await mount();
     expect(scene.props!.zoomLabels).toEqual({ zoomIn: "zoomIn", zoomOut: "zoomOut", wholeScene: "wholeScene" });
+    expect(scene.props!.largeButtons).toBe(false);
   });
 
-  it("are hidden in a phone-size window, and on a device without a mouse or trackpad", async () => {
+  it("are shown in a phone-size window and on a device without a mouse or trackpad as well, at a finger's size", async () => {
     await mount();
     setMedia(PIXEL_VIEW_PHONE_QUERY, true);
-    expect(scene.props!.zoomLabels).toBeNull();
-    setMedia(PIXEL_VIEW_PHONE_QUERY, false);
     expect(scene.props!.zoomLabels).not.toBeNull();
-    // A tablet: a large window, touch only.
-    setMedia(PIXEL_VIEW_FINE_POINTER_QUERY, false);
-    expect(scene.props!.zoomLabels).toBeNull();
+    expect(scene.props!.largeButtons).toBe(true);
+    setMedia(PIXEL_VIEW_PHONE_QUERY, false);
+    expect(scene.props!.largeButtons).toBe(false);
+    // A tablet: a large window whose main pointer is a finger.
+    setMedia(PIXEL_VIEW_COARSE_POINTER_QUERY, true);
+    expect(scene.props!.zoomLabels).not.toBeNull();
+    expect(scene.props!.largeButtons).toBe(true);
   });
 
-  it("are hidden where the browser cannot tell", async () => {
+  it("are shown at the mouse's size where the browser cannot tell", async () => {
     vi.stubGlobal("matchMedia", undefined);
     await mount();
-    expect(scene.props!.zoomLabels).toBeNull();
+    expect(scene.props!.zoomLabels).not.toBeNull();
+    expect(scene.props!.largeButtons).toBe(false);
   });
 });
 
@@ -271,17 +311,23 @@ describe("Pixel View picked agent", () => {
     expect(scene.props!.reveal).toBe(before);
   });
 
-  it("does not move the scene where the buttons are hidden", async () => {
-    setMedia(PIXEL_VIEW_FINE_POINTER_QUERY, false);
+  it("is brought into view in a phone-size window and on a device without a mouse as well", async () => {
     await mount();
-    setMedia(PIXEL_VIEW_FINE_POINTER_QUERY, false);
+    setMedia(PIXEL_VIEW_PHONE_QUERY, true);
     pick("q");
     expect(scene.props!.selectedKeys).toEqual(["q"]);
-    expect(scene.props!.reveal).toBeNull();
+    expect(scene.props!.reveal).toEqual({ key: "q" });
+    // Picked again in the list with a finger: asked for again.
+    const before = scene.props!.reveal;
     fireEvent.pointerDown(option("q"), { pointerType: "touch" });
     fireEvent.click(option("q"));
-    act(() => scene.props!.onAgentsSelect!(["w"]));
-    expect(scene.props!.reveal).toBeNull();
+    expect(scene.props!.reveal).toEqual({ key: "q" });
+    expect(scene.props!.reveal).not.toBe(before);
+    // A tap on the scene that lands on several agents: the topmost one.
+    setMedia(PIXEL_VIEW_PHONE_QUERY, false);
+    setMedia(PIXEL_VIEW_COARSE_POINTER_QUERY, true);
+    act(() => scene.props!.onAgentsSelect!(["w", "q"]));
+    expect(scene.props!.reveal).toEqual({ key: "w" });
   });
 
   it("is not asked for by a refresh that keeps or drops the selection", async () => {
@@ -317,47 +363,127 @@ describe("Pixel View details panel over the scene", () => {
     expect(scene.props!.covered).toEqual({ right: 0, bottom: 0 });
   });
 
-  it("covers nothing on the right when the panel lies along the bottom, as wide as the scene", async () => {
-    window.localStorage.setItem(PIXEL_VIEW_SIZE_KEY, "full");
-    layout.panel = 600;
-    layout.area = 600;
+  it("tells the scene the panel's height when it lies along the bottom, as wide as the scene", async () => {
     await mount();
+    uprightPhone(180);
+    expect(scene.props!.covered).toEqual({ right: 0, bottom: 0 });
     pick("q");
     expect(panel()).not.toBeNull();
+    // In the same commit as the request, so the scene's next frame shows the agent above the panel.
+    expect(scene.props!.covered).toEqual({ right: 0, bottom: 180 });
+    expect(scene.props!.reveal).toEqual({ key: "q" });
+    fireEvent.click(screen.getByRole("button", { name: "closeDetails" }));
+    expect(panel()).toBeNull();
     expect(scene.props!.covered).toEqual({ right: 0, bottom: 0 });
   });
 
-  it("covers nothing where the buttons are hidden", async () => {
-    window.localStorage.setItem(PIXEL_VIEW_SIZE_KEY, "full");
+  it("measures the panel again for each selection, whose details can be taller", async () => {
     await mount();
-    setMedia(PIXEL_VIEW_PHONE_QUERY, true);
+    uprightPhone(180);
     pick("q");
-    expect(panel()).not.toBeNull();
-    expect(scene.props!.covered).toEqual({ right: 0, bottom: 0 });
-    // Back on a desktop-size window the open panel counts at once.
-    setMedia(PIXEL_VIEW_PHONE_QUERY, false);
-    expect(scene.props!.covered).toEqual({ right: 320, bottom: 0 });
+    expect(scene.props!.covered).toEqual({ right: 0, bottom: 180 });
+    // Two agents under one tap: two cards, and a taller panel, known before the scene's next frame.
+    layout.panelHeight = 300;
+    act(() => scene.props!.onAgentsSelect!(["w", "q"]));
+    expect(scene.props!.covered).toEqual({ right: 0, bottom: 300 });
+    expect(scene.props!.reveal).toEqual({ key: "w" });
   });
 
-  it("follows the panel's width when it changes", async () => {
-    let resize: (() => void) | undefined;
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(callback: () => void) {
-          resize = callback;
-        }
-        observe() {}
-        disconnect() {}
-      },
-    );
+  it("follows the panel's size when it changes, without asking for the agent again", async () => {
+    const resized = observeResizes();
     window.localStorage.setItem(PIXEL_VIEW_SIZE_KEY, "full");
     await mount();
     pick("q");
     expect(scene.props!.covered).toEqual({ right: 320, bottom: 0 });
+    const asked = scene.props!.reveal;
     layout.panel = 280;
-    act(() => resize!());
+    resized();
     expect(scene.props!.covered).toEqual({ right: 280, bottom: 0 });
+    // Along the bottom, the height: a refresh can change what the details say.
+    uprightPhone(180);
+    pick("w");
+    const again = scene.props!.reveal;
+    expect(again).not.toBe(asked);
+    layout.panelHeight = 231;
+    resized();
+    expect(scene.props!.covered).toEqual({ right: 0, bottom: 231 });
+    // Agents walk: the scene is asked for one once per selection, and does not follow it.
+    expect(scene.props!.reveal).toBe(again);
+    // A resize that changes nothing gives the scene the same object: nothing for it to work out again.
+    const same = scene.props!.covered;
+    resized();
+    expect(scene.props!.covered).toBe(same);
+  });
+
+  it("asks for the selected agent again when the device is turned, and for no other resize", async () => {
+    const resized = observeResizes();
+    await mount();
+    uprightPhone(180);
+    act(() => scene.props!.onAgentsSelect!(["q", "w"]));
+    const upright = scene.props!.reveal;
+    expect(upright).toEqual({ key: "q" });
+    // A resize that keeps the window upright and the panel along the bottom: a browser bar that slides away.
+    win.height = 900;
+    resized();
+    expect(scene.props!.reveal).toBe(upright);
+    // Turned: wider than tall now, and the panel is on the right.
+    sidewaysPhone();
+    resized();
+    expect(scene.props!.covered).toEqual({ right: 320, bottom: 0 });
+    const sideways = scene.props!.reveal;
+    expect(sideways).toEqual({ key: "q" });
+    expect(sideways).not.toBe(upright);
+    // The browser tells of the same turn once more (the panel, then the scene area): nothing new.
+    resized();
+    expect(scene.props!.reveal).toBe(sideways);
+    // And back upright.
+    uprightPhone(180);
+    resized();
+    expect(scene.props!.covered).toEqual({ right: 0, bottom: 180 });
+    expect(scene.props!.reveal).toEqual({ key: "q" });
+    expect(scene.props!.reveal).not.toBe(sideways);
+  });
+
+  it("asks again on a tablet whose panel stays on the right when it is turned", async () => {
+    const resized = observeResizes();
+    window.localStorage.setItem(PIXEL_VIEW_SIZE_KEY, "full");
+    setMedia(PIXEL_VIEW_COARSE_POINTER_QUERY, true);
+    Object.assign(win, { width: 820, height: 1180 });
+    layout.area = 786;
+    await mount();
+    pick("q");
+    expect(scene.props!.covered).toEqual({ right: 320, bottom: 0 });
+    const upright = scene.props!.reveal;
+    Object.assign(win, { width: 1180, height: 820 });
+    layout.area = 1146;
+    resized();
+    expect(scene.props!.covered).toEqual({ right: 320, bottom: 0 });
+    expect(scene.props!.reveal).toEqual({ key: "q" });
+    expect(scene.props!.reveal).not.toBe(upright);
+  });
+
+  it("does not ask again for a turn after the details were closed and opened", async () => {
+    const resized = observeResizes();
+    await mount();
+    uprightPhone(180);
+    pick("q");
+    fireEvent.click(screen.getByRole("button", { name: "closeDetails" }));
+    sidewaysPhone();
+    resized();
+    expect(panel()).toBeNull();
+    // Opened sideways: one request, for the selection itself.
+    pick("w");
+    const asked = scene.props!.reveal;
+    expect(asked).toEqual({ key: "w" });
+    resized();
+    expect(scene.props!.reveal).toBe(asked);
+  });
+
+  it("covers nothing in the flat view, whose cards make room for the panel themselves", async () => {
+    pref.flat2d = true;
+    await mount();
+    uprightPhone(180);
+    expect(scene.props).toBeNull();
   });
 
   it("draws the focus ring of the scene around the scene's border", async () => {

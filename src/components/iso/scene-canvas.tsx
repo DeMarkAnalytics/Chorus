@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type Ref } from "react";
-import { SceneZoomButtons, type SceneZoomLabels } from "@/components/iso/scene-zoom-buttons";
+import { SceneZoomButtons, zoomButtonsRect, type SceneZoomLabels } from "@/components/iso/scene-zoom-buttons";
 import { CharacterProvider, DEFAULT_MANIFEST_URL, PlaceholderProvider, createAssetProvider } from "@/lib/iso/assets";
+import { Gesture } from "@/lib/iso/gesture";
 import { hitTest, spriteRect, type ScreenRect } from "@/lib/iso/hit";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
 import { buildLayout, navGridFromLayout, roomCapacity, slotsInUse } from "@/lib/iso/layout";
@@ -11,7 +12,7 @@ import { agentAreas, agentLook, drawFloor, drawItems, drawPicture, rectsTouch, s
 import { onDevicePixels, pieceAt, pieceCount, pieceKey, pieceNear, pieceRect, pieceView, piecesInView, piecesKept, piecesPerFrame, wholeRect } from "@/lib/iso/room-picture";
 import { mergeDrawables } from "@/lib/iso/depth";
 import { agentItem, buildStatics, characterHeightPx, fitScene, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
-import { between, limits, openMiddle, panBy, reveal, sameView, settled, viewFor, viewTop, zoomAt, type ViewBox, type ViewLimits, type Viewport } from "@/lib/iso/viewport";
+import { between, limits, openMiddle, panBy, resized, reveal, sameView, settled, viewFor, viewTop, zoomAt, type ViewBox, type ViewLimits, type Viewport } from "@/lib/iso/viewport";
 import type { BoardCrew } from "@/lib/iso/targets";
 import { Waiting, settleScene, waitersAndReaders } from "@/lib/iso/waiting";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
@@ -44,6 +45,8 @@ export interface SceneCanvasProps {
   sceneLabel?: string;
   // The zoom buttons' names, already translated. Without them the buttons are hidden.
   zoomLabels?: SceneZoomLabels | null;
+  // Zoom buttons a finger can hit: 44 px instead of 32.
+  largeButtons?: boolean;
   // Receives the scene box, which takes the keys: for the parent to focus.
   boxRef?: Ref<HTMLDivElement>;
 }
@@ -271,6 +274,7 @@ export function SceneCanvas({
   reveal: revealRequest = null,
   sceneLabel,
   zoomLabels = null,
+  largeButtons = false,
   boxRef,
 }: SceneCanvasProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -282,6 +286,8 @@ export function SceneCanvas({
   const widthRef = useRef(0);
   // Height of the box the scene may use, or 0 before it is known (then the width alone sizes the scene).
   const heightRef = useRef(0);
+  // The same height for React: the zoom buttons are hidden where they do not fit above a panel along the bottom.
+  const [boxHeight, setBoxHeight] = useState(0);
   const dirtyRef = useRef(true);
   // The floor, drawn once per layout, size, DPR and set of loaded sprites.
   const floorRef = useRef<{ key: string; bitmap: HTMLCanvasElement } | null>(null);
@@ -313,8 +319,10 @@ export function SceneCanvas({
   const roster = useMemo(() => new Map(agents.map((a) => [a.key, a])), [agents]);
   const { waiters, readers } = useMemo(() => waitersAndReaders(agents), [agents]);
 
-  const live = useRef({ agents, waiters, readers, layout, keep, nav, statics, roster, labels, collapsed, fill, reducedMotion, covered, selected: new Set(selectedKeys ?? []) });
-  live.current = { agents, waiters, readers, layout, keep, nav, statics, roster, labels, collapsed, fill, reducedMotion, covered, selected: new Set(selectedKeys ?? []) };
+  // Whether the zoom buttons are there at all, and how large: where they are is worked out when it is needed.
+  const buttons = zoomLabels ? { large: largeButtons } : null;
+  const live = useRef({ agents, waiters, readers, layout, keep, nav, statics, roster, labels, collapsed, fill, reducedMotion, covered, buttons, selected: new Set(selectedKeys ?? []) });
+  live.current = { agents, waiters, readers, layout, keep, nav, statics, roster, labels, collapsed, fill, reducedMotion, covered, buttons, selected: new Set(selectedKeys ?? []) };
   const lastDrawRef = useRef(-Infinity);
   const frameRef = useRef<FrameCache | null>(null);
   // Who holds which spot at each whiteboard, so a roster refresh moves nobody without need.
@@ -335,6 +343,8 @@ export function SceneCanvas({
   // The sprite scale in use, and when the zoom last moved: see ZOOM_REST_MS. `due` is when a held-back scale is taken.
   const holdRef = useRef({ spriteDpr: 0, deviceDpr: 0, box: "", pxPerM: 0, movedAt: -Infinity, due: null as number | null });
   const pendingRevealRef = useRef<string | null>(null);
+  // An agent that was brought into view with name tags laid out at another scale: looked at once more after a draw.
+  const revealAgainRef = useRef<string | null>(null);
 
   const viewBox = useCallback((): ViewBox => {
     const { layout, covered } = live.current;
@@ -382,6 +392,9 @@ export function SceneCanvas({
   // pointer at (x, y) with the scene at `from`; (lastX, lastY) is where the pointer was last seen. `held` is the
   // press as `buttons` reports it, which says on every later move whether that button is still down.
   const dragRef = useRef<{ id: number; button: number; held: number; x: number; y: number; lastX: number; lastY: number; from: Viewport; moved: boolean } | null>(null);
+  // The fingers on the scene (see `gesture.ts`), and the state that a one-finger drag counts from.
+  const [gesture] = useState(() => new Gesture());
+  const touchFromRef = useRef<Viewport>(null);
 
   // Goes to a new state: in a slide from where the scene is drawn now, or at once. `byDrag` is the drag's own move.
   const moveTo = useCallback(
@@ -398,18 +411,45 @@ export function SceneCanvas({
         drag.x = drag.lastX;
         drag.y = drag.lastY;
       }
+      // The same for fingers on the scene: what they did since the last frame is dropped with it.
+      if (!byDrag && gesture.fingers > 0) {
+        touchFromRef.current = next;
+        gesture.rebase();
+      }
       dirtyRef.current = true;
       syncLimits();
     },
-    [syncLimits, viewBox, viewportAt],
+    [gesture, syncLimits, viewBox, viewportAt],
   );
 
-  // A new box (size, room, or panel) keeps the scale and the middle point as far as the scene's edges allow.
-  const rebox = useCallback(() => {
-    viewportRef.current = settled(viewportRef.current, viewBox());
-    dirtyRef.current = true;
-    syncLimits();
-  }, [syncLimits, viewBox]);
+  // What the fingers did since the last frame, as one change of the scene: a browser sends several moves per frame,
+  // and one for each finger.
+  const stepTouch = useCallback(() => {
+    const step = gesture.step();
+    if (!step || widthRef.current <= 0) return;
+    const box = viewBox();
+    const now = performance.now();
+    if (step.kind === "pan") {
+      // From where the drag began, like the mouse: the scene stays under the finger, and waits at an edge until the
+      // finger is back.
+      if (step.start) touchFromRef.current = viewportAt(now);
+      moveTo(panBy(touchFromRef.current, box, step.dx, step.dy), false, true);
+      return;
+    }
+    // From the frame before: the point between the fingers stays between them, as far as the limits allow.
+    moveTo(panBy(zoomAt(viewportAt(now), box, step.factor, step.x, step.y), box, step.dx, step.dy), false, true);
+  }, [gesture, moveTo, viewBox, viewportAt]);
+
+  // A new box (size, room, or panel) keeps the scale and the middle point as far as the scene's edges allow. `was`
+  // is the box before a change of its size.
+  const rebox = useCallback(
+    (was?: ViewBox) => {
+      viewportRef.current = was ? resized(viewportRef.current, was, viewBox()) : settled(viewportRef.current, viewBox());
+      dirtyRef.current = true;
+      syncLimits();
+    },
+    [syncLimits, viewBox],
+  );
 
   // Each step counts from where the scene is going, not from where a running slide has got to: two fast presses zoom
   // as far as two slow ones.
@@ -456,11 +496,13 @@ export function SceneCanvas({
     wrap.style.height = fill ? "" : `${fitScene(layout.bounds, width, layout.floors).height}px`;
     const height = Math.floor(wrap.clientHeight);
     if (width !== widthRef.current || height !== heightRef.current) {
+      const was = viewBox();
       widthRef.current = width;
       heightRef.current = height;
-      rebox();
+      setBoxHeight(height);
+      rebox(was);
     }
-  }, [rebox]);
+  }, [rebox, viewBox]);
 
   // A new layout wants a new height, and a switch between filling and not changes the box, both without a resize.
   useEffect(measure, [measure, layout, fill]);
@@ -482,16 +524,18 @@ export function SceneCanvas({
   }, [revealRequest]);
 
   // Moves the scene just enough to show an agent and its name tag. The scene does not follow the agent afterwards.
+  // True when the tag's place was taken from a draw at another scale (a device that was turned, a window that was
+  // resized): tags make room for each other, so at this scale it may sit elsewhere.
   const revealAgent = useCallback(
-    (key: string, now: number) => {
+    (key: string, now: number): boolean => {
       const pose = motion.poses(now).find((p) => p.key === key);
-      if (!pose || widthRef.current <= 0) return;
+      if (!pose || widthRef.current <= 0) return false;
       const box = viewBox();
       // Where the scene is going, so a selection during a slide is shown where the slide ends.
       const view = viewFor(viewportRef.current, box);
       const top = viewTop(view, box);
       const body = spriteRect(agentItem(pose, "", view.camera.pxPerM / PX_PER_M, undefined, getAssets().characters.status === "ready"), view.camera);
-      if (!body) return;
+      if (!body) return false;
       let { x, y } = body;
       let right = body.x + body.w;
       let bottom = body.y + body.h;
@@ -509,7 +553,19 @@ export function SceneCanvas({
         bottom = Math.max(bottom, ty + tag.h);
       }
       const rect = { x: x - REVEAL_PAD_PX, y: y + top - REVEAL_PAD_PX, w: right - x + 2 * REVEAL_PAD_PX, h: bottom - y + 2 * REVEAL_PAD_PX };
-      moveTo(reveal(viewportRef.current, box, rect), true);
+      let next = reveal(viewportRef.current, box, rect);
+      // The zoom buttons lie over the scene as well. An agent that would end up behind them is moved out to their
+      // right, as far as the scene's edges allow.
+      const { buttons } = live.current;
+      const column = buttons && zoomButtonsRect(heightRef.current, box.covered.bottom, buttons.large);
+      if (column) {
+        const to = viewFor(next, box);
+        const landed = { ...rect, x: rect.x + to.camera.originX - view.camera.originX, y: rect.y + to.camera.originY + viewTop(to, box) - view.camera.originY - top };
+        const reach = column.x + column.w;
+        if (rectsTouch(landed, column)) next = reveal(next, box, { ...landed, x: landed.x - reach, w: landed.w + reach });
+      }
+      moveTo(next, true);
+      return Boolean(tag && drawn && drawn.camera.pxPerM !== view.camera.pxPerM);
     },
     [motion, moveTo, viewBox],
   );
@@ -901,12 +957,16 @@ export function SceneCanvas({
       // A window dragged to another monitor changes the DPR without a resize.
       if (deviceDpr() !== dprRef.current) dirtyRef.current = true;
       try {
+        stepTouch();
         settle(now, false);
         const asked = pendingRevealRef.current;
+        const again = revealAgainRef.current;
+        revealAgainRef.current = null;
         if (asked !== null) {
           pendingRevealRef.current = null;
-          revealAgent(asked, now);
-        }
+          // The last frame drew the tags at another scale: once more after this frame has drawn them at this one.
+          if (revealAgent(asked, now)) revealAgainRef.current = asked;
+        } else if (again !== null) revealAgent(again, now);
         // The zoom has rested long enough for the sprite scale it was held back from.
         const { due } = holdRef.current;
         if (due !== null && now >= due) dirtyRef.current = true;
@@ -941,14 +1001,17 @@ export function SceneCanvas({
       cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [clipsShow, draw, holdSprites, measure, motion, revealAgent, sceneView, settle, viewportAt]);
+  }, [clipsShow, draw, holdSprites, measure, motion, revealAgent, sceneView, settle, stepTouch, viewportAt]);
 
+  // The agents under a point of the window, topmost first. Measured from the canvas, which the camera draws on: a
+  // point of the box above or below the canvas hits nobody.
   const hits = useCallback(
-    (event: MouseEvent<HTMLCanvasElement>) => {
-      const bounds = event.currentTarget.getBoundingClientRect();
+    (clientX: number, clientY: number) => {
+      const bounds = canvasRef.current?.getBoundingClientRect();
+      if (!bounds) return [];
       const view = sceneView();
-      const sx = ((event.clientX - bounds.left) * view.width) / (bounds.width || view.width);
-      const sy = ((event.clientY - bounds.top) * view.height) / (bounds.height || view.height);
+      const sx = ((clientX - bounds.left) * view.width) / (bounds.width || view.width);
+      const sy = ((clientY - bounds.top) * view.height) / (bounds.height || view.height);
       const wasWalking = motion.walking;
       const scale = view.camera.pxPerM / PX_PER_M;
       const atlas = getAssets().characters.status === "ready";
@@ -998,20 +1061,26 @@ export function SceneCanvas({
     return () => wrap.removeEventListener("wheel", onWheel);
   }, [boxPoint, moveTo, viewBox, viewportAt]);
 
-  // A left drag ends in a click on the canvas, which must not select what the pointer was released on.
+  // A drag can end in a click on the scene, which must not select what the pointer was released on: a left drag, a
+  // right drag that ends while the left button is down, and a touch that was more than a tap.
   const skipClickRef = useRef(false);
   const menuGuardRef = useRef<ReturnType<typeof guardContextMenu> | null>(null);
   useEffect(() => () => menuGuardRef.current?.off(), []);
 
-  const cursorAt = (event: MouseEvent<HTMLCanvasElement>): string => {
+  // The pointer handlers are on the scene box, and the zoom buttons are inside it. What starts on a button is the
+  // button's alone: only the box itself and its canvas are the scene.
+  const onScene = (target: EventTarget): boolean => target === wrapRef.current || target === canvasRef.current;
+
+  // The cursor is the box's, which holds the pointer during a drag; the canvas takes it over from the box.
+  const cursorAt = (event: MouseEvent<HTMLDivElement>): string => {
     if (dragRef.current?.moved) return "grabbing";
-    if (onAgentsSelect && hits(event).length > 0) return "pointer";
+    if (onAgentsSelect && hits(event.clientX, event.clientY).length > 0) return "pointer";
     return limitsRef.current.canPanX || limitsRef.current.canPanY ? "grab" : "";
   };
 
-  // Takes the pointer for the canvas, so that a drag goes on when the pointer leaves the scene. False when the pointer
-  // is already gone: the drag then ends with the events that follow.
-  const capture = (event: PointerEvent<HTMLCanvasElement>): boolean => {
+  // Takes the pointer for the box, so that a drag goes on when the pointer leaves the scene, and its click comes back
+  // to the box. False when the pointer is already gone: the drag then ends with the events that follow.
+  const capture = (event: PointerEvent<HTMLDivElement>): boolean => {
     try {
       event.currentTarget.setPointerCapture?.(event.pointerId);
       return true;
@@ -1020,12 +1089,55 @@ export function SceneCanvas({
     }
   };
 
-  const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (dragRef.current) return;
-    // A left drag that ended outside the scene may have had no click to skip: no later press inherits it.
+  const letGo = (event: PointerEvent<HTMLDivElement>) => {
+    try {
+      if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // Already released.
+    }
+  };
+
+  // A finger went down on the scene. One finger drags, two pinch, and further ones take no part.
+  const touchDown = (event: PointerEvent<HTMLDivElement>) => {
+    // What the fingers on the scene did until now is theirs, whatever this one starts.
+    stepTouch();
+    // A first finger while others still count: the browser took those away without saying so.
+    if (event.isPrimary && gesture.fingers > 0) gesture.reset();
+    const { sx, sy } = boxPoint(event.clientX, event.clientY);
+    if (!gesture.down(event.pointerId, sx, sy)) return;
+    // A slide on its way (after a button or a selection) stops where it is.
+    if (slideRef.current) moveTo(settled(viewportAt(performance.now()), viewBox()), false);
+    capture(event);
+  };
+
+  // The scene follows at its next frame, once for all the moves that arrive before it.
+  const touchMove = (event: PointerEvent<HTMLDivElement>) => {
+    const { sx, sy } = boxPoint(event.clientX, event.clientY);
+    gesture.move(event.pointerId, sx, sy);
+  };
+
+  // A finger came up, or was taken away by the browser (`gone`): the scene stays where it is.
+  const touchEnd = (event: PointerEvent<HTMLDivElement>, gone: boolean) => {
+    const counted = gesture.fingers;
+    // As far as the fingers got: the last moves before this are not lost.
+    stepTouch();
+    if (gone) gesture.cancel(event.pointerId);
+    else gesture.up(event.pointerId);
+    letGo(event);
+    // The click that a browser may send after the last finger selects only after a tap.
+    if (counted > 0 && gesture.fingers === 0 && !gesture.tap) skipClickRef.current = true;
+  };
+
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (!onScene(event.target) || dragRef.current) return;
+    // A drag that ended outside the scene may have had no click to skip: no later press inherits it.
     skipClickRef.current = false;
-    // Touch is left alone for now: a tap still selects through the click.
-    if (event.pointerType === "touch" || (event.button !== 0 && event.button !== 2)) return;
+    if (event.pointerType === "touch") {
+      touchDown(event);
+      return;
+    }
+    // A finger on the scene keeps it: a mouse button pressed meanwhile drags nothing.
+    if (gesture.fingers > 0 || (event.button !== 0 && event.button !== 2)) return;
     dragRef.current = { id: event.pointerId, button: event.button, held: event.buttons || (event.button === 2 ? 2 : 1), x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, from: viewportAt(performance.now()), moved: false };
     capture(event);
     if (event.button === 2) {
@@ -1034,7 +1146,11 @@ export function SceneCanvas({
     }
   };
 
-  const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "touch") {
+      touchMove(event);
+      return;
+    }
     const drag = dragRef.current;
     if (!drag || drag.id !== event.pointerId) return;
     // The drag's button came up and no pointerup said so. With another button still down the release arrives as a
@@ -1068,7 +1184,7 @@ export function SceneCanvas({
     moveTo(panBy(drag.from, viewBox(), dx, dy), false, true);
   };
 
-  const endDrag = (event: PointerEvent<HTMLCanvasElement>, released: boolean) => {
+  const endDrag = (event: PointerEvent<HTMLDivElement>, released: boolean) => {
     const drag = dragRef.current;
     if (!drag || drag.id !== event.pointerId) return;
     dragRef.current = null;
@@ -1080,13 +1196,15 @@ export function SceneCanvas({
       else menuGuardRef.current?.off();
       menuGuardRef.current = null;
     }
-    try {
-      if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    } catch {
-      // Already released.
-    }
+    letGo(event);
     event.currentTarget.style.cursor = cursorAt(event);
   };
+
+  // What a touch may do that the browser would otherwise do itself, decided by the browser when a finger goes down.
+  // At normal size with the whole scene showing, one finger still scrolls the window; a pinch never zooms the page.
+  const touchAction = !fill && zoomLimits.whole && !zoomLimits.canPanX && !zoomLimits.canPanY ? "pan-y" : "none";
+  // Hidden where they do not fit above a panel along the bottom, until it closes.
+  const buttonsShow = zoomLabels !== null && zoomButtonsRect(boxHeight, covered.bottom, largeButtons) !== null;
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Ctrl and Cmd combinations (the browser's own zoom) and Alt stay with the browser.
@@ -1120,8 +1238,9 @@ export function SceneCanvas({
   );
 
   return (
-    // The box takes the keys and the wheel. It draws no focus ring of its own: the parent cuts off what lies outside
-    // the box, and draws the ring around it while the box has `:focus-visible`.
+    // The box takes the keys, the wheel, the pointers and the fingers: with the whole scene showing, the canvas is only
+    // as tall as the room, and a touch above or below it belongs to the scene as well. It draws no focus ring of its
+    // own: the parent cuts off what lies outside the box, and draws the ring around it while the box has `:focus-visible`.
     <div
       ref={setBox}
       role="group"
@@ -1129,45 +1248,61 @@ export function SceneCanvas({
       tabIndex={0}
       data-slot="pixel-scene"
       className={cn("relative min-h-0 w-full outline-none", fill ? "flex-1" : "shrink")}
+      style={{ touchAction }}
       onKeyDown={onKeyDown}
       // The browser's menu does not open over the scene: the right button drags it.
       onContextMenu={(event) => event.preventDefault()}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={(event) => {
+        if (event.pointerType === "touch") touchEnd(event, false);
+        else endDrag(event, true);
+      }}
+      onPointerCancel={(event) => {
+        if (event.pointerType === "touch") touchEnd(event, true);
+        else endDrag(event, false);
+      }}
+      onLostPointerCapture={(event) => {
+        // After a finger has come up this is its last word, and changes nothing. Before that the finger is gone.
+        if (event.pointerType === "touch") {
+          touchEnd(event, true);
+          return;
+        }
+        // Chromium lets go of the pointer when another button is clicked in the middle of a drag. The drag's own
+        // button is still down then, so the drag takes the pointer again and goes on, as it does in Firefox.
+        const drag = dragRef.current;
+        if (drag && drag.id === event.pointerId && (event.buttons & drag.held) !== 0 && capture(event)) return;
+        endDrag(event, false);
+      }}
+      onClick={(event) => {
+        if (!onScene(event.target)) return;
+        if (skipClickRef.current) {
+          skipClickRef.current = false;
+          return;
+        }
+        // Another button clicked in the middle of a drag, or a finger still on the scene: that goes on, and selects nobody.
+        if (dragRef.current?.moved || gesture.fingers > 0) return;
+        const keys = hits(event.clientX, event.clientY);
+        if (keys.length > 0) onAgentsSelect?.(keys);
+      }}
+      onMouseMove={(event) => {
+        if (onScene(event.target)) event.currentTarget.style.cursor = cursorAt(event);
+      }}
     >
-      <canvas
-        ref={canvasRef}
-        className="absolute left-0 top-0 block w-full"
-        aria-hidden="true"
-        data-testid="pixel-canvas"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={(event) => endDrag(event, true)}
-        onPointerCancel={(event) => endDrag(event, false)}
-        onLostPointerCapture={(event) => {
-          // Chromium lets go of the pointer when another button is clicked in the middle of a drag. The drag's own
-          // button is still down then, so the drag takes the pointer again and goes on, as it does in Firefox.
-          const drag = dragRef.current;
-          if (drag && drag.id === event.pointerId && (event.buttons & drag.held) !== 0 && capture(event)) return;
-          endDrag(event, false);
-        }}
-        onClick={(event) => {
-          if (skipClickRef.current) {
-            skipClickRef.current = false;
-            return;
-          }
-          // Another button clicked in the middle of a drag: the drag goes on, and selects nobody.
-          if (dragRef.current?.moved) return;
-          const keys = hits(event);
-          if (keys.length > 0) onAgentsSelect?.(keys);
-        }}
-        onMouseMove={(event) => {
-          event.currentTarget.style.cursor = cursorAt(event);
-        }}
-      />
+      <canvas ref={canvasRef} className="absolute left-0 top-0 block w-full" style={{ touchAction }} aria-hidden="true" data-testid="pixel-canvas" />
       <span className="pointer-events-none absolute left-2 top-2 rounded bg-background/80 px-2 py-0.5 text-xs text-muted-foreground">
         {countText}
       </span>
-      {zoomLabels && (
-        <SceneZoomButtons labels={zoomLabels} limits={zoomLimits} onZoomIn={() => zoomStep(ZOOM_STEP)} onZoomOut={() => zoomStep(1 / ZOOM_STEP)} onWholeScene={showWholeScene} />
+      {zoomLabels && buttonsShow && (
+        <SceneZoomButtons
+          labels={zoomLabels}
+          limits={zoomLimits}
+          large={largeButtons}
+          coveredBottom={covered.bottom}
+          onZoomIn={() => zoomStep(ZOOM_STEP)}
+          onZoomOut={() => zoomStep(1 / ZOOM_STEP)}
+          onWholeScene={showWholeScene}
+        />
       )}
     </div>
   );
