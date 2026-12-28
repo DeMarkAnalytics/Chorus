@@ -2797,7 +2797,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 
-**Output**: Updated Task JSON (or error if acceptance criteria gate blocks verification). Verification by an agent can also return a [review warning](#review-warnings).
+**Output**: Updated Task JSON (or error if acceptance criteria gate blocks verification). Verification by an agent can also return a [review warning](#review-warnings). It is recorded in a `verified` activity, which stores the owner of the agent at that moment under `value.onBehalfOf`.
 
 #### Review warnings
 

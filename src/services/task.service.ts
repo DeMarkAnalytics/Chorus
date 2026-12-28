@@ -138,8 +138,6 @@ export interface TaskEdit {
   criteria?: AcceptanceCriteriaItemInput[];
   loaded?: LoadedTask;
   moveToTodo?: boolean;
-  /** MCP verification records an activity even when it has no warning. */
-  recordVerification?: boolean;
   releaseAssignee?: Omit<AssigneeColumns, "companyUuid">;
   /** The version of the submitted task viewed in Pending. */
   pendingSendBackVersion?: string;
@@ -1197,7 +1195,7 @@ async function applyTaskUpdate(
   actorContext: TaskActorContext | undefined,
   readStatus: string | undefined,
   force: boolean,
-  { criteria, loaded, moveToTodo, recordVerification, releaseAssignee, pendingSendBackVersion }: TaskEdit = {},
+  { criteria, loaded, moveToTodo, releaseAssignee, pendingSendBackVersion }: TaskEdit = {},
 ): Promise<TaskResponse> {
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
@@ -1385,12 +1383,19 @@ async function applyTaskUpdate(
         reviewWarning = await getReviewWarningInTx(tx, target, {
           projectUuid, taskIdeaUuid: current.proposalUuid ? undefined : data.ideaUuid,
         });
-        if (reviewWarning || recordVerification) {
-          ({ publish: publishVerification } = await activityService.createActivityInTx(tx, {
-            ...target, projectUuid, actorType: "agent", actorUuid: verificationAuth.actorUuid, action: "verified",
-            value: reviewWarning ? { reviewWarning: reviewWarning.code } : undefined,
-          }));
-        }
+        const verifier = await tx.agent.findUnique({
+          where: { uuid: verificationAuth.actorUuid },
+          select: { owner: { select: { uuid: true, name: true, email: true } } },
+        });
+        const owner = verifier?.owner;
+        ({ publish: publishVerification } = await activityService.createActivityInTx(tx, {
+          ...target, projectUuid, actorType: "agent", actorUuid: verificationAuth.actorUuid, action: "verified",
+          value: {
+            ...(reviewWarning && { reviewWarning: reviewWarning.code }),
+            // The owner at this moment. A later change of owner doesn't change who the agent acted for.
+            ...(owner && { onBehalfOf: { uuid: owner.uuid, name: owner.name || owner.email || "Unknown" } }),
+          },
+        }));
       }
     }
     if (data.ideaUuid && current && await hasTaskStarted(tx, current)) {

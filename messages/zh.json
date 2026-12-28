@@ -1,7 +1,25 @@
 {
   "reviewWarnings": {
     "self_pass_only": "只有作者本人审查了此工作并给出了通过结论。",
-    "no_current_pass": "当前版本没有独立审查。"
+    "no_current_pass": "当前版本没有独立审查。",
+    "dialog": {
+      "loadFailed": "无法加载审查状态。",
+      "selfReview": {
+        "title": "只有自我审查通过",
+        "task": "当前唯一的 PASS 由此工作的作者发起。您仍可验收。",
+        "proposal": "当前唯一的 PASS 由此工作的作者发起。您仍可批准。"
+      },
+      "unknownAuthor": {
+        "title": "没有独立审查",
+        "task": "有一次审查已通过，但 Chorus 无法判断此工作由谁完成。您仍可验收。",
+        "proposal": "有一次审查已通过，但 Chorus 无法判断此工作由谁完成。您仍可批准。"
+      },
+      "noPass": {
+        "title": "当前没有 PASS",
+        "task": "任务重新提交或之后的审查未通过时，先前的 PASS 不再有效。您仍可验收。",
+        "proposal": "内容更改或之后的审查未通过时，先前的 PASS 不再有效。您仍可批准。"
+      }
+    }
   },
   "sessionLimit": {
     "title": "会话限制",
@@ -446,6 +464,11 @@
     "roleAgent": "Agent",
     "roleHuman": "用户",
     "onBehalfOf": "代表 {name}",
+    "reviewer": "审查者",
+    "startedBy": "由 <b>{name}</b> 发起",
+    "startedByAuthor": "由作者 <b>{name}</b> 发起",
+    "selfReview": "自我审查（全新上下文）",
+    "independent": "独立审查",
     "showMore": "展开更多",
     "showLess": "收起",
     "loadError": "加载评论失败",
@@ -1064,6 +1087,8 @@
     "startWork": "开始工作",
     "submitForReview": "提交验证",
     "markAsVerified": "标记为已验证",
+    "verifiedBy": "由 {name} 验收",
+    "verifiedByOnDelegation": "由 {name} 受 {owner} 委托验收",
     "taskCompleted": "任务已完成",
     "reopen": "重新打开",
     "statusChanged": "此任务的状态已更改。请确认后重试。",

@@ -130,6 +130,30 @@ export async function listActivitiesWithActorNames(
   return { activities, total };
 }
 
+/** Who verified a task. `ownerName` is set when an agent did, for its owner at that time. */
+export interface TaskVerifier {
+  name: string;
+  ownerName: string | null;
+}
+
+/** Null when no verification was recorded, or when the verifier no longer exists. */
+export async function getTaskVerifier(companyUuid: string, taskUuid: string): Promise<TaskVerifier | null> {
+  // A person's verification is recorded only as the change to done. An agent's `verified` activity follows that change.
+  const activity = await prisma.activity.findFirst({
+    where: {
+      companyUuid, targetType: "task", targetUuid: taskUuid,
+      OR: [{ action: "verified" }, { action: "execution_started", value: { path: ["to"], equals: "done" } }],
+    },
+    orderBy: { id: "desc" },
+    select: { actorType: true, actorUuid: true, value: true },
+  });
+  if (!activity) return null;
+  const { actorType: type, actorUuid: uuid } = activity;
+  const name = (await batchResolveActorIdentities(companyUuid, [{ type, uuid }])).get(`${type}:${uuid}`)?.name;
+  const { onBehalfOf } = (activity.value ?? {}) as { onBehalfOf?: { name: string } };
+  return name ? { name, ownerName: onBehalfOf?.name ?? null } : null;
+}
+
 type ActivityDb = Omit<typeof prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">;
 
 function buildActivityWrite({

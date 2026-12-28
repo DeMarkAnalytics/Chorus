@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 //
 // The task panel's Activity list: who handed the task from whom to whom, who released it, and the reason.
+// Also who verified a finished task, in the header.
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -57,10 +58,10 @@ const REASON = "Homer reached its plan limit\nRiker is free";
 const previous = { previousAssigneeType: "agent", previousAssigneeUuid: "a-homer", previousAssigneeName: "Homer" };
 const handedOff = { from: "in_progress", to: "assigned", ...previous, assigneeType: "agent", assigneeUuid: "a-riker", agentUuid: "a-riker", assigneeName: "Riker", reason: REASON, commentUuid: "c-1" };
 
-function renderPanel(messages: typeof en, locale: string) {
+function renderPanel(messages: typeof en, locale: string, status = task.status) {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages}>
-      <TaskDetailPanel task={task} projectUuid="project-1" currentUserUuid="user-1" onClose={vi.fn()} urlTab="activity" />
+      <TaskDetailPanel task={{ ...task, status }} projectUuid="project-1" currentUserUuid="user-1" onClose={vi.fn()} urlTab="activity" />
     </NextIntlClientProvider>,
   );
 }
@@ -141,5 +142,44 @@ describe("blocks in the Activity list", () => {
     expect(screen.getByText(fill(texts.taskUnblocked, { actor: "Billie" }))).toBeTruthy();
     expect(screen.getByText(texts.taskUnblockedAtEndTime)).toBeTruthy();
     expect(screen.queryByText(/Old reason|end_time|System/)).toBeNull();
+  });
+});
+
+describe("who verified the task, in the header", () => {
+  const verified = (verifier: unknown) => mocks.activities.mockResolvedValue({ activities: [], total: 0, verifier });
+
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("names a person, or an agent and its owner, in %s", async (locale, messages) => {
+    verified({ name: "Billie", ownerName: null });
+    renderPanel(messages as typeof en, locale, "done");
+    expect((await screen.findByTestId("task-verified-by")).textContent).toBe(fill(messages.tasks.verifiedBy, { name: "Billie" }));
+    cleanup();
+
+    verified({ name: "Homer", ownerName: "Dana" });
+    renderPanel(messages as typeof en, locale, "done");
+    expect((await screen.findByTestId("task-verified-by")).textContent)
+      .toBe(fill(messages.tasks.verifiedByOnDelegation, { name: "Homer", owner: "Dana" }));
+  });
+
+  it("reads it once the open task becomes done, and shows nothing before", async () => {
+    verified({ name: "Billie", ownerName: null });
+    const { rerender } = renderPanel(en, "en", "to_verify");
+    await screen.findByText(en.common.noActivity);
+    expect(screen.queryByTestId("task-verified-by")).toBeNull();
+
+    const calls = mocks.activities.mock.calls.length;
+    rerender(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <TaskDetailPanel task={{ ...task, status: "done" }} projectUuid="project-1" currentUserUuid="user-1" onClose={vi.fn()} urlTab="activity" />
+      </NextIntlClientProvider>,
+    );
+    expect((await screen.findByTestId("task-verified-by")).textContent).toBe("Verified by Billie");
+    expect(mocks.activities.mock.calls.length).toBe(calls + 1);
+  });
+
+  it("shows nothing when the verifier is not known", async () => {
+    verified(null);
+    renderPanel(en, "en", "done");
+    await screen.findByText(en.common.noActivity);
+    expect(screen.queryByTestId("task-verified-by")).toBeNull();
   });
 });

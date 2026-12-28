@@ -176,7 +176,6 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
           { status: "done" },
           { actorType: auth.type, actorUuid: auth.actorUuid, auth },
           task.status,
-          { recordVerification: true },
         );
       } catch (error) {
         if (!(error instanceof UnmetCriteriaError)) throw error;
