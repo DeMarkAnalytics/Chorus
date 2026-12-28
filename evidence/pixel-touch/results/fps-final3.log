@@ -1,0 +1,31 @@
+tablet dpr 3: open, box 786x1102, canvas 2358x1353, load 3.7
+tablet dpr 3: buttons disabled at the limit true,false,false, back at the whole scene false,true,true
+tablet dpr 3 repeat 1 walking: 59.9 fps, draws 60/s, frame p50 16.7 p95 16.7 ms, callback p50 9.1 p95 12.4 ms, load 4 before, 4.3 during
+tablet dpr 3 repeat 1 pinching: 28 fps, draws 28.1/s, frame p50 33.3 p95 66.6 ms, callback p50 10.2 p95 35.3 ms, load 4.5 before, 4.5 during
+tablet dpr 3 repeat 1 dragging: 47.7 fps, draws 337.6/s, frame p50 16.7 p95 33.4 ms, callback p50 13.1 p95 38.7 ms, load 4.5 before, 4.5 during
+tablet dpr 3 repeat 1 sweeping: 38.2 fps, draws 259.8/s, frame p50 16.7 p95 66.6 ms, callback p50 9.7 p95 70.1 ms, load 4.4 before, 6.1 during
+tablet dpr 3 repeat 2 walking: 60 fps, draws 60.1/s, frame p50 16.7 p95 16.8 ms, callback p50 8.7 p95 12.4 ms, load 5.4 before, 4.7 during, waited 10 s
+tablet dpr 3 repeat 2 pinching: 28.8 fps, draws 28.9/s, frame p50 33.3 p95 66.6 ms, callback p50 0.8 p95 39.3 ms, load 4.3 before, 4.5 during
+tablet dpr 3 repeat 2 dragging: 44.1 fps, draws 279.6/s, frame p50 16.7 p95 50 ms, callback p50 13.4 p95 44.3 ms, load 4.7 before, 4.6 during
+tablet dpr 3 repeat 2 sweeping: 34.9 fps, draws 194.3/s, frame p50 16.7 p95 66.8 ms, callback p50 11.4 p95 74.8 ms, load 4.8 before, 5.4 during
+  waiting for a quiet host: load 8.1 after 60 s
+tablet dpr 3 repeat 3 walking: 58.8 fps, draws 58.9/s, frame p50 16.7 p95 16.8 ms, callback p50 9.2 p95 12.1 ms, load 5.5 before, 5.3 during, waited 115 s
+tablet dpr 3 repeat 3 pinching: 29.5 fps, draws 29.6/s, frame p50 33.3 p95 66.6 ms, callback p50 0.8 p95 32.7 ms, load 5.2 before, 5.1 during
+tablet dpr 3 repeat 3 dragging: 53 fps, draws 344.8/s, frame p50 16.7 p95 33.3 ms, callback p50 10.5 p95 29.5 ms, load 5 before, 5.1 during
+tablet dpr 3 repeat 3 sweeping: 44.9 fps, draws 274.8/s, frame p50 16.7 p95 50.1 ms, callback p50 8.9 p95 59.3 ms, load 5.2 before, 4.8 during
+tablet dpr 3 box 786x1102 canvas 2358x1353 whole, 2358x3306 zoomed; sanity {"atLimit":["true","false","false"],"wholeAgain":["false","true","true"]}: medians walking 59.9, pinching 28.8 (48%), dragging 47.7 (80%), dragging across the room 38.2 (64%); ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+phone dpr 3: open, box 356x738, canvas 1068x630, load 5.0
+phone dpr 3: buttons disabled at the limit true,false,false, back at the whole scene false,true,true
+phone dpr 3 repeat 1 walking: 60 fps, draws 60.1/s, frame p50 16.7 p95 16.7 ms, callback p50 1.6 p95 2.5 ms, load 5 before, 4.3 during
+phone dpr 3 repeat 1 pinching: 56.8 fps, draws 56.9/s, frame p50 16.7 p95 33.3 ms, callback p50 0.7 p95 1.5 ms, load 3.9 before, 5.1 during
+phone dpr 3 repeat 1 dragging: 55.7 fps, draws 248.9/s, frame p50 16.7 p95 16.8 ms, callback p50 2.4 p95 25.7 ms, load 5.4 before, 5.2 during, waited 25 s
+phone dpr 3 repeat 1 sweeping: 46.2 fps, draws 191.1/s, frame p50 16.7 p95 50 ms, callback p50 3.2 p95 49.6 ms, load 5.1 before, 4.9 during
+phone dpr 3 repeat 2 walking: 60 fps, draws 60.1/s, frame p50 16.7 p95 16.8 ms, callback p50 1.6 p95 2.4 ms, load 4.3 before, 4.1 during
+phone dpr 3 repeat 2 pinching: 59.9 fps, draws 60/s, frame p50 16.7 p95 16.8 ms, callback p50 0.6 p95 1.3 ms, load 3.8 before, 3.9 during
+phone dpr 3 repeat 2 dragging: 56 fps, draws 249.9/s, frame p50 16.7 p95 16.8 ms, callback p50 2.3 p95 23.7 ms, load 3.7 before, 3.6 during
+phone dpr 3 repeat 2 sweeping: 51.9 fps, draws 202.1/s, frame p50 16.7 p95 33.4 ms, callback p50 2.7 p95 43.8 ms, load 3.4 before, 3.1 during
+phone dpr 3 repeat 3 walking: 60 fps, draws 60.1/s, frame p50 16.7 p95 16.7 ms, callback p50 1.6 p95 2.3 ms, load 3 before, 2.8 during
+phone dpr 3 repeat 3 pinching: 60 fps, draws 60.1/s, frame p50 16.7 p95 16.8 ms, callback p50 0.6 p95 1.1 ms, load 3.1 before, 3.3 during
+phone dpr 3 repeat 3 dragging: 54.8 fps, draws 245.8/s, frame p50 16.7 p95 16.8 ms, callback p50 2.9 p95 22.6 ms, load 3.4 before, 4.1 during
+phone dpr 3 repeat 3 sweeping: 53.1 fps, draws 210.7/s, frame p50 16.7 p95 33.4 ms, callback p50 2.6 p95 40.3 ms, load 4.7 before, 4.6 during
+phone dpr 3 box 356x738 canvas 1068x630 whole, 1068x2214 zoomed; sanity {"atLimit":["true","false","false"],"wholeAgain":["false","true","true"]}: medians walking 60, pinching 59.9 (100%), dragging 55.7 (93%), dragging across the room 51.9 (87%); ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)

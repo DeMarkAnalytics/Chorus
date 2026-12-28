@@ -1,0 +1,82 @@
+{
+ "device": "phone",
+ "dpr": 3,
+ "agents": "20 agents",
+ "hostLoad": 11.1,
+ "box": [
+  356,
+  738
+ ],
+ "canvasWhole": [
+  1068,
+  630
+ ],
+ "canvasZoomed": [
+  1068,
+  2214
+ ],
+ "zoomInDisabledAtLimit": "true",
+ "gc": true,
+ "legs": 70,
+ "rows": 5,
+ "wholeScene": {
+  "full": [
+   1,
+   2.6
+  ],
+  "pieces": 0,
+  "other": [
+   0,
+   0
+  ]
+ },
+ "atRestAtLimit": {
+  "full": [
+   2,
+   5.1
+  ],
+  "pieces": [
+   8,
+   18
+  ],
+  "other": [
+   10,
+   41.7
+  ]
+ },
+ "highestWhileDragging": {
+  "pieces": [
+   30,
+   67.5
+  ],
+  "agentAreasAndOther": [
+   10,
+   41.7
+  ],
+  "otherSizes": {
+   "1147x1309": 2,
+   "764x1128": 2,
+   "765x1128": 2,
+   "1146x1309": 2,
+   "685x1075": 2
+  },
+  "full": [
+   2,
+   5.1
+  ],
+  "piecesAreasAndFullTogether": 98.4
+ },
+ "afterTheDrag": {
+  "pieces": [
+   30,
+   67.5
+  ],
+  "other": [
+   0,
+   0
+  ]
+ },
+ "pieceMiB": 2.3,
+ "limitOfPieces": 30,
+ "pageErrors": 0
+}

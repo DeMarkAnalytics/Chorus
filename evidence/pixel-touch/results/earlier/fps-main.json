@@ -1,0 +1,306 @@
+{
+ "cores": 32,
+ "sessions": [
+  {
+   "device": "phone",
+   "dpr": 3,
+   "env": {
+    "dpr": 3,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+    "box": {
+     "w": 356,
+     "h": 738
+    },
+    "coarse": true
+   },
+   "canvasWhole": {
+    "w": 1068,
+    "h": 630
+   },
+   "canvasZoomed": {
+    "w": 1068,
+    "h": 2214
+   },
+   "sanity": {
+    "atLimit": [
+     "true",
+     "false",
+     "false"
+    ],
+    "wholeAgain": [
+     "false",
+     "true",
+     "true"
+    ]
+   },
+   "rows": [
+    {
+     "device": "phone",
+     "dpr": 3,
+     "repeat": 1,
+     "case": "walking",
+     "loadBefore": 4,
+     "loadAfter": 3.6,
+     "waitedS": 0,
+     "at": "2026-12-28T03:28:41.812Z",
+     "fps": 60,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 16.7,
+      "max": 16.8
+     },
+     "drawsPerSecond": 60.1,
+     "callbackMs": {
+      "p50": 1.4,
+      "p95": 2.4
+     },
+     "load1": 3.8
+    },
+    {
+     "device": "phone",
+     "dpr": 3,
+     "repeat": 1,
+     "case": "pinching",
+     "loadBefore": 3.6,
+     "loadAfter": 3.5,
+     "waitedS": 0,
+     "at": "2026-12-28T03:28:53.952Z",
+     "fps": 60,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 16.8,
+      "max": 16.8
+     },
+     "drawsPerSecond": 60.1,
+     "callbackMs": {
+      "p50": 0.6,
+      "p95": 1.3
+     },
+     "load1": 3.6
+    },
+    {
+     "device": "phone",
+     "dpr": 3,
+     "repeat": 1,
+     "case": "dragging",
+     "loadBefore": 3.5,
+     "loadAfter": 3.6,
+     "waitedS": 0,
+     "at": "2026-12-28T03:29:07.573Z",
+     "fps": 51.9,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 33.3,
+      "max": 166.7
+     },
+     "drawsPerSecond": 232.8,
+     "callbackMs": {
+      "p50": 2.7,
+      "p95": 33
+     },
+     "load1": 3.6
+    },
+    {
+     "device": "phone",
+     "dpr": 3,
+     "repeat": 1,
+     "case": "sweeping",
+     "loadBefore": 3.6,
+     "loadAfter": 3.7,
+     "waitedS": 0,
+     "at": "2026-12-28T03:29:21.085Z",
+     "fps": 51.6,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 33.4,
+      "max": 83.4
+     },
+     "drawsPerSecond": 204,
+     "callbackMs": {
+      "p50": 2.6,
+      "p95": 44.5
+     },
+     "load1": 3.7
+    },
+    {
+     "device": "phone",
+     "dpr": 3,
+     "repeat": 2,
+     "case": "walking",
+     "loadBefore": 3.7,
+     "loadAfter": 3.3,
+     "waitedS": 0,
+     "at": "2026-12-28T03:29:39.400Z",
+     "fps": 60,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 16.8,
+      "max": 16.8
+     },
+     "drawsPerSecond": 60.1,
+     "callbackMs": {
+      "p50": 1.8,
+      "p95": 2.7
+     },
+     "load1": 3.2
+    },
+    {
+     "device": "phone",
+     "dpr": 3,
+     "repeat": 2,
+     "case": "pinching",
+     "loadBefore": 3.3,
+     "loadAfter": 3.8,
+     "waitedS": 0,
+     "at": "2026-12-28T03:29:51.537Z",
+     "fps": 59.8,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 16.7,
+      "max": 33.5
+     },
+     "drawsPerSecond": 59.9,
+     "callbackMs": {
+      "p50": 0.6,
+      "p95": 1.3
+     },
+     "load1": 3.4
+    },
+    {
+     "device": "phone",
+     "dpr": 3,
+     "repeat": 2,
+     "case": "dragging",
+     "loadBefore": 3.8,
+     "loadAfter": 3.6,
+     "waitedS": 0,
+     "at": "2026-12-28T03:30:05.057Z",
+     "fps": 55.1,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 16.8,
+      "max": 66.7
+     },
+     "drawsPerSecond": 247,
+     "callbackMs": {
+      "p50": 2.3,
+      "p95": 26.4
+     },
+     "load1": 3.7
+    },
+    {
+     "device": "phone",
+     "dpr": 3,
+     "repeat": 2,
+     "case": "sweeping",
+     "loadBefore": 3.6,
+     "loadAfter": 3.9,
+     "waitedS": 0,
+     "at": "2026-12-28T03:30:18.532Z",
+     "fps": 52.7,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 33.4,
+      "max": 83.4
+     },
+     "drawsPerSecond": 205.4,
+     "callbackMs": {
+      "p50": 2.3,
+      "p95": 42.8
+     },
+     "load1": 3.6
+    },
+    {
+     "device": "phone",
+     "dpr": 3,
+     "repeat": 3,
+     "case": "walking",
+     "loadBefore": 3.9,
+     "loadAfter": 3,
+     "waitedS": 0,
+     "at": "2026-12-28T03:30:36.852Z",
+     "fps": 60,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 16.7,
+      "max": 16.8
+     },
+     "drawsPerSecond": 60.1,
+     "callbackMs": {
+      "p50": 1.6,
+      "p95": 2.5
+     },
+     "load1": 3.7
+    },
+    {
+     "device": "phone",
+     "dpr": 3,
+     "repeat": 3,
+     "case": "pinching",
+     "loadBefore": 3,
+     "loadAfter": 3.4,
+     "waitedS": 0,
+     "at": "2026-12-28T03:30:48.968Z",
+     "fps": 60,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 16.8,
+      "max": 16.8
+     },
+     "drawsPerSecond": 60.1,
+     "callbackMs": {
+      "p50": 0.6,
+      "p95": 1.2
+     },
+     "load1": 3.2
+    },
+    {
+     "device": "phone",
+     "dpr": 3,
+     "repeat": 3,
+     "case": "dragging",
+     "loadBefore": 3.4,
+     "loadAfter": 3.6,
+     "waitedS": 0,
+     "at": "2026-12-28T03:31:02.504Z",
+     "fps": 55.1,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 16.8,
+      "max": 66.7
+     },
+     "drawsPerSecond": 246.8,
+     "callbackMs": {
+      "p50": 2.4,
+      "p95": 24.8
+     },
+     "load1": 3.5
+    },
+    {
+     "device": "phone",
+     "dpr": 3,
+     "repeat": 3,
+     "case": "sweeping",
+     "loadBefore": 3.6,
+     "loadAfter": 3.7,
+     "waitedS": 0,
+     "at": "2026-12-28T03:31:15.999Z",
+     "fps": 52.6,
+     "frameMs": {
+      "p50": 16.7,
+      "p95": 33.4,
+      "max": 100
+     },
+     "drawsPerSecond": 204.9,
+     "callbackMs": {
+      "p50": 2.9,
+      "p95": 42.5
+     },
+     "load1": 3.6
+    }
+   ],
+   "discarded": []
+  }
+ ]
+}

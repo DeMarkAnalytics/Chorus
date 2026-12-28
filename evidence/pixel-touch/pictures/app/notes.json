@@ -1,0 +1,474 @@
+[
+ {
+  "file": "phone-upright-whole-light.png",
+  "what": "Phone upright, the whole scene, nothing selected",
+  "box": {
+   "x": 17,
+   "y": 89,
+   "w": 356,
+   "h": 738
+  },
+  "panel": null,
+  "buttons": [
+   {
+    "x": 25,
+    "y": 675,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 725,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 775,
+    "w": 44,
+    "h": 44
+   }
+  ],
+  "selected": []
+ },
+ {
+  "file": "phone-upright-whole-details-light.png",
+  "what": "Phone upright, the whole scene, details open (Quill)",
+  "box": {
+   "x": 17,
+   "y": 89,
+   "w": 356,
+   "h": 738
+  },
+  "panel": {
+   "x": 17,
+   "y": 685,
+   "w": 356,
+   "h": 142
+  },
+  "buttons": [
+   {
+    "x": 25,
+    "y": 533,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 583,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 633,
+    "w": 44,
+    "h": 44
+   }
+  ],
+  "selected": [
+   "Quill"
+  ]
+ },
+ {
+  "file": "phone-upright-zoomed-light.png",
+  "what": "Phone upright, zoomed in, nothing selected",
+  "box": {
+   "x": 17,
+   "y": 89,
+   "w": 356,
+   "h": 738
+  },
+  "panel": null,
+  "buttons": [
+   {
+    "x": 25,
+    "y": 675,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 725,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 775,
+    "w": 44,
+    "h": 44
+   }
+  ],
+  "selected": []
+ },
+ {
+  "file": "phone-upright-zoomed-details-light.png",
+  "what": "Phone upright, zoomed in, details open (Quill)",
+  "box": {
+   "x": 17,
+   "y": 89,
+   "w": 356,
+   "h": 738
+  },
+  "panel": {
+   "x": 17,
+   "y": 685,
+   "w": 356,
+   "h": 142
+  },
+  "buttons": [
+   {
+    "x": 25,
+    "y": 533,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 583,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 633,
+    "w": 44,
+    "h": 44
+   }
+  ],
+  "selected": [
+   "Quill"
+  ]
+ },
+ {
+  "file": "phone-sideways-zoomed-details-light.png",
+  "what": "Phone sideways, zoomed in, details open (Quill)",
+  "box": {
+   "x": 17,
+   "y": 61,
+   "w": 810,
+   "h": 312
+  },
+  "panel": {
+   "x": 507,
+   "y": 61,
+   "w": 320,
+   "h": 312
+  },
+  "buttons": [
+   {
+    "x": 25,
+    "y": 221,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 271,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 321,
+    "w": 44,
+    "h": 44
+   }
+  ],
+  "selected": [
+   "Quill"
+  ]
+ },
+ {
+  "file": "tablet-full-zoomed-details-light.png",
+  "what": "Tablet upright at full size, zoomed in, details open (Quill)",
+  "box": {
+   "x": 17,
+   "y": 61,
+   "w": 786,
+   "h": 1102
+  },
+  "panel": {
+   "x": 483,
+   "y": 61,
+   "w": 320,
+   "h": 1102
+  },
+  "buttons": [
+   {
+    "x": 25,
+    "y": 1011,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 1061,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 1111,
+    "w": 44,
+    "h": 44
+   }
+  ],
+  "selected": [
+   "Quill"
+  ]
+ },
+ {
+  "file": "tablet-normal-whole-light.png",
+  "what": "Tablet upright at normal size, the whole scene",
+  "box": {
+   "x": 59,
+   "y": 388,
+   "w": 702,
+   "h": 404
+  },
+  "panel": null,
+  "buttons": [
+   {
+    "x": 67,
+    "y": 640,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 67,
+    "y": 690,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 67,
+    "y": 740,
+    "w": 44,
+    "h": 44
+   }
+  ],
+  "selected": []
+ },
+ {
+  "file": "phone-upright-whole-dark.png",
+  "what": "Phone upright, the whole scene, nothing selected",
+  "box": {
+   "x": 17,
+   "y": 89,
+   "w": 356,
+   "h": 738
+  },
+  "panel": null,
+  "buttons": [
+   {
+    "x": 25,
+    "y": 675,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 725,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 775,
+    "w": 44,
+    "h": 44
+   }
+  ],
+  "selected": []
+ },
+ {
+  "file": "phone-upright-whole-details-dark.png",
+  "what": "Phone upright, the whole scene, details open (Quill)",
+  "box": {
+   "x": 17,
+   "y": 89,
+   "w": 356,
+   "h": 738
+  },
+  "panel": {
+   "x": 17,
+   "y": 685,
+   "w": 356,
+   "h": 142
+  },
+  "buttons": [
+   {
+    "x": 25,
+    "y": 533,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 583,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 633,
+    "w": 44,
+    "h": 44
+   }
+  ],
+  "selected": [
+   "Quill"
+  ]
+ },
+ {
+  "file": "phone-upright-zoomed-dark.png",
+  "what": "Phone upright, zoomed in, nothing selected",
+  "box": {
+   "x": 17,
+   "y": 89,
+   "w": 356,
+   "h": 738
+  },
+  "panel": null,
+  "buttons": [
+   {
+    "x": 25,
+    "y": 675,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 725,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 775,
+    "w": 44,
+    "h": 44
+   }
+  ],
+  "selected": []
+ },
+ {
+  "file": "phone-upright-zoomed-details-dark.png",
+  "what": "Phone upright, zoomed in, details open (Quill)",
+  "box": {
+   "x": 17,
+   "y": 89,
+   "w": 356,
+   "h": 738
+  },
+  "panel": {
+   "x": 17,
+   "y": 685,
+   "w": 356,
+   "h": 142
+  },
+  "buttons": [
+   {
+    "x": 25,
+    "y": 533,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 583,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 633,
+    "w": 44,
+    "h": 44
+   }
+  ],
+  "selected": [
+   "Quill"
+  ]
+ },
+ {
+  "file": "phone-sideways-zoomed-details-dark.png",
+  "what": "Phone sideways, zoomed in, details open (Quill)",
+  "box": {
+   "x": 17,
+   "y": 61,
+   "w": 810,
+   "h": 312
+  },
+  "panel": {
+   "x": 507,
+   "y": 61,
+   "w": 320,
+   "h": 312
+  },
+  "buttons": [
+   {
+    "x": 25,
+    "y": 221,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 271,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 321,
+    "w": 44,
+    "h": 44
+   }
+  ],
+  "selected": [
+   "Quill"
+  ]
+ },
+ {
+  "file": "tablet-full-zoomed-details-dark.png",
+  "what": "Tablet upright at full size, zoomed in, details open (Quill)",
+  "box": {
+   "x": 17,
+   "y": 61,
+   "w": 786,
+   "h": 1102
+  },
+  "panel": {
+   "x": 483,
+   "y": 61,
+   "w": 320,
+   "h": 1102
+  },
+  "buttons": [
+   {
+    "x": 25,
+    "y": 1011,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 1061,
+    "w": 44,
+    "h": 44
+   },
+   {
+    "x": 25,
+    "y": 1111,
+    "w": 44,
+    "h": 44
+   }
+  ],
+  "selected": [
+   "Quill"
+  ]
+ }
+]

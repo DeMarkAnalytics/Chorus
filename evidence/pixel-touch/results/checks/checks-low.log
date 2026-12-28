@@ -1,0 +1,9 @@
+PASS low window: the buttons show while no panel is open {"buttons":[{"x":25,"y":251,"w":44,"h":44},{"x":25,"y":301,"w":44,"h":44},{"x":25,"y":351,"w":44,"h":44}],"box":{"x":17,"y":61,"w":566,"h":342}}
+PASS low window: with 152 px or more of the scene above the bottom panel, the buttons show 8 px above it {"sceneLeftAbovePanel":200,"panel":{"x":17,"y":261,"w":566,"h":142},"box":{"x":17,"y":61,"w":566,"h":342},"buttons":[{"x":25,"y":109,"w":44,"h":44},{"x":25,"y":159,"w":44,"h":44},{"x":25,"y":209,"w":44,"h":44}],"selected":["Wren"]}
+PASS low window: with less than 152 px of the scene above the bottom panel, the buttons are hidden {"sceneLeftAbovePanel":140,"panel":{"x":17,"y":201,"w":566,"h":142},"box":{"x":17,"y":61,"w":566,"h":282},"buttons":0}
+PASS low window: they are back when the window is higher again {"sceneLeftAbovePanel":200,"buttons":3}
+PASS low window: and back when the panel closes {"buttons":3,"box":{"x":17,"y":61,"w":566,"h":282}}
+PASS low: the page behind never zoomed or scrolled {"scale":1,"scroll":0}
+PASS low: no console errors {"errors":[]}
+
+low: 7 passed, 0 failed

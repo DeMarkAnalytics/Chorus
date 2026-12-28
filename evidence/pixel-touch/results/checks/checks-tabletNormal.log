@@ -1,0 +1,32 @@
+PASS tablet, normal size: with the whole scene showing, one finger is left to the browser for scrolling up and down {"size":"normal","touchAction":["pan-y","pan-y"]}
+PASS tablet, normal size: three buttons of at least 44 x 44 px, 8 px from the left and bottom edge, 6 px apart {"sizes":[[44,44],[44,44],[44,44]],"left":8,"bottom":8,"gaps":[6,6],"disabled":["false","true","true"]}
+PASS tablet, normal size: with 20 px icons {"icons":[[20,20],[20,20],[20,20]]}
+PASS tablet, normal size: a tap on a button zooms, opens no tooltip and selects nobody {"scales":[1,1.5,1],"tooltipsSeen":[],"selected":[]}
+PASS tablet, normal size: a finger that starts on a button does not move the scene {"from":{"a":1.5,"bx":-175.65,"by":-101.06,"hit":5,"of":5,"labels":true},"to":{"a":1.5,"bx":-175.65,"by":-101.06,"hit":5,"of":5,"labels":true}}
+PASS tablet, normal size: starts with the whole scene {"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true}
+PASS tablet, normal size: the point between the fingers stays in place {"from":{"a":5.0001,"bx":-1544.37,"by":-808.04,"hit":5,"of":5,"labels":true},"to":{"a":8.3343,"bx":-2761.37,"by":-1459.77,"hit":5,"of":5,"labels":true},"point":{"x":280.8,"y":169.68},"lands":{"x":280.87202135957295,"y":169.91976540469204}}
+PASS tablet, normal size: both fingers moving together move the scene {"from":{"a":8.3343,"bx":-2761.37,"by":-1459.77,"hit":5,"of":5,"labels":true},"to":{"a":8.3343,"bx":-2801.37,"by":-1429.77,"hit":5,"of":5,"labels":true}}
+PASS tablet, normal size: pinching in stops at the limit of the mouse build {"scale":9.5743,"tallestAgentPx":343.1,"zoomIn":"true"}
+PASS tablet, normal size: pinching out stops at the whole scene in its normal position {"cam":{"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true},"canvas":{"x":59,"y":388,"w":702,"h":404},"was":{"x":59,"y":388,"w":702,"h":404}}
+PASS tablet, normal size: one finger moves the zoomed scene with it {"from":{"a":6.0001,"bx":-1930.63,"by":-1090.24,"hit":5,"of":5,"labels":true},"to":{"a":6.0001,"bx":-2000.63,"by":-1040.24,"hit":5,"of":5,"labels":true}}
+PASS tablet, normal size: no click follows a drag {"types":["pointerdown","gotpointercapture","pointerup","lostpointercapture"]}
+PASS tablet, normal size: the scene stops at its own edge {"atEdge":{"a":6.0001,"bx":-60.13,"by":-1040.24,"hit":5,"of":5,"labels":true},"again":{"a":6.0001,"bx":-60.13,"by":-1040.24,"hit":5,"of":5,"labels":true}}
+PASS tablet, normal size: a drag back from the edge moves at once {"from":{"a":6.0001,"bx":-60.13,"by":-1040.24,"hit":5,"of":5,"labels":true},"to":{"a":6.0001,"bx":-120.13,"by":-1040.24,"hit":5,"of":5,"labels":true}}
+PASS tablet, normal size: lifting one finger of a pinch moves nothing {"before":{"a":8.6668,"bx":-541.53,"by":-1707.79,"hit":5,"of":5,"labels":true},"lifted":{"a":8.6668,"bx":-541.53,"by":-1707.79,"hit":5,"of":5,"labels":true}}
+PASS tablet, normal size: the other finger goes on as a drag, without a jump {"lifted":{"a":8.6668,"bx":-541.53,"by":-1707.79,"hit":5,"of":5,"labels":true},"dragged":{"a":8.6668,"bx":-573.53,"by":-1683.79,"hit":5,"of":5,"labels":true}}
+PASS tablet, normal size: a tap on a name tag selects that agent, with the whole scene showing {"tapped":"Rook","at":[157.77,76.13,189.27,91.13],"selected":["Rook"],"events":["pointerdown@pixel-canvas","gotpointercapture@pixel-scene","pointerup@pixel-scene","lostpointercapture@pixel-scene","click@pixel-canvas"]}
+PASS tablet, normal size: a drag that ends or starts on an agent selects nobody, also where the scene cannot move {"before":["Rook"],"afterEndOn":["Rook"],"afterStartOn":["Rook"]}
+PASS tablet, normal size: a pinch that starts on an agent zooms and selects nobody {"selected":["Rook"],"cam":{"a":1.6667,"bx":-115.62,"by":-55.84,"hit":5,"of":5,"labels":true}}
+PASS tablet, normal size: a tap selects the agent under it when zoomed in {"tapped":"Juniper","selected":["Juniper"],"scale":5.5557}
+PASS tablet, normal size: an interrupted drag leaves the scene where it is {"before":{"a":5.5557,"bx":-1286.41,"by":-657.32,"hit":5,"of":5,"labels":true},"atCancel":{"a":5.5557,"bx":-1334.41,"by":-627.32,"hit":5,"of":5,"labels":true},"after":{"a":5.5557,"bx":-1334.41,"by":-627.32,"hit":5,"of":5,"labels":true},"types":["pointerdown","gotpointercapture","pointercancel","lostpointercapture"]}
+PASS tablet, normal size: an interrupted pinch leaves the scene where it is {"atCancel":{"a":7.2223,"bx":-1835.52,"by":-869.66,"hit":5,"of":5,"labels":true},"after":{"a":7.2223,"bx":-1835.52,"by":-869.66,"hit":5,"of":5,"labels":true}}
+PASS tablet, normal size: the next touch after an interrupted gesture drags normally {"from":{"a":7.2223,"bx":-1835.52,"by":-869.66,"hit":5,"of":5,"labels":true},"to":{"a":7.2223,"bx":-1805.52,"by":-889.66,"hit":5,"of":5,"labels":true}}
+PASS tablet, normal size: and a tap after it selects {"tapped":"Juniper","selected":["Juniper"]}
+PASS tablet, normal size: the window can scroll once details are open below the scene {"dialogScrolls":true,"extra":56,"scrollTop":56,"selected":["Wren"],"touchAction":["pan-y","pan-y"]}
+PASS tablet, normal size: one finger on the whole scene scrolls the window, and the scene itself stays {"scrollTop":[0,56],"types":["pointerdown","gotpointercapture","pointercancel","lostpointercapture"],"names":["Wren"]}
+PASS tablet, normal size: a pinch on the whole scene zooms the scene and not the page, and the scene then takes every touch {"zoomed":true,"page":{"scale":1,"x":0,"y":0},"touchAction":["none","none"],"scrollTop":0}
+PASS tablet, normal size: once zoomed in, a drag on the scene moves the scene and never scrolls the window {"scrollTop":[0,0],"tagsMovedBy":[-119.99999999999999,-120.00000000000001,-119.99999999999997,-119.99999999999997,-120]}
+PASS tabletNormal: the page behind never zoomed or scrolled {"scale":1,"scroll":0}
+PASS tabletNormal: no console errors {"errors":[]}
+
+tabletNormal: 30 passed, 0 failed

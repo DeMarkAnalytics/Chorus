@@ -1,0 +1,4 @@
+tablet DPR 2, from the whole scene to 3 times: sharp 373 ms (24 pieces, 7 soft frames, load 1.9), 333 ms (24 pieces, 7 soft frames, load 2.2), 351 ms (24 pieces, 7 soft frames, load 1.7); median 351 ms
+tablet DPR 2, from 3 times to the zoom limit: sharp 332 ms (20 pieces, 6 soft frames, load 1.9), 194 ms (20 pieces, 4 soft frames, load 2), 223 ms (20 pieces, 4 soft frames, load 1.6); median 223 ms
+tablet DPR 2, a little out from the limit (to 0.83 of it): sharp 345 ms (20 pieces, 5 soft frames, load 1.9), 436 ms (20 pieces, 6 soft frames, load 1.9), 380 ms (20 pieces, 5 soft frames, load 1.7); median 380 ms
+tablet DPR 2, out from the limit to a third of it: sharp 278 ms (24 pieces, 6 soft frames, load 2.1), 278 ms (24 pieces, 6 soft frames, load 1.8), 489 ms (24 pieces, 7 soft frames, load 6.5); median 278 ms

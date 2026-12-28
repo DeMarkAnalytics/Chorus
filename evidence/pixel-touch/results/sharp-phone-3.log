@@ -1,0 +1,4 @@
+phone DPR 3, from the whole scene to 3 times: sharp 272 ms (8 pieces, 4 soft frames, load 4.1), 220 ms (8 pieces, 3 soft frames, load 3.1), 223 ms (8 pieces, 3 soft frames, load 2.7); median 223 ms
+phone DPR 3, from 3 times to the zoom limit: sharp 347 ms (8 pieces, 5 soft frames, load 3.8), 186 ms (8 pieces, 3 soft frames, load 3), 250 ms (8 pieces, 4 soft frames, load 2.5); median 250 ms
+phone DPR 3, a little out from the limit (to 0.83 of it): sharp 319 ms (8 pieces, 4 soft frames, load 3.7), 267 ms (8 pieces, 3 soft frames, load 3), 260 ms (8 pieces, 3 soft frames, load 2.6); median 267 ms
+phone DPR 3, out from the limit to a third of it: sharp 321 ms (12 pieces, 5 soft frames, load 3.5), 278 ms (12 pieces, 4 soft frames, load 2.9), 291 ms (12 pieces, 4 soft frames, load 2.4); median 291 ms

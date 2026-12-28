@@ -1,0 +1,11 @@
+PASS phone: the flat view shows the agents as buttons, with no canvas, no scene box and no zoom buttons {"status":200,"canvas":0,"sceneBox":0,"zoomButtons":0,"agents":20,"touchAction":"auto","scrolls":false,"scrollW":390,"innerW":390}
+PASS phone: a tap on an agent selects it {"tapped":"Marlow","selected":["Marlow"]}
+PASS phone: a finger dragged over the flat view scrolls it when there is more below, and the page does not zoom {"before":[["DIV",0,240]],"after":[["DIV",240,240]],"page":{"vv":{"scale":1,"x":0,"y":0},"scroll":[0,0],"dialogScroll":0,"dialogScrolls":0,"touchAction":[null,null],"tooltips":[]}}
+PASS phone: no console errors {"errors":[]}
+preference back to the isometric scene: 200
+PASS tablet: the flat view shows the agents as buttons, with no canvas, no scene box and no zoom buttons {"status":200,"canvas":0,"sceneBox":0,"zoomButtons":0,"agents":20,"touchAction":"auto","scrolls":false,"scrollW":820,"innerW":820}
+PASS tablet: a tap on an agent selects it {"tapped":"Marlow","selected":["Marlow"]}
+PASS tablet: a finger dragged over the flat view scrolls it when there is more below, and the page does not zoom {"before":[],"after":[],"page":{"vv":{"scale":1,"x":0,"y":0},"scroll":[0,0],"dialogScroll":0,"dialogScrolls":0,"touchAction":[null,null],"tooltips":[]}}
+PASS tablet: no console errors {"errors":[]}
+preference back to the isometric scene: 200
+flat: 8 passed, 0 failed
