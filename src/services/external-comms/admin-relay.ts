@@ -70,20 +70,19 @@ async function threadFor(key: ReturnType<typeof threadKey>) {
   };
 }
 
-/** Whether this is the first message from any agent about an unfinished deploy in this conversation. */
-async function needsDeployNote({ provider, channel, companyUuid, entityType, entityUuid }: ReturnType<typeof threadKey>,
-  thread: string | undefined, target: Target | null) {
+/** Whether this is the first comment that any agent sends to this conversation about an unfinished deploy. */
+async function needsDeployNote(job: ExternalAdminRelay, channel: string, thread: string | undefined, target: Target | null) {
   if (!target?.isDeploy || FINISHED_TASK_STATUSES.includes(target.status ?? "")) return false;
   if (!thread) return true;
-  // The admin may have started the thread, so its existence does not mean that an agent wrote in it.
-  const parts = await messageParts(prisma, { provider, channel, thread });
-  const [first] = parts;
-  return !await prisma.externalPost.findFirst({
+  // The admin, or an agent's own post without the note, may have started the thread.
+  const { provider, companyUuid, userUuid, entityType, entityUuid } = job;
+  return !await prisma.externalAdminRelay.findFirst({
     where: {
-      provider, channel, companyUuid, entityType, entityUuid,
-      ts: { gte: first }, OR: [{ ts: first }, { thread: { in: parts } }],
+      provider, companyUuid, userUuid, entityType, entityUuid, channel,
+      thread: { in: await messageParts(prisma, { provider, channel, thread }) },
+      attemptedAt: { not: null }, nextAttemptAt: null,
     },
-    select: { ts: true },
+    select: { uuid: true },
   });
 }
 
@@ -95,14 +94,14 @@ async function finishRelay(
   questionTs: string | null,
   externalUser: string,
 ) {
+  const root = thread ?? sent.ts;
   await prisma.$transaction(async tx => {
     const completed = await didUpdate(tx.externalAdminRelay.update({
-      where: lease, data: { nextAttemptAt: null }, select: { uuid: true },
+      where: lease, data: { nextAttemptAt: null, thread: root }, select: { uuid: true },
     }));
     if (!completed) return;
 
     await tx.externalPost.createMany({ data: { ...key, ts: sent.ts, thread }, skipDuplicates: true });
-    const root = thread ?? sent.ts;
     const where = { provider_channel_companyUuid_agentUuid_entityType_entityUuid: key };
     if (!thread) {
       // The question observed before the first send may have changed during send or recovery.
@@ -168,7 +167,7 @@ async function deliverAdminRelay(
       const target = await findTarget(prisma, entityType, entityUuid, job.companyUuid);
       const text = relayMessage(provider, {
         agentName: agent.name, target, content, inThread: thread !== undefined,
-        note: await needsDeployNote(key, thread, target) ? deployNote(providerModule(provider.id).displayName) : undefined,
+        note: await needsDeployNote(job, channel, thread, target) ? deployNote(providerModule(provider.id).displayName) : undefined,
       });
       if (!current() || Date.now() + SEND_BUDGET_MS >= +lease.nextAttemptAt) return;
       if (!job.attemptedAt) {

@@ -29,8 +29,8 @@ export async function threadMessage(db: ExtendedTransactionClient, { provider, c
   return conversation?.partOf ?? thread;
 }
 
-/** The first part of the message that a thread belongs to, and then its later parts. */
-export async function messageParts(db: ExtendedTransactionClient, where: Thread): Promise<[string, ...string[]]> {
+/** All parts of the message that a thread belongs to. */
+export async function messageParts(db: ExtendedTransactionClient, where: Thread): Promise<string[]> {
   const { provider, channel } = where;
   const partOf = await threadMessage(db, where);
   const laterParts = await db.externalConversation.findMany({ where: { provider, channel, partOf }, select: { thread: true } });

@@ -783,6 +783,21 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     expect(marker(replies[0].content)).toMatchObject({ adminMapped: true, approvalEligible: false });
   });
 
+  it("reminds in the first comment when the agent's own post started the deploy conversation", async () => {
+    await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true } });
+    const { messageId: thread } = await postExternal(provider, {
+      type: "agent", companyUuid, actorUuid: bob.uuid, agentName: bob.name, ownerUuid: adminUuid, roles: [], permissions: ["task:read"],
+    }, { channel }, "Ready to deploy?", { provider: "slack", entity: { type: "task", uuid: taskUuid }, channel, ts: null, permalink: null });
+    await receive("Approved", { thread });
+    send.mockClear();
+    for (let count = 0; count < 2; count++) {
+      await answer();
+      await drainAdminRelays(provider, () => true);
+    }
+    expect(destinations()).toEqual([{ channel, thread }, { channel, thread }]);
+    expect(send.mock.calls.map(([request]) => request.text.includes("to approve a deploy"))).toEqual([true, false]);
+  });
+
   it("never lets a deploy reply approve, tells the agent so, and answers nothing", async () => {
     const { ts } = await postRoot();
     await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true } });
