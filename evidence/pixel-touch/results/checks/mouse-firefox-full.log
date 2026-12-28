@@ -31,6 +31,13 @@ PASS [firefox full whole] a left press on an agent that moves 5.8 px selects the
 PASS [firefox full whole] another agent is in view for the second press — 19
 PASS [firefox full whole] once the details cover part of the scene it can move: the same press on another agent is a drag, shows "grabbing" and selects nobody new — selected ["Wren"], before ["Wren"]; cursor grabbing; moved 0.00,0.00
 PASS [firefox full whole] no console errors or warnings — []
+PASS [firefox full press] an agent that stands still is in view for the press — 19
+PASS [firefox full press] the browser sends the click of that press to the scene box — ["pixel-scene"]
+PASS [firefox full press] a press on a zoom button that is released over an agent selects nobody and zooms nothing — selected []; scale 1 → 1
+PASS [firefox full press] the next click on that agent selects it — ["Wren"]
+PASS [firefox full press] the browser sends the click of a press on the scene that is released over a button to the scene box — ["pixel-scene"]
+PASS [firefox full press] that click changes neither the selection nor the zoom — selected ["Wren"] → ["Wren"]; scale 1 → 1
+PASS [firefox full press] no console errors or warnings — []
 PASS [firefox full chord] an agent is in view for the presses — 13
 PASS [firefox full chord] a left drag moved the scene before the second button — 40.00,20.00
 PASS [firefox full chord] left drag, right button down, left button up over an agent: nobody is selected — []
@@ -97,27 +104,26 @@ PASS [firefox full pick] opening the list with a click and closing it with Esc d
 PASS [firefox full pick] picking the selected agent again in the list by Space brings it back into view — ring [1511.17,628.63,61.35,"#ffd54a"]
 PASS [firefox full pick] a click on an agent half outside the view (Fig) selects it and brings it into view — at x 20; selected ["Fig"]; ring [55.01,505.93,61.35,"#ffd54a"]
 PASS [firefox full pick] no console errors or warnings — []
-PASS [firefox full click] every agent can be told apart by a click on its body with the whole scene showing — 20 of 20 drawn: Wren, Rook, Vesper, Marlow, Juniper, Fig, Piper, Sable, Quill, Clover, Basil, Lumen, Indigo, Tamsin, Atlas, Nova, Onyx, Orion, Hazel, Ember
-PASS [firefox full click] after zooming and moving, a click on an agent's body selects that agent — 19 of 19 clicks at four positions
-PASS [firefox full click] and a click on a name tag selects the agent below it — 10 of 10 selected the agent whose name is on the tag; the ring was below the tag in 10; the tag "Indigo" lay over the body of Nova, so the click selected both (rings [[1300,636],[1300,789]], click at 1300,578)
-PASS [firefox full slide] Zoom in slides for at most 200 ms — {"n":12,"ms":200,"fromInput":265,"longestFrame":83}
-PASS [firefox full slide] the + key slides for at most 200 ms — {"n":13,"ms":202,"fromInput":214,"longestFrame":99}
-PASS [firefox full slide] the - key slides for at most 200 ms — {"n":13,"ms":208,"fromInput":218,"longestFrame":51}
-PASS [firefox full slide] Zoom out slides for at most 200 ms — {"n":13,"ms":200,"fromInput":281,"longestFrame":49}
-PASS [firefox full slide] an arrow key moves at once — {"n":1,"ms":0,"fromInput":7,"longestFrame":15}
-PASS [firefox full slide] the wheel moves at once — {"n":1,"ms":0,"fromInput":28,"longestFrame":83}
-PASS [firefox full slide] picking an agent outside the view (Onyx) slides for at most 200 ms — {"n":12,"ms":183,"fromInput":616,"longestFrame":26}
-PASS [firefox full slide] the 0 key (whole scene) slides for at most 200 ms — {"n":12,"ms":201,"fromInput":209,"longestFrame":28}
-PASS [firefox full slide] Show whole scene slides for at most 200 ms — {"n":13,"ms":200,"fromInput":285,"longestFrame":50}
-PASS [firefox full slide] Zoom in moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":72,"longestFrame":4784}
-PASS [firefox full slide] the + key moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":11,"longestFrame":494}
-PASS [firefox full slide] the - key moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":16,"longestFrame":423}
-PASS [firefox full slide] Zoom out moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":88,"longestFrame":543}
-PASS [firefox full slide] an arrow key moves at once — {"n":1,"ms":0,"fromInput":11,"longestFrame":361}
-PASS [firefox full slide] the wheel moves at once — {"n":1,"ms":0,"fromInput":26,"longestFrame":701}
-PASS [firefox full slide] picking an agent outside the view (Onyx) moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":395,"longestFrame":1610}
-PASS [firefox full slide] the 0 key (whole scene) moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":13,"longestFrame":2203}
-PASS [firefox full slide] Show whole scene moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":96,"longestFrame":425}
+PASS [firefox full click] every agent can be told apart by a click on its body with the whole scene showing — 20 of 20 drawn: Wren, Rook, Vesper, Marlow, Juniper, Fig, Piper, Sable, Quill, Clover, Basil, Lumen, Tamsin, Atlas, Indigo, Nova, Onyx, Orion, Hazel, Ember
+PASS [firefox full click] after zooming and moving, a click on an agent's body selects that agent — 21 of 21 clicks at four positions
+PASS [firefox full click] and a click on a name tag selects the agent below it — 9 of 9 selected the agent whose name is on the tag; the ring was below the tag in 9
+PASS [firefox full slide] Zoom in slides for at most 200 ms — {"n":7,"ms":204,"fromInput":315,"longestFrame":45}
+PASS [firefox full slide] the + key slides for at most 200 ms — {"n":5,"ms":181,"fromInput":243,"longestFrame":53}
+PASS [firefox full slide] the - key slides for at most 200 ms — {"n":5,"ms":157,"fromInput":264,"longestFrame":82}
+PASS [firefox full slide] Zoom out slides for at most 200 ms — {"n":5,"ms":198,"fromInput":572,"longestFrame":60}
+PASS [firefox full slide] an arrow key moves at once — {"n":1,"ms":0,"fromInput":31,"longestFrame":31}
+PASS [firefox full slide] the wheel moves at once — {"n":1,"ms":0,"fromInput":80,"longestFrame":80}
+PASS [firefox full slide] picking an agent outside the view (Onyx) slides for at most 200 ms — {"n":10,"ms":190,"fromInput":617,"longestFrame":33}
+PASS [firefox full slide] the 0 key (whole scene) slides for at most 200 ms — {"n":12,"ms":194,"fromInput":212,"longestFrame":33}
+PASS [firefox full slide] Show whole scene slides for at most 200 ms — {"n":9,"ms":180,"fromInput":551,"longestFrame":31}
+PASS [firefox full slide] Zoom in moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":71,"longestFrame":4703}
+PASS [firefox full slide] the + key moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":4,"longestFrame":511}
+PASS [firefox full slide] the - key moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":8,"longestFrame":477}
+PASS [firefox full slide] Zoom out moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":64,"longestFrame":507}
+PASS [firefox full slide] an arrow key moves at once — {"n":1,"ms":0,"fromInput":16,"longestFrame":338}
+PASS [firefox full slide] the wheel moves at once — {"n":1,"ms":0,"fromInput":28,"longestFrame":685}
+PASS [firefox full slide] picking an agent outside the view (Onyx) moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":368,"longestFrame":1583}
+PASS [firefox full slide] the 0 key (whole scene) moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":18,"longestFrame":2213}
+PASS [firefox full slide] Show whole scene moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":66,"longestFrame":378}
 
-120 of 120 passed (firefox, full)
-exit 0
+127 of 127 passed (firefox, full)

@@ -2,6 +2,7 @@ PASS tablet, full size: every touch on the scene is the scene's {"size":"full","
 PASS tablet, full size: three buttons of at least 44 x 44 px, 8 px from the left and bottom edge, 6 px apart {"sizes":[[44,44],[44,44],[44,44]],"left":8,"bottom":8,"gaps":[6,6],"disabled":["false","true","true"]}
 PASS tablet, full size: with 20 px icons {"icons":[[20,20],[20,20],[20,20]]}
 PASS tablet, full size: a tap on a button zooms, opens no tooltip and selects nobody {"scales":[1,1.5,1],"tooltipsSeen":[],"selected":[]}
+PASS tablet, full size: after a tap, the keyboard's focus on a button still opens its tooltip {"focus":"Show whole scene","tips":["Show whole scene0"]}
 PASS tablet, full size: a finger that starts on a button does not move the scene {"from":{"a":1.5,"bx":-196.47,"by":-275.63,"hit":5,"of":5,"labels":true},"to":{"a":1.5,"bx":-196.47,"by":-275.63,"hit":5,"of":5,"labels":true}}
 PASS tablet, full size: a pinch on the empty space above the room zooms the scene and not the page {"fingersAtY":121,"room":[386,837],"cam":{"a":2.5,"bx":-707.62,"by":-825.38,"hit":5,"of":5,"labels":true},"page":{"scale":1,"x":0,"y":0}}
 PASS tablet, full size: a pinch on the empty space below the room zooms the scene and not the page {"fingersAtY":1103,"room":[386,837],"cam":{"a":2.5,"bx":-707.62,"by":-825.38,"hit":5,"of":5,"labels":true},"page":{"scale":1,"x":0,"y":0}}
@@ -38,4 +39,4 @@ PASS tablet, full size: zoomed in, and after turning it back {"viewport":{"width
 PASS tabletFull: the page behind never zoomed or scrolled {"scale":1,"scroll":0}
 PASS tabletFull: no console errors {"errors":[]}
 
-tabletFull: 39 passed, 0 failed
+tabletFull: 40 passed, 0 failed

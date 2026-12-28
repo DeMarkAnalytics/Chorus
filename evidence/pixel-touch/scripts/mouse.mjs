@@ -258,6 +258,56 @@ await run("whole", async () => {
   check("no console errors or warnings", log.length === 0, j(log.slice(0, 3)));
 });
 
+// A press on a zoom button that is released over an agent (touch build, local review): the browser sends the click to
+// the nearest element that holds both places, which is the scene box. It must select nobody.
+await run("press", async () => {
+  const { page, dialog, ref, log } = await open({ reducedMotion: "reduce" });
+  const W = ref.box.w, H = ref.box.h;
+  const f0 = await frame(page);
+  await page.waitForTimeout(600);
+  const f = await frame(page);
+  const c = camera(ref, f);
+  const height = 50 * c.a * (ref.box.h / 686);
+  const same = (s) => f0.shadows.some((q) => Math.abs(q[0] - s[0]) < 0.6 && Math.abs(q[1] - s[1]) < 0.6);
+  const list = agentsIn(f, c).filter((s) => s[0] > 220 && s[0] < W - 120 && s[1] - height > 20 && s[1] < H - 20 && same(s));
+  check("an agent that stands still is in view for the press", list.length > 0, `${list.length}`);
+  const a = list[0];
+  const body = await boxAt(page, a[0], a[1] - height * 0.45);
+  const zin = (await state(page)).buttons.find((b) => b.name === "Zoom in").box;
+  await page.evaluate(() => { window.__clicks = []; document.addEventListener("click", (e) => window.__clicks.push(e.target.getAttribute("data-slot") || e.target.getAttribute("data-testid") || e.target.tagName), true); });
+  await page.mouse.move(zin.x + zin.w / 2, zin.y + zin.h / 2);
+  await page.mouse.down();
+  await page.mouse.move(...body, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(700);
+  const clicks = await page.evaluate(() => window.__clicks.splice(0));
+  const c1 = await cam(page, ref);
+  const names1 = await selected(dialog);
+  check("the browser sends the click of that press to the scene box", clicks.length === 1 && clicks[0] === "pixel-scene", j(clicks));
+  check("a press on a zoom button that is released over an agent selects nobody and zooms nothing", names1.length === 0 && c1.a === c.a, `selected ${j(names1)}; scale ${c.a} → ${c1.a}`);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(800);
+  const names2 = await selected(dialog);
+  check("the next click on that agent selects it", names2.length >= 1, j(names2));
+  // The other way round: a press on the scene that is released over a zoom button. The click goes to the scene box
+  // too, with the place of the release, which is on the button.
+  const zout = (await state(page)).buttons.find((b) => b.name === "Zoom out").box;
+  const c2 = await cam(page, ref);
+  await page.evaluate(() => window.__clicks.splice(0));
+  await page.mouse.move(...(await boxAt(page, W * 0.5, 30)));
+  await page.mouse.down();
+  await page.mouse.move(zout.x + zout.w / 2, zout.y + zout.h / 2, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(700);
+  const clicks2 = await page.evaluate(() => window.__clicks.splice(0));
+  const c3 = await cam(page, ref);
+  const names3 = await selected(dialog);
+  check("the browser sends the click of a press on the scene that is released over a button to the scene box", clicks2.length === 1 && clicks2[0] === "pixel-scene", j(clicks2));
+  check("that click changes neither the selection nor the zoom", j(names3) === j(names2) && c3.a === c2.a, `selected ${j(names2)} → ${j(names3)}; scale ${c2.a} → ${c3.a}`);
+  check("no console errors or warnings", log.length === 0, j(log.slice(0, 3)));
+});
+
 // Two buttons at once. The browser sends no pointerup until the last button comes up: the release of the first arrives
 // as a move, followed by its click.
 await run("chord", async () => {

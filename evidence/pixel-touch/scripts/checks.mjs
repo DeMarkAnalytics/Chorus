@@ -1,7 +1,11 @@
 // Acceptance checks of the touch build in the built app, with real multi-touch input (Chromium, touch emulation).
 // usage: node checks.mjs <phone|sideways|tabletFull|tabletNormal|low> [outfile]
 import { open, tap, drag, pinch, two, events, pageState, frame, camera, state, send, DEVICES } from "./touchlib.mjs";
-import { selected } from "./lib.mjs";
+import { selected, sql } from "./lib.mjs";
+
+// The agents that wait: they get up and walk on their own time, so a check that an agent or its tag stays where it is
+// is made with the others. (The scene shows a selected agent once, and does not follow it.)
+const WALKERS = new Set(sql(`select a.name from "AgentSession" s join "Agent" a on a.uuid = s."agentUuid" where s."reportedActivity" = 'waiting';`).split("\n").filter(Boolean));
 import { writeFileSync } from "node:fs";
 
 const [, , which = "phone", outfile = `out/checks-${which}.json`] = process.argv;
@@ -299,6 +303,8 @@ async function atEdge(a, s) {
  * these checks are about. All of `list` when none is at rest.
  */
 async function resting(a, list) {
+  const stay = list.filter((t) => !WALKERS.has(t.name));
+  if (stay.length) list = stay;
   await wait(400);
   const later = realTags(await a.fr(0));
   const still = list.filter((t) => { const n = later.find((x) => x.name === t.name); return n && near(n.r[0], t.r[0], 0.5) && near(n.r[1], t.r[1], 0.5); });
@@ -355,7 +361,7 @@ async function panelChecks(a, label, { turnTo = null, turnBack = null } = {}) {
   await pinch(cdp, { x: b.x + b.w * 0.55, y: b.y + b.h * 0.5 }, 60, 300);
   await pinch(cdp, { x: b.x + b.w * 0.55, y: b.y + b.h * 0.5 }, 60, 110);
   f = await a.fr();
-  const inView = (fr) => realTags(fr).filter((t) => t.r[0] > 70 && t.r[2] < b.w - 8 && t.r[1] > 30 && t.r[3] < b.h - 8);
+  const inView = (fr) => realTags(fr).filter((t) => !WALKERS.has(t.name) && t.r[0] > 70 && t.r[2] < b.w - 8 && t.r[1] > 30 && t.r[3] < b.h - 8);
   let visible = inView(f);
   // No tag in view at this place: move the scene until there is one.
   for (let i = 0; i < 12 && visible.length === 0; i++) {
@@ -435,6 +441,13 @@ async function buttonChecks(a, label) {
   const c2 = await a.cam();
   const tips = await page.evaluate(() => window.__tips);
   check(`${label}: a tap on a button zooms, opens no tooltip and selects nobody`, near(c1.a / c0.a, 1.5, 0.01) && near(c2.a, c0.a, 0.01) && tips.length === 0 && String(await a.names()) === String(before), { scales: [c0.a, c1.a, c2.a], tooltipsSeen: tips, selected: await a.names() });
+  // After the taps the keyboard still opens a tooltip: the focus moves on from the button that was tapped last.
+  await page.keyboard.press("Tab");
+  await wait(900);
+  const byKey = await page.evaluate(() => ({ focus: document.activeElement?.getAttribute("aria-label"), tips: [...document.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent) }));
+  check(`${label}: after a tap, the keyboard's focus on a button still opens its tooltip`, byKey.focus === "Show whole scene" && byKey.tips.some((t) => t.includes("Show whole scene")), byKey);
+  await page.evaluate(() => document.activeElement?.blur());
+  await wait(300);
   // A finger that goes down on a button and moves away starts no gesture.
   await tap(cdp, { x: zin.x + zin.w / 2, y: zin.y + zin.h / 2 });
   await wait(400);
@@ -549,8 +562,10 @@ if (which === "phone") {
   const st1 = await a.st();
   const ev = await events(page);
   const after = await a.fr();
-  const tagsSame = realTags(after).length === realTags(before).length && realTags(after).every((x, i) => near(x.r[0], realTags(before)[i].r[0], 1));
-  check("tablet, normal size: one finger on the whole scene scrolls the window, and the scene itself stays", st1.dialogScrollTop > 20 && ev.log.some((e) => e.type === "pointercancel") && tagsSame && st1.buttons.find((x) => x.name === "Show whole scene")?.disabled === "true", { scrollTop: [0, st1.dialogScrollTop], types: ev.log.map((e) => e.type), names: await a.names() });
+  // Judged by the agents at rest: one that walks moves its tag by itself (Nova walked in three runs of four).
+  const calm = (await resting(a, realTags(after))).map((x) => x.name);
+  const tagsSame = calm.length >= realTags(before).length - WALKERS.size - 1 && calm.every((n) => { const was = realTags(before).find((y) => y.name === n), is = realTags(after).find((y) => y.name === n); return was && is && near(is.r[0], was.r[0], 1) && near(is.r[1], was.r[1], 1); });
+  check("tablet, normal size: one finger on the whole scene scrolls the window, and the scene itself stays", st1.dialogScrollTop > 20 && ev.log.some((e) => e.type === "pointercancel") && tagsSame && st1.buttons.find((x) => x.name === "Show whole scene")?.disabled === "true", { scrollTop: [0, st1.dialogScrollTop], types: ev.log.map((e) => e.type), names: await a.names(), tagsSame, atRest: calm.length, of: realTags(before).length, whole: st1.buttons.find((x) => x.name === "Show whole scene")?.disabled, tagsBefore: realTags(before).map((x) => [x.name, ...x.r.map((v) => Math.round(v))]), tagsAfter: realTags(after).map((x) => [x.name, ...x.r.map((v) => Math.round(v))]) });
   await a.still();
   // Zoomed in, the same finger moves the scene and the window stays.
   await page.evaluate(() => { document.querySelector('[data-slot="dialog-content"]').scrollTop = 0; });
@@ -564,13 +579,50 @@ if (which === "phone") {
   check("tablet, normal size: a pinch on the whole scene zooms the scene and not the page, and the scene then takes every touch", zoomed && pz.vv.scale === 1 && pz.touchAction.join() === "none,none", { zoomed, page: pz.vv, touchAction: pz.touchAction, scrollTop: stz.dialogScrollTop });
   const top0 = stz.dialogScrollTop;
   const fz0 = await a.fr();
+  const calmZ = (await resting(a, realTags(fz0))).map((x) => x.name);
   await drag(cdp, mz, { x: mz.x, y: mz.y - 120 }, { steps: 10 });
   await wait(300);
   const stz1 = await a.st();
   const fz1 = await a.fr();
-  const moved = realTags(fz1).map((x) => { const was = realTags(fz0).find((y) => y.name === x.name); return was ? x.r[1] - was.r[1] : null; }).filter((v) => v !== null);
+  const moved = realTags(fz1).filter((x) => calmZ.includes(x.name)).map((x) => { const was = realTags(fz0).find((y) => y.name === x.name); return was ? x.r[1] - was.r[1] : null; }).filter((v) => v !== null);
   check("tablet, normal size: once zoomed in, a drag on the scene moves the scene and never scrolls the window", stz1.dialogScrollTop === top0 && moved.length > 0 && moved.every((d) => near(d, -120, 2.5)), { scrollTop: [top0, stz1.dialogScrollTop], tagsMovedBy: moved.slice(0, 5) });
   await a.still();
+  // The slide back to the whole scene: until it has ended the touch is still the scene's (local review).
+  await page.evaluate(() => {
+    const box = document.querySelector('[data-slot="dialog-content"] [data-slot="pixel-scene"]');
+    const w = (window.__slide = { click: null, samples: [] });
+    document.addEventListener("click", () => {
+      if (w.click !== null) return;
+      w.click = performance.now();
+      const tick = () => { const t = performance.now() - w.click; w.samples.push([Math.round(t), getComputedStyle(box).touchAction]); if (t < 700) requestAnimationFrame(tick); };
+      tick();
+    }, true);
+  });
+  const whole = (await a.st()).buttons.find((x) => x.name === "Show whole scene");
+  await tap(cdp, { x: whole.box.x + whole.box.w / 2, y: whole.box.y + whole.box.h / 2 });
+  await wait(700);
+  const slide = await page.evaluate(() => window.__slide.samples);
+  const firstPanY = slide.find((x) => x[1] === "pan-y");
+  check("tablet, normal size: during the slide back to the whole scene the touch is still the scene's, and after it one finger scrolls again", slide.length > 3 && slide[0][1] === "none" && firstPanY && firstPanY[0] >= 180 && slide[slide.length - 1][1] === "pan-y", { samples: slide.length, first: slide[0], firstPanY, last: slide[slide.length - 1] });
+  // Two fingers that rest on the whole scene and tremble by half a pixel zoom nothing (local review).
+  const stw = await a.st();
+  const rest = { x: stw.box.x + stw.box.w * 0.5, y: stw.box.y + stw.box.h * 0.5 };
+  await send(cdp, "touchStart", [{ x: rest.x - 60, y: rest.y, id: 0 }]);
+  await wait(20);
+  await send(cdp, "touchStart", [{ x: rest.x - 60, y: rest.y, id: 0 }, { x: rest.x + 60, y: rest.y, id: 1 }]);
+  for (let i = 0; i < 12; i++) { await wait(20); await send(cdp, "touchMove", [{ x: rest.x - 60, y: rest.y, id: 0 }, { x: rest.x + 60 + (i % 2 ? -0.5 : 0.5), y: rest.y, id: 1 }]); }
+  await wait(100);
+  const str = await a.st();
+  const evr = await events(page);
+  // Then apart for good: the pinch itself is not held up.
+  for (let i = 1; i <= 10; i++) { await wait(16); await send(cdp, "touchMove", [{ x: rest.x - 60 - 6 * i, y: rest.y, id: 0 }, { x: rest.x + 60 + 6 * i, y: rest.y, id: 1 }]); }
+  await wait(60);
+  await send(cdp, "touchEnd", []);
+  await wait(400);
+  const stp = await a.st();
+  check("tablet, normal size: two fingers that rest and tremble on the whole scene zoom nothing, and a pinch from there still zooms", str.buttons.find((x) => x.name === "Show whole scene")?.disabled === "true" && near(str.canvas.h, stw.canvas.h, 0.5) && evr.log.filter((e) => e.type === "pointermove").length + Object.values(evr.moves).reduce((n, v) => n + v, 0) > 0 && stp.buttons.find((x) => x.name === "Show whole scene")?.disabled !== "true",
+    { canvasHeight: [stw.canvas.h, str.canvas.h, stp.canvas.h], wholeAfterRest: str.buttons.find((x) => x.name === "Show whole scene")?.disabled, movesSeen: evr.moves, afterPinch: stp.buttons.find((x) => x.name === "Show whole scene")?.disabled });
+  await a.wholeScene();
   out.errors = a.errors;
   await a.browser.close();
 } else if (which === "low") {

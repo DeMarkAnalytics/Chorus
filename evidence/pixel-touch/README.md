@@ -4,26 +4,28 @@ Not for merge. Scripts, raw results and pictures for the pull request of branch 
 
 The scripts drive a local production build with Playwright. They log in with the local default user, whose name and password they read from the worktree's `.env` when they run. Touch input is real multi-touch: Chromium's `Input.dispatchTouchEvent` with phone or tablet emulation, which goes through the browser's own gesture handling (`touch-action`, scrolling, page zoom, the click after a tap).
 
-Everything here was run against a production build of `6be64fa61` on 2026-12-28, except `results/earlier/`.
+The checks in the built app were run on 2026-12-28 against a production build of `464c1283c`, the head after the local review. Frame rates, time until sharp and memory were measured the same day on `6be64fa61`, before the review's fixes; `docs/pixel-view-budget.md` on the branch says what those change in the measured path. `results/earlier/` is older still.
 
 ## Checks in the built app
 
 | What | Result | Log |
 | --- | --- | --- |
-| Phone upright, 390 × 844, ratio 3, full size (Chromium, real touches) | 41 of 41 | `results/checks/checks-phone.log` |
-| Phone sideways, 844 × 390, ratio 3 | 36 of 36 | `results/checks/checks-sideways.log` |
-| Tablet, 820 × 1180, ratio 2, full size | 39 of 39 | `results/checks/checks-tabletFull.log` |
-| Tablet, normal size | 30 of 30 | `results/checks/checks-tabletNormal.log` |
+| Phone upright, 390 × 844, ratio 3, full size (Chromium, real touches) | 42 of 42 | `results/checks/checks-phone.log` |
+| Phone sideways, 844 × 390, ratio 3 | 37 of 37 | `results/checks/checks-sideways.log` |
+| Tablet, 820 × 1180, ratio 2, full size | 40 of 40 | `results/checks/checks-tabletFull.log` |
+| Tablet, normal size | 33 of 33 | `results/checks/checks-tabletNormal.log` |
 | A low window: the buttons hide when a bottom panel leaves less than 152 px | 7 of 7 | `results/checks/checks-low.log` |
 | WebKit 27.2 (Playwright): layout, `touch-action`, a tap on a name tag, the panel, a tap on Zoom in, no tooltip | 23 of 23 | `results/checks/webkit.log` |
 | The flat 2D view on a phone and a tablet | 8 of 8 | `results/checks/flat.log` |
-| The mouse build's checks (wheel, drags, keys, buttons, slides), Chromium, normal and full size | 114 of 114, 120 of 120 | `results/checks/mouse-chromium-*.log` |
-| The same in Firefox | 114 of 114, 120 of 120 | `results/checks/mouse-firefox-*.log` |
+| The mouse build's checks (wheel, drags, keys, buttons, slides), Chromium, normal and full size | 121 of 121, 127 of 127 | `results/checks/mouse-chromium-*.log` |
+| The same in Firefox | 121 of 121, 127 of 127 | `results/checks/mouse-firefox-*.log` |
 
 - **`scripts/checks.mjs`** covers the pinch and its limits, the point between the fingers, drags, taps on agents and name tags whole and zoomed, a pinch that starts above or below the room, interrupted gestures (a drag and a pinch that the browser cancels, and the touch after them), the details panel along the bottom and on the right, turning the device, the buttons, and that the page itself never zooms or scrolls.
-- **`scripts/mouse.mjs`** is the check script of the mouse build (`evidence/pixel-zoom-pan` on its own branch), unchanged but for one thing: the cursor is read from the scene box, which now takes the pointer, not from the canvas.
+- **`scripts/mouse.mjs`** is the check script of the mouse build (`evidence/pixel-zoom-pan` on its own branch), with two changes. The cursor is read from the scene box, which now takes the pointer, not from the canvas. And a section `press` is new: a mouse press on a zoom button that is released over an agent, and a press on the scene that is released over a button. In both the browser sends the click to the scene box, and nobody is selected.
+- **New in `scripts/checks.mjs` after the local review:** after a tap on a button the keyboard's focus still opens a tooltip; during the slide back to the whole scene `touch-action` stays `none` (first `pan-y` 180 ms or more after the click); two fingers that rest on the whole scene and tremble by half a pixel zoom nothing, and a pinch from there still zooms.
+- **Break checks:** `scripts/mutate-pixel-touch.py` breaks the code one way at a time and runs the five test files of this change. `results/break-checks.log` is its run at the head: 108 breaks, 107 caught by a failing test. The one that is left (the flat view counting a covered scene) changes nothing: the flat view has no scene.
 - **WebKit** here is Playwright's build on Linux, with a pointer of type `touch` from the script. It shows that the layout and `touch-action` are the same there. Real pinching in Safari is for the device test before the merge.
-- **A check that looked at a walking agent.** In one run of the phone checks, the agent picked for "after turning the device the agent is in view again" was walking, and had walked behind the panel 1.7 seconds after the scene had shown it. The scene shows a selected agent once and does not follow it, as in the mouse build. The check now picks an agent at rest (`resting` in `checks.mjs`). `scripts/turnrep.mjs` repeats that step and prints where the agent is at several times after the turn.
+- **Checks that looked at a walking agent.** The four agents that wait get up and walk on their own time, and the scene shows a selected agent once and does not follow it, as in the mouse build. In single runs a check that needs an agent or its name tag to stay where it is had picked one of them (after turning the device, and when comparing name tags before and after a touch). Those checks now leave the waiting agents out (`WALKERS` in `checks.mjs`) and pick an agent at rest (`resting`). `scripts/turnrep.mjs` repeats the turn alone and prints where the agent is at several times after it.
 
 ## Frame rates (PRD NFR-2)
 
@@ -37,7 +39,7 @@ Everything here was run against a production build of `6be64fa61` on 2026-12-28,
 
 - **The fingers** are pointer events of type `touch` sent from inside the page before each frame, so every frame has new places to draw. The browser's own handling of a touch is not in these figures.
 - **`results/fps-final.log` also holds a session that is not counted:** after the tablet at ratio 2, a first session of the tablet at ratio 3 was stopped after seven cases. At that time the script began a case after 10 minutes of waiting, whatever the load was; one walking run began at a load of 5.7, and one dragging run gave 14.2 FPS while other jobs raised the load to 35. The counted sessions at ratio 3 ran with a wait limit of almost two hours (`scripts/chain.sh`).
-- **`results/earlier/`** is the first session, on a build before two fixes for turning the device, which change no drawing: the phone complete (100%, 92%, 88%), the tablet at ratio 2 with two runs (85% for pinching) and a third run that was discarded four times at host loads of 25 to 75.
+- **`results/earlier/`** is the first session, on a build before two fixes for turning the device, which change no drawing: the phone complete (100%, 92%, 88%), the tablet at ratio 2 with two runs (85% and 84% for pinching) and a third run that was discarded four times at host loads of 25 to 75.
 
 ## Time until the room is sharp
 

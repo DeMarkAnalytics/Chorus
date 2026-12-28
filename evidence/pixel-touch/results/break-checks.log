@@ -1,0 +1,110 @@
+CAUGHT: G tap slop of 2 px -> 4 failing: counts from where the fingers are after a rebase, and drops what they ; moves the zoomed scene once it has moved 10 px, counted from where it ; selects the agent under it once, with the whole scene showing and zoom
+CAUGHT: G tap slop of 30 px -> 4 failing: calls a finger that has moved 10 px a drag, counted from where it went; ends a cancelled touch without a tap, and leaves the next touch workin; keep out of each other's way
+CAUGHT: G second finger keeps the tap -> 3 failing: calls two fingers a pinch, and nothing that follows a tap until all fi; goes on with the finger that is left, from where that finger is, witho; selects nobody after a drag or a pinch that starts or ends on an agent
+CAUGHT: G third finger keeps the tap -> 1 failing: takes a finger that goes down twice for one finger, and for no tap
+CAUGHT: G third finger counts -> 2 failing: captures each finger on the box and lets it go again; ignores a third finger, which ends the tap all the same
+CAUGHT: G cancel keeps the tap -> 2 failing: ends a cancelled touch without a tap, and leaves the next touch workin; leaves the scene where it is, selects nobody, and lets the next touch 
+CAUGHT: S a step that changes nothing is drawn -> 1 failing: one that moves on a whole scene with no room to move has nothing drawn
+CAUGHT: S every pan step counts as no change -> 16 failing: does not end up behind the buttons where a panel along the bottom has ; does not end up behind the buttons, which lie over the scene as well; ends a finger whose pointer the box loses, and takes its last word aft
+CAUGHT: S the browser may scroll during the slide back -> 1 failing: leaves a one-finger scroll to the browser only at normal size with the
+CAUGHT: S the end of a slide is never told -> 1 failing: leaves a one-finger scroll to the browser only at normal size with the
+CAUGHT: S the start of a slide is never told -> 1 failing: leaves a one-finger scroll to the browser only at normal size with the
+CAUGHT: B a tap without focus keeps the flag -> 1 failing: open the tooltip for the keyboard after a tap that moved no focus, and
+CAUGHT: B a finger taken away keeps the flag -> 1 failing: open the tooltip for the keyboard after a tap that moved no focus, and
+CAUGHT: G two fingers have no dead zone -> 7 failing: does not divide by a distance of zero: fingers on the same spot only m; moves with the point between the fingers only after PINCH_TURN_PX, eac; starts and turns round only after PINCH_TURN_PX, so fingers that tremb
+CAUGHT: G two fingers start at once and only turn late -> 4 failing: moves with the point between the fingers only after PINCH_TURN_PX, eac; starts and turns round only after PINCH_TURN_PX, so fingers that tremb; starts anew after the scene was moved by something else
+CAUGHT: G two fingers never go on by less than the turn distance -> 3 failing: keeps the point between the fingers between them, zooming in and out, ; moves with the point between the fingers only after PINCH_TURN_PX, eac; starts and turns round only after PINCH_TURN_PX, so fingers that tremb
+CAUGHT: G the way is never noted -> 3 failing: keeps the point between the fingers between them, zooming in and out, ; moves with the point between the fingers only after PINCH_TURN_PX, eac; starts and turns round only after PINCH_TURN_PX, so fingers that tremb
+CAUGHT: G the way outlives a rebase -> 1 failing: starts anew after the scene was moved by something else
+CAUGHT: G the distance of a pinch outlives a rebase -> 19 failing: asks for no sharper furniture while it only passes through a closer zo; counts from where the fingers are after a rebase, and drops what they ; follows the fingers as far as they got when one comes up before the ne
+CAUGHT: G the point between the fingers outlives a rebase -> 20 failing: counts from where the fingers are after a rebase, and drops what they ; does not divide by a distance of zero: fingers on the same spot only m; follows the fingers as far as they got when one comes up before the ne
+CAUGHT: G the point between the fingers follows every tremble -> 6 failing: does not divide by a distance of zero: fingers on the same spot only m; moves with the point between the fingers only after PINCH_TURN_PX, eac; starts and turns round only after PINCH_TURN_PX, so fingers that tremb
+CAUGHT: G the point between the fingers is followed sideways only -> 7 failing: keeps the point between the fingers between them, zooming in and out, ; moves the scene when both fingers move together; moves with the point between the fingers only after PINCH_TURN_PX, eac
+CAUGHT: G a pinch step that did nothing is still a step -> 5 failing: does not divide by a distance of zero: fingers on the same spot only m; ignores a third finger, which ends the tap all the same; moves with the point between the fingers only after PINCH_TURN_PX, eac
+CAUGHT: G pinch does not move with the fingers -> 18 failing: does not divide by a distance of zero: fingers on the same spot only m; goes on from where a key's zoom ends when the key is pressed during th; ignores a third finger
+CAUGHT: G pinch around where the fingers are now -> 15 failing: counts from where the fingers are after a rebase, and drops what they ; does not divide by a distance of zero: fingers on the same spot only m; ignores a third finger
+CAUGHT: S a mouse release over a button selects behind it -> 1 failing: selects nobody behind a zoom button when a mouse press on the scene is
+CAUGHT: G pinch factor upside down -> 23 failing: asks for no sharper furniture while it only passes through a closer zo; counts from where the fingers are after a rebase, and drops what they ; follows the fingers as far as they got when one comes up before the ne
+CAUGHT: G fingers on one spot divide by zero -> 1 failing: does not divide by a distance of zero: fingers on the same spot only m
+CAUGHT: G finger left of a pinch drags from the old spot -> 4 failing: ends a finger whose pointer the box loses, and takes its last word aft; follows the fingers as far as they got when one comes up before the ne; goes on as a drag with the finger that is left, without a jump
+CAUGHT: G finger left of a pinch is no new start -> 5 failing: ends a cancelled touch without a tap, and leaves the next touch workin; ends a finger whose pointer the box loses, and takes its last word aft; follows the fingers as far as they got when one comes up before the ne
+CAUGHT: G rebase keeps the old anchor -> 2 failing: counts from where the fingers are after a rebase, and drops what they ; is not undone by a key that moves the scene during the drag
+CAUGHT: G rebase leaves the start flag -> 1 failing: counts from where the fingers are after a rebase, and drops what they 
+CAUGHT: G rebase keeps the moves since the last step -> 2 failing: counts from where the fingers are after a rebase, and drops what they ; starts anew after the scene was moved by something else
+CAUGHT: G a move within the slop already drags -> 5 failing: calls one finger that stays within the slop a tap, and moves nothing; counts from where the fingers are after a rebase, and drops what they ; moves the zoomed scene once it has moved 10 px, counted from where it 
+CAUGHT: G drag counts from where the slop was crossed -> 18 failing: calls a finger that has moved 10 px a drag, counted from where it went; does not end up behind the buttons where a panel along the bottom has ; does not end up behind the buttons, which lie over the scene as well
+CAUGHT: G reset keeps the tap -> 1 failing: knows of no tap after a reset
+CAUGHT: S every move applied at once -> 2 failing: goes on from where a key's zoom ends when the key is pressed during th; keeps the zoom at both limits when the fingers move together along the
+CAUGHT: S no step in the frame loop -> 20 failing: asks for no sharper furniture while it only passes through a closer zo; ends a finger whose pointer the box loses, and takes its last word aft; goes on as a drag with the finger that is left, without a jump
+CAUGHT: S no step before a finger comes up -> 6 failing: does not end up behind the buttons where a panel along the bottom has ; does not end up behind the buttons, which lie over the scene as well; ends a finger whose pointer the box loses, and takes its last word aft
+CAUGHT: S no step before a finger goes down -> 1 failing: keeps what one finger did when the second goes down before the next fr
+CAUGHT: S stale fingers stay when a first finger arrives -> 1 failing: starts over with a first finger when fingers it never got back still c
+CAUGHT: S a finger does not stop a slide -> 1 failing: stops a slide where it is when it goes down, and drags from there
+CAUGHT: S no pointer capture for a finger -> 1 failing: captures each finger on the box and lets it go again
+CAUGHT: S capture not released when a finger comes up -> 1 failing: captures each finger on the box and lets it go again
+CAUGHT: S click after a drag or pinch selects -> 2 failing: leaves the scene where it is, selects nobody, and lets the next touch ; selects nobody after a drag or a pinch that starts or ends on an agent
+CAUGHT: S click after a tap is skipped -> 6 failing: does not suppress a later click when the drag's own click never came; is measured from the canvas, which lies lower than the box's top edge ; leaves a finger's tap on the scene alone while the mouse is pressed on
+CAUGHT: S a finger that was not counted skips the next click -> 1 failing: lets a mouse click on the scene select while a finger lifts from a but
+CAUGHT: S pointercancel counts as a finger up -> 1 failing: leaves the scene where it is, selects nobody, and lets the next touch 
+CAUGHT: S lost capture of a finger ignored -> 1 failing: ends a finger whose pointer the box loses, and takes its last word aft
+CAUGHT: S click selects while a finger is on the scene -> 2 failing: selects nobody after a drag or a pinch that starts or ends on an agent; selects nobody while another finger is still on the scene
+CAUGHT: S touch-action always none -> 1 failing: leaves a one-finger scroll to the browser only at normal size with the
+CAUGHT: S pan-y also at full size -> 2 failing: leaves a one-finger scroll to the browser only at normal size with the; takes every touch while a panel leaves the whole scene room to move
+CAUGHT: S pan-y also when zoomed in -> 2 failing: leaves a one-finger scroll to the browser only at normal size with the; takes every touch while a panel leaves the whole scene room to move
+CAUGHT: S pan-y also when the whole scene can move sideways -> 1 failing: takes every touch while a panel leaves the whole scene room to move
+CAUGHT: S pan-y also when the whole scene can move up and down -> 1 failing: takes every touch while a panel leaves the whole scene room to move
+CAUGHT: S no touch-action on the canvas -> 2 failing: leaves a one-finger scroll to the browser only at normal size with the; takes every touch while a panel leaves the whole scene room to move
+CAUGHT: S no touch-action on the box -> 2 failing: leaves a one-finger scroll to the browser only at normal size with the; takes every touch while a panel leaves the whole scene room to move
+CAUGHT: S buttons show where they do not fit -> 1 failing: are hidden while the panel leaves less than they need, and back when i
+CAUGHT: S a press on a button moves the scene -> 2 failing: selects nobody when a mouse press on a button is released over an agen; start no gesture and select nobody behind them
+CAUGHT: S a mouse press on a button released over an agent selects -> 1 failing: selects nobody when a mouse press on a button is released over an agen
+CAUGHT: S a finger on a button swallows the next scene click -> 1 failing: lets a mouse click on the scene select while a finger lifts from a but
+CAUGHT: S a pinch counts from the drawn state, so a key during it is cut short -> 1 failing: goes on from where a key's zoom ends when the key is pressed during th
+CAUGHT: S a click on a button selects behind it -> 1 failing: keep the keyboard's click to themselves, also when it comes with the p
+CAUGHT: S a mouse press drags while a finger is down -> 1 failing: keep out of each other's way
+CAUGHT: S a key during a drag is taken back by the finger -> 1 failing: is not undone by a key that moves the scene during the drag
+CAUGHT: S rebase without the new start state -> 1 failing: is not undone by a key that moves the scene during the drag
+CAUGHT: S revealed agent may be behind the buttons -> 2 failing: does not end up behind the buttons where a panel along the bottom has ; does not end up behind the buttons, which lie over the scene as well
+CAUGHT: S no second look after a turn -> 1 failing: looks once more after a turn, when the name tag sits elsewhere at the 
+CAUGHT: S a second look after every reveal, forever -> 1 failing: is looked at once: what moves the scene right after it is not taken ba
+CAUGHT: S a resize keeps the scale of the smallest scene -> 1 failing: stays as small as it gets when the device is turned, also when a panel
+CAUGHT: S hits measured from the box -> 1 failing: is measured from the canvas, which lies lower than the box's top edge 
+CAUGHT: S drag counts from the last frame, not its start -> 2 failing: goes on as a drag with the finger that is left, without a jump; stops at the scene's edge, and waits there until the finger is back
+CAUGHT: S drag start state not taken -> 14 failing: does not end up behind the buttons where a panel along the bottom has ; does not end up behind the buttons, which lie over the scene as well; ends a finger whose pointer the box loses, and takes its last word aft
+CAUGHT: S pinch does not move with the fingers -> 8 failing: goes on from where a key's zoom ends when the key is pressed during th; ignores a third finger; keeps what one finger did when the second goes down before the next fr
+CAUGHT: S a finger move slides -> 22 failing: asks for no sharper furniture while it only passes through a closer zo; ends a finger whose pointer the box loses, and takes its last word aft; follows the fingers as far as they got when one comes up before the ne
+CAUGHT: S large buttons not passed on -> 1 failing: are 44 px with a 20 px icon when asked for, and 32 px with a 16 px ico
+CAUGHT: S panel height not passed to the buttons -> 1 failing: sit 8 px from the bottom edge, and 8 px above a panel along the bottom
+CAUGHT: S reveal takes the small buttons column -> 2 failing: does not end up behind the buttons where a panel along the bottom has ; does not end up behind the buttons, which lie over the scene as well
+CAUGHT: S reveal takes the column without the panel -> 1 failing: does not end up behind the buttons where a panel along the bottom has 
+CAUGHT: B tooltip opens on a tap -> 2 failing: open no tooltip for a tap, and still open it for the keyboard and the ; open the tooltip for the keyboard after a tap that moved no focus, and
+CAUGHT: B tooltip stays off after a tap, also for the keyboard -> 1 failing: open the tooltip for the keyboard after a tap that moved no focus, and
+CAUGHT: B a mouse press counts as a finger -> 1 failing: open the tooltip for the keyboard after a tap that moved no focus, and
+CAUGHT: B large buttons are 32 px -> 1 failing: are 44 px with a 20 px icon when asked for, and 32 px with a 16 px ico
+CAUGHT: B large buttons keep the small icon -> 1 failing: are 44 px with a 20 px icon when asked for, and 32 px with a 16 px ico
+CAUGHT: B buttons do not move above the panel -> 1 failing: sit 8 px from the bottom edge, and 8 px above a panel along the bottom
+CAUGHT: B hidden only when the column itself does not fit -> 1 failing: are hidden while the panel leaves less than they need, and back when i
+CAUGHT: B hidden in a low box without a panel -> 1 failing: are hidden while the panel leaves less than they need, and back when i
+CAUGHT: B never hidden -> 1 failing: are hidden while the panel leaves less than they need, and back when i
+CAUGHT: B finger buttons of 40 px in the rule -> 1 failing: are hidden while the panel leaves less than they need, and back when i
+CAUGHT: B column measured from the box bottom, not the panel -> 2 failing: are hidden while the panel leaves less than they need, and back when i; does not end up behind the buttons where a panel along the bottom has 
+CAUGHT: V smallest scene keeps its scale in a new box -> 2 failing: keeps a scene that is as small as it gets that small when the box chan; stays as small as it gets when the device is turned, also when a panel
+CAUGHT: V every resize goes to the smallest scale -> 1 failing: keeps the scale of a zoomed scene when the box changes its size, and t
+CAUGHT: W panel height not measured -> 6 failing: asks again when the panel changes sides in a window that stays wider t; asks for the selected agent again when the device is turned, and not f; follows the panel's size when it changes, without asking for the agent
+CAUGHT: W panel width counted when along the bottom -> 6 failing: asks again when the panel changes sides in a window that stays wider t; asks for the selected agent again when the device is turned, and not f; follows the panel's size when it changes, without asking for the agent
+CAUGHT: W no look after a turn -> 3 failing: asks again on a tablet whose panel stays on the right when it is turne; asks again when the panel changes sides in a window that stays wider t; asks for the selected agent again when the device is turned, and not f
+CAUGHT: W a look at every measure -> 3 failing: asks for the selected agent again when the device is turned, and not f; does not ask again for a turn after the details were closed and opened; follows the panel's size when it changes, without asking for the agent
+CAUGHT: W a turn seen only by the panel side -> 1 failing: asks again on a tablet whose panel stays on the right when it is turne
+CAUGHT: W a turn seen only by the window shape -> 1 failing: asks again when the panel changes sides in a window that stays wider t
+CAUGHT: W a closed panel is remembered for the next turn -> 1 failing: does not ask when the view goes to full size with an agent selected, a
+CAUGHT: W a closed panel still covers -> 3 failing: does not ask when the view goes to full size with an agent selected, a; tells the scene how much it covers on the right at full size, and noth; tells the scene the panel's height when it lies along the bottom, as w
+CAUGHT: W large buttons only in a phone window -> 1 failing: are shown in a phone-size window and on a device without a mouse or tr
+CAUGHT: W large buttons only for a coarse pointer -> 1 failing: are shown in a phone-size window and on a device without a mouse or tr
+CAUGHT: W panel not measured again for a new selection -> 1 failing: measures the panel again for a selection that shows the same agent fir
+CAUGHT: W panel measured again at every refresh -> 1 failing: does not measure again for a refresh of the agents that keeps the sele
+CAUGHT: W selection reveals only with a mouse again -> 1 failing: is brought into view in a phone-size window and on a device without a 
+CAUGHT: W no buttons for a coarse pointer -> 1 failing: are shown in a phone-size window and on a device without a mouse or tr
+MISSED: W flat view counts a covered scene -> 0 failing: 
+CAUGHT: Z any coarse pointer counts -> 1 failing: are shown in a phone-size window and on a device without a mouse or tr
+MISSED: ['W flat view counts a covered scene']
+tree clean
