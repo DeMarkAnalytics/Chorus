@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Card } from "@/components/ui/card";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
+import { activityAction, activityEntity } from "@/lib/activity-text";
 import { formatRelativeTime } from "./utils";
 import {
   Lightbulb,
@@ -236,7 +237,7 @@ export function IdeaTrackerStats({ projectUuid, initialData }: IdeaTrackerStatsP
                     <div className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotColor}`} />
                     <div className="min-w-0 flex-1">
                       <p className="text-[13px] text-foreground">
-                        {activity.actorName} {activity.action}
+                        {activity.actorName} {tRoot(activityAction(activity.action).i18nKey)} {tRoot(activityEntity(activity.targetType).i18nKey)}
                       </p>
                       <span className="text-[11px] text-muted-foreground">
                         {formatRelativeTime(activity.createdAt, tRoot)}
