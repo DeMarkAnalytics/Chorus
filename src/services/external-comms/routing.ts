@@ -14,7 +14,8 @@ import { providerCompanyUuid, providerModule } from "./registry";
 import { defaultDmTarget, findTarget, type Target } from "./targets";
 
 const actorName = "External comms";
-export const DEPLOY_REMINDER = "Not a deploy approval. Use the designated deployment approval process.";
+/** For the agent that reads the comment. People get `deployNote`. */
+const DEPLOY_REMINDER = "Not a deploy approval. Use the designated deployment approval process.";
 type Db = ExtendedTransactionClient;
 type Agent = { uuid: string; name: string };
 
@@ -350,7 +351,6 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
       provider.permalink(message.channel, message.ts).catch(() => null),
       message.user && provider.userDisplayName?.(message.user).catch(() => undefined),
     ]);
-    let deploy = false;
     const deliveries: Array<{ uuid: string; publish: () => Promise<void> }> = [];
     for (const group of direct ? [direct] : thread?.groups ?? []) {
       const { target, agents } = group;
@@ -369,10 +369,8 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
       });
       if (!delivery) continue;
       deliveries.push(delivery);
-      deploy ||= target.isDeploy;
     }
     if (!deliveries.length) return { countAsActivity: false, feedback: failure };
-    const feedback = [pointer, deploy && DEPLOY_REMINDER].filter(Boolean).join("\n");
     return {
       // A fallback DM does not renew expired subscriptions on its old thread.
       countAsActivity: !thread?.expired,
@@ -382,7 +380,7 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
         ? { channel: message.channel, thread: message.ts } : undefined,
       commentUuids: deliveries.map(delivery => delivery.uuid),
       publish: async () => { await Promise.all(deliveries.map(delivery => delivery.publish())); },
-      feedback: feedback ? { thread: threaded ? message.thread ?? message.ts : undefined, text: withinLimit(provider, feedback) } : undefined,
+      feedback: pointer ? { thread: threaded ? message.thread ?? message.ts : undefined, text: withinLimit(provider, pointer) } : undefined,
     };
   };
 }

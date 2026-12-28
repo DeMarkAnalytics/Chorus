@@ -290,7 +290,10 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
 
   it("retries Slack feedback after a restart without recreating the comment", async () => {
     const { ts: thread } = await postRoot();
-    await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true } });
+    await db.externalUserNotice.create({ data: {
+      provider: "slack", companyUuid, userUuid: adminUuid, kind: "pending_summary", refKey: "test",
+      channel: groupChannel, ts: thread, nextAttemptAt: null,
+    } });
     send.mockClear();
     send.mockRejectedValueOnce(new Error("temporary Slack error"));
     await receive("Confirm", { channel: groupChannel, thread });
@@ -683,12 +686,25 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     await answer();
     await drainAdminRelays(provider, () => true);
     expect(destinations()).toEqual([{ channel }]);
-    expect(send.mock.calls[0][0].text).toMatch(/not a deploy approval/i);
+    expect(send.mock.calls[0][0].text).toContain("to approve a deploy, answer in Chorus");
     const root = await db.externalAdminThread.findFirstOrThrow({ where: { companyUuid } });
     expect(root.thread).not.toBe(root.questionTs);
     await answer();
     await drainAdminRelays(provider, () => true);
     expect(destinations()[1]).toEqual({ channel, thread: root.thread });
+    expect(send.mock.calls[1][0].text).not.toContain("approve a deploy");
+  });
+
+  it("reminds once per deploy conversation, also when a second agent answers in it", async () => {
+    await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true } });
+    await receive("Riker: ready?");
+    const [question] = await comments();
+    for (const author of [riker, bob]) {
+      await answer(author.uuid, question.uuid);
+      await drainAdminRelays(provider, () => true);
+    }
+    expect(new Set(destinations().map(destination => JSON.stringify(destination))).size).toBe(1);
+    expect(send.mock.calls.map(([request]) => request.text.includes("to approve a deploy"))).toEqual([true, false]);
   });
 
   it("routes named admin DMs and preserves information-only messages", async () => {
@@ -767,15 +783,31 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     expect(marker(replies[0].content)).toMatchObject({ adminMapped: true, approvalEligible: false });
   });
 
-  it("flags a deploy reply even for admin and sends only the policy reminder", async () => {
+  it("reminds in the first comment when the agent's own post started the deploy conversation", async () => {
+    await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true } });
+    const { messageId: thread } = await postExternal(provider, {
+      type: "agent", companyUuid, actorUuid: bob.uuid, agentName: bob.name, ownerUuid: adminUuid, roles: [], permissions: ["task:read"],
+    }, { channel }, "Ready to deploy?", { provider: "slack", entity: { type: "task", uuid: taskUuid }, channel, ts: null, permalink: null });
+    await receive("Approved", { thread });
+    send.mockClear();
+    for (let count = 0; count < 2; count++) {
+      await answer();
+      await drainAdminRelays(provider, () => true);
+    }
+    expect(destinations()).toEqual([{ channel, thread }, { channel, thread }]);
+    expect(send.mock.calls.map(([request]) => request.text.includes("to approve a deploy"))).toEqual([true, false]);
+  });
+
+  it("never lets a deploy reply approve, tells the agent so, and answers nothing", async () => {
     const { ts } = await postRoot();
     await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true } });
     send.mockClear();
     await receive("Approved", { channel: groupChannel, thread: ts });
     const [row] = await comments();
     expect(marker(row.content)).toMatchObject({ adminMapped: true, isDeploy: true, approvalEligible: false });
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith({ destination: { channel: groupChannel, thread: ts }, text: expect.stringMatching(/not a deploy approval/i) });
+    expect(row.content).toContain("\n\nNot a deploy approval. Use the designated deployment approval process.\n\n");
+    expect(await db.task.findUnique({ where: { uuid: taskUuid } })).toMatchObject({ status: "open", isDeploy: true });
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("posts one failure in the original Slack thread if the linked entity was deleted", async () => {

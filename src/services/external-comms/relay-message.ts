@@ -111,6 +111,11 @@ export function pendingSummaryMessage(
   ].join("\n"));
 }
 
+/** `service` is the name of the messaging service. */
+export function deployNote(service: string): string {
+  return "Note: to approve a deploy, answer in Chorus. A " + service + " reply doesn't count.";
+}
+
 export function noticeReplyFeedback(text: ProviderText): string {
   return "A reply here doesn't answer a request. " + pendingLink(text, "Answer on the Pending page") + " in Chorus.";
 }

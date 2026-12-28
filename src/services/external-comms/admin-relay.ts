@@ -3,17 +3,19 @@ import logger from "@/lib/logger";
 import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
+import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
 import { activeThread } from "./admin-thread";
 import { agentIconUrl } from "./agent-icon";
 import { writeExternalAudit } from "./audit";
 import { activeAdmins, defaultAdmin, linkedUser, workspaceProviders } from "./delivery";
 import { InboundQueue } from "./inbound";
-import { recordLaterParts } from "./message-parts";
+import { messageParts, recordLaterParts } from "./message-parts";
 import { externalEntityTypes, type ExternalAudit } from "./outbound";
 import { ExternalThreadUnavailable, ReplayRateLimited, findSent, wasRejected, type ExternalChannelProvider, type SentMessage } from "./provider";
-import { relayMessage } from "./relay-message";
-import { DEPLOY_REMINDER, configuredCompany } from "./routing";
-import { findTarget } from "./targets";
+import { providerModule } from "./registry";
+import { deployNote, relayMessage } from "./relay-message";
+import { configuredCompany } from "./routing";
+import { findTarget, type Target } from "./targets";
 
 const log = logger.child({ module: "external-admin-relay" });
 const LEASE_MS = 120_000;
@@ -68,6 +70,22 @@ async function threadFor(key: ReturnType<typeof threadKey>) {
   };
 }
 
+/** Whether this is the first comment that any agent sends to this conversation about an unfinished deploy. */
+async function needsDeployNote(job: ExternalAdminRelay, channel: string, thread: string | undefined, target: Target | null) {
+  if (!target?.isDeploy || FINISHED_TASK_STATUSES.includes(target.status ?? "")) return false;
+  if (!thread) return true;
+  // The admin, or an agent's own post without the note, may have started the thread.
+  const { provider, companyUuid, userUuid, entityType, entityUuid } = job;
+  return !await prisma.externalAdminRelay.findFirst({
+    where: {
+      provider, companyUuid, userUuid, entityType, entityUuid, channel,
+      thread: { in: await messageParts(prisma, { provider, channel, thread }) },
+      attemptedAt: { not: null }, nextAttemptAt: null,
+    },
+    select: { uuid: true },
+  });
+}
+
 async function finishRelay(
   lease: RelayLease,
   key: ReturnType<typeof threadKey>,
@@ -76,14 +94,14 @@ async function finishRelay(
   questionTs: string | null,
   externalUser: string,
 ) {
+  const root = thread ?? sent.ts;
   await prisma.$transaction(async tx => {
     const completed = await didUpdate(tx.externalAdminRelay.update({
-      where: lease, data: { nextAttemptAt: null }, select: { uuid: true },
+      where: lease, data: { nextAttemptAt: null, thread: root }, select: { uuid: true },
     }));
     if (!completed) return;
 
     await tx.externalPost.createMany({ data: { ...key, ts: sent.ts, thread }, skipDuplicates: true });
-    const root = thread ?? sent.ts;
     const where = { provider_channel_companyUuid_agentUuid_entityType_entityUuid: key };
     if (!thread) {
       // The question observed before the first send may have changed during send or recovery.
@@ -113,13 +131,13 @@ async function deliverAdminRelay(
 ) {
   const comment = job.companyUuid === companyUuid ? await authorizedComment(job) : undefined;
   if (!comment) {
-    await prisma.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: null } });
+    await prisma.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: null, thread: null } });
     return;
   }
   const { directMessageThreads, sendReceipts } = provider.capabilities;
   if (job.attemptedAt && !sendReceipts) {
     // The earlier send may have arrived, and nothing can tell.
-    await prisma.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: null } });
+    await prisma.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: null, thread: null } });
     log.warn({ provider: provider.id, relayUuid: job.uuid }, "A Chorus mention may not have arrived and is not sent again");
     return;
   }
@@ -148,7 +166,8 @@ async function deliverAdminRelay(
     if (!sent) {
       const target = await findTarget(prisma, entityType, entityUuid, job.companyUuid);
       const text = relayMessage(provider, {
-        agentName: agent.name, target, content, inThread: thread !== undefined, note: target?.isDeploy ? DEPLOY_REMINDER : undefined,
+        agentName: agent.name, target, content, inThread: thread !== undefined,
+        note: await needsDeployNote(job, channel, thread, target) ? deployNote(providerModule(provider.id).displayName) : undefined,
       });
       if (!current() || Date.now() + SEND_BUDGET_MS >= +lease.nextAttemptAt) return;
       if (!job.attemptedAt) {
