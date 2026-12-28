@@ -113,6 +113,7 @@ vi.mock("@/hooks/use-panel-url", async () => {
           const selectedId = url.get("panel");
           setPanel(selectedId ? { selectedId, selectedTab: url.get("tab") ?? "" } : null);
         };
+        read();
         window.addEventListener("popstate", read);
         return () => window.removeEventListener("popstate", read);
       }, []);
@@ -129,9 +130,18 @@ vi.mock("@/hooks/use-panel-url", async () => {
 vi.mock(
   "@/app/(dashboard)/projects/[uuid]/dashboard/panels/idea-detail-panel",
   () => ({
-  IdeaDetailPanel: ({ onClose }: { onClose: () => void }) => (
-    <button data-testid="close-idea-panel" onClick={onClose}>Close</button>
-  ),
+    IdeaDetailPanel: ({ ideaUuid, onClose, onNavigate }: {
+      ideaUuid: string;
+      onClose: () => void;
+      onNavigate: (id: string) => void;
+    }) => (
+      <>
+        <button data-testid="close-idea-panel" onClick={onClose}>Close</button>
+        <button type="button" onClick={() => onNavigate(ideaUuid === "idea-1" ? "idea-2" : "idea-1")}>
+          {ideaUuid === "idea-1" ? "Open child idea" : "Open parent idea"}
+        </button>
+      </>
+    ),
 }),
 );
 vi.mock(
@@ -486,7 +496,7 @@ describe("ResourceGraph — open by default and refit", () => {
     expect(view.queryByRole("button", { name: "graph.chain.showOnly" })).toBeNull();
   });
 
-  it("highlights the newly linked idea when the panel address changes", async () => {
+  it("keeps the newly linked idea selected after its panel closes", async () => {
     vi.stubGlobal("fetch", mockFetchSequence([{
       ...initial,
       nodes: [...initial.nodes, { uuid: "idea-2", type: "idea", title: "Second trail" }],
@@ -500,9 +510,57 @@ describe("ResourceGraph — open by default and refit", () => {
         history.replaceState(null, "", "?panel=idea-2&tab=elaboration");
         window.dispatchEvent(new PopStateEvent("popstate"));
       });
-      expect(view.getByTestId("force-canvas").getAttribute("data-selected-id")).toBe("idea-2");
+      fireEvent.click(view.getByTestId("close-idea-panel"));
+      const canvas = view.getByTestId("force-canvas");
+      expect(canvas.getAttribute("data-selected-id")).toBe("idea-2");
+      expect(view.getByTestId("graph-chain-bar").textContent).toContain("Second trail");
+
+      fireEvent.click(view.getByTestId("graph-background"));
+      expect(canvas.getAttribute("data-selected-id")).toBe("");
+      expect(view.queryByTestId("graph-chain-bar")).toBeNull();
     } finally {
       history.replaceState(null, "", previous);
+    }
+  });
+
+  it.each([
+    ["idea-1", "Open child idea", "idea-2", "Trail overlook"],
+    ["idea-2", "Open parent idea", "idea-1", "Idea one"],
+  ])("keeps the idea selected after navigating from %s and closing the panel", async (source, action, target, title) => {
+    vi.stubGlobal("fetch", mockFetchSequence([{
+      ...initial,
+      nodes: [...initial.nodes, { uuid: "idea-2", type: "idea", title: "Trail overlook", parentIdeaUuid: "idea-1" }],
+    }]));
+    const view = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
+    fireEvent.click(await view.findByTestId(`card-${source}`));
+    fireEvent.click(view.getByRole("button", { name: action }));
+    fireEvent.click(view.getByTestId("close-idea-panel"));
+    const canvas = view.getByTestId("force-canvas");
+    expect(canvas.getAttribute("data-selected-id")).toBe(target);
+    expect(view.getByTestId("graph-chain-bar").textContent).toContain(title);
+
+    fireEvent.click(view.getByTestId("graph-background"));
+    expect(canvas.getAttribute("data-selected-id")).toBe("");
+    expect(view.queryByTestId("graph-chain-bar")).toBeNull();
+  });
+
+  it.each(["task-1", "loose-brief"])("dims the graph while the %s panel data is pending", async (id) => {
+    if (id === "task-1") vi.mocked(getTaskAction).mockImplementationOnce(() => new Promise(() => {}));
+    const graphFetch = mockFetchSequence([initial]);
+    const documentFetch = vi.fn(() => new Promise(() => {}));
+    vi.stubGlobal("fetch", (url: string) =>
+      url === "/api/documents/loose-brief" ? documentFetch() : graphFetch(url));
+
+    const view = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
+    fireEvent.click(await view.findByTestId(`card-${id}`));
+
+    const canvas = view.getByTestId("force-canvas");
+    expect(canvas.getAttribute("data-selected-id")).toBe(id);
+    expect(canvas.getAttribute("data-dim-selection")).toBe("true");
+    if (id === "loose-brief") {
+      expect(documentFetch).toHaveBeenCalledOnce();
+    } else {
+      expect(getTaskAction).toHaveBeenCalledWith(id);
     }
   });
 

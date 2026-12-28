@@ -608,6 +608,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // sibling panel first so two non-URL panels are never live at once.
   const openTask = useCallback((taskUuid: string) => {
     setSelectedDoc(null);
+    setSelectedDocUuid(null);
     setSelectedTaskUuid(taskUuid);
   }, []);
 
@@ -743,12 +744,14 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   );
 
   // A proposal's panel is addressed by its source idea. Keep the actual
-  // clicked card selected after closing the panel, but honor a new deep link.
+  // clicked card when it matches the panel, or retain the idea from a new address.
   useEffect(() => {
     if (!urlPanelUuid) return;
-    setClickedNode((previous) => previous?.panelUuid === urlPanelUuid ? previous : null);
+    setClickedNode((previous) => previous?.panelUuid === urlPanelUuid
+      ? previous
+      : { id: urlPanelUuid, panelUuid: urlPanelUuid });
     setActionSource("selection");
-  }, [urlPanelUuid]);
+  }, [projectUuid, urlPanelUuid]);
 
   const clickedId = clickedNode?.id;
   const selectedNodeId = clickedId && fullChains?.byId.has(clickedId) ? clickedId : urlPanelUuid;
@@ -794,10 +797,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           onClose={closePanel}
-          onNavigate={(id) => {
-            setClickedNode(null);
-            openPanel(id);
-          }}
+          onNavigate={openPanel}
         />
       )}
       {selectedTaskUuid && selectedTask && (
@@ -886,7 +886,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
             fitBarRef={chainRoot ? chainBarRef : undefined}
             chainOf={chains?.chainOf}
             selectedId={selectedNodeId}
-            dimSelection={Boolean(urlPanelUuid || selectedTask || selectedDoc)}
+            dimSelection={Boolean(urlPanelUuid || selectedTaskUuid || selectedDocUuid)}
             onBackgroundClick={clearSelection}
             onNodeClick={handleNodeClick}
             matchIds={matchIds}
