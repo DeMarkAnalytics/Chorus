@@ -507,6 +507,15 @@ Chart 0.3.0 不再以 root 身份运行 Chorus。从旧版本升级到它之前�
 
 用 `helm history` 查找旧修订号。本示例首次升级前的安装修订号为 1。
 
+0.3.0 之前的 Chart 版本不符合 "restricted" 级别。在强制执行此级别的命名空间中，
+回滚到这样的版本后不会启动任何 Pod，因为命名空间会拒绝它们。回滚到这样的版本之前，请先移除标签：
+
+```sh
+kubectl label namespace "$NAMESPACE" pod-security.kubernetes.io/enforce-
+```
+
+然后回滚：
+
 ```sh
 helm rollback chorus 1 -n "$NAMESPACE" --wait --timeout 10m
 ```
@@ -514,13 +523,6 @@ helm rollback chorus 1 -n "$NAMESPACE" --wait --timeout 10m
 Helm 回滚会还原旧版 Kubernetes 配置。数据库和应用文件仍是当前状态。
 Chorus 启动时可能执行数据库迁移，Helm 无法撤销这些迁移。
 如果数据库已变更，或者旧版应用无法使用当前数据库，请在新命名空间中从备份恢复。
-
-0.3.0 之前的 Chart 版本不符合 "restricted" 级别。在强制执行此级别的命名空间中，
-回滚到这样的版本后不会启动任何 Pod，因为命名空间会拒绝它们。请先移除标签：
-
-```sh
-kubectl label namespace "$NAMESPACE" pod-security.kubernetes.io/enforce-
-```
 
 ## 备份与恢复
 

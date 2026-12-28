@@ -569,6 +569,16 @@ from an older version, read
 Use `helm history` to identify the earlier revision. For the first upgrade in
 this example, the original install is revision 1.
 
+Chart versions before 0.3.0 do not meet the "restricted" level. In a namespace
+that enforces it, a rollback to such a version starts no Pod, because the
+namespace refuses them. Before such a rollback, take the label off:
+
+```sh
+kubectl label namespace "$NAMESPACE" pod-security.kubernetes.io/enforce-
+```
+
+Then roll back:
+
 ```sh
 helm rollback chorus 1 -n "$NAMESPACE" --wait --timeout 10m
 ```
@@ -577,14 +587,6 @@ A Helm rollback restores the earlier Kubernetes configuration. It leaves
 the current database and app files in place. Chorus can migrate the database
 at startup, and Helm cannot undo those migrations. If the database changed
 or the older app cannot use it, recover with the backup in a new namespace.
-
-Chart versions before 0.3.0 do not meet the "restricted" level. In a namespace
-that enforces it, a rollback to such a version starts no Pod, because the
-namespace refuses them. Take the label off first:
-
-```sh
-kubectl label namespace "$NAMESPACE" pod-security.kubernetes.io/enforce-
-```
 
 ## Backup and restore
 
