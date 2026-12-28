@@ -131,13 +131,13 @@ async function deliverAdminRelay(
 ) {
   const comment = job.companyUuid === companyUuid ? await authorizedComment(job) : undefined;
   if (!comment) {
-    await prisma.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: null } });
+    await prisma.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: null, thread: null } });
     return;
   }
   const { directMessageThreads, sendReceipts } = provider.capabilities;
   if (job.attemptedAt && !sendReceipts) {
     // The earlier send may have arrived, and nothing can tell.
-    await prisma.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: null } });
+    await prisma.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: null, thread: null } });
     log.warn({ provider: provider.id, relayUuid: job.uuid }, "A Chorus mention may not have arrived and is not sent again");
     return;
   }

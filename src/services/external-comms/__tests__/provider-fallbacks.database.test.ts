@@ -460,6 +460,27 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
     expect(texts()[1]).toBe("<b>Bob</b>\n@Admin Two");
   });
 
+  it.each([
+    ["the platform has no receipts", async () => {}],
+    ["its comment is deleted", async () => {
+      capabilities.sendReceipts = true;
+      await db.comment.deleteMany({ where: { companyUuid, authorUuid: agentUuid, content: { contains: "First" } } });
+    }],
+  ])("repeats the deploy reminder when the first comment may not have arrived and %s", async (_case, change) => {
+    capabilities.directMessageThreads = true;
+    await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true } });
+    await receive("Ready?");
+    await mention("First");
+    send.mockRejectedValueOnce(new Error("connection reset"));
+    await drainRelays();
+    await change();
+    await makeDue();
+    await drainRelays();
+    await mention("Second");
+    await drainRelays();
+    expect(texts().map(text => [text.includes("First"), text.includes("to approve a deploy")])).toEqual([[true, true], [false, true]]);
+  });
+
   describe("text over the platform's limit", () => {
     const auth = (): AgentAuthContext => ({
       type: "agent", companyUuid, actorUuid: agentUuid, agentName: "Bob", ownerUuid: adminUuid, roles: [], permissions: [],
