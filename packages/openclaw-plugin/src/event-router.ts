@@ -379,7 +379,11 @@ export class ChorusEventRouter {
     if (!branch) return null;
     // A wake for an idea starts all its tasks and names no temporary branch.
     const oneTask = typeof delivery.taskBranch === "string" && delivery.taskBranch !== "";
-    const pullRequests = (Array.isArray(delivery.repositories) ? delivery.repositories : []).flatMap((entry) => {
+    const repositories = Array.isArray(delivery.repositories) ? delivery.repositories : [];
+    if (repositories.length > 0 && repositories.every((entry) => entry?.target === "own_pr")) {
+      return "The idea's pull requests have merged in every recorded repository. Use a PR of your own in those repositories.";
+    }
+    const pullRequests = repositories.flatMap((entry) => {
       const repository = codeText(entry?.repository);
       if (!repository) return [];
       if (entry.target === "own_pr") return [`\`${repository}\`: already merged, use a PR of your own there; the permission below does not cover it`];

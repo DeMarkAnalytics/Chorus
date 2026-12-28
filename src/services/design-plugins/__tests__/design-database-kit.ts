@@ -46,7 +46,7 @@ export async function startDatabase(onQuery?: () => void) {
  * has several connections, so two calls can wait on each other's locks. `applicationName` is what
  * `countLockWaits` looks for.
  */
-export async function startPostgresDatabase(databaseUrl: string, prefix: string, applicationName: string) {
+export async function startPostgresDatabase(databaseUrl: string, prefix: string, applicationName: string, onQuery?: () => void) {
   const name = `${prefix}_${randomUUID().replaceAll("-", "")}`;
   const admin = new pg.Client({ connectionString: databaseUrl });
   await admin.connect();
@@ -56,7 +56,9 @@ export async function startPostgresDatabase(databaseUrl: string, prefix: string,
   const pool = new pg.Pool({ connectionString: url.href, max: 6, application_name: applicationName });
   // DROP ... WITH (FORCE) can still find a connection that is closing.
   pool.on("error", () => {});
-  const db = new PrismaClient({ adapter: new PrismaPg(pool) });
+  const client = new PrismaClient({ adapter: new PrismaPg(pool), log: onQuery ? [{ emit: "event", level: "query" }] : [] });
+  if (onQuery) client.$on("query", onQuery);
+  const db: PrismaClient = client;
   const stop = async () => {
     await db.$disconnect();
     await pool.end();

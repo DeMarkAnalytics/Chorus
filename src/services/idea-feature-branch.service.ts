@@ -24,6 +24,27 @@ export interface IdeaFeatureBranch {
 type IdeaDb = Pick<typeof prisma, "idea">;
 type BranchDefault = Pick<IdeaFeatureBranch, "source" | "theme"> & { value: boolean };
 
+const ancestorFields = { uuid: true, title: true, parentUuid: true, isContainer: true, useFeatureBranch: true } as const;
+export const featureBranchPolicyFields = {
+  ...ancestorFields,
+  useFeatureBranchSetByType: true,
+  featureBranchAtStart: true,
+  project: { select: { featureBranchPerIdea: true } },
+} as const;
+
+type Ancestor = {
+  uuid: string;
+  title: string;
+  parentUuid: string | null;
+  isContainer: boolean;
+  useFeatureBranch: boolean | null;
+};
+type PolicyIdea = Ancestor & {
+  useFeatureBranchSetByType: string | null;
+  featureBranchAtStart: boolean | null;
+  project: { featureBranchPerIdea: boolean };
+};
+
 /** Whether an idea has its own feature branch, and why. Null when the idea does not exist. */
 export async function getIdeaFeatureBranch(
   companyUuid: string,
@@ -32,14 +53,47 @@ export async function getIdeaFeatureBranch(
 ): Promise<IdeaFeatureBranch | null> {
   const idea = await db.idea.findFirst({
     where: { uuid: ideaUuid, companyUuid },
-    select: {
-      uuid: true, parentUuid: true, isContainer: true,
-      useFeatureBranch: true, useFeatureBranchSetByType: true, featureBranchAtStart: true,
-      project: { select: { featureBranchPerIdea: true } },
-    },
+    select: featureBranchPolicyFields,
   });
   if (!idea) return null;
+  return (await resolveIdeaFeatureBranches(companyUuid, [idea], db)).get(ideaUuid)!;
+}
 
+/** Resolve inherited choices with one read per missing level of the ancestor graph. */
+export async function resolveIdeaFeatureBranches(
+  companyUuid: string, ideas: PolicyIdea[], db: IdeaDb,
+): Promise<Map<string, IdeaFeatureBranch>> {
+  const known = new Map<string, Ancestor | null>(ideas.map((idea) => [idea.uuid, idea]));
+  const defaults = new Map<string, BranchDefault>();
+  let pending = ideas.flatMap((idea) =>
+    idea.useFeatureBranch === null && (idea.featureBranchAtStart === null || idea.isContainer)
+      ? [{ idea, cursor: idea.parentUuid, seen: new Set([idea.uuid]) }]
+      : [],
+  );
+  while (pending.length) {
+    const missing = [...new Set(pending.flatMap(({ cursor }) => cursor && !known.has(cursor) ? [cursor] : []))];
+    if (missing.length) {
+      const rows = await db.idea.findMany({ where: { companyUuid, uuid: { in: missing } }, select: ancestorFields });
+      for (const uuid of missing) known.set(uuid, null);
+      for (const row of rows) known.set(row.uuid, row);
+    }
+    pending = pending.filter((walk) => {
+      const { idea, cursor, seen } = walk;
+      const ancestor = cursor && !seen.has(cursor) ? known.get(cursor) : null;
+      if (ancestor?.isContainer && ancestor.useFeatureBranch !== null) {
+        defaults.set(idea.uuid, { value: ancestor.useFeatureBranch, source: "theme", theme: { uuid: ancestor.uuid, title: ancestor.title } });
+        return false;
+      }
+      if (!ancestor) return false;
+      seen.add(ancestor.uuid);
+      walk.cursor = ancestor.parentUuid;
+      return true;
+    });
+  }
+  return new Map(ideas.map((idea) => [idea.uuid, featureBranchPolicy(idea, defaults.get(idea.uuid))]));
+}
+
+function featureBranchPolicy(idea: PolicyIdea, inherited: BranchDefault | undefined): IdeaFeatureBranch {
   const { useFeatureBranch: choice, featureBranchAtStart: atStart, isContainer } = idea;
   const own = { choice, setByType: idea.useFeatureBranchSetByType as IdeaFeatureBranch["setByType"], fixed: atStart !== null };
   if (atStart !== null && !isContainer) {
@@ -48,34 +102,10 @@ export async function getIdeaFeatureBranch(
 
   const { value, source, theme } = choice !== null
     ? { value: choice, source: "idea" as const, theme: null }
-    : await inheritedDefault(companyUuid, idea, idea.project.featureBranchPerIdea, db);
+    : inherited ?? { value: idea.project.featureBranchPerIdea, source: "project" as const, theme: null };
   return isContainer
     ? { enabled: atStart ?? false, childDefault: value, source, theme, ...own }
     : { enabled: value, childDefault: null, source, theme, ...own };
-}
-
-/** The nearest theme above the idea that has a choice, otherwise the project's default. */
-async function inheritedDefault(
-  companyUuid: string,
-  idea: { uuid: string; parentUuid: string | null },
-  projectDefault: boolean,
-  db: IdeaDb,
-): Promise<BranchDefault> {
-  const seen = new Set([idea.uuid]);
-  let cursor = idea.parentUuid;
-  while (cursor && !seen.has(cursor)) {
-    seen.add(cursor);
-    const ancestor: { uuid: string; title: string; parentUuid: string | null; isContainer: boolean; useFeatureBranch: boolean | null } | null =
-      await db.idea.findFirst({
-        where: { uuid: cursor, companyUuid },
-        select: { uuid: true, title: true, parentUuid: true, isContainer: true, useFeatureBranch: true },
-      });
-    if (ancestor?.isContainer && ancestor.useFeatureBranch !== null) {
-      return { value: ancestor.useFeatureBranch, source: "theme", theme: { uuid: ancestor.uuid, title: ancestor.title } };
-    }
-    cursor = ancestor?.parentUuid ?? null;
-  }
-  return { value: projectDefault, source: "project", theme: null };
 }
 
 // ===== Changing the choice =====

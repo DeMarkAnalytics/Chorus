@@ -3,12 +3,11 @@
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { parseSessionAnchor } from "@/lib/session-anchor";
-import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import { featureBranchNameFields, featureBranchNameOf } from "@/services/idea-branches/feature-branch-name";
 import { isFinished, shownStatus } from "@/services/idea-branches/shown-status";
 import { directIdeasOfTasks } from "@/services/idea-branches/direct-idea";
-import { getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
+import { featureBranchPolicyFields, resolveIdeaFeatureBranches } from "@/services/idea-feature-branch.service";
 
 // Type aliases, not interfaces: the value is stored as JSON in the wake context, which needs an index signature.
 export type RepositoryDelivery = {
@@ -41,14 +40,17 @@ const OWN_PR: Delivery = { mode: "own_pr" };
 /** Its own prefix: git cannot hold both `idea/x` and `idea/x/task`. */
 export const taskBranchName = (taskUuid: string): string => `chorus-task/${taskUuid}`;
 
-/** The idea's branch when its work goes there. `projectUuid`: the idea counts only in this project. */
-async function branchOfIdea(db: DeliveryDb, companyUuid: string, ideaUuid: string, projectUuid?: string): Promise<string | null> {
-  const idea = await db.idea.findFirst({
-    where: { uuid: ideaUuid, companyUuid, ...(projectUuid !== undefined && { projectUuid }) },
-    select: { uuid: true, title: true, ...featureBranchNameFields },
+async function branchesOfIdeas(db: DeliveryDb, companyUuid: string, ideaUuids: string[]) {
+  if (!ideaUuids.length) return new Map<string, { projectUuid: string; branch: string }>();
+  const ideas = await db.idea.findMany({
+    where: { uuid: { in: ideaUuids }, companyUuid },
+    select: { ...featureBranchPolicyFields, projectUuid: true, ...featureBranchNameFields },
   });
-  if (!idea) return null;
-  return featureBranchNameOf(idea, await getIdeaFeatureBranch(companyUuid, ideaUuid, db))?.name ?? null;
+  const policies = await resolveIdeaFeatureBranches(companyUuid, ideas, db);
+  return new Map(ideas.flatMap((idea) => {
+    const name = featureBranchNameOf(idea, policies.get(idea.uuid) ?? null);
+    return name ? [[idea.uuid, { projectUuid: idea.projectUuid, branch: name.name }] as const] : [];
+  }));
 }
 
 type IdeaBranchOfTask = { ideaUuid: string; branch: string; taskBranch: string };
@@ -65,8 +67,8 @@ export async function ideaBranchOfTask(companyUuid: string, taskUuid: string, db
   if (!task) return null;
   const ideaUuid = (await directIdeasOfTasks(db, companyUuid, [task])).get(task.uuid);
   if (!ideaUuid) return null;
-  const branch = await branchOfIdea(db, companyUuid, ideaUuid, task.projectUuid);
-  return branch === null ? null : { ideaUuid, branch, taskBranch: taskBranchName(taskUuid) };
+  const found = (await branchesOfIdeas(db, companyUuid, [ideaUuid])).get(ideaUuid);
+  return found?.projectUuid === task.projectUuid ? { ideaUuid, branch: found.branch, taskBranch: taskBranchName(taskUuid) } : null;
 }
 
 /**
@@ -80,29 +82,35 @@ export async function ideaBranchOfTask(companyUuid: string, taskUuid: string, db
  *
  * A pull request whose status is not known yet counts as open. The newest one wins among several of a kind.
  */
-async function repositoriesOf(db: DeliveryDb, companyUuid: string, ideaUuid: string, branch: string): Promise<RepositoryDelivery[]> {
+async function repositoriesOfIdeas(db: DeliveryDb, companyUuid: string, branches: Map<string, string>): Promise<Map<string, RepositoryDelivery[]>> {
+  const result = new Map<string, RepositoryDelivery[]>();
+  if (!branches.size) return result;
   const [repositories, connected] = await Promise.all([
     db.ideaRepository.findMany({
-      where: { companyUuid, ideaUuid },
+      where: { companyUuid, ideaUuid: { in: [...branches.keys()] } },
       orderBy: [{ createdAt: "asc" }, { uuid: "asc" }],
-      include: { branches: { where: { branch, prNumber: { not: null } }, orderBy: [{ createdAt: "desc" }, { uuid: "desc" }] } },
+      include: { branches: { where: { branch: { in: [...new Set(branches.values())] }, prNumber: { not: null } }, orderBy: [{ createdAt: "desc" }, { uuid: "desc" }] } },
     }),
     connectedGitHosts(companyUuid, db),
   ]);
-  return repositories.map((repository) => {
-    const pullRequests = repository.branches.map((row) => ({
+  for (const repository of repositories) {
+    const branch = branches.get(repository.ideaUuid);
+    const pullRequests = repository.branches.filter(row => row.branch === branch).map((row) => ({
       url: row.prUrl, status: shownStatus(row, { connected: connected.has(repository.hostId) }).status,
     }));
     const open = pullRequests.find((pullRequest) => !isFinished(pullRequest));
     const merged = pullRequests.find(({ status }) => status === "merged");
     const used = open ?? merged;
-    return {
+    const list = result.get(repository.ideaUuid) ?? [];
+    list.push({
       repository: repository.repo,
       target: !open && merged ? "own_pr" : "idea_branch",
       pullRequestUrl: used?.url ?? null,
       status: used?.status ?? null,
-    };
-  });
+    });
+    result.set(repository.ideaUuid, list);
+  }
+  return result;
 }
 
 /** Where the work of a task goes. A task that does not exist gets `own_pr`: the caller has checked access to the task. */
@@ -110,14 +118,15 @@ export async function getTaskDelivery(companyUuid: string, taskUuid: string, db:
   const found = await ideaBranchOfTask(companyUuid, taskUuid, db);
   if (!found) return OWN_PR;
   const { ideaUuid, branch, taskBranch } = found;
-  return { mode: "idea_branch", branch, taskBranch, repositories: await repositoriesOf(db, companyUuid, ideaUuid, branch) };
+  return { mode: "idea_branch", branch, taskBranch, repositories: (await repositoriesOfIdeas(db, companyUuid, new Map([[ideaUuid, branch]]))).get(ideaUuid) ?? [] };
 }
 
 /** Where the work of an idea's tasks goes, for a wake that starts the whole idea. It names no temporary branch. */
 export async function getIdeaDelivery(companyUuid: string, ideaUuid: string, db: DeliveryDb = prisma): Promise<Delivery> {
-  const branch = await branchOfIdea(db, companyUuid, ideaUuid);
-  if (branch === null) return OWN_PR;
-  return { mode: "idea_branch", branch, taskBranch: null, repositories: await repositoriesOf(db, companyUuid, ideaUuid, branch) };
+  const found = (await branchesOfIdeas(db, companyUuid, [ideaUuid])).get(ideaUuid);
+  if (!found) return OWN_PR;
+  const { branch } = found;
+  return { mode: "idea_branch", branch, taskBranch: null, repositories: (await repositoriesOfIdeas(db, companyUuid, new Map([[ideaUuid, branch]]))).get(ideaUuid) ?? [] };
 }
 
 // ===== Wakes =====
@@ -125,7 +134,7 @@ export async function getIdeaDelivery(companyUuid: string, ideaUuid: string, db:
 /** The wakes on an idea that start its tasks. Every other wake on an idea is about planning, not about delivering. */
 const IDEA_DELIVERY_ACTIONS = new Set(["start_development", "yolo_requested"]);
 /** No work is left to deliver for these. */
-const FINISHED_TASK_STATUSES = new Set(["done", "closed"]);
+const FINISHED_TASK_STATUSES = ["done", "closed"];
 
 export interface WakeRef {
   /** The caller's own key for this wake; the result is keyed by it. */
@@ -137,15 +146,16 @@ export interface WakeRef {
   sessionId?: string | null;
 }
 
-type Assignee = { uuid: string; assigneeType: string | null; assigneeUuid: string | null };
+type Assignee = { assigneeType: string | null; assigneeUuid: string | null };
 
-/** The UUIDs of these tasks or ideas that are assigned to this agent, or to one of its instances. */
-async function assignedTo(companyUuid: string, agentUuid: string, rows: Assignee[]): Promise<Set<string>> {
-  const owned = new Set<string>();
-  for (const row of rows) {
-    if (await resolveAssigneeAgentUuid(companyUuid, row.assigneeType, row.assigneeUuid) === agentUuid) owned.add(row.uuid);
-  }
-  return owned;
+async function assignmentFilter(companyUuid: string, agentUuid: string, rows: Assignee[]) {
+  const instanceUuids = [...new Set(rows.flatMap(row => row.assigneeType === "agent_instance" && row.assigneeUuid ? [row.assigneeUuid] : []))];
+  const instances = instanceUuids.length ? await prisma.agentInstance.findMany({
+    where: { companyUuid, agentUuid, uuid: { in: instanceUuids } }, select: { uuid: true },
+  }) : [];
+  const owned = new Set(instances.map(({ uuid }) => uuid));
+  return ({ assigneeType, assigneeUuid }: Assignee) =>
+    assigneeType === "agent" ? assigneeUuid === agentUuid : assigneeType === "agent_instance" && assigneeUuid !== null && owned.has(assigneeUuid);
 }
 
 /**
@@ -164,27 +174,42 @@ export async function wakeDeliveries(companyUuid: string, agentUuid: string, wak
   if (!taskUuids.length && !ideaUuids.length) return result;
 
   const deliveries = new Map<string, IdeaBranchDelivery>();
-  const add = async (entityType: "task" | "idea", entityUuid: string) => {
-    try {
-      const delivery = entityType === "task" ? await getTaskDelivery(companyUuid, entityUuid) : await getIdeaDelivery(companyUuid, entityUuid);
-      if (delivery.mode === "idea_branch") deliveries.set(`${entityType}:${entityUuid}`, delivery);
-    } catch (err) {
-      logger.warn({ err, companyUuid, agentUuid, entityType, entityUuid }, "Could not work out where the work goes; the wake is sent without delivery");
-    }
-  };
   try {
     const select = { uuid: true, assigneeType: true, assigneeUuid: true } as const;
     const [tasks, ideas] = await Promise.all([
-      taskUuids.length
-        ? prisma.task.findMany({ where: { companyUuid, uuid: { in: taskUuids } }, select: { ...select, status: true } })
-        : [],
+      taskUuids.length ? prisma.task.findMany({
+        where: { companyUuid, uuid: { in: taskUuids }, status: { notIn: FINISHED_TASK_STATUSES } },
+        select: { ...select, ideaUuid: true, proposalUuid: true, projectUuid: true },
+      }) : [],
       ideaUuids.length ? prisma.idea.findMany({ where: { companyUuid, uuid: { in: ideaUuids } }, select }) : [],
     ]);
-    const unfinished = tasks.filter((task) => !FINISHED_TASK_STATUSES.has(task.status));
-    for (const uuid of await assignedTo(companyUuid, agentUuid, unfinished)) await add("task", uuid);
-    for (const uuid of await assignedTo(companyUuid, agentUuid, ideas)) await add("idea", uuid);
+    const isAssigned = await assignmentFilter(companyUuid, agentUuid, [...tasks, ...ideas]);
+    const assignedTasks = tasks.filter(isAssigned);
+    const assignedIdeas = ideas.filter(isAssigned);
+    const directIdeas = await directIdeasOfTasks(prisma, companyUuid, assignedTasks);
+    const candidateUuids = [...new Set([...assignedIdeas.map(({ uuid }) => uuid), ...[...directIdeas.values()].filter(uuid => uuid !== null)])];
+    const branches = await branchesOfIdeas(prisma, companyUuid, candidateUuids);
+    const destinations = new Map<string, { ideaUuid: string; branch: string; taskBranch: string | null }>();
+    for (const { uuid } of assignedIdeas) {
+      const found = branches.get(uuid);
+      if (found) destinations.set(`idea:${uuid}`, { ideaUuid: uuid, branch: found.branch, taskBranch: null });
+    }
+    for (const task of assignedTasks) {
+      const ideaUuid = directIdeas.get(task.uuid);
+      if (!ideaUuid) continue;
+      const found = branches.get(ideaUuid);
+      if (found?.projectUuid === task.projectUuid) {
+        destinations.set(`task:${task.uuid}`, { ideaUuid, branch: found.branch, taskBranch: taskBranchName(task.uuid) });
+      }
+    }
+    const repositories = await repositoriesOfIdeas(prisma, companyUuid,
+      new Map([...destinations.values()].map(({ ideaUuid, branch }) => [ideaUuid, branch])),
+    );
+    for (const [key, { ideaUuid, branch, taskBranch }] of destinations) {
+      deliveries.set(key, { mode: "idea_branch", branch, taskBranch, repositories: repositories.get(ideaUuid) ?? [] });
+    }
   } catch (err) {
-    logger.warn({ err, companyUuid, agentUuid }, "Could not read who has the work; the wake is sent without delivery");
+    logger.warn({ err, companyUuid, agentUuid }, "Could not work out where the work goes; the wake is sent without delivery");
   }
 
   for (const wake of asked) {
@@ -201,18 +226,17 @@ export async function wakeDelivery(companyUuid: string, agentUuid: string, wake:
 }
 
 /**
- * `wakeDeliveries` for stored notifications of one agent, by notification UUID. A notification does not say which session its wake started in,
- * so a review request is found through the turn it queued. Only a mention can be one.
+ * Delivery for stored notifications, keyed by UUID. Older review mentions can also be recognized by their queued turn.
  */
 export async function notificationDeliveries(
   companyUuid: string,
   agentUuid: string,
-  notifications: Array<{ uuid: string; action: string; entityType: string; entityUuid: string }>,
+  notifications: Array<{ uuid: string; action: string; entityType: string; entityUuid: string; isReviewRequest?: boolean }>,
   isWake: (action: string) => boolean,
 ): Promise<Map<string, IdeaBranchDelivery>> {
   try {
-    const wakes = notifications.filter(({ action, entityType }) =>
-      isWake(action) && (entityType === "task" || (entityType === "idea" && IDEA_DELIVERY_ACTIONS.has(action))));
+    const wakes = notifications.filter(({ action, entityType, isReviewRequest }) =>
+      !isReviewRequest && isWake(action) && (entityType === "task" || (entityType === "idea" && IDEA_DELIVERY_ACTIONS.has(action))));
     if (!wakes.length) return new Map();
     const mentions = wakes.filter(({ action }) => action === "mentioned").map(({ uuid }) => uuid);
     const turns = mentions.length ? await prisma.daemonSessionTurn.findMany({

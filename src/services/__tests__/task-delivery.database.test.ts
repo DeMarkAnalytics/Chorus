@@ -11,7 +11,7 @@ const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitPresence
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus, controlEventName: (id: string) => `control:${id}` }));
 
 import logger from "@/lib/logger";
-import * as uuidResolver from "@/lib/uuid-resolver";
+import { buildCheckinResponse } from "@/services/checkin.service";
 import { formatSessionAnchor } from "@/lib/session-anchor";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { createWakeContext, parseWakeContext } from "@/services/daemon-wake-context";
@@ -27,7 +27,7 @@ import { createWorld, mcpTools, startDatabase, startPostgresDatabase, type World
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
 const backends = [
   { name: "PGlite", start: startDatabase },
-  ...(databaseUrl ? [{ name: "PostgreSQL", start: () => startPostgresDatabase(databaseUrl, "task_delivery", "task-delivery") }] : []),
+  ...(databaseUrl ? [{ name: "PostgreSQL", start: (onQuery: () => void) => startPostgresDatabase(databaseUrl, "task_delivery", "task-delivery", onQuery) }] : []),
 ];
 
 const WEB = "acme/web";
@@ -38,6 +38,7 @@ const HANDOFF_AS_BEFORE = "Look for an existing branch or PR before you start, t
 
 describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }, ({ start }) => {
   let db: PrismaClient;
+  let queries = 0;
   let backend: ReturnType<typeof start> | undefined;
   let w: World;
   /** An idea that uses one feature branch, by its own choice. */
@@ -49,7 +50,7 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
   let riker: AgentAuthContext;
 
   beforeAll(async () => {
-    backend = start();
+    backend = start(() => { queries++; });
     ({ db } = await backend);
     state.db = db;
   }, 60_000);
@@ -370,17 +371,74 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
       const sent = await wake(homer, "task_assigned", task());
       expectNoDelivery(sent);
       expect(warn).toHaveBeenCalledWith(
-        expect.objectContaining({ err: failure, entityType: "task", entityUuid: taskUuid, agentUuid: homer.actorUuid }),
+        expect.objectContaining({ err: failure, agentUuid: homer.actorUuid }),
         expect.stringContaining("the wake is sent without delivery"),
       );
     });
 
-    it("is still sent without delivery when the owner of the task can't be read", async () => {
-      const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
-      const failure = new Error("the database is away");
-      vi.spyOn(uuidResolver, "resolveAssigneeAgentUuid").mockRejectedValue(failure);
-      expectNoDelivery(await wake(homer, "task_assigned", task()));
-      expect(warn).toHaveBeenCalledWith(expect.objectContaining({ err: failure, agentUuid: homer.actorUuid }), expect.stringContaining("the wake is sent without delivery"));
+    it("lists an offline review notification without delivery even when its recipient owns the task", async () => {
+      const offline = await w.newAgent("Offline", ["developer_agent"]);
+      await db.task.update({ where: { uuid: taskUuid }, data: ownedBy(offline) });
+      const params = {
+        companyUuid: w.companyUuid, projectUuid: w.projectUuid, projectName: "project",
+        recipientType: "agent", recipientUuid: offline.actorUuid, entityType: "task", entityUuid: taskUuid,
+        entityTitle: "Title", action: "mentioned", message: "Message",
+        actorType: "user", actorUuid: w.person.actorUuid, actorName: "person",
+      };
+      const review = await notifications.createReturningTurn({ ...params, sessionAnchorHint: formatSessionAnchor("review", "task", taskUuid) });
+      const mention = await notifications.createReturningTurn(params);
+      expect(review.turn).toBeNull();
+      expect(mention.turn).toBeNull();
+      const listed = await notifications.list({ companyUuid: w.companyUuid, recipientType: "agent", recipientUuid: offline.actorUuid });
+      expect(listed.notifications.find(({ uuid }) => uuid === review.notification.uuid)).not.toHaveProperty("delivery");
+      expect(listed.notifications.find(({ uuid }) => uuid === mention.notification.uuid)?.delivery).toEqual(await delivery());
+    });
+
+    it("uses the same number of queries to list one or ten deliveries through proposals and inherited settings", async () => {
+      const theme = await newIdea("Theme", true, { isContainer: true });
+      const instanceUuid = await online(homer, "/batch");
+      const rows = [];
+      for (let n = 0; n < 10; n++) {
+        const child = await newIdea(`Child ${n}`, null, { parentUuid: theme });
+        const childBranch = suggestBranchName(child, `Child ${n}`);
+        const proposalUuid = await w.newProposal([child]);
+        const uuid = await newTask({ proposalUuid, ...ownedBy(homer), assigneeType: "agent_instance", assigneeUuid: instanceUuid });
+        await record({ branch: childBranch, pullRequestUrl: PR(n + 10), status: "open" }, { taskUuid: uuid });
+        rows.push({
+          uuid,
+          expected: { mode: "idea_branch", branch: childBranch, taskBranch: taskBranchName(uuid),
+            repositories: [{ repository: WEB, target: "idea_branch", pullRequestUrl: PR(n + 10), status: "open" }] },
+        });
+        await db.notification.create({ data: {
+          companyUuid: w.companyUuid, projectUuid: w.projectUuid, projectName: "project",
+          recipientType: "agent", recipientUuid: homer.actorUuid, entityType: "task", entityUuid: uuid,
+          entityTitle: "Title", action: "task_assigned", message: "Message",
+          actorType: "user", actorUuid: w.person.actorUuid, actorName: "person",
+          createdAt: new Date(2026, 0, 1, 0, 0, n),
+        } });
+      }
+      const list = (take: number, includeDelivery: boolean) =>
+        notifications.list({ companyUuid: w.companyUuid, recipientType: "agent", recipientUuid: homer.actorUuid, take, includeDelivery });
+      const deliveryQueries = async (take: number) => {
+        queries = 0;
+        const { notifications: listed } = await list(take, true);
+        const withDelivery = queries;
+        queries = 0;
+        await list(take, false);
+        expect(listed.map(({ delivery }) => delivery)).toEqual(rows.toReversed().slice(0, take).map(({ expected }) => expected));
+        return withDelivery - queries;
+      };
+      const single = await deliveryQueries(1);
+      expect(single).toBeGreaterThan(0);
+      expect(await deliveryQueries(10)).toBe(single);
+    });
+
+    it("reads unread notifications at checkin without looking up delivery", async () => {
+      await wake(homer, "task_assigned", task());
+      const connected = vi.spyOn(gitHostConnections, "connectedGitHosts");
+      const checked = await buildCheckinResponse(homer);
+      expect(checked.notifications.recent).toEqual(expect.arrayContaining([expect.objectContaining({ action: "task_assigned" })]));
+      expect(connected).not.toHaveBeenCalled();
     });
 
     it("lists the notifications without delivery when it can't be worked out for them", async () => {

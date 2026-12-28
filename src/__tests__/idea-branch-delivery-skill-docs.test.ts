@@ -58,7 +58,12 @@ const rules = [
   'chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>" })',
   // The list of worktrees is the first command of the block, before the three that read the task's branch and the mark.
   'git worktree list\ngit rev-parse --verify --quiet "refs/heads/$TASK_BRANCH"',
-  "**`git worktree list` shows `[$TASK_BRANCH]` at a worktree that is not yours.** Another session on this machine started the task: stop and read the task.",
+  "If a listed folder was deleted, run `git worktree prune` and list again.",
+  "Another worktree shows `[$TASK_BRANCH]` or is detached for this task in step 6.",
+  'git -C "$OTHER" rev-parse --verify --quiet "refs/worktree/chorus-merging/$TASK"',
+  'git update-ref "refs/worktree/chorus-merging/$TASK" HEAD',
+  'git update-ref -d "refs/worktree/chorus-merging/$TASK"',
+  "write a `'` inside any value, including `BASE`, as `'\\''`",
   "When there was no conflict to fix, as it can be when the idea's assigned agent merges before the final review, git finishes the merge by itself: leave out `git commit`.",
   "Always start from the idea's branch, never from the base branch.",
   "If git refuses the push, another agent has taken over the task: stop, keep your commits, and read the task.",

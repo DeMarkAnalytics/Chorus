@@ -1,3 +1,4 @@
+import { parseSessionAnchor } from "@/lib/session-anchor";
 // src/services/notification.service.ts
 // Notification Service Layer — creation, querying, marking as read, preference management
 // All operations scoped by companyUuid for multi-tenancy
@@ -85,6 +86,7 @@ export interface NotificationCreateParams {
 }
 
 export interface NotificationListParams {
+  includeDelivery?: boolean;
   auth?: AuthContext;
   companyUuid: string;
   recipientType: string;
@@ -525,6 +527,7 @@ function notificationData(params: NotificationCreateParams) {
     actorUuid: params.actorUuid,
     actorName: params.actorName,
     instructionText: params.instructionText ?? null,
+    ...(params.sessionAnchorHint && parseSessionAnchor(params.sessionAnchorHint).kind === "review" ? { isReviewRequest: true } : {}),
     ...(params.approvalRequestUuid ? { approvalRequestUuid: params.approvalRequestUuid } : {}),
   };
 }
@@ -991,7 +994,7 @@ export async function list(
   const [formatted, stillPending, deliveries] = await Promise.all([
     formatNotifications(rawNotifications),
     resolveStillPending(companyUuid, rawNotifications),
-    recipientType === "agent"
+    recipientType === "agent" && params.includeDelivery !== false
       ? notificationDeliveries(companyUuid, recipientUuid, rawNotifications, (action) => triggerForAction(action) !== null)
       : new Map<string, IdeaBranchDelivery>(),
   ]);
