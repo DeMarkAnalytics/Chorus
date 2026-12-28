@@ -232,6 +232,51 @@ then
 fi
 echo 'PASS Redis startup check has the resources and certificates of Chorus'
 
+check_security() {
+  local label=$1 expected=()
+  shift
+  while [[ $1 != -- ]]; do
+    expected+=("$1")
+    shift
+  done
+  shift
+  if ! "$helm" template chorus "$chart" "$@" >"$tmp/rendered.yaml" 2>"$tmp/helm.log" ||
+      ! python3 -B "$test_dir/security_settings.py" "$tmp/rendered.yaml" "${expected[@]}" 2>>"$tmp/helm.log"; then
+    echo "FAIL security settings: $label"
+    print_diagnostics "$tmp/helm.log"
+    exit 1
+  fi
+  echo "PASS security settings: $label"
+}
+# Part=user:group:storage group policy:root file system, or "off". "-" means that the cluster assigns the number.
+chorus=chorus=1000:1000:Always:ro
+postgresql=postgresql=70:70:OnRootMismatch:ro
+redis=redis=999:1000:OnRootMismatch:ro
+check_security 'default, with auto for the Alpine postgres image' "$chorus" "$postgresql" --
+check_security 'auto for the Debian postgres image' "$chorus" postgresql=999:999:OnRootMismatch:ro -- \
+  -f "$test_dir/values/debian-postgres.yaml"
+check_security 'Redis and its startup check' "$chorus" "$postgresql" "$redis" -- --set redis.enabled=true
+check_security 'protection off for every part' chorus=off postgresql=off redis=off -- \
+  -f "$test_dir/values/protection-off.yaml" --set redis.enabled=true
+check_security 'protection off for Chorus only' chorus=off "$postgresql" "$redis" -- \
+  --set redis.enabled=true,nonRoot.enabled=false
+check_security 'protection off for PostgreSQL only' "$chorus" postgresql=off "$redis" -- \
+  --set redis.enabled=true,postgresql.nonRoot.enabled=false
+check_security 'protection off for Redis only' "$chorus" "$postgresql" redis=off -- \
+  --set redis.enabled=true,redis.nonRoot.enabled=false
+check_security 'writable file system for Chorus only' chorus=1000:1000:Always:rw "$postgresql" "$redis" -- \
+  --set redis.enabled=true,nonRoot.readOnlyFilesystem=false
+check_security 'writable file system for PostgreSQL only' "$chorus" postgresql=70:70:OnRootMismatch:rw "$redis" -- \
+  --set redis.enabled=true,postgresql.nonRoot.readOnlyFilesystem=false
+check_security 'writable file system for Redis only' "$chorus" "$postgresql" redis=999:1000:OnRootMismatch:rw -- \
+  --set redis.enabled=true,redis.nonRoot.readOnlyFilesystem=false
+check_security 'own numbers from a file, one above 1,000,000' chorus=1000660000:1000670000:Always:ro \
+  postgresql=12345:12346:OnRootMismatch:ro redis=2000:0:OnRootMismatch:ro -- -f "$test_dir/values/own-numbers.yaml"
+check_security 'own numbers from the command line' chorus=1000660000:1000670000:Always:ro "$postgresql" -- \
+  --set nonRoot.user=1000660000 --set-string nonRoot.group=1000670000
+check_security 'numbers left to the cluster, written both ways' chorus=-:-:Always:ro \
+  postgresql=-:-:OnRootMismatch:ro redis=-:-:OnRootMismatch:ro -- -f "$test_dir/values/empty-numbers.yaml"
+
 render longest-release "$long_release"
 render longest-release-with-suffix "otherx${long_release:6}"
 render longest-release-existing-secret "$long_release" \
@@ -250,7 +295,35 @@ reject 'extraEnv cannot redefine SSL_CERT_FILE' chorus \
   --set 'caCertificates.existingSecret=ca,extraEnv[0].name=SSL_CERT_FILE'
 reject 'extraEnv cannot redefine FEATURE_FLAG' chorus \
   --set 'extraEnv[0].name=FEATURE_FLAG,extraEnv[1].name=FEATURE_FLAG'
+reject 'extraEnv cannot redefine REDIS_TIMEOUT' chorus \
+  --set 'extraEnv[0].name=REDIS_TIMEOUT,extraEnv[1].name=REDIS_TIMEOUT'
+if grep -Fq 'For your own Redis' "$tmp/helm.log"; then
+  echo 'FAIL the hint about your own Redis appears only for the names that the chart sets'
+  exit 1
+fi
+echo 'PASS the hint about your own Redis appears only for the names that the chart sets'
+# An error in the notes stops the whole install. A lookup fails for an account that may not read that object.
+if grep -Fq lookup "$chart/templates/NOTES.txt"; then
+  echo 'FAIL the Helm notes ask the cluster for nothing'
+  exit 1
+fi
+echo 'PASS the Helm notes ask the cluster for nothing'
 reject 'The release name must start with a lowercase letter' 1chorus
+# --reuse-values keeps the values of the installed chart. Deleting a setting gives the same values.
+reject 'The values have no settings for nonRoot, postgresql.nonRoot, redis.nonRoot. `helm upgrade --reuse-values` from an older chart causes this, because it ignores the new default settings. Upgrade with your settings file (-f), or with --reset-then-reuse-values.' \
+  chorus --set nonRoot=null,postgresql.nonRoot=null,redis.nonRoot=null
+reject 'The values have no settings for redis.nonRoot. `helm upgrade --reuse-values`' chorus --set redis=null
+reject 'nonRoot.user is 0, which is root. To run as root, set nonRoot.enabled=false.' chorus --set nonRoot.user=0
+reject 'redis.nonRoot.user: auto works for postgresql.nonRoot only.' chorus \
+  --set redis.enabled=true,redis.nonRoot.user=auto
+reject 'postgresql.nonRoot.group must be a whole number, or empty to let the cluster assign it.' chorus \
+  --set postgresql.nonRoot.group=postgres
+# Helm would read the text 0100 as the octal number 64.
+reject 'nonRoot.user must be a whole number, or empty to let the cluster assign it.' chorus \
+  --set-string nonRoot.user=0100
+# Helm would read true as 1.
+reject 'nonRoot.group must be a whole number, or empty to let the cluster assign it.' chorus \
+  --set nonRoot.group=true
 
 needs_redis='replicaCount > 1 requires Redis. Enable redis.enabled, set externalRedis.existingSecret, or reduce replicaCount.'
 needs_shared_storage='Disable persistence, or use shared storage. For an existing claim, back up the files, stop Chorus with replicaCount=0, delete the claim, then upgrade with ReadWriteMany.'

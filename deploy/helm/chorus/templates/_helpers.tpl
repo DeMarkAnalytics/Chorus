@@ -113,3 +113,92 @@ http://localhost:8637
   readOnly: true
 {{- end -}}
 {{- end -}}
+
+{{- /*
+`helm upgrade --reuse-values` keeps the values of the installed chart, so the
+settings that a newer chart adds are missing. Stop before anything changes.
+*/ -}}
+{{- define "chorus.requireNonRootSettings" -}}
+{{- $missing := list -}}
+{{- if not (kindIs "map" .Values.nonRoot) -}}
+  {{- $missing = append $missing "nonRoot" -}}
+{{- end -}}
+{{- range $part := list "postgresql" "redis" -}}
+  {{- $settings := index $.Values $part -}}
+  {{- if not (and (kindIs "map" $settings) (kindIs "map" (get $settings "nonRoot"))) -}}
+    {{- $missing = append $missing (printf "%s.nonRoot" $part) -}}
+  {{- end -}}
+{{- end -}}
+{{- if $missing -}}
+  {{- fail (printf "The values have no settings for %s. `helm upgrade --reuse-values` from an older chart causes this, because it ignores the new default settings. Upgrade with your settings file (-f), or with --reset-then-reuse-values." (join ", " $missing)) -}}
+{{- end -}}
+{{- end -}}
+
+{{- /*
+A user or group number, or nothing when the cluster assigns it.
+Pass "value", its "name" for messages, and for PostgreSQL the "image" that `auto` looks at.
+*/ -}}
+{{- define "chorus.nonRootId" -}}
+{{- if not (kindIs "invalid" .value) -}}
+{{- $text := toString .value -}}
+{{- if eq $text "auto" -}}
+  {{- if not .image -}}
+    {{- fail (printf "%s: auto works for postgresql.nonRoot only. Set a number, or leave it empty." .name) -}}
+  {{- end -}}
+  {{- ternary 70 999 (contains "alpine" .image) -}}
+{{- else if $text -}}
+  {{- /* int64, because Helm reads a number from a file as a decimal number and would print 1.00066e+09. */ -}}
+  {{- $number := int64 .value -}}
+  {{- /* No leading zero: int64 would read the text 0100 as the octal number 64. It also reads true as 1. */ -}}
+  {{- if or (not (has (kindOf .value) (list "string" "int" "int64" "float64")))
+            (and (kindIs "string" .value) (not (regexMatch "^(0|[1-9][0-9]*)$" .value)))
+            (and (not (kindIs "string" .value)) (or (lt $number 0) (ne (float64 $number) (float64 .value)))) -}}
+    {{- fail (printf "%s must be a whole number, or empty to let the cluster assign it." .name) -}}
+  {{- end -}}
+  {{- if and (eq $number 0) (hasSuffix ".user" .name) -}}
+    {{- fail (printf "%s is 0, which is root. To run as root, set %s=false." .name (.name | replace ".user" ".enabled")) -}}
+  {{- end -}}
+  {{- $number -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* True unless the setting is false. An empty or missing setting keeps the protection. */ -}}
+{{- define "chorus.nonRootOn" -}}
+{{- if ne (toString .) "false" -}}true{{- end -}}
+{{- end -}}
+
+{{- /*
+Security settings of a pod. Every workload of the chart uses this helper and
+"chorus.containerSecurity", so none can forget a part.
+Pass "nonRoot" (the settings), "name" (where they are in the values),
+"fsGroupChangePolicy", and for PostgreSQL the "image".
+*/ -}}
+{{- define "chorus.podSecurity" -}}
+{{- if include "chorus.nonRootOn" .nonRoot.enabled -}}
+securityContext:
+  runAsNonRoot: true
+  {{- with include "chorus.nonRootId" (dict "value" .nonRoot.user "name" (printf "%s.user" .name) "image" .image) }}
+  runAsUser: {{ . }}
+  {{- end }}
+  {{- with include "chorus.nonRootId" (dict "value" .nonRoot.group "name" (printf "%s.group" .name) "image" .image) }}
+  runAsGroup: {{ . }}
+  {{- /* Kubernetes hands the volumes to this group, so that volumes of root keep working. */}}
+  fsGroup: {{ . }}
+  fsGroupChangePolicy: {{ $.fsGroupChangePolicy }}
+  {{- end }}
+  seccompProfile:
+    type: RuntimeDefault
+{{- end -}}
+{{- end -}}
+
+{{- /* Security settings of a container or an init container. Pass the same "nonRoot" as for its pod. */ -}}
+{{- define "chorus.containerSecurity" -}}
+{{- if include "chorus.nonRootOn" .nonRoot.enabled -}}
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+  readOnlyRootFilesystem: {{ not (empty (include "chorus.nonRootOn" .nonRoot.readOnlyFilesystem)) }}
+{{- end -}}
+{{- end -}}

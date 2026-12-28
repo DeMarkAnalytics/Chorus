@@ -1,0 +1,13 @@
+# Helm reads these as decimal numbers. The largest one must not be printed as 1.00066e+09.
+nonRoot:
+  user: 1000660000
+  group: 1000670000
+postgresql:
+  nonRoot:
+    user: 12345
+    group: 12346
+redis:
+  enabled: true
+  nonRoot:
+    user: 2000
+    group: 0

@@ -6,6 +6,13 @@ image:
   pullPolicy: IfNotPresent
 imagePullSecrets: [] # Registry Secret references, for example [{name: registry-credentials}].
 
+# Chorus and its Redis startup check run as a normal user with no extra rights.
+nonRoot:
+  enabled: true # false = the chart sets no security settings here, and the image decides the user.
+  user: 1000 # A number, or empty when the cluster assigns one (OpenShift).
+  group: 1000 # A number or empty. Kubernetes also hands the /app/data volume to this group.
+  readOnlyFilesystem: true # Only /app/data and the temporary folders can be written.
+
 publicUrl: "" # Inferred from Ingress, or http://localhost:8637.
 cookieSecure: "" # Follow publicUrl, or explicitly set true or false.
 allowShortenedName: false # Allow shortened names with auth.existingSecret after checking for old data.
@@ -31,6 +38,14 @@ postgresql:
     size: 8Gi
     storageClass: "" # Empty uses the default StorageClass.
   resources: {} # PostgreSQL container requests and limits.
+  nonRoot:
+    enabled: true
+    # Existing data belongs to this user: choose it before the first install. The README says how to change it later.
+    # auto = 70 when the image name contains "alpine", otherwise 999, as in the official images.
+    # The Alpine image under a name without "alpine" (a copy, or pinned by digest without a tag) needs 70 for both.
+    user: auto # auto, a number, or empty when the cluster assigns one.
+    group: auto # auto, a number, or empty. Kubernetes also hands the database volume to this group.
+    readOnlyFilesystem: true
 
 externalDatabase:
   existingSecret: ""
@@ -40,6 +55,11 @@ redis:
   enabled: false
   image: redis:7-alpine
   resources: {}
+  nonRoot:
+    enabled: true
+    user: 999 # A number, or empty when the cluster assigns one.
+    group: 1000 # A number or empty.
+    readOnlyFilesystem: true
 
 externalRedis:
   existingSecret: ""
