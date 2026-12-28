@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Gesture, TAP_SLOP_PX, type GestureMove } from "@/lib/iso/gesture";
+import { Gesture, PINCH_TURN_PX, TAP_SLOP_PX, type GestureMove } from "@/lib/iso/gesture";
 import { buildLayout } from "@/lib/iso/layout";
 import { PX_PER_M, gridToScreen, screenToGrid } from "@/lib/iso/projection";
 import { limits, panBy, viewFor, viewTop, zoomAt, type ViewBox, type Viewport } from "@/lib/iso/viewport";
@@ -273,6 +273,39 @@ describe("a pinch", () => {
     apply(state, one(g, 1, 440, 300));
     apply(state, one(g, 2, 445, 300));
     expect(state.v).toBeNull();
+  });
+
+  it("starts and turns round only after PINCH_TURN_PX, so fingers that tremble at rest change no scale", () => {
+    const g = new Gesture();
+    g.down(1, 100, 200);
+    g.down(2, 200, 200);
+    // At rest: less than PINCH_TURN_PX either way is a tremble. The middle still moves with the fingers.
+    expect(one(g, 2, 201, 200)).toEqual({ kind: "pinch", factor: 1, x: 150, y: 200, dx: 0.5, dy: 0 });
+    expect(one(g, 2, 199, 200)).toMatchObject({ kind: "pinch", factor: 1 });
+    // Apart: the scale follows the whole change, and then at once, also by a fraction of a pixel.
+    expect(one(g, 2, 250, 200)).toMatchObject({ factor: 1.5 });
+    expect(one(g, 2, 250.5, 200)).toMatchObject({ factor: 150.5 / 150 });
+    // Back by less than PINCH_TURN_PX: a tremble again.
+    expect(one(g, 2, 249, 200)).toMatchObject({ factor: 1, dx: -0.75 });
+    expect(one(g, 2, 250.5, 200)).toMatchObject({ factor: 1 });
+    // On the same way: followed at once, from the distance the scale had.
+    expect(one(g, 2, 251, 200)).toMatchObject({ factor: 151 / 150.5 });
+    // Back by PINCH_TURN_PX: the pinch has turned round, and is followed that way now.
+    expect(one(g, 2, 251 - PINCH_TURN_PX, 200)).toMatchObject({ factor: (151 - PINCH_TURN_PX) / 151 });
+    expect(one(g, 2, 250 - PINCH_TURN_PX, 200)).toMatchObject({ factor: (150 - PINCH_TURN_PX) / (151 - PINCH_TURN_PX) });
+    expect(one(g, 2, 251 - PINCH_TURN_PX, 200)).toMatchObject({ factor: 1 });
+  });
+
+  it("starts anew after the scene was moved by something else", () => {
+    const g = new Gesture();
+    g.down(1, 100, 200);
+    g.down(2, 200, 200);
+    expect(one(g, 2, 190, 200)).toMatchObject({ factor: 0.9 });
+    g.move(2, 191, 200);
+    g.rebase();
+    // The way the fingers went before does not count any more, and the distance is the one they have now.
+    expect(one(g, 2, 190.5, 200)).toMatchObject({ factor: 1 });
+    expect(one(g, 2, 180, 200)).toMatchObject({ factor: 80 / 91 });
   });
 
   it("does not divide by a distance of zero: fingers on the same spot only move the scene", () => {

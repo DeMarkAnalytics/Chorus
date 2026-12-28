@@ -797,6 +797,62 @@ describe("a press that is not the scene's", () => {
   });
 });
 
+describe("fingers that change nothing", () => {
+  const sizeOf = () => [canvas().width, canvas().height];
+
+  it("two that rest and tremble on the whole scene leave it whole, and nothing is drawn for them", () => {
+    mount();
+    finger("pointerDown", 1, 400, 250, undefined, { isPrimary: true });
+    finger("pointerDown", 2, 500, 250);
+    tick();
+    tick();
+    const frames = drawn.items.length;
+    const size = sizeOf();
+    for (let i = 0; i < 6; i++) {
+      finger("pointerMove", 2, 500 + (i % 2 === 0 ? 0.6 : -0.6), 250);
+      tick();
+    }
+    expect(drawn.items.length).toBe(frames);
+    expect(sizeOf()).toEqual(size);
+    expect(button("Show whole scene").getAttribute("aria-disabled")).toBe("true");
+    // The pinch itself is not held up: apart for good, the scene follows the whole change, from 100 px to 150 px,
+    // at the point that was between the fingers, and moves as far as that point did.
+    finger("pointerMove", 2, 550, 250);
+    tick();
+    expectDrawn(panBy(zoomAt(null, box, 1.5, 449.7, 250), box, 475 - 449.7, 0));
+  });
+
+  it("two that tremble at the zoom limit leave the scene at the limit", () => {
+    mount();
+    pinch({ x: 450, y: 250 }, 20, 2000, { steps: 30, lift: false });
+    tick(200);
+    expect(scaleOf(lastView())).toBe(1);
+    expect(button("Zoom in").getAttribute("aria-disabled")).toBe("true");
+    for (let i = 0; i < 6; i++) {
+      finger("pointerMove", 1, -550 + (i % 2 === 0 ? 0.6 : -0.6), 250);
+      finger("pointerMove", 2, 1450 + (i % 2 === 0 ? -0.6 : 0.6), 250);
+      tick();
+      expect(button("Zoom in").getAttribute("aria-disabled")).toBe("true");
+      expect(scaleOf(lastView())).toBe(1);
+    }
+  });
+
+  it("one that moves on a whole scene with no room to move has nothing drawn for it", () => {
+    mount();
+    expect(limits(null, box)).toMatchObject({ canPanX: false, canPanY: false });
+    finger("pointerDown", 1, 400, 250, undefined, { isPrimary: true });
+    tick();
+    tick();
+    const frames = drawn.items.length;
+    for (let i = 1; i <= 6; i++) {
+      finger("pointerMove", 1, 400 + 15 * i, 250 + 10 * i);
+      tick();
+    }
+    expect(drawn.items.length).toBe(frames);
+    expectDrawn(null);
+  });
+});
+
 describe("who handles the touch", () => {
   const touchAction = () => [sceneBox().style.touchAction, canvas().style.touchAction];
 
@@ -807,7 +863,11 @@ describe("who handles the touch", () => {
     wheel(-100);
     tick();
     expect(touchAction()).toEqual(["none", "none"]);
+    // On the slide back the scene is still drawn zoomed, and a finger would stop it there: not the browser's yet.
     fireEvent.click(button("Show whole scene"));
+    expect(touchAction()).toEqual(["none", "none"]);
+    tick(100);
+    expect(touchAction()).toEqual(["none", "none"]);
     tick(300);
     expect(touchAction()).toEqual(["pan-y", "pan-y"]);
     // Full size, and a phone, which is always full size.
@@ -879,11 +939,11 @@ describe("the buttons under a finger", () => {
     expect(screen.queryByTestId("pixel-zoom-buttons")).toBeNull();
     view.update({ largeButtons: true, covered: { right: 0, bottom: 0 } });
     expect(screen.queryByTestId("pixel-zoom-buttons")).not.toBeNull();
-    // A window that gets lower with the panel open hides them as well.
+    // A box that is lower with the panel open hides them as well. The scene measures its box again when the view
+    // changes size; a real resize reaches it through its ResizeObserver, which this test does not have.
     view.update({ largeButtons: true, covered: { right: 0, bottom: 200 } });
     expect(screen.queryByTestId("pixel-zoom-buttons")).not.toBeNull();
     size = { width: 900, height: 340 };
-    act(() => window.dispatchEvent(new Event("resize")));
     view.update({ largeButtons: true, covered: { right: 0, bottom: 200 }, fill: false });
     view.update({ largeButtons: true, covered: { right: 0, bottom: 200 }, fill: true });
     expect(screen.queryByTestId("pixel-zoom-buttons")).toBeNull();
@@ -948,6 +1008,32 @@ describe("the buttons under a finger", () => {
     expect(tips()).toHaveLength(0);
     // The mouse.
     fireEvent.pointerMove(button("Zoom out"), { pointerType: "mouse" });
+    expect(tips().length).toBeGreaterThan(0);
+    expect(tips()[0].textContent).toContain("Zoom out");
+  });
+
+  it("open the tooltip for the keyboard after a tap that moved no focus, and after a finger that was taken away", () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    mount({ largeButtons: true });
+    const tips = () => screen.queryAllByRole("tooltip");
+    const touch = { pointerId: 1, pointerType: "touch" };
+    // A tap in a browser that moves no focus to a tapped button: the tap ends with its click.
+    const zoom = button("Zoom in");
+    fireEvent.pointerDown(zoom, touch);
+    fireEvent.pointerUp(zoom, touch);
+    fireEvent.pointerUp(document, touch);
+    fireEvent.click(zoom);
+    expect(tips()).toHaveLength(0);
+    act(() => zoom.focus());
+    expect(tips().length).toBeGreaterThan(0);
+    expect(tips()[0].textContent).toContain("Zoom in");
+    act(() => zoom.blur());
+    // A finger that the browser took away has no click. Some later touch ends elsewhere on the page.
+    const out = button("Zoom out");
+    fireEvent.pointerDown(out, touch);
+    fireEvent.pointerCancel(out, touch);
+    fireEvent.pointerUp(document, touch);
+    act(() => out.focus());
     expect(tips().length).toBeGreaterThan(0);
     expect(tips()[0].textContent).toContain("Zoom out");
   });

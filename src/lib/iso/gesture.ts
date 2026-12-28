@@ -10,6 +10,14 @@ export const TAP_SLOP_PX = 10;
 // Two fingers closer than this (CSS px) have no distance to scale by.
 const MIN_SPAN_PX = 1;
 
+/**
+ * A pinch starts, and turns round (from apart to together, or back), only once the distance between the fingers has
+ * changed by this much (CSS px). Fingers that rest on the glass still tremble by a fraction of a pixel: at the whole
+ * scene and at a zoom limit every tremble would otherwise take the scene off the limit and back, frame after frame.
+ * The scale then follows the whole change, so nothing of a pinch is lost.
+ */
+export const PINCH_TURN_PX = 3;
+
 export type GestureMove =
   /**
    * One finger: move the scene by (dx, dy) from where it was when the drag began, as a mouse drag does. `start` is
@@ -36,6 +44,9 @@ export class Gesture {
   private readonly points = new Map<number, Point>();
   // Where the two fingers of a pinch were at the last step.
   private from: [Point, Point] | null = null;
+  // The distance between them that the scale last followed, and which way it went: 1 apart, -1 together, 0 not yet.
+  private reach = 0;
+  private way = 0;
   // A finger has moved since the last step.
   private moved = false;
   // Where the one finger's drag counts from. Null while that finger may still be a tap.
@@ -104,8 +115,13 @@ export class Gesture {
     if (a && b && this.from) {
       const [wasA, wasB] = this.from;
       this.from = [a, b];
-      const before = span(wasA, wasB);
-      const after = span(a, b);
+      const before = this.reach;
+      const now = span(a, b);
+      const way = Math.sign(now - before);
+      // The scale follows the fingers on their way. It starts, and turns round, only after PINCH_TURN_PX.
+      const after = way === this.way || Math.abs(now - before) >= PINCH_TURN_PX ? now : before;
+      if (after !== before) this.way = way;
+      this.reach = after;
       const from = middle(wasA, wasB);
       const to = middle(a, b);
       // Fingers on the same spot have no distance: they only move the scene.
@@ -163,6 +179,8 @@ export class Gesture {
   private settle(): void {
     const [a, b] = [...this.points.values()];
     this.from = a && b ? [a, b] : null;
+    this.reach = a && b ? span(a, b) : 0;
+    this.way = 0;
     this.moved = false;
   }
 }

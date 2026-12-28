@@ -496,7 +496,9 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   const [covered, setCovered] = useState({ right: 0, bottom: 0 });
   const coversScene = panelOpen && mode !== "flat";
   // How the panel lay when it was last measured, and whether the window was wider than tall: a device that is turned
-  // changes one of the two, and the selected agent is then brought into view once more. No other resize does that.
+  // changes one of the two, and the selected agent is then brought into view once more. So does a desktop window
+  // that is dragged from wider to taller, or across the width at which the panel changes sides. A resize that keeps
+  // both does not.
   const turnedRef = useRef<{ side: PanelSide; wide: boolean } | null>(null);
   const shownKey = selectedKeys[0];
   // The selection as one value: a refresh of the agents makes a new list of the same keys, which is no new selection.

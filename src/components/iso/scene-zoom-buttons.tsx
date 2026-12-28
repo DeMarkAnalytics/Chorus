@@ -48,7 +48,9 @@ interface SceneZoomButtonsProps {
 
 function ZoomButton({ icon: Icon, label, keyName, shortcut, enabled, large, onPress }: { icon: LucideIcon; label: string; keyName: string; shortcut: string; enabled: boolean; large: boolean; onPress: () => void }) {
   // The tooltip names a key, and is for the mouse and the keyboard. A finger's tap also moves the focus to the
-  // button, which would open it: that one focus is kept from the tooltip.
+  // button, which would open it: the focus that comes with the tap is kept from the tooltip. The tap ends with its
+  // click, or when the browser takes the finger away. Some browsers move no focus for a tap, and the next focus by
+  // the keyboard must open the tooltip.
   const byFingerRef = useRef(false);
   return (
     <Tooltip>
@@ -63,6 +65,9 @@ function ZoomButton({ icon: Icon, label, keyName, shortcut, enabled, large, onPr
         onBlur={() => {
           byFingerRef.current = false;
         }}
+        onPointerCancel={() => {
+          byFingerRef.current = false;
+        }}
       >
         <Button
           type="button"
@@ -73,6 +78,7 @@ function ZoomButton({ icon: Icon, label, keyName, shortcut, enabled, large, onPr
           // Not `disabled`: a button that reaches its limit while it has focus must keep the focus, and its tooltip.
           aria-disabled={!enabled}
           onClick={() => {
+            byFingerRef.current = false;
             if (enabled) onPress();
           }}
           className={cn(

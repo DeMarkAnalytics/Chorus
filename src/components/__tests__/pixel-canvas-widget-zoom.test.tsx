@@ -477,7 +477,7 @@ describe("Pixel View details panel over the scene", () => {
     expect(scene.props!.covered).toBe(same);
   });
 
-  it("asks for the selected agent again when the device is turned, and for no other resize", async () => {
+  it("asks for the selected agent again when the device is turned, and not for a resize that keeps it upright", async () => {
     const resized = observeResizes();
     await mount();
     uprightPhone(180);

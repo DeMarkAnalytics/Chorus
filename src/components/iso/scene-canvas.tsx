@@ -338,6 +338,9 @@ export function SceneCanvas({
   // What the buttons, the keys and the cursor may still do. React state only for the buttons, and only when it changes.
   const limitsRef = useRef(WHOLE_LIMITS);
   const [zoomLimits, setZoomLimits] = useState(WHOLE_LIMITS);
+  // A slide is on its way: the scene is not yet drawn as `zoomLimits` says. React state for `touch-action` only.
+  const slidingRef = useRef(false);
+  const [sliding, setSliding] = useState(false);
   // The view last drawn: the name tags in `tagsRef` are positions in it.
   const drawnRef = useRef<SceneView | null>(null);
   // The sprite scale in use, and when the zoom last moved: see ZOOM_REST_MS. `due` is when a held-back scale is taken.
@@ -388,6 +391,13 @@ export function SceneCanvas({
     setZoomLimits(next);
   }, [viewBox]);
 
+  const syncSliding = useCallback(() => {
+    const now = slideRef.current !== null;
+    if (now === slidingRef.current) return;
+    slidingRef.current = now;
+    setSliding(now);
+  }, []);
+
   // A press of the left or right button that moves DRAG_START_PX or more drags the scene. The drag counts from the
   // pointer at (x, y) with the scene at `from`; (lastX, lastY) is where the pointer was last seen. `held` is the
   // press as `buttons` reports it, which says on every later move whether that button is still down.
@@ -418,8 +428,9 @@ export function SceneCanvas({
       }
       dirtyRef.current = true;
       syncLimits();
+      syncSliding();
     },
-    [gesture, syncLimits, viewBox, viewportAt],
+    [gesture, syncLimits, syncSliding, viewBox, viewportAt],
   );
 
   // What the fingers did since the last frame, as one change of the scene: a browser sends several moves per frame,
@@ -429,17 +440,24 @@ export function SceneCanvas({
     if (!step || widthRef.current <= 0) return;
     const box = viewBox();
     const now = performance.now();
+    const was = viewportRef.current;
+    let next: Viewport;
     if (step.kind === "pan") {
       // From where the drag began, like the mouse: the scene stays under the finger, and waits at an edge until the
       // finger is back.
       if (step.start) touchFromRef.current = viewportAt(now);
-      moveTo(panBy(touchFromRef.current, box, step.dx, step.dy), false, true);
-      return;
+      next = panBy(touchFromRef.current, box, step.dx, step.dy);
+    } else {
+      // From the frame before: the point between the fingers stays between them, as far as the limits allow. That is
+      // the state the scene is going to: a key or a button during a pinch starts a slide, and the pinch goes on from
+      // where the slide ends, as a drag does.
+      next = panBy(zoomAt(was, box, step.factor, step.x, step.y), box, step.dx, step.dy);
     }
-    // From the frame before: the point between the fingers stays between them, as far as the limits allow. That is
-    // the state the scene is going to: a key or a button during a pinch starts a slide, and the pinch goes on from
-    // where the slide ends, as a drag does.
-    moveTo(panBy(zoomAt(viewportRef.current, box, step.factor, step.x, step.y), box, step.dx, step.dy), false, true);
+    // Fingers that move where the scene cannot follow (the whole scene, an edge) change nothing: there is nothing to
+    // draw for them.
+    const same = next === was || (next !== null && was !== null && next.scale === was.scale && next.gx === was.gx && next.gy === was.gy);
+    if (same && !slideRef.current) return;
+    moveTo(next, false, true);
   }, [gesture, moveTo, viewBox, viewportAt]);
 
   // A new box (size, room, or panel) keeps the scale and the middle point as far as the scene's edges allow. `was`
@@ -985,6 +1003,8 @@ export function SceneCanvas({
           now - lastDrawRef.current >= CLIP_REDRAW_MS &&
           clipsShow();
         if (!collapsed && (dirtyRef.current || motion.walking || clipsDue || slideRef.current !== null)) draw(now);
+        // A slide that has ended gives the touch back to the browser where the table says so.
+        syncSliding();
       } catch (error) {
         // A bug in the agents' step or the renderer would otherwise throw every frame, or stop the loop with a
         // frozen picture; stop and let the parent show the flat view.
@@ -1003,7 +1023,7 @@ export function SceneCanvas({
       cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [clipsShow, draw, holdSprites, measure, motion, revealAgent, sceneView, settle, stepTouch, viewportAt]);
+  }, [clipsShow, draw, holdSprites, measure, motion, revealAgent, sceneView, settle, stepTouch, syncSliding, viewportAt]);
 
   // The agents under a point of the window, topmost first. Measured from the canvas, which the camera draws on: a
   // point of the box above or below the canvas hits nobody.
@@ -1070,8 +1090,8 @@ export function SceneCanvas({
   const menuGuardRef = useRef<ReturnType<typeof guardContextMenu> | null>(null);
   useEffect(() => () => menuGuardRef.current?.off(), []);
 
-  // The pointer handlers are on the scene box, and the zoom buttons are inside it. What starts on a button is the
-  // button's alone: only the box itself and its canvas are the scene.
+  // The pointer handlers are on the scene box, and the zoom buttons are inside it. Only the box itself and its
+  // canvas are the scene: a press that starts on a button moves nothing and selects nobody (see `onPointerDown`).
   const onScene = (target: EventTarget): boolean => target === wrapRef.current || target === canvasRef.current;
 
   // The cursor is the box's, which holds the pointer during a drag; the canvas takes it over from the box.
@@ -1211,7 +1231,8 @@ export function SceneCanvas({
 
   // What a touch may do that the browser would otherwise do itself, decided by the browser when a finger goes down.
   // At normal size with the whole scene showing, one finger still scrolls the window; a pinch never zooms the page.
-  const touchAction = !fill && zoomLimits.whole && !zoomLimits.canPanX && !zoomLimits.canPanY ? "pan-y" : "none";
+  // Not yet during the slide back to the whole scene: a finger stops that slide, and the scene is then still zoomed.
+  const touchAction = !fill && !sliding && zoomLimits.whole && !zoomLimits.canPanX && !zoomLimits.canPanY ? "pan-y" : "none";
   // Hidden where they do not fit above a panel along the bottom, until it closes.
   const buttonsShow = zoomLabels !== null && zoomButtonsRect(boxHeight, covered.bottom, largeButtons) !== null;
 
