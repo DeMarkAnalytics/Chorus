@@ -496,7 +496,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   const [covered, setCovered] = useState({ right: 0, bottom: 0 });
   const coversScene = panelOpen && mode !== "flat";
   // How the panel lay when it was last measured, and whether the window was wider than tall: a device that is turned
-  // changes one of the two, and the selected agent is then brought into view once more. No other resize moves the scene.
+  // changes one of the two, and the selected agent is then brought into view once more. No other resize does that.
   const turnedRef = useRef<{ side: PanelSide; wide: boolean } | null>(null);
   const shownKey = selectedKeys[0];
   // Before the browser paints, and before the scene's next frame brings the selected agent into view. Again for each
