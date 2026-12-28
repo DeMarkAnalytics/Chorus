@@ -56,6 +56,9 @@ WRITABLE = {
 }
 # Memory-backed folders that the container runtime gives to every container.
 RUNTIME_WRITABLE = {"/dev/shm", "/dev/mqueue"}
+# The Helm notes print this for an external database only, without asking the cluster.
+EARLIER_VOLUME_NOTE = ("If this release used the bundled database before, the volume of that database is kept.",
+                       "get pvc data-chorus-postgresql-0")
 
 
 class CheckFailed(Exception):
@@ -277,6 +280,8 @@ class ClusterTest:
                     all(hint in install.stdout for hint in
                         ("port-forward svc/chorus 8637:8637", "admin@example.com",
                          "get secret chorus-auth")))
+            require("with the bundled database, the Helm notes name no earlier database volume",
+                    not any(text in install.stdout for text in EARLIER_VOLUME_NOTE))
 
     @contextmanager
     def forward(self, target="svc/chorus"):
@@ -534,7 +539,9 @@ class ClusterTest:
             values = external_fixture.create(self)
         except ValueError as error:
             require(str(error), False)
-        self.apply_values("install", values, "install Chorus with TLS-only external services")
+        notes = self.apply_values("install", values, "install Chorus with TLS-only external services").stdout
+        require("on a new install with an external database, the Helm notes say how to find an earlier database volume",
+                all(text in notes for text in EARLIER_VOLUME_NOTE))
         self.check_release_workloads({"deployment.apps/chorus", "service/chorus"})
         require("external install does not generate a database password",
                 set(self.read_secret()) == AUTH_KEYS - {"postgres-password"})
@@ -585,8 +592,8 @@ class ClusterTest:
         del values["externalRedis"]
         values.update(redis_values, replicaCount=1)
         notes = self.apply_values("upgrade", values, "switch the existing release to an external database").stdout
-        require("Helm notes say that the volume of the bundled database is still there",
-                "get pvc data-chorus-postgresql-0" in notes)
+        require("Helm notes say that the volume of the earlier bundled database is kept, and how to find it",
+                all(text in notes for text in EARLIER_VOLUME_NOTE))
         require("external switch preserves auth and the original database claim",
                 self.hashes(self.read_secret()) == with_redis and self.k("get", *claim).stdout == uid)
         self.check_release_workloads({"deployment.apps/chorus", "service/chorus",
@@ -595,8 +602,8 @@ class ClusterTest:
             require_api(self.api("after external switch: health returns 200", "health", base))
             require_api(self.api("after external switch: original password signs in", "login", base, **login))
         notes = self.apply_values("upgrade", redis_values, "switch back to the original database").stdout
-        require("Helm notes no longer mention an unused database volume",
-                "get pvc data-chorus-postgresql-0" not in notes)
+        require("back on the bundled database, the Helm notes name no earlier database volume",
+                not any(text in notes for text in EARLIER_VOLUME_NOTE))
         require("return to bundled PostgreSQL reuses the original claim", self.k("get", *claim).stdout == uid)
         require_api(self.verify_state("back on bundled PostgreSQL", with_redis, login, cookie, uuid))
         self.check_runtime_logs()

@@ -302,6 +302,12 @@ if grep -Fq 'For your own Redis' "$tmp/helm.log"; then
   exit 1
 fi
 echo 'PASS the hint about your own Redis appears only for the names that the chart sets'
+# An error in the notes stops the whole install. A lookup fails for an account that may not read that object.
+if grep -Fq lookup "$chart/templates/NOTES.txt"; then
+  echo 'FAIL the Helm notes ask the cluster for nothing'
+  exit 1
+fi
+echo 'PASS the Helm notes ask the cluster for nothing'
 reject 'The release name must start with a lowercase letter' 1chorus
 # --reuse-values keeps the values of the installed chart. Deleting a setting gives the same values.
 reject 'The values have no settings for nonRoot, postgresql.nonRoot, redis.nonRoot. `helm upgrade --reuse-values` from an older chart causes this, because it ignores the new default settings. Upgrade with your settings file (-f), or with --reset-then-reuse-values.' \

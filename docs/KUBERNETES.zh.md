@@ -392,8 +392,11 @@ postgresql:
     readOnlyFilesystem: true
 ```
 
-- **`enabled: false`** 关闭该部分的保护。此时 Chart 不为它设置任何安全配置，由镜像决定运行用户，
-  与 0.3.0 之前的 Chart 相同。自己的镜像需要 root 时使用此项。之后可以再次开启或关闭保护，数据不会丢失。
+- **`enabled: false`** 关闭该部分的保护。此时 Chart 不为它设置任何安全配置，由镜像决定运行用户。
+  对 Chorus 和 PostgreSQL 而言，这与 0.3.0 之前的 Chart 相同。对内置 Redis 和 Redis 启动检查而言，
+  保护比以前更弱：0.3.0 之前的 Chart 始终以用户 999 和 1000 运行它们，不带额外权限。
+  现在设置 `redis.nonRoot.enabled: false` 后，Redis 以 root 身份运行；设置 `nonRoot.enabled: false` 后，
+  启动检查以 root 身份运行。自己的镜像需要 root 时使用此项。之后可以再次开启或关闭保护，数据不会丢失。
   如果 PostgreSQL 使用了自定义的用户编号，请先阅读[数据库用户与数据绑定](#数据库用户与数据绑定)：
   保护关闭期间，镜像会把数据交给它自己的用户。
   强制执行 "restricted" 的命名空间会拒绝未受保护的部分。
@@ -408,7 +411,8 @@ postgresql:
 文件系统只读时，Chorus 可以写入 `/app/data`、`/tmp` 和 `/app/.next/cache`，
 PostgreSQL 可以写入数据目录、`/tmp` 和 `/var/run/postgresql`。Redis 不保存任何内容，也无处可写：
 Chart 在其镜像的工作目录 `/data` 上挂载了一个只读的空目录。
-与所有容器一样，各部分还可以写入保存在内存中的 `/dev/shm` 和 `/dev/mqueue`。
+与所有容器一样，各部分还可以写入保存在内存中的 `/dev/shm` 和 `/dev/mqueue`，
+以及文件 `/dev/termination-log`，Kubernetes 从中读取容器的最后一条消息。
 替换 Pod 后，只保留数据库，以及启用 `persistence.enabled` 时的 `/app/data`。
 
 #### 数据库用户与数据绑定
@@ -449,7 +453,7 @@ kubectl -n "$NAMESPACE" delete pod chorus-postgresql-0
 
 #### 从以 root 运行的版本升级之前
 
-0.3.0 之前的 Chart 由镜像决定运行用户，因此 Chorus 以 root 身份运行。普通的 `helm upgrade`
+0.3.0 之前的 Chart 由 Chorus 和 PostgreSQL 的镜像决定运行用户，因此 Chorus 以 root 身份运行。普通的 `helm upgrade`
 即可完成切换，并保留数据库、密码和登录会话。升级前请检查：
 
 - **自己的镜像需要 root：** 关闭该部分的保护。
@@ -510,6 +514,13 @@ helm rollback chorus 1 -n "$NAMESPACE" --wait --timeout 10m
 Helm 回滚会还原旧版 Kubernetes 配置。数据库和应用文件仍是当前状态。
 Chorus 启动时可能执行数据库迁移，Helm 无法撤销这些迁移。
 如果数据库已变更，或者旧版应用无法使用当前数据库，请在新命名空间中从备份恢复。
+
+0.3.0 之前的 Chart 版本不符合 "restricted" 级别。在强制执行此级别的命名空间中，
+回滚到这样的版本后不会启动任何 Pod，因为命名空间会拒绝它们。请先移除标签：
+
+```sh
+kubectl label namespace "$NAMESPACE" pod-security.kubernetes.io/enforce-
+```
 
 ## 备份与恢复
 

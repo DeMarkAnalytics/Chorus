@@ -13,12 +13,11 @@ Read the sign-in password privately:
   kubectl -n {{ .Release.Namespace }} get secret {{ include "chorus.authSecret" . }} -o jsonpath='{.data.default-password}' | base64 -d
 
 Uninstalling keeps {{ if .Values.postgresql.enabled }}the database volume, {{ end }}the auth Secret and the optional /app/data volume.
-{{- $claim := printf "data-%s-postgresql-0" (include "chorus.fullname" .) }}
-{{- if and (not .Values.postgresql.enabled) (lookup "v1" "PersistentVolumeClaim" .Release.Namespace $claim) }}
+{{- if not .Values.postgresql.enabled }}
 
-Chorus now uses your own database. The volume of the earlier bundled database is still there:
+If this release used the bundled database before, the volume of that database is kept. Look for it with:
 
-  kubectl -n {{ .Release.Namespace }} get pvc {{ $claim }}
+  kubectl -n {{ .Release.Namespace }} get pvc data-{{ include "chorus.fullname" . }}-postgresql-0
 
-Keep it while you may want to go back. Delete it when you no longer need that data.
+"NotFound" means that there is no such volume. Keep the volume while you may want to go back. Delete it when you no longer need that data.
 {{- end }}

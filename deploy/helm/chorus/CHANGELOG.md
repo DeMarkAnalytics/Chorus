@@ -8,7 +8,7 @@
 - New settings `nonRoot`, `postgresql.nonRoot` and `redis.nonRoot` change the user and group numbers, make the file system writable, or turn the protection off for one part.
 - `helm upgrade --reuse-values` from an older version stops with a message, because it ignores the new default settings. Upgrade with your settings file (`-f`), or with `--reset-then-reuse-values`.
 - `/tmp` and the other folders that Chorus and PostgreSQL must write to are now temporary volumes. Bundled Redis gets an empty folder over `/data`, read-only by default.
-- After a switch to an external database, the Helm notes say that the volume of the bundled database is still there.
+- With an external database, the Helm notes say how to find the volume of an earlier bundled database.
 - The hint about your own Redis in the `extraEnv` error now appears only for `REDIS_URL`, `REDIS_HOST` and `REDIS_PASSWORD`.
 
 ## 0.2.1

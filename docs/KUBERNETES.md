@@ -425,8 +425,13 @@ postgresql:
 ```
 
 - **`enabled: false`** turns the protection off for that part. The chart then
-  sets no security settings for it, and the image decides the user, as in
-  chart versions before 0.3.0. Use it for an image of your own that needs root.
+  sets no security settings for it, and the image decides the user. For Chorus
+  and PostgreSQL, chart versions before 0.3.0 did the same. For bundled Redis
+  and the Redis startup check, this is weaker than before: those versions
+  always ran them as users 999 and 1000 with no extra rights. Now Redis runs as
+  root with `redis.nonRoot.enabled: false`, and the startup check runs as root
+  with `nonRoot.enabled: false`. Use it for an image of your own that needs
+  root.
   You can turn the protection off and on again later, and the data stays. For
   PostgreSQL with a user number of your own, read
   [The database user belongs to the data](#the-database-user-belongs-to-the-data)
@@ -448,7 +453,9 @@ With the read-only file system, Chorus can write to `/app/data`, `/tmp` and
 `/var/run/postgresql`. Redis keeps nothing and can write nowhere: the chart
 puts an empty, read-only folder over `/data`, the working folder of its image.
 Like every container, each part can also write to `/dev/shm` and
-`/dev/mqueue`, which are kept in memory. Only the database and, with
+`/dev/mqueue`, which are kept in memory, and to the file
+`/dev/termination-log`, where Kubernetes reads the last message of a
+container. Only the database and, with
 `persistence.enabled`, `/app/data` are kept when a Pod is replaced.
 
 #### The database user belongs to the data
@@ -496,9 +503,9 @@ kubectl -n "$NAMESPACE" delete pod chorus-postgresql-0
 
 #### Before you upgrade from a version that ran as root
 
-Chart versions before 0.3.0 let the images decide the user, so Chorus ran as
-root. A normal `helm upgrade` switches the install and keeps the database, the
-passwords and the sign-ins. Check these points first:
+Chart versions before 0.3.0 let the images of Chorus and PostgreSQL decide the
+user, so Chorus ran as root. A normal `helm upgrade` switches the install and
+keeps the database, the passwords and the sign-ins. Check these points first:
 
 - **An image of your own that needs root:** turn the protection off for that
   part.
@@ -570,6 +577,14 @@ A Helm rollback restores the earlier Kubernetes configuration. It leaves
 the current database and app files in place. Chorus can migrate the database
 at startup, and Helm cannot undo those migrations. If the database changed
 or the older app cannot use it, recover with the backup in a new namespace.
+
+Chart versions before 0.3.0 do not meet the "restricted" level. In a namespace
+that enforces it, a rollback to such a version starts no Pod, because the
+namespace refuses them. Take the label off first:
+
+```sh
+kubectl label namespace "$NAMESPACE" pod-security.kubernetes.io/enforce-
+```
 
 ## Backup and restore
 
