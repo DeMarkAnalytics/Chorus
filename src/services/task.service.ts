@@ -24,7 +24,7 @@ import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInst
 import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
-import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
+import { EditConflictError, TaskStatusChangedError, assertLoaded } from "@/services/edit-conflict-error";
 import { canActorAccessProject, computeProjectAccess, requireProjectAccess, type ProjectAccessClient } from "@/services/project-access.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
@@ -1283,7 +1283,8 @@ async function applyTaskUpdate(
       const moved = (data.status || criteria) && readStatus && current?.status !== readStatus;
       // Deleting the idea unlinks the task without the project lock.
       const relinked = storedLink && (current?.ideaUuid ?? null) !== (storedLink.ideaUuid ?? null);
-      if (current && (current.projectUuid !== anchor.projectUuid || moved || relinked)) {
+      if (current && moved) throw new TaskStatusChangedError();
+      if (current && (current.projectUuid !== anchor.projectUuid || relinked)) {
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
       }
     }

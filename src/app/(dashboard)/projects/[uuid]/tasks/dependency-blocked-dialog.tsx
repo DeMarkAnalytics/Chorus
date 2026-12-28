@@ -22,16 +22,18 @@ import { TaskBlockFacts } from "./task-block-facts";
 
 export interface BlockedStart {
   taskUuid: string;
+  expectedStatus: string;
   title: string;
   blockers: TaskBlocker[];
   block?: TaskBlock | null;
 }
 
 /** Shown when a manual block, unfinished tasks or both stop a start. The user can start the task anyway. */
-export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
+export function DependencyBlockedDialog({ blocked, onClose, onForced, onStatusChanged }: {
   blocked: BlockedStart | null;
   onClose: () => void;
   onForced: () => void;
+  onStatusChanged: () => void;
 }) {
   const t = useTranslations();
   const [forceMoving, setForceMoving] = useState(false);
@@ -41,7 +43,13 @@ export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
     if (!blocked) return;
     setForceMoving(true);
     try {
-      const result = await forceMoveTaskToColumnAction(blocked.taskUuid, "in_progress");
+      const result = await forceMoveTaskToColumnAction(blocked.taskUuid, "in_progress", blocked.expectedStatus);
+      if (!result.success && "reason" in result && result.reason === "statusChanged") {
+        toast.error(t("tasks.statusChanged"));
+        onClose();
+        onStatusChanged();
+        return;
+      }
       if (!result.success) throw new Error(result.error);
       if ("needsAssignee" in result && result.needsAssignee) toast.info(t("openItemsPreserved" in result && result.openItemsPreserved ? "tasks.needsAssigneeWithOpenItems" : "tasks.needsAssignee"));
       onClose();

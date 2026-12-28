@@ -8,14 +8,13 @@ import en from "../../../messages/en.json";
 const loadScope = vi.hoisted(() => vi.fn());
 vi.mock("@/app/(dashboard)/pending/actions", () => ({ getTaskAcceptanceScopeAction: loadScope }));
 const loadStatus = vi.hoisted(() => vi.fn());
-vi.mock("@/app/(dashboard)/projects/review-status-actions", () => ({ getReviewStatusAction: loadStatus }));
+vi.mock("@/app/(dashboard)/projects/review-notice", () => ({ loadReviewNotice: loadStatus }));
 
 import { VerifyTaskDialog } from "../verify-task-dialog";
 
-const NO_WARNING = { success: true, applies: false, state: "no_current_pass" };
 beforeEach(() => {
   vi.clearAllMocks();
-  loadStatus.mockResolvedValue(NO_WARNING);
+  loadStatus.mockResolvedValue(null);
 });
 afterEach(cleanup);
 
@@ -72,9 +71,9 @@ describe("VerifyTaskDialog", () => {
   const texts = en.reviewWarnings.dialog;
 
   it.each([
-    ["only a self-review", { success: true, applies: true, state: "self_pass_only", reviewWarning: { code: "self_pass_only", message: "" } }, texts.selfReview.title],
-    ["no current PASS", { success: true, applies: true, state: "no_current_pass", reviewWarning: { code: "no_current_pass", message: "" } }, texts.noPass.title],
-    ["a status that could not be loaded", { success: false }, texts.loadFailed],
+    ["only a self-review", "selfReview", texts.selfReview.title],
+    ["no current PASS", "noPass", texts.noPass.title],
+    ["a status that could not be loaded", "loadFailed", texts.loadFailed],
   ])("warns about %s and still verifies", async (_name, status, text) => {
     loadStatus.mockResolvedValue(status);
     const onConfirm = renderDialog({ scope });
@@ -99,7 +98,7 @@ describe("VerifyTaskDialog", () => {
     fireEvent.click(screen.getByTestId("verify-task-confirm"));
     await waitFor(() => expect(onConfirm).toHaveBeenCalled());
 
-    await act(async () => status.resolve({ success: false }));
+    await act(async () => status.resolve("loadFailed"));
     expect(screen.getByTestId("acceptance-scope")).toBeTruthy();
     expect(screen.getByTestId("review-notice")).toBeTruthy();
   });

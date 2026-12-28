@@ -109,7 +109,7 @@ describe("TaskDetailPanel — verify confirm dialog", () => {
     expect(mocks.loadScope).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByTestId("verify-task-confirm"));
-    await waitFor(() => expect(mocks.verify).toHaveBeenCalledWith("task-1"));
+    await waitFor(() => expect(mocks.verify).toHaveBeenCalledWith("task-1", "to_verify"));
     expect(mocks.updateStatus).not.toHaveBeenCalled();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(mocks.refresh).toHaveBeenCalled();
@@ -128,11 +128,25 @@ describe("TaskDetailPanel — verify confirm dialog", () => {
 
     await user.click(within(dialog).getByTestId("verify-task-confirm"));
     expect((await within(dialog).findByRole("alert")).textContent).toBe(gateError);
-    expect(mocks.verify).toHaveBeenCalledWith("task-1");
+    expect(mocks.verify).toHaveBeenCalledWith("task-1", "to_verify");
     // The ungated status path is never used to finish a task from the panel.
     expect(mocks.updateStatus).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+
+  it("refreshes a stale task and explains why verification was refused", async () => {
+    const user = userEvent.setup();
+    mocks.verify.mockResolvedValue({ success: false, reason: "statusChanged" });
+    renderPanel(toVerifyTask);
+
+    await user.click(screen.getByTestId("task-mark-verified"));
+    const dialog = await screen.findByTestId("verify-task-dialog");
+    await user.click(within(dialog).getByTestId("verify-task-confirm"));
+    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(en.tasks.statusChanged);
+    expect(screen.queryByTestId("verify-task-dialog")).toBeNull();
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("cancel closes without verifying", async () => {

@@ -575,8 +575,14 @@ export function TaskDetailPanel({
 
   const [blockedStart, setBlockedStart] = useState<BlockedStart | null>(null);
 
+  const refreshAfterStatusRefusal = () => {
+    router.refresh();
+    onStatusRefused?.();
+  };
+
   const runStatusAction = async (
-    action: () => Promise<{ success: boolean; needsAssignee?: boolean; openItemsPreserved?: boolean; error?: string; openRoundNumber?: number; blockers?: TaskBlocker[]; block?: TaskBlock | null; reason?: "statusChanged" | "designTaskStaysFinished" }>
+    action: () => Promise<{ success: boolean; needsAssignee?: boolean; openItemsPreserved?: boolean; error?: string; openRoundNumber?: number; blockers?: TaskBlocker[]; block?: TaskBlock | null; reason?: "statusChanged" | "designTaskStaysFinished" }>,
+    refreshOnRefusal = false,
   ) => {
     setIsLoading(true);
     const result = await action();
@@ -586,30 +592,26 @@ export function TaskDetailPanel({
       onClose();
       router.refresh();
     } else if (task && result.blockers) {
-      setBlockedStart({ taskUuid: task.uuid, title: task.title, blockers: result.blockers, block: result.block });
+      setBlockedStart({ taskUuid: task.uuid, expectedStatus: task.status, title: task.title, blockers: result.blockers, block: result.block });
     } else {
       toast.error(
         result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber })
           : result.reason ? t(`tasks.${result.reason}`) : result.error
       );
     }
+    if (!result.success && (refreshOnRefusal || result.reason === "statusChanged")) refreshAfterStatusRefusal();
     return result.success;
   };
 
   const handleStatusChange = async (newStatus: string) => {
-    if (task) await runStatusAction(() => updateTaskStatusAction(task.uuid, newStatus));
+    if (task) await runStatusAction(() => updateTaskStatusAction(task.uuid, newStatus, task.status));
   };
 
   // Same server path as dragging the card from Done to To Do.
   const handleReopen = async () => {
     if (!task) return;
-    const reopened = await runStatusAction(() => moveTaskToColumnAction(task.uuid, "todo", projectUuid, task.status));
-    if (reopened) {
-      onReopened?.();
-      return;
-    }
-    router.refresh();
-    onStatusRefused?.();
+    const reopened = await runStatusAction(() => moveTaskToColumnAction(task.uuid, "todo", projectUuid, task.status), true);
+    if (reopened) onReopened?.();
   };
 
   // The edit form and its error live on Overview; showing it is not a tab preference, so it is not saved.
@@ -1755,7 +1757,15 @@ export function TaskDetailPanel({
                     scope={task.acceptanceCriteriaItems ? toAcceptanceScope(task.acceptanceCriteriaItems) : null}
                     // Same AC-gated server path as the Pending inline verify; a refused
                     // gate surfaces in the dialog.
-                    onConfirm={() => verifyTaskAction(task.uuid)}
+                    onConfirm={async () => {
+                      const result = await verifyTaskAction(task.uuid, task.status);
+                      if (!result.success && result.reason === "statusChanged") {
+                        toast.error(t("tasks.statusChanged"));
+                        setVerifyDialogOpen(false);
+                        refreshAfterStatusRefusal();
+                      }
+                      return result;
+                    }}
                     onSuccess={() => {
                       onClose();
                       router.refresh();
@@ -1825,6 +1835,7 @@ export function TaskDetailPanel({
       <DependencyBlockedDialog
         blocked={blockedStart?.taskUuid === task?.uuid ? blockedStart : null}
         onClose={() => setBlockedStart(null)}
+        onStatusChanged={refreshAfterStatusRefusal}
         onForced={() => {
           onClose();
           router.refresh();
