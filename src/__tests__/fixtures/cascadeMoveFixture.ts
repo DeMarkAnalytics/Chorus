@@ -271,10 +271,17 @@ export function makeModel<T extends { uuid?: string }>(
     return { ...row, project };
   };
 
+  const findFirst = vi.fn(async ({ where, include }: { where?: WhereOp; include?: Record<string, unknown> } = {}) => {
+    const row = getRows().find((r) => matchesWhere(r as unknown as Record<string, unknown>, where)) ?? null;
+    return hydrate(row, include);
+  });
+
   return {
-    findFirst: vi.fn(async ({ where, include }: { where?: WhereOp; include?: Record<string, unknown> } = {}) => {
-      const row = getRows().find((r) => matchesWhere(r as unknown as Record<string, unknown>, where)) ?? null;
-      return hydrate(row, include);
+    findFirst,
+    findFirstOrThrow: vi.fn(async (args: Parameters<typeof findFirst>[0] = {}) => {
+      const row = await findFirst(args);
+      if (!row) throw new Error("Row not found");
+      return row;
     }),
     findMany: vi.fn(async ({ where }: { where?: WhereOp } = {}) => {
       return getRows().filter((r) => matchesWhere(r as unknown as Record<string, unknown>, where));
@@ -828,25 +835,30 @@ export function seedFullPipelineFixture() {
 // hitting a real DB). Each test file calls vi.mock with a hoisted factory;
 // this helper produces the shared implementation.
 
+type ActivityMockParams = { projectUuid: string; targetType: string; targetUuid: string; action: string; companyUuid?: string };
+
 export function buildActivityServiceMock(defaultCompanyUuid?: string) {
+  const store = (params: ActivityMockParams) => {
+    const uuid = `activity-move-${cascadeMoveStore.activities.length + 1}`;
+    cascadeMoveStore.activities.push({
+      uuid,
+      companyUuid: params.companyUuid ?? defaultCompanyUuid ?? COMPANY_UUID,
+      projectUuid: params.projectUuid,
+      targetType: params.targetType,
+      targetUuid: params.targetUuid,
+      actorType: "user",
+      actorUuid: "actor-1",
+      action: params.action,
+      value: null,
+      sessionUuid: null,
+      sessionName: null,
+      createdAt: new Date(),
+    });
+    return uuid;
+  };
   return {
-    createActivity: vi.fn(
-      async (params: { projectUuid: string; targetType: string; targetUuid: string; action: string; companyUuid?: string }) => {
-        cascadeMoveStore.activities.push({
-          uuid: `activity-move-${cascadeMoveStore.activities.length + 1}`,
-          companyUuid: params.companyUuid ?? defaultCompanyUuid ?? COMPANY_UUID,
-          projectUuid: params.projectUuid,
-          targetType: params.targetType,
-          targetUuid: params.targetUuid,
-          actorType: "user",
-          actorUuid: "actor-1",
-          action: params.action,
-          value: null,
-          sessionUuid: null,
-          sessionName: null,
-          createdAt: new Date(),
-        });
-      }
-    ),
+    createActivity: vi.fn(async (params: ActivityMockParams) => { store(params); }),
+    // moveIdea writes its "moved" record inside the transaction and publishes it after the commit.
+    createActivityInTx: vi.fn(async (_tx: unknown, params: ActivityMockParams) => ({ activity: { uuid: store(params) }, publish: vi.fn() })),
   };
 }

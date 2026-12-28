@@ -1299,7 +1299,7 @@ export async function moveIdea(
   // + those Proposals' Documents/Tasks + the Activity stream that targets any of
   // those rows. Counts are returned so REST/MCP/UI can render a summary.
   let publishFixedIdeas = () => {};
-  const moved = await prisma.$transaction(async (tx) => {
+  const { moved, updated, publishMoved } = await prisma.$transaction(async (tx) => {
     // Before every other lock: a start, linking an existing task and a project delete take theirs first too.
     await lockProjects(tx, companyUuid, [fromProjectUuid, targetProjectUuid]);
     if (!await tx.project.findFirst({ where: { uuid: targetProjectUuid, companyUuid }, select: { uuid: true } })) {
@@ -1450,44 +1450,49 @@ export async function moveIdea(
 
     publishFixedIdeas = await fixIdeasWithStartedWork(tx, { companyUuid, projectUuid: targetProjectUuid }, affectedIdeaUuids);
 
-    return {
+    const moved = {
       ideas: ideaCount,
       proposals: proposalCount,
       documents: documentCount,
       tasks: taskCount,
       activities: activityUpdate.count,
     };
+
+    // The record of the move (it lives on the new project's stream) is written here and the idea for the answer is
+    // read here, under the project locks. The new project can be deleted as soon as this transaction ends: its
+    // delete then takes the record along, and nothing after the commit reads or writes a row of that project.
+    const { publish: publishMoved } = await activityService.createActivityInTx(tx, {
+      companyUuid,
+      projectUuid: targetProjectUuid,
+      targetType: "idea",
+      targetUuid: ideaUuid,
+      actorType,
+      actorUuid,
+      action: "moved",
+      value: {
+        fromProjectUuid,
+        fromProjectName: idea.project!.name,
+        toProjectUuid: targetProjectUuid,
+        toProjectName: targetProject.name,
+        moved,
+      },
+    });
+    const updated = await tx.idea.findFirstOrThrow({
+      where: { uuid: ideaUuid, companyUuid },
+      include: { project: { select: { uuid: true, name: true } } },
+    });
+    return { moved, updated, publishMoved };
   });
 
-  // Log activity (the "moved" event itself lives on the new project's stream).
-  await activityService.createActivity({
-    companyUuid,
-    projectUuid: targetProjectUuid,
-    targetType: "idea",
-    targetUuid: ideaUuid,
-    actorType,
-    actorUuid,
-    action: "moved",
-    value: {
-      fromProjectUuid,
-      fromProjectName: idea.project!.name,
-      toProjectUuid: targetProjectUuid,
-      toProjectName: targetProject.name,
-      moved,
-    },
-  });
-
+  // After the commit, as listeners read through the global client. None of these needs the new project to exist.
+  publishMoved();
   // Emit changes for both projects (the source loses the idea; the target gains it).
   eventBus.emitChange({ companyUuid, projectUuid: fromProjectUuid, entityType: "idea", entityUuid: ideaUuid, action: "updated" });
   eventBus.emitChange({ companyUuid, projectUuid: targetProjectUuid, entityType: "idea", entityUuid: ideaUuid, action: "updated" });
   publishFixedIdeas();
 
-  // Return updated idea + cascade counts.
-  const updated = await prisma.idea.findFirst({
-    where: { uuid: ideaUuid, companyUuid },
-    include: { project: { select: { uuid: true, name: true } } },
-  });
-  const formatted = await formatIdeaResponse(updated!, viewer);
+  // Return the idea as the move left it + cascade counts.
+  const formatted = await formatIdeaResponse(updated, viewer);
   return { ...formatted, moved };
 }
 

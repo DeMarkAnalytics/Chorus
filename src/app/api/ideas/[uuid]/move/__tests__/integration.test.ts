@@ -73,6 +73,9 @@ vi.mock("@/services/activity.service", () => ({
   get createActivity() {
     return (hoistedActivity.current as { createActivity: unknown }).createActivity;
   },
+  get createActivityInTx() {
+    return (hoistedActivity.current as { createActivityInTx: unknown }).createActivityInTx;
+  },
 }));
 
 // Override `getAuthContext` so the route's auth gate passes with a synthetic
