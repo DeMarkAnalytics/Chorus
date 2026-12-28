@@ -719,14 +719,10 @@ class ClusterTest:
         self.read_secret()
         pod_status = "custom-columns=NAME:.metadata.name,PHASE:.status.phase"
         event_status = "custom-columns=TYPE:.type,REASON:.reason,OBJECT:.involvedObject.name"
-        refused = "custom-columns=OBJECT:.involvedObject.name,MESSAGE:.message"
         sections = [
             ("Pods", ("get", "pods", "-o", "wide" if self.has_secret_snapshot else pod_status)),
             ("Events", ("get", "events", "--sort-by=.metadata.creationTimestamp", "-o",
                         "wide" if self.has_secret_snapshot else event_status)),
-            # A refused pod does not exist, so only its ReplicaSet or StatefulSet says why.
-            ("Pods that could not be created", ("get", "events", "--field-selector", "reason=FailedCreate",
-                                                "--sort-by=.metadata.creationTimestamp", "-o", refused)),
         ]
         if self.has_secret_snapshot:
             sections.append(("Pod descriptions", ("describe", "pods")))
@@ -739,6 +735,18 @@ class ClusterTest:
             diagnostic = self.k(*args, timeout=15)
             print(f"--- {title} in {self.namespace} ---", flush=True)
             print(self.redact(diagnostic.stdout + diagnostic.stderr), flush=True)
+        # A refused pod does not exist, so only its ReplicaSet or StatefulSet says why.
+        # It tries again and again: show the newest reason of each once.
+        events = self.k("get", "events", "--field-selector", "reason=FailedCreate",
+                        "--sort-by=.metadata.creationTimestamp", "-o", "json", timeout=15)
+        try:
+            refused = {f"{event['involvedObject']['kind']} {event['involvedObject']['name']}": event["message"]
+                       for event in json.loads(events.stdout)["items"]}
+        except (KeyError, ValueError, TypeError):
+            refused = {"(could not read the events)": ""}
+        print(f"--- Pods that could not be created in {self.namespace} ---", flush=True)
+        for owner, message in refused.items() or {"none": ""}.items():
+            print(self.redact(f"{owner}: {message}" if message else owner), flush=True)
         if self.has_secret_snapshot:
             for name, log in self.saved_logs.items():
                 print(f"--- Saved log of deleted pod {name} ---\n{self.redact(log)}", flush=True)
