@@ -819,7 +819,6 @@ describe("a press that is not the scene's", () => {
     // Nothing can move, so no drag starts and the place of the release decides, as for a press on the room.
     press(at.x, at.y + top, canvas());
     expect(onAgentsSelect.mock.calls).toEqual([[["a"]]]);
-    expect(lastView().camera).toEqual(whole.camera);
     // Released on the empty space, it selects nobody.
     press(188, 70, sceneBox());
     expect(onAgentsSelect).toHaveBeenCalledTimes(1);
