@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
@@ -142,6 +142,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   // Cards dropped on Done whose review status is still loading. They can't be dragged meanwhile.
   const [checking, setChecking] = useState<ReadonlySet<string>>(new Set());
   // Loaded once a card is over Done, so that the drop rarely has to wait for it.
+  const visibleTasks = useRef(tasks);
+  useLayoutEffect(() => { visibleTasks.current = tasks; }, [tasks]);
   const draggedStatus = useRef<string | undefined>(undefined);
   const dragReview = useRef<{ taskUuid: string; notice: Promise<ReviewNoticeKind | null> } | null>(null);
 
@@ -335,8 +337,14 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       setChecking((previous) => new Set(previous).add(taskUuid));
       const reviewNotice = await reviewOfDragged(taskUuid);
       setChecking((previous) => new Set([...previous].filter((uuid) => uuid !== taskUuid)));
+      const activeBoard = mounted.current && currentRefetch.current === refetchTasks;
+      if (activeBoard && visibleTasks.current.find((row) => row.uuid === taskUuid)?.status !== task.status) {
+        toast.error(t("tasks.statusChanged"));
+        currentRefetch.current?.();
+        return;
+      }
       if (reviewNotice) {
-        if (mounted.current && currentRefetch.current === refetchTasks) setVerifyDrops((previous) => [...previous, { task, reviewNotice }]);
+        if (activeBoard) setVerifyDrops((previous) => [...previous, { task, reviewNotice }]);
         return;
       }
     }
@@ -378,6 +386,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         currentRefetch.current?.();
       } else if (result2.error) {
         toast.error("openRoundNumber" in result2 && result2.openRoundNumber != null ? t("questions.submitBlocked", { number: result2.openRoundNumber }) : result2.error);
+        if ("refreshBoard" in result2 && result2.refreshBoard) currentRefetch.current?.();
       }
     } else {
       if ("needsAssignee" in result2 && result2.needsAssignee) {

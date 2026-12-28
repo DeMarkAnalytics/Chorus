@@ -11,6 +11,7 @@ import { INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { TaskStatusChangedError } from "@/services/edit-conflict-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 
 // Map column IDs to task statuses
@@ -98,8 +99,11 @@ export async function moveTaskToColumnAction(
       const t = await getTranslations("acceptanceCriteria");
       return { success: false, error: t("atLeastOneRequired") };
     }
+    if (error instanceof TaskStatusChangedError) {
+      return { success: false, error: error.message, reason: "statusChanged" as const };
+    }
     if (error instanceof ApiError && error.code === "CONFLICT") {
-      return { success: false, error: "Failed to move task", reason: "statusChanged" as const };
+      return { success: false, error: error.message, refreshBoard: true as const };
     }
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") {
       if (error.message !== DESIGN_TASK_STAYS_FINISHED_MESSAGE) return { success: false, error: error.message };
@@ -144,9 +148,10 @@ export async function forceMoveTaskToColumnAction(
     };
   } catch (error) {
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
-    if (error instanceof ApiError && error.code === "CONFLICT") {
+    if (error instanceof TaskStatusChangedError) {
       return { success: false, error: error.message, reason: "statusChanged" as const };
     }
+    if (error instanceof ApiError && error.code === "CONFLICT") return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to force move task");
     return { success: false, error: "Failed to force move task" };
   }

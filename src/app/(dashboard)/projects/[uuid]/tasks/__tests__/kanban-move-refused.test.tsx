@@ -106,6 +106,15 @@ describe("KanbanBoard — refused move", () => {
     expect(within(done).getByText("T")).toBeTruthy();
   });
 
+  it("reloads after a conflict unrelated to status and shows the conflict message", async () => {
+    const message = "Task changed during update. Refresh and try again.";
+    mocks.move.mockResolvedValue({ success: false, error: message, refreshBoard: true });
+    mocks.fetchBoard.mockResolvedValue({ success: false });
+    await drag("todo");
+    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(message);
+    expect(mocks.fetchBoard).toHaveBeenCalledExactlyOnceWith("p", null);
+  });
+
   it.each([true, false])("refuses a drop after a board refresh changes the card during the drag (still visible: %s)", async (visible) => {
     const initialBoard = { tasks: [task], hiddenDoneCount: 0, doneVisibleDays: 7 };
     const tasks = visible ? [{ ...task, status: "done" }] : [];

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   verify: vi.fn(),
   notice: vi.fn(),
   fetchBoard: vi.fn(),
+  refetch: null as null | (() => Promise<void>),
   toast: vi.fn(),
   start: null as null | ((s: BeforeCapture) => void),
   update: null as null | ((u: DragUpdate) => void),
@@ -34,7 +35,7 @@ vi.mock("@hello-pangea/dnd", () => ({
     <div data-testid="card" data-drag-disabled={isDragDisabled}>{children({ draggableProps: {}, dragHandleProps: {} }, { isDragging: false })}</div>,
 }));
 vi.mock("sonner", () => ({ toast: { error: mocks.toast, info: vi.fn() } }));
-vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: () => {} }));
+vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: (_: string, refetch: () => Promise<void>) => { mocks.refetch = refetch; } }));
 vi.mock("@/components/ui/presence-indicator", () => ({ PresenceIndicator: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/contexts/project-access-context", () => ({ useCanEditProject: () => true }));
 vi.mock("@/app/(dashboard)/projects/review-notice", () => ({ loadReviewNotice: mocks.notice }));
@@ -108,7 +109,7 @@ describe("KanbanBoard — dropping a card on Done", () => {
     expect(screen.queryByTestId("verify-task-dialog")).toBeNull();
   });
 
-  it("unlocks a dropped card and shows the review error and summary after the deadline", async () => {
+  it.each([false, true])("unlocks a dropped card after the deadline (task finished meanwhile: %s)", async (finished) => {
     const { loadReviewNotice, REVIEW_NOTICE_TIMEOUT_MS } =
       await vi.importActual<typeof import("@/app/(dashboard)/projects/review-notice")>("@/app/(dashboard)/projects/review-notice");
     mocks.notice.mockImplementation(loadReviewNotice);
@@ -125,12 +126,27 @@ describe("KanbanBoard — dropping a card on Done", () => {
       expect(screen.getByTestId("card").dataset.dragDisabled).toBe("true");
       expect(screen.queryByTestId("verify-task-dialog")).toBeNull();
 
+      if (finished) {
+        mocks.fetchBoard.mockResolvedValue({
+          success: true,
+          data: { tasks: [{ ...task, status: "done" }], hiddenDoneCount: 0, doneVisibleDays: 7 },
+        });
+        await act(async () => { await mocks.refetch!(); });
+      }
       await act(async () => {
         await vi.advanceTimersByTimeAsync(REVIEW_NOTICE_TIMEOUT_MS);
         await dropped;
       });
 
       expect(screen.getByTestId("card").dataset.dragDisabled).toBe("false");
+      if (finished) {
+        expect(screen.queryByTestId("verify-task-dialog")).toBeNull();
+        expect(mocks.toast).toHaveBeenCalledExactlyOnceWith(en.tasks.statusChanged);
+        expect(mocks.fetchBoard).toHaveBeenCalledTimes(2);
+        expect(mocks.verify).not.toHaveBeenCalled();
+        expect(mocks.move).not.toHaveBeenCalled();
+        return;
+      }
       const dialog = within(screen.getByTestId("verify-task-dialog"));
       expect(dialog.getByText("Could not load the review status.")).toBeTruthy();
       expect(dialog.getByText("1/1 acceptance criteria passed")).toBeTruthy();
@@ -142,6 +158,20 @@ describe("KanbanBoard — dropping a card on Done", () => {
       vi.unstubAllGlobals();
       vi.useRealTimers();
     }
+  });
+
+  it("finishes a drop without a review warning after leaving the board", async () => {
+    const notice = Promise.withResolvers<null>();
+    mocks.notice.mockReturnValue(notice.promise);
+    renderBoard();
+    let dropped!: Promise<void>;
+    await act(async () => { dropped = end("t1"); });
+    cleanup();
+    await act(async () => {
+      notice.resolve(null);
+      await dropped;
+    });
+    expect(mocks.move).toHaveBeenCalledExactlyOnceWith("t1", "done", "p", "to_verify");
   });
 
   it("leaves the card where it is on Cancel", async () => {

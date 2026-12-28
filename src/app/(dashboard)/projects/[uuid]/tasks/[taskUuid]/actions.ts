@@ -25,7 +25,7 @@ import type { UserAuthContext } from "@/types/auth";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
-import { EditConflictError } from "@/services/edit-conflict-error";
+import { EditConflictError, TaskStatusChangedError } from "@/services/edit-conflict-error";
 
 export async function claimTaskAction(taskUuid: string) {
   const auth = await getServerAuthContext();
@@ -410,7 +410,7 @@ async function changeTaskStatus(
     if (error instanceof ApiError && (error.code === "INVALID_STATUS_TRANSITION" || error.code === "CONFLICT")) {
       if (error.code === "CONFLICT") {
         if (pendingSendBackVersion !== undefined) return STALE_PENDING_TASK;
-        if (expectedStatus !== undefined) return TASK_STATUS_CHANGED;
+        if (expectedStatus !== undefined && error instanceof TaskStatusChangedError) return TASK_STATUS_CHANGED;
       }
       return { success: false, error: error.message };
     }
@@ -461,7 +461,7 @@ export async function verifyTaskAction(taskUuid: string, expectedStatus?: string
     }
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
     if (error instanceof UnmetCriteriaError) return { success: false, error: error.message };
-    if (expectedStatus !== undefined && error instanceof ApiError && error.code === "CONFLICT") return TASK_STATUS_CHANGED;
+    if (expectedStatus !== undefined && error instanceof TaskStatusChangedError) return TASK_STATUS_CHANGED;
     logger.error({ err: error }, "Failed to verify task");
     return { success: false, error: "Failed to verify task" };
   }

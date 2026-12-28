@@ -436,6 +436,28 @@ describe("stored review verdicts", () => {
       }
     });
 
+    it("maps the review states to the dialog notices", async () => {
+      const item = await proposal();
+      const query = new URLSearchParams({ targetType: "proposal", targetUuid: item.targetUuid });
+      const read = async () => {
+        const response = await readReviewStatusRoute(
+          new NextRequest(`http://chorus.test/api/review-status?${query}`),
+          { params: Promise.resolve({}) },
+        );
+        expect(response.status).toBe(200);
+        return response.json();
+      };
+
+      state.auth = world.person;
+      expect(await read()).toEqual({ success: true, data: null });
+      await team();
+      expect(await read()).toEqual({ success: true, data: "noPass" });
+      await post(item, author);
+      expect(await read()).toEqual({ success: true, data: "selfReview" });
+      await post(item, reviewer);
+      expect(await read()).toEqual({ success: true, data: null });
+    });
+
     it("identifies an unknown PASS for the dialog and protects the review-status read", async () => {
       await team();
       const item = await proposal();

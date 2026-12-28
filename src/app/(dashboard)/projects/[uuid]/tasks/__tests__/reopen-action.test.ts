@@ -1,5 +1,6 @@
 // Reopen and dragging a card to To Do share this action, so they write the same task change and activity.
 import { ApiError } from "@/lib/api-handler";
+import { TaskStatusChangedError } from "@/services/edit-conflict-error";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ update: vi.fn(), force: vi.fn(), createActivity: vi.fn(), status: "done",
@@ -41,8 +42,8 @@ describe("moving a finished task to To Do", () => {
   });
 
   it("names the reason when the task changed during the move", async () => {
-    mocks.update.mockRejectedValue(new ApiError("CONFLICT", "refused", 409));
-    expect(await moveTaskToColumnAction(mocks.taskUuid, "todo", mocks.projectUuid, "done")).toEqual({ success: false, error: "Failed to move task", reason: "statusChanged" });
+    mocks.update.mockRejectedValue(new TaskStatusChangedError());
+    expect(await moveTaskToColumnAction(mocks.taskUuid, "todo", mocks.projectUuid, "done")).toEqual({ success: false, error: new TaskStatusChangedError().message, reason: "statusChanged" });
   });
 
   // Dragging a closed card to Done sends it to To Verify first, which is a reopen.
@@ -97,10 +98,20 @@ describe("status changes from a stale board or panel", () => {
     ["force", () => forceMoveTaskToColumnAction(mocks.taskUuid, "in_progress", "assigned"), mocks.force],
   ] as const)("reports a status change between read and write (%s)", async (_label, run, write) => {
     mocks.status = "assigned";
-    write.mockRejectedValueOnce(new ApiError("CONFLICT", "Task status changed", 409));
+    write.mockRejectedValueOnce(new TaskStatusChangedError());
 
     expect(await run()).toMatchObject({ success: false, reason: "statusChanged" });
     expect(write).toHaveBeenCalledExactlyOnceWith(mocks.taskUuid, { status: "in_progress" }, actor, "assigned");
     expect(mocks.createActivity).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["board", () => moveTaskToColumnAction(mocks.taskUuid, "in_progress", mocks.projectUuid, "assigned"), mocks.update, { refreshBoard: true }],
+    ["panel", () => updateTaskStatusAction(mocks.taskUuid, "in_progress", "assigned"), mocks.update, {}],
+    ["force", () => forceMoveTaskToColumnAction(mocks.taskUuid, "in_progress", "assigned"), mocks.force, {}],
+  ] as const)("keeps a conflict unrelated to status distinct (%s)", async (_label, run, write, extra) => {
+    mocks.status = "assigned";
+    write.mockRejectedValueOnce(new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409));
+    expect(await run()).toEqual({ success: false, error: "Task changed during update. Refresh and try again.", ...extra });
   });
 });
