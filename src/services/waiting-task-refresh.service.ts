@@ -20,7 +20,8 @@ export async function prepareWaitingTaskRefresh(
   // By the project of the changed task, then by waiting task: one task can wait for several of the changed ones.
   const waiting = new Map<string, Map<string, { uuid: string; projectUuid: string }>>();
   for (const { task, dependsOn } of links) {
-    if (task.projectUuid === dependsOn.projectUuid) continue;
+    // Prisma reads the tasks in a second query, so one deleted in between is null here, despite its type.
+    if (!task || task.projectUuid === dependsOn.projectUuid) continue;
     const tasks = waiting.get(dependsOn.projectUuid) ?? new Map();
     waiting.set(dependsOn.projectUuid, tasks.set(task.uuid, task));
   }

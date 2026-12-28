@@ -996,15 +996,16 @@ describe("deleteTask", () => {
     );
   });
 
-  it("names the project a task is in once it is locked, not the one it was read in", async () => {
+  it("still deletes and refreshes the others when a waiting task is deleted while it is looked up", async () => {
     mockPrisma.task.delete.mockResolvedValue(rawTask());
-    const waiting = { uuid: "waiting", projectUuid: PROJECT_UUID };
-    mockPrisma.taskDependency.findMany.mockResolvedValueOnce([{ task: waiting, dependsOn: { projectUuid: "moved-to" } }]);
+    const waiting = { uuid: "waiting", projectUuid: "other-project" };
+    const dependsOn = { projectUuid: PROJECT_UUID };
+    mockPrisma.taskDependency.findMany.mockResolvedValueOnce([{ task: null, dependsOn }, { task: waiting, dependsOn }]);
 
     await deleteTask(TASK_UUID);
 
     expect(mockEventBus.emitDependencyChanged).toHaveBeenCalledExactlyOnceWith(
-      { companyUuid: COMPANY_UUID, projectUuid: "moved-to", waitingTasks: [waiting] },
+      { companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, waitingTasks: [waiting] },
     );
   });
 

@@ -7,13 +7,14 @@ vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 
+import { eventBus } from "@/lib/event-bus";
 import { deleteAgent } from "@/services/agent.service";
 import { getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
 import { deleteIdea, moveIdea } from "@/services/idea.service";
 import { deleteProjectGroup, getProjectGroupMovePreview, moveProjectPosition, moveProjectToGroup } from "@/services/project-group.service";
 import { deleteProject } from "@/services/project.service";
-import { revokeProposal } from "@/services/proposal.service";
-import { claimTask, createTask, createTaskBatch, updateTask } from "@/services/task.service";
+import { deleteProposal, revokeProposal } from "@/services/proposal.service";
+import { claimTask, createTask, createTaskBatch, deleteTask, updateTask } from "@/services/task.service";
 import {
   createWorld, isOperation, lockOf, overlapCalls, startPostgresDatabase, type PausePoint, type QueryCall, type World,
 } from "../design-plugins/__tests__/design-database-kit";
@@ -105,6 +106,25 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
     expect(two).toMatchObject({ error: { status: 403 } });
     const { projectUuid, assigneeUuid } = await db.task.findUniqueOrThrow({ where: { uuid: taskUuid } });
     expect([projectUuid, assigneeUuid]).toEqual(first === "the claim" ? [source, w.outsider.actorUuid] : [target, null]);
+  });
+
+  // The access check of the event needs the project that the task is in now.
+  it.each(["task", "proposal with its design task"])("refreshes a waiting task left behind when the moved %s is deleted", async (what) => {
+    const { uuid: proposalUuid } = await db.proposal.create({ data: {
+      companyUuid: w.companyUuid, projectUuid: source, title: "Draft", status: "draft", inputType: "idea", inputUuids: [ideaUuid],
+      createdByUuid: w.person.actorUuid,
+    } });
+    const dependency = await newTask();
+    await db.task.update({ where: { uuid: dependency }, data: { proposalUuid, isDesign: true } });
+    const waiting = await newTask();
+    await db.taskDependency.create({ data: { taskUuid: waiting, dependsOnUuid: dependency } });
+    const emitted = vi.spyOn(eventBus, "emitDependencyChanged");
+    const remove = () => what === "task" ? deleteTask(dependency) : deleteProposal(proposalUuid, w.companyUuid).then(() => true);
+    expect(await overlap(move(), { after: isOperation("Task", "findMany") }, remove)).toEqual([OK, OK]);
+    expect(emitted.mock.calls).toEqual([[{
+      companyUuid: w.companyUuid, projectUuid: target, waitingTasks: [{ uuid: waiting, projectUuid: source }],
+    }]]);
+    emitted.mockRestore();
   });
 
   it("refuses the move when the idea is deleted first, and unlinks its task", async () => {
