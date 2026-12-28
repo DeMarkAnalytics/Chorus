@@ -43,8 +43,7 @@ commit, a pull request, a screenshot or a log:
 
 Use invented data in tests, examples and screenshots.
 
-If a secret does get out, revoke or rotate it first. Deleting the file is not enough: it stays in the Git
-history, in forks and in logs. Then report it as described in [SECURITY.md](SECURITY.md).
+If a secret does get out, follow [SECURITY.md](SECURITY.md#if-a-credential-was-exposed) at once.
 
 ## License
 
