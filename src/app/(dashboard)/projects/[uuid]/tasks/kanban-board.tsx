@@ -135,7 +135,9 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   const [gateDialogOpen, setGateDialogOpen] = useState(false);
   const [gateDialogCriteria, setGateDialogCriteria] = useState<Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>>([]);
   const [isDragging, setIsDragging] = useState(false);
-  const [verifyDrop, setVerifyDrop] = useState<{ task: Task; reviewNotice: ReviewNoticeKind } | null>(null);
+  // Drops that need a confirmation, asked one after another.
+  const [verifyDrops, setVerifyDrops] = useState<{ task: Task; reviewNotice: ReviewNoticeKind }[]>([]);
+  const verifyDrop = verifyDrops[0];
   // Cards dropped on Done whose review status is still loading. They can't be dragged meanwhile.
   const [checking, setChecking] = useState<ReadonlySet<string>>(new Set());
   // Loaded once a card is over Done, so that the drop rarely has to wait for it.
@@ -202,7 +204,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       currentRefetch.current = refetchTasks;
       setBlockedMove(null);
       setGateDialogOpen(false);
-      setVerifyDrop(null);
+      setVerifyDrops([]);
       refetchTasks();
     }
   }, [refetchTasks, scopeKey]);
@@ -325,7 +327,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       const reviewNotice = await reviewOfDragged(taskUuid);
       setChecking((previous) => new Set([...previous].filter((uuid) => uuid !== taskUuid)));
       if (reviewNotice) {
-        if (mounted.current && currentRefetch.current === refetchTasks) setVerifyDrop({ task, reviewNotice });
+        if (mounted.current && currentRefetch.current === refetchTasks) setVerifyDrops((previous) => [...previous, { task, reviewNotice }]);
         return;
       }
     }
@@ -635,8 +637,9 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
 
     {verifyDrop && loadedScopeKey === scopeKey && (
       <VerifyTaskDialog
+        key={verifyDrop.task.uuid}
         open
-        onOpenChange={(open) => !open && setVerifyDrop(null)}
+        onOpenChange={(open) => !open && setVerifyDrops((previous) => previous.filter((drop) => drop !== verifyDrop))}
         taskUuid={verifyDrop.task.uuid}
         taskTitle={verifyDrop.task.title}
         scope={verifyDrop.task.acceptanceCriteriaItems ? toAcceptanceScope(verifyDrop.task.acceptanceCriteriaItems) : null}

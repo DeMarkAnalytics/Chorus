@@ -163,6 +163,29 @@ describe("KanbanBoard — dropping a card on Done", () => {
     expect(locked()).toEqual(["false", "false"]);
   });
 
+  it("asks about a second card only after the first one is answered", async () => {
+    const second = Promise.withResolvers<"noPass">();
+    mocks.notice.mockImplementation((_type: string, uuid: string) => uuid === "t1" ? Promise.resolve("noPass") : second.promise);
+    mocks.verify.mockResolvedValueOnce({ success: false, error: "refused" }).mockResolvedValue({ success: true });
+    renderBoard([task, { ...task, uuid: "t2", title: "Second" }]);
+    const dialog = () => screen.getByTestId("verify-task-dialog").textContent;
+    let dropped!: Promise<void>;
+    await act(async () => { dropped = end("t2"); });
+    await drop();
+    fireEvent.click(screen.getByTestId("verify-task-confirm"));
+    await screen.findByRole("alert");
+    await act(async () => { second.resolve("noPass"); await dropped; });
+    expect(dialog()).toContain(task.title);
+
+    fireEvent.click(screen.getByTestId("verify-task-confirm"));
+    await waitFor(() => expect(dialog()).toContain("Second"));
+    expect(mocks.verify.mock.calls).toEqual([["t1"], ["t1"]]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByText(en.pending.dialog.cancel));
+    await waitFor(() => expect(screen.queryByTestId("verify-task-dialog")).toBeNull());
+    expect(mocks.verify).toHaveBeenCalledTimes(2);
+  });
+
   // The card may have been finished during the drag, so the column it came from doesn't matter.
   it.each(["to_verify", "done"])("leaves a finished task alone when its card is dropped on Done from %s", async (droppableId) => {
     renderBoard([{ ...task, status: "done" }]);
