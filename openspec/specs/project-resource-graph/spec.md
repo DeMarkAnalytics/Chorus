@@ -189,9 +189,12 @@ when everything is open.
 The camera SHALL support pointer and touch pan and zoom. All incremental zoom
 controls SHALL use the smaller of 20% and the fit scale as the minimum and 250%
 as the maximum. When a layout change leaves the camera below its new minimum,
-Zoom out SHALL preserve its scale, and Zoom in SHALL increase it by the usual
-step until the normal bounds apply. Below 40%, cards SHALL render as plain blocks
-in their type colors. Agent presence SHALL remain legible around active cards.
+wheel and button zoom-out SHALL preserve the current scale, and zoom-in SHALL
+increase it by the usual step until the normal bounds apply. Pinch SHALL use
+the smaller of its starting scale and the graph's minimum as its lower bound.
+Below 40%, cards SHALL render as plain blocks in their type colors. Read and
+write highlights SHALL remain visible. Agent names SHALL use legible labels
+where they fit clear of cards and other names.
 Lines SHALL stay at least 1 px wide in screen space. A double-tap zoom-in SHALL
 reach at least 40%.
 

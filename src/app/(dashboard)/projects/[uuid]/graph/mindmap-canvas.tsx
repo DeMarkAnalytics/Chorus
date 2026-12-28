@@ -263,16 +263,7 @@ const DOUBLE_TAP_MS = 300;
 const DOUBLE_TAP_DIST = 30; // screen px between the two taps
 const DOUBLE_TAP_ZOOM_FACTOR = 2; // zoom-in target = fit scale × this (clamped)
 
-/**
- * The view transform for a two-finger pinch (Tech Design D1, Q2=a). Given the
- * gesture START (screen-space midpoint of the two fingers, their distance, and
- * the view transform at gesture start) plus the LIVE midpoint + distance,
- * returns the new transform. Scale is `startScale × liveDist/startDist` clamped
- * using the shared zoom bounds. The graph point under the starting midpoint
- * is pinned under the LIVE midpoint, so the tree both scales AND pans to follow
- * the fingers (map-like feel). Pure + exported so the math is unit-testable
- * without a canvas (mirrors centerTransformFor).
- */
+/** Pinch within the shared zoom bounds, keeping the starting graph point under the live midpoint. */
 export function pinchTransform(
   start: {
     midpoint: { x: number; y: number };
@@ -733,6 +724,7 @@ export function MindMapCanvas({
     });
 
     // 2) Node cards.
+    const compactPresence: CompactPresenceLabel[] = [];
     for (const [id, anim] of anims) {
       const center = rendered.get(id);
       if (!center || !intersectsViewport(center, center, viewport)) continue;
@@ -748,7 +740,7 @@ export function MindMapCanvas({
         opacity = 1 - e;
         scale = 1 - 0.1 * e;
       }
-      paintNode(ctx, anim.node, center, {
+      const label = paintNode(ctx, anim.node, center, {
         surface,
         viewScale: view.scale,
         opacity,
@@ -766,6 +758,11 @@ export function MindMapCanvas({
             ? activeSessionsByIdea.get(anim.node.id)?.length ?? 0
             : 0,
       });
+      if (label) compactPresence.push({ ...label, center, focused: id === hoverId || id === selectedId });
+    }
+
+    if (compactPresence.length) {
+      paintCompactPresence(ctx, compactPresence, rendered, view, dims, dpr);
     }
 
     const nextActiveAnchors: GraphActiveIndicatorAnchor[] = [];
@@ -1492,24 +1489,13 @@ function paintNode(
   const left = center.x - CARD_W / 2;
   const top = center.y - CARD_H / 2;
 
-  // Presence ring (view = dashed, mutate = solid) — same convention as
-  // PresenceIndicator. Painted first so the card sits on top of its glow.
-  //
-  // AGENT-AVATAR SWEEP — Tech Design D5 decision (documented here per the sweep
-  // task): the presence highlight KEEPS the `getAgentColor` ring + name pill and
-  // does NOT mount a DiceBear <AgentAvatar>. Canvas 2D can't mount a React
-  // component; drawing the avatar would mean (a) decoding its SVG data URI into
-  // an HTMLImageElement, an async image cache, and a repaint-on-load dance, and
-  // (b) `drawImage` only paints a STATIC frame of the SVG — the "always animate"
-  // intent is lost on canvas regardless. The name-hashed ring is already seeded
-  // by the SAME agent name as the avatar, so its hue stays visually coordinated
-  // with the agent's avatar hue everywhere else. Best-effort per D5 = keep the
-  // ring (do not over-engineer the canvas).
+  // Draw read rings dashed and write rings solid, using the acting agent's color.
   const presence = getPresence(type, node.id);
   const mutating = presence.find((p) => p.action === "mutate");
   const primary = mutating ?? presence[presence.length - 1];
-  if (primary) {
-    const ringColor = getAgentColor(primary.agentName);
+  const agentLabel = primary ? { name: primary.agentName, color: getAgentColor(primary.agentName), alpha } : null;
+  if (agentLabel) {
+    const ringColor = agentLabel.color;
     // Keep the overlay readable in screen space when the card shrinks.
     const presenceScale = Math.max(1, 1 / opts.viewScale);
     const ringOutset = Math.max(4, 1 / opts.viewScale);
@@ -1523,26 +1509,16 @@ function paintNode(
     ctx.stroke();
     ctx.restore();
 
-    // Identify the acting agent (spec: presence highlight "SHALL identify the
-    // acting agent") — the canvas paints the agent's name on a colored chip
-    // above the card.
-    ctx.save();
-    ctx.setLineDash([]);
-    ctx.font = `600 ${9 * presenceScale}px ui-sans-serif, system-ui`;
-    const label = primary.agentName;
-    const padX = 6 * presenceScale;
-    const labelW = ctx.measureText(label).width + padX * 2;
-    const pillH = 15 * presenceScale;
-    const pillX = left;
-    const pillY = top - ringOutset - pillH - 3 * presenceScale;
-    ctx.fillStyle = ringColor;
-    roundRect(ctx, pillX, pillY, labelW, pillH, 5 * presenceScale);
-    ctx.fill();
-    ctx.fillStyle = "#FFFFFF";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(label, pillX + padX, pillY + pillH / 2 + 0.5 * presenceScale);
-    ctx.restore();
+    if (opts.viewScale >= 0.4) {
+      ctx.save();
+      ctx.font = `600 ${9 * presenceScale}px ui-sans-serif, system-ui`;
+      const padding = 6 * presenceScale;
+      const width = ctx.measureText(agentLabel.name).width + padding * 2;
+      const height = 15 * presenceScale;
+      const labelTop = top - ringOutset - height - 3 * presenceScale;
+      paintPresenceName(ctx, agentLabel, left, labelTop, width, height, presenceScale);
+      ctx.restore();
+    }
   }
 
   if (opts.viewScale < 0.4) {
@@ -1554,7 +1530,7 @@ function paintNode(
       ctx.strokeRect(left, top, CARD_W, CARD_H);
     }
     ctx.restore();
-    return;
+    return agentLabel;
   }
 
   // Soft type-colored glow behind the card on hover/selection.
@@ -1790,6 +1766,83 @@ function paintDraftCounts(
 
 type Point = { x: number; y: number };
 type Viewport = { left: number; right: number; top: number; bottom: number };
+
+interface PresenceLabel {
+  name: string;
+  color: string;
+  alpha: number;
+}
+
+interface CompactPresenceLabel extends PresenceLabel {
+  center: Point;
+  focused: boolean;
+}
+
+function paintPresenceName(
+  ctx: CanvasRenderingContext2D,
+  label: PresenceLabel,
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+  size: number,
+) {
+  ctx.fillStyle = label.color;
+  roundRect(ctx, left, top, width, height, 5 * size);
+  ctx.fill();
+  ctx.fillStyle = "#FFFFFF";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label.name, left + 6 * size, top + height / 2 + 0.5 * size);
+}
+
+/** Place readable names near compact cards where they clear cards and other names. */
+function paintCompactPresence(
+  ctx: CanvasRenderingContext2D,
+  labels: CompactPresenceLabel[],
+  rendered: ReadonlyMap<string, Point>,
+  view: ViewTransform,
+  dims: { width: number; height: number },
+  dpr: number,
+) {
+  const cardBounds = ({ x, y }: Point) => {
+    const cx = x * view.scale + view.tx;
+    const cy = y * view.scale + view.ty;
+    const halfWidth = CARD_W * view.scale / 2 + 2;
+    const halfHeight = CARD_H * view.scale / 2 + 2;
+    return { left: cx - halfWidth, right: cx + halfWidth, top: cy - halfHeight, bottom: cy + halfHeight };
+  };
+  const occupied = Array.from(rendered.values(), cardBounds);
+
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.font = "600 9px ui-sans-serif, system-ui";
+  const height = 15;
+  const gap = 3;
+  labels.sort((a, b) => Number(b.focused) - Number(a.focused));
+  for (const label of labels) {
+    const card = cardBounds(label.center);
+    const width = ctx.measureText(label.name).width + 12;
+    const middle = (card.top + card.bottom - height) / 2;
+    const positions = [
+      { left: card.left, top: card.top - height - gap },
+      { left: card.right + gap, top: middle },
+      { left: card.left - width - gap, top: middle },
+      { left: card.left, top: card.bottom + gap },
+    ];
+    const box = positions.map(({ left, top }) => ({ left, top, right: left + width, bottom: top + height }))
+      .find((candidate) => candidate.left >= 0 && candidate.right <= dims.width &&
+        candidate.top >= 0 && candidate.bottom <= dims.height &&
+        !occupied.some((other) => candidate.left < other.right && candidate.right > other.left &&
+          candidate.top < other.bottom && candidate.bottom > other.top));
+    if (!box) continue;
+    occupied.push(box);
+    ctx.globalAlpha = label.alpha;
+    paintPresenceName(ctx, label, box.left, box.top, width, height, 1);
+  }
+  ctx.restore();
+}
+
 
 function intersectsViewport(a: Point, b: Point, viewport: Viewport) {
   // Padding also covers the furthest edge of a card's presence indicator.

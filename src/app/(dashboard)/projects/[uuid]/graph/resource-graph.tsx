@@ -492,18 +492,12 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     setCurrentMatchIndex(0);
   }, [searchQuery]);
 
-  // Debounced camera recenter (D6): ~200ms after the query settles, center on
-  // the CURRENT match. Reads the latest ordered list + cursor via refs so it
-  // picks up matches revealed by the just-applied auto-expand. On a brand-new
-  // query `currentMatchIndex` was just reset to 0 (effect above), so this still
-  // centers the first match; but if the user stepped (next/Enter) inside the
-  // debounce window, we center the match the ring + count now point at rather
-  // than snapping the camera back to #0 (avoids a camera/ring desync).
-  // Highlight/dim + count update immediately (above); only the camera move waits.
+  // Debounce the latest current match. An explicit toolbar fit takes precedence.
   useEffect(() => {
     const explicitFit = lastSearchFit.current !== fitRequest;
     lastSearchFit.current = fitRequest;
     if (!isSearching || explicitFit) return;
+    setCenterNodeId((id) => id === currentMatchId ? id : null);
     const handle = setTimeout(() => {
       searchCenterTimer.current = null;
       const list = orderedMatchIdsRef.current;

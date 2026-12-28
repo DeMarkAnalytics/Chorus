@@ -576,3 +576,23 @@ it("centers a live result when it becomes the first current match", async () => 
     vi.useRealTimers();
   }
 });
+
+it("re-activates the same camera target when its hub closes and reopens within the debounce", async () => {
+  const view = renderGraph();
+  const search = await view.findByTestId("graph-search-input");
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(search, { target: { value: "find me one" } });
+    await act(async () => { vi.advanceTimersByTime(250); });
+    const canvas = view.getByTestId("force-canvas");
+    expect(canvas.getAttribute("data-center-node")).toBe("task-1");
+
+    fireEvent.click(view.getByTestId("expand-prop-1"));
+    expect(canvas.getAttribute("data-center-node")).toBe("");
+    fireEvent.click(view.getByTestId("expand-prop-1"));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(canvas.getAttribute("data-center-node")).toBe("task-1");
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -60,7 +60,7 @@ class StubResizeObserver {
 }
 
 const paintedAlpha = new Map<string, number>();
-const paintedFonts = new Map<string, string>();
+const paintedText = new Map<string, { font: string; scale: number; x: number; y: number }>();
 const paintedCurves: number[][] = [];
 const paintedDashes: number[][] = [];
 
@@ -69,8 +69,11 @@ function stubCanvas2D(): CanvasRenderingContext2D {
   // for the few reads (measureText). We don't assert on context method calls
   // because the painter's exact paint order is not the contract under test.
   const alphaStack: number[] = [];
+  let transform = { scale: 1, x: 0, y: 0 };
   const ctx = {
-    setTransform: () => {},
+    setTransform: (scale: number, _b: number, _c: number, _d: number, x: number, y: number) => {
+      transform = { scale, x, y };
+    },
     fillRect: () => {},
     save: () => { alphaStack.push(ctx.globalAlpha); },
     restore: () => { ctx.globalAlpha = alphaStack.pop() ?? 1; },
@@ -89,9 +92,12 @@ function stubCanvas2D(): CanvasRenderingContext2D {
       void _args;
     },
     arc: () => {},
-    fillText: (text: string) => {
+    fillText: (text: string, x: number, y: number) => {
       paintedAlpha.set(text, ctx.globalAlpha);
-      paintedFonts.set(text, ctx.font);
+      paintedText.set(text, {
+        font: ctx.font, scale: transform.scale,
+        x: x * transform.scale + transform.x, y: y * transform.scale + transform.y,
+      });
     },
     measureText: (text: string) => ({ width: text.length * 6 }) as TextMetrics,
     setLineDash: (pattern: number[]) => { paintedDashes.push(pattern); },
@@ -115,7 +121,7 @@ function stubCanvas2D(): CanvasRenderingContext2D {
 beforeEach(() => {
   tCalls.length = 0;
   paintedAlpha.clear();
-  paintedFonts.clear();
+  paintedText.clear();
   paintedCurves.length = 0;
   paintedDashes.length = 0;
   presenceEntries.clear();
@@ -514,6 +520,9 @@ it("keeps agent names and read dashes legible on plain blocks at low zoom", asyn
   presenceEntries.set("idea-0", [{
     agentUuid: "worker-1", agentName: "River", action: "view", timestamp: Date.now(),
   }]);
+  presenceEntries.set("idea-1", [{
+    agentUuid: "worker-2", agentName: "Dune", action: "mutate", timestamp: Date.now(),
+  }]);
   const nodes: ForceNode[] = Array.from({ length: 60 }, (_, index) => ({
     id: `idea-${index}`, type: "idea", title: `Trail ${index}`,
   }));
@@ -521,9 +530,12 @@ it("keeps agent names and read dashes legible on plain blocks at low zoom", asyn
   const fit = fitTransformFor(layout, { width: 800, height: 600 })!;
   expect(fit.scale).toBeLessThan(0.1);
   render(<MindMapCanvas nodes={nodes} links={[]} layout={layout} selectedId={null} onNodeClick={vi.fn()} />);
-  await waitFor(() => expect(paintedFonts.has("River")).toBe(true));
-  const fontSize = Number(paintedFonts.get("River")?.match(/([\d.]+)px/)?.[1]);
-  expect(fontSize * fit.scale).toBeCloseTo(9);
+  await waitFor(() => expect(paintedText.has("River") && paintedText.has("Dune")).toBe(true));
+  const river = paintedText.get("River")!;
+  const dune = paintedText.get("Dune")!;
+  expect(Math.abs(river.y - dune.y) >= 15 || Math.abs(river.x - dune.x) >= 36).toBe(true);
+  const fontSize = Number(river.font.match(/([\d.]+)px/)?.[1]);
+  expect(fontSize * river.scale).toBeCloseTo(9);
   expect(paintedDashes.some(([dash, gap, ...rest]) =>
     rest.length === 0 && dash * fit.scale >= 4.99 && gap * fit.scale >= 3.99,
   )).toBe(true);
