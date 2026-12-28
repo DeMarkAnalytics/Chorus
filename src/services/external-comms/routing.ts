@@ -14,7 +14,7 @@ import { providerCompanyUuid, providerModule } from "./registry";
 import { defaultDmTarget, findTarget, type Target } from "./targets";
 
 const actorName = "External comms";
-/** For the agent that reads the comment. People get `deployNote` in admin-relay.ts. */
+/** For the agent that reads the comment. People get `deployNote`. */
 const DEPLOY_REMINDER = "Not a deploy approval. Use the designated deployment approval process.";
 type Db = ExtendedTransactionClient;
 type Agent = { uuid: string; name: string };
