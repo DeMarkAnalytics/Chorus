@@ -235,7 +235,6 @@ function getActivityDotColor(action: string): string {
   switch (action) {
     case "task_created":
       return "bg-primary";
-    case "assigned":
     case "task_assigned":
     case "task_claimed":
       return "bg-[#1976D2]";
