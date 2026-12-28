@@ -19,7 +19,11 @@ describe("isUsableRedisAddress", () => {
     ["an encoded % in the password", "redis://default:made%25up@redis.example:6379"],
     ["an IPv6 host", "redis://default:made-up-pass@[::1]:6379"],
     ["an underscore in the host name", "redis://redis_one:6379"],
-    ["space around the address", "  redis://default:made-up-pass@redis.example:6379\n"],
+    ["no host, which Node connects to localhost", "redis://:6379"],
+    ["no host after a sign-in", "redis://default:made-up-pass@:6379"],
+    ["no host and no scheme", ":6379"],
+    ["no host and a database number", "//:6380/2"],
+    ["a scheme only", "redis://"],
     ["host and port without a scheme", "redis.example:6379"],
     ["a sign-in without a scheme", "default:made-up-pass@redis.example:6379"],
     ["a host only", "localhost"],
@@ -45,6 +49,16 @@ describe("isUsableRedisAddress", () => {
     ["a /\\ in front, which the old parser reads as //", "/\\default:made-up/pass@redis.example:6379"],
     ["an unencoded / without a scheme", "default:made-up/pass@redis.example:6379"],
     ["an unencoded / after a number, without a scheme", "default:12345/pass@redis.example:6379"],
+    ["an unencoded ? after a number", "redis://default:12345?pass@redis.example:6379"],
+    ["an unencoded ? at the start of the password", "redis://default:?made-up-pass@redis.example:6379"],
+    ["an unencoded ? after a number and a /", "redis://default:12345/pass?word@redis.example:6379"],
+    ["an unencoded ? after a scheme that starts with a sign", ".redis://default:made-up?pass@redis.example:6379"],
+    ["a port that is not a number after a scheme that starts with a digit", "1redis://redis.example:63x9"],
+    ["space around the address, which the caller removes", " redis://default:made-up-pass@redis.example:6379"],
+    ["a wide space after the address", "redis://default:made-up-pass@redis.example:6379\u3000"],
+    ["a line separator after the address", "redis://default:made-up-pass@redis.example:6379\u2028"],
+    ["a control character", "redis://default:made-up-pass@redis.example:6379\u0001"],
+    ["a tab in the port", "redis://redis.example:63\t79"],
     ["a port that is not a number", "redis://default:made-up-pass@redis.example:63x9"],
     ["a port that is too large", "redis://redis.example:99999"],
     ["a scheme without the two slashes", "redis:redis.example:6379"],
@@ -53,12 +67,11 @@ describe("isUsableRedisAddress", () => {
     expect(isUsableRedisAddress(address)).toBe(false);
   });
 
-  it.each([
-    ["a ? after a number", "redis://default:12345?pass@redis.example:6379"],
-    ["a ? after a number and a /", "redis://default:12345/pass?word@redis.example:6379"],
-  ])("cannot tell %s in the password from an option, and accepts it", (_what, address) => {
-    // Known limit: the "@" is then in the query, where an option value may hold one.
-    // Node prints nothing for these, and ioredis tries the host "default".
-    expect(isUsableRedisAddress(address)).toBe(true);
+  it("cannot tell a ? in the password from an option when a = follows it, and accepts it", () => {
+    // Known limit: the "@" is then in the value of an option, which may hold one
+    // (ioredis takes every entry after the "?" as an option, a password among them).
+    // Node prints nothing for this one, and ioredis tries the host "default".
+    expect(isUsableRedisAddress("redis://default:12345?pa=ss@redis.example:6379")).toBe(true);
+    expect(isUsableRedisAddress("redis://redis.example:6379/0?password=made@up")).toBe(true);
   });
 });

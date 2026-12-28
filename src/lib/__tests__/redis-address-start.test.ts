@@ -28,9 +28,13 @@ import { registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 const src = process.argv[1];
+// For the test of the last guard: a check that lets every address through.
+const noCheck = "data:text/javascript,export const isUsableRedisAddress = () => true;";
 registerHooks({
-  resolve: (specifier, context, next) =>
-    next(specifier.startsWith("@/") ? pathToFileURL(path.join(src, specifier.slice(2) + ".ts")).href : specifier, context),
+  resolve: (specifier, context, next) => {
+    if (process.env.TEST_WITHOUT_ADDRESS_CHECK === "1" && specifier === "@/lib/redis-address") return next(noCheck, context);
+    return next(specifier.startsWith("@/") ? pathToFileURL(path.join(src, specifier.slice(2) + ".ts")).href : specifier, context);
+  },
 });
 const redis = await import(pathToFileURL(path.join(src, "lib/redis.ts")).href);
 const publisher = redis.getRedisPublisher();
@@ -52,8 +56,13 @@ interface Started {
   logLines: { level: number; module?: string; msg: string }[];
 }
 
-function start(variables: Record<string, string>): Promise<Started> {
-  const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "production", NODE_OPTIONS: "" };
+function start(variables: Record<string, string>, withoutAddressCheck = false): Promise<Started> {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    NODE_ENV: "production",
+    NODE_OPTIONS: "",
+    TEST_WITHOUT_ADDRESS_CHECK: withoutAddressCheck ? "1" : "",
+  };
   for (const name of REDIS_VARIABLES) env[name] = variables[name] ?? "";
   return new Promise((resolve, reject) => {
     execFile(
@@ -106,7 +115,7 @@ describe.skipIf(!canStart)("start with a Redis address, in a process of its own"
     expect(result).toMatchObject({ enabled: false, client: false });
   }, 30_000);
 
-  // For these, ioredis throws when a client is created, and the error carries the address.
+  // For these, ioredis throws when a client is created. For the host name, the error carries the address.
   it.each([
     ["a % in the password that starts no escape", "redis://default:made-up%pass@redis.example:6379"],
     ["a host name that cannot be converted", "redis://default:made-up-pass@xn--a.redis.example:6379"],
@@ -117,6 +126,36 @@ describe.skipIf(!canStart)("start with a Redis address, in a process of its own"
       expect(output).not.toContain("made-up");
       expect(output).not.toContain("redis.example");
     }
+    expect(logLines).toHaveLength(1);
+    expect(logLines[0].msg).toMatch(/^REDIS_URL is not valid, so Chorus runs without Redis\./);
+    expect(result).toMatchObject({ enabled: false, client: false });
+  }, 30_000);
+
+  it("prints neither the password nor the address for a scheme that starts with a sign", async () => {
+    const { stdout, stderr, result, logLines } = await start({ REDIS_URL: ".redis://default:made-up?pass@redis.example:6379" });
+
+    for (const output of [stdout, stderr]) {
+      expect(output).not.toContain("made-up");
+      expect(output).not.toContain("redis.example");
+    }
+    expect(logLines).toHaveLength(1);
+    expect(result).toMatchObject({ enabled: false, client: false });
+  }, 30_000);
+
+  // The last guard on its own: the check is replaced by one that lets everything through,
+  // so the address reaches ioredis and Node raises its warning.
+  it.each([
+    ["/", "made-up/pass"],
+    ["#", "made-up#pass"],
+    ["?", "made-up?pass"],
+  ])("takes the warning of Node instead of printing it, should the check miss an unencoded %s", async (_character, password) => {
+    const { stdout, stderr, result, logLines } = await start({ REDIS_URL: `redis://default:${password}@redis.example:6379` }, true);
+
+    for (const output of [stdout, stderr]) {
+      expect(output).not.toContain("made-up");
+      expect(output).not.toContain("redis.example");
+    }
+    expect(stderr).not.toContain("DEP0170");
     expect(logLines).toHaveLength(1);
     expect(logLines[0].msg).toMatch(/^REDIS_URL is not valid, so Chorus runs without Redis\./);
     expect(result).toMatchObject({ enabled: false, client: false });
@@ -144,12 +183,31 @@ describe.skipIf(!canStart)("start with a Redis address, in a process of its own"
       { host: "redis.example", port: 6380, username: "default", password: "made-up-pass", tls: true }],
     ["REDIS_HOST and REDIS_PASSWORD", { REDIS_HOST: "redis.example", REDIS_PASSWORD: "made-up/pa?ss#word" },
       { host: "redis.example", port: 6379, username: "default", password: "made-up/pa?ss#word", tls: true }],
+    ["no host, which Node connects to localhost", { REDIS_URL: "redis://default:made-up-pass@:6380" },
+      { host: "", port: 6380, username: "default", password: "made-up-pass", tls: false }],
   ])("hands a valid address to the client as before: %s", async (_what, variables, expected) => {
     const { stderr, result, logLines } = await start(variables);
 
     expect(result).toMatchObject({ enabled: true, client: true, ...expected });
     expect(logLines).toEqual([]);
     expect(stderr).not.toContain("DEP0170");
+  }, 30_000);
+
+  // New with the check: the text is trimmed before the check and before ioredis. Untrimmed,
+  // Node prints the address for the wide space, and the port after REDIS_HOST with a line end is lost.
+  it.each([
+    ["the address, a wide space among it", { REDIS_URL: " redis://default:made-up-pass@redis.example:6380\u3000\n" },
+      { host: "redis.example", port: 6380, username: "default", password: "made-up-pass", tls: false }],
+    ["REDIS_HOST and REDIS_PORT", { REDIS_HOST: "redis.example\n", REDIS_PORT: " 6380 ", REDIS_PASSWORD: "made-up-pass" },
+      { host: "redis.example", port: 6380, username: "default", password: "made-up-pass", tls: true }],
+  ])("removes space around %s", async (_what, variables, expected) => {
+    const { stdout, stderr, result, logLines } = await start(variables);
+
+    expect(result).toMatchObject({ enabled: true, client: true, ...expected });
+    expect(logLines).toEqual([]);
+    expect(stderr).not.toContain("DEP0170");
+    expect(stderr).not.toContain("made-up");
+    expect(stdout.replace(/^RESULT .*$/m, "")).not.toContain("made-up");
   }, 30_000);
 });
 

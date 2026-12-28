@@ -14,11 +14,13 @@ const redisLogger = logger.child({ module: "redis" });
  * - REDIS_HOST + REDIS_PORT + REDIS_USERNAME + REDIS_PASSWORD: Individual vars (CDK deployment)
  */
 function getRedisUrl(): string | undefined {
-  if (process.env.REDIS_URL) return process.env.REDIS_URL;
-  const host = process.env.REDIS_HOST;
+  // Trimmed here, so that the check below and ioredis read the same text.
+  const url = process.env.REDIS_URL?.trim();
+  if (url) return url;
+  const host = process.env.REDIS_HOST?.trim();
   if (!host) return undefined;
-  const port = process.env.REDIS_PORT || "6379";
-  const username = process.env.REDIS_USERNAME || "default";
+  const port = process.env.REDIS_PORT?.trim() || "6379";
+  const username = process.env.REDIS_USERNAME?.trim() || "default";
   const password = process.env.REDIS_PASSWORD;
   const protocol = "rediss"; // CDK ElastiCache always uses TLS
   if (password) {
@@ -36,18 +38,29 @@ const globalForRedis = globalThis as unknown as {
 };
 
 /**
- * ioredis reads the address when a client is created, and throws for some: a "%" in the
- * sign-in part that starts no escape, or a host name that cannot be converted. Such an
- * error can carry the whole address, so it is caught here and never logged. Only for an
- * address that passed isUsableRedisAddress: for others, the attempt itself prints the address.
+ * A last test with ioredis itself, for an address that passed isUsableRedisAddress.
+ * ioredis reads the address when a client is created, and two things can go wrong:
+ * - it throws: a "%" in the sign-in part that starts no escape, or a host name that
+ *   cannot be converted. Such an error can carry the whole address, so it is caught
+ *   here and never logged.
+ * - Node warns about an address the old parser cannot read, and the warning repeats
+ *   the address. The check above is there to refuse these first. Should it miss one,
+ *   the warning is taken here instead of being printed.
  */
 function canCreateClient(url: string): boolean {
+  const emitWarning = process.emitWarning;
+  let warned = false;
+  process.emitWarning = () => {
+    warned = true;
+  };
   try {
     new Redis(url, { lazyConnect: true });
-    return true;
   } catch {
     return false;
+  } finally {
+    process.emitWarning = emitWarning;
   }
+  return !warned;
 }
 
 /**
@@ -61,7 +74,7 @@ function getUsableRedisUrl(): string | undefined {
   if (!globalForRedis.redisAddressRefused) {
     globalForRedis.redisAddressRefused = true;
     redisLogger.error(
-      process.env.REDIS_URL
+      process.env.REDIS_URL?.trim()
         ? "REDIS_URL is not valid, so Chorus runs without Redis. Reserved characters in the user name and the password " +
           "(such as / ? # @ : % and \\) must be percent-encoded, the host must be a valid host name and the port a number. " +
           "The address is not shown because it holds the password."
