@@ -234,6 +234,11 @@ describe("getAgentQueue against an isolated database", () => {
     ]);
   });
 
+  const startRefused = (taskUuid: string) => updateTask(taskUuid, { status: "in_progress" }).then(() => false, (error: unknown) => {
+    expect(error).toBeInstanceOf(TaskStartBlockedError);
+    return true;
+  });
+
   it("keeps a blocked task in place, and is ready exactly when the task may start", async () => {
     const blockedBy = async (title: string, status: string, assignedMinutesAgo: number) => {
       const taskUuid = await newTask(title, { assignedAt: ago(assignedMinutesAgo) });
@@ -258,20 +263,12 @@ describe("getAgentQueue against an isolated database", () => {
     ]);
     expect(JSON.stringify(queue)).not.toContain("Foreign");
     for (const { taskUuid, ready, blockers } of queue.nextUp) {
-      const refused = await updateTask(taskUuid, { status: "in_progress" }).then(() => false, (error: unknown) => {
-        expect(error).toBeInstanceOf(TaskStartBlockedError);
-        return true;
-      });
-      expect(ready).toBe(!refused);
+      expect(ready).toBe(!(await startRefused(taskUuid)));
       expect(ready).toBe(!blockers.some((blocker) => blocker.kind === "dependency"));
     }
   });
 
   const REASON = "Waits for the sample files";
-  const startRefused = (taskUuid: string) => updateTask(taskUuid, { status: "in_progress" }).then(() => false, (error: unknown) => {
-    expect(error).toBeInstanceOf(TaskStartBlockedError);
-    return true;
-  });
 
   it("returns the blocked flag in every group, and a flagged Next up task keeps its place and is not ready until the flag is cleared", async () => {
     await newTask("first", { priority: "high" });
@@ -466,6 +463,16 @@ describe("getAgentQueue against an isolated database", () => {
     ]);
   });
 
+  /** The queries of one read of a queue whose Next up entries all pass `holds`. */
+  const countRead = async (viewer: AuthContext, holds: (entry: AgentQueue["nextUp"][number]) => boolean) => {
+    // The first read of a viewer also looks up the company's first user, which the access check then caches.
+    await read(viewer);
+    queries = 0;
+    const { totals, nextUp } = await read(viewer);
+    expect(nextUp.every(holds)).toBe(true);
+    return { nextUp: totals.nextUp, queries };
+  };
+
   it("runs the same number of queries for 2 and for 50 Next up tasks with chains of the same length", async () => {
     /** Tasks in Next up, each at the top of its own chain of three unfinished tasks. */
     const otherInstance = await db.agentInstance.create({ data: { companyUuid, agentUuid: otherAgentUuid, host: "other", cwd: "/work" } });
@@ -485,14 +492,7 @@ describe("getAgentQueue against an isolated database", () => {
         data: rows.flatMap((chain) => chain.slice(0, -1).map((task, i) => ({ taskUuid: task.uuid, dependsOnUuid: chain[i + 1].uuid }))),
       });
     }
-    const count = async (viewer: AuthContext) => {
-      // The first read of a viewer also looks up the company's first user, which the access check then caches.
-      await read(viewer);
-      queries = 0;
-      const { totals, nextUp } = await read(viewer);
-      expect(nextUp.every((e) => !e.ready && e.blockers.length === 1)).toBe(true);
-      return { nextUp: totals.nextUp, queries };
-    };
+    const count = (viewer: AuthContext) => countRead(viewer, (e) => !e.ready && e.blockers.length === 1);
     await fillChains(2);
     const few = [await count(owner), await count(stranger)];
     await fillChains(48);
@@ -531,14 +531,8 @@ describe("getAgentQueue against an isolated database", () => {
       await db.task.createMany({ data: rows.flatMap((row) => row.tasks) });
       await db.taskDependency.createMany({ data: rows.map((row) => row.link) });
     }
-    const count = async (viewer: AuthContext) => {
-      // The first read of a viewer also looks up the company's first user, which the access check then caches.
-      await read(viewer);
-      queries = 0;
-      const { totals, nextUp } = await read(viewer);
-      expect(nextUp.every((e) => !e.ready && e.blockers.map((blocker) => blocker.kind).join() === "dependency,manual_block")).toBe(true);
-      return { nextUp: totals.nextUp, queries };
-    };
+    const count = (viewer: AuthContext) =>
+      countRead(viewer, (e) => !e.ready && e.blockers.map((blocker) => blocker.kind).join() === "dependency,manual_block");
     await fillFlagged(0, 2);
     const few = [await count(owner), await count(stranger)];
     await fillFlagged(2, 48);
