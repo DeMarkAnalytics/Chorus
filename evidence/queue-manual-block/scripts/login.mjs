@@ -1,0 +1,13 @@
+import { launch, BASE, HERE } from "./pw.mjs";
+const browser = await launch();
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const page = await ctx.newPage();
+await page.goto(BASE + "/login");
+await page.getByRole("textbox").first().fill("alice@example.com");
+await page.getByRole("button", { name: /continue/i }).click();
+await page.getByLabel(/password/i).fill("chorus123");
+await page.getByRole("button", { name: /sign in/i }).click();
+await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 60000 });
+console.log("logged in at", page.url());
+await ctx.storageState({ path: HERE + "/state.json" });
+await browser.close();

@@ -1,0 +1,219 @@
+{
+  "before": {
+    "api": {
+      "status": 200,
+      "nextUp": [
+        [
+          "Sort the report list by date",
+          true,
+          []
+        ],
+        [
+          "Import the sample files",
+          true,
+          []
+        ],
+        [
+          "Publish the weekly summary",
+          false,
+          [
+            "dependency"
+          ]
+        ],
+        [
+          "Send the summary by email",
+          false,
+          [
+            "dependency"
+          ]
+        ],
+        [
+          "Move invoices to the new ledger",
+          false,
+          []
+        ],
+        [
+          "Add a footer to the PDF",
+          true,
+          []
+        ]
+      ],
+      "now": [
+        [
+          "Add CSV export to the reports page",
+          []
+        ]
+      ],
+      "inProgress": [
+        [
+          "Fix the time zone in the weekly summary",
+          []
+        ]
+      ]
+    },
+    "tab": {
+      "heading": "Next up 6 waiting · 3 blocked",
+      "rows": [
+        "1 Sort the report list by date High Reports",
+        "2 Import the sample files Medium Reports",
+        "3 Publish the weekly summary Medium Blocked Reports",
+        "4 Send the summary by email Medium Blocked Reports",
+        "5 Move invoices to the new ledger Medium Blocked Billing migration"
+      ]
+    }
+  },
+  "set": [
+    200,
+    200,
+    200,
+    200,
+    200
+  ],
+  "flagged": {
+    "api": {
+      "status": 200,
+      "nextUp": [
+        [
+          "Sort the report list by date",
+          true,
+          []
+        ],
+        [
+          "Import the sample files",
+          false,
+          [
+            "manual_block"
+          ]
+        ],
+        [
+          "Publish the weekly summary",
+          false,
+          [
+            "dependency+blocked",
+            "manual_block"
+          ]
+        ],
+        [
+          "Send the summary by email",
+          false,
+          [
+            "dependency+blocked"
+          ]
+        ],
+        [
+          "Move invoices to the new ledger",
+          false,
+          []
+        ],
+        [
+          "Add a footer to the PDF",
+          true,
+          []
+        ]
+      ],
+      "now": [
+        [
+          "Add CSV export to the reports page",
+          [
+            "manual_block"
+          ]
+        ]
+      ],
+      "inProgress": [
+        [
+          "Fix the time zone in the weekly summary",
+          [
+            "manual_block"
+          ]
+        ]
+      ]
+    },
+    "tab": {
+      "heading": "Next up 6 waiting · 4 blocked",
+      "rows": [
+        "1 Sort the report list by date High Reports",
+        "2 Import the sample files Medium Blocked Reports",
+        "3 Publish the weekly summary Medium Blocked Reports",
+        "4 Send the summary by email Medium Blocked Reports",
+        "5 Move invoices to the new ledger Medium Blocked Billing migration"
+      ]
+    }
+  },
+  "clear": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "data": {
+        "cleared": true
+      }
+    }
+  },
+  "cleared": {
+    "api": {
+      "status": 200,
+      "nextUp": [
+        [
+          "Sort the report list by date",
+          true,
+          []
+        ],
+        [
+          "Import the sample files",
+          true,
+          []
+        ],
+        [
+          "Publish the weekly summary",
+          false,
+          [
+            "dependency+blocked",
+            "manual_block"
+          ]
+        ],
+        [
+          "Send the summary by email",
+          false,
+          [
+            "dependency+blocked"
+          ]
+        ],
+        [
+          "Move invoices to the new ledger",
+          false,
+          []
+        ],
+        [
+          "Add a footer to the PDF",
+          true,
+          []
+        ]
+      ],
+      "now": [
+        [
+          "Add CSV export to the reports page",
+          [
+            "manual_block"
+          ]
+        ]
+      ],
+      "inProgress": [
+        [
+          "Fix the time zone in the weekly summary",
+          [
+            "manual_block"
+          ]
+        ]
+      ]
+    },
+    "tab": {
+      "heading": "Next up 6 waiting · 3 blocked",
+      "rows": [
+        "1 Sort the report list by date High Reports",
+        "2 Import the sample files Medium Reports",
+        "3 Publish the weekly summary Medium Blocked Reports",
+        "4 Send the summary by email Medium Blocked Reports",
+        "5 Move invoices to the new ledger Medium Blocked Billing migration"
+      ]
+    }
+  }
+}

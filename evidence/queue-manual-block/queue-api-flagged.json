@@ -1,0 +1,243 @@
+{
+  "generatedAt": "2026-12-28T01:45:15.254Z",
+  "agent": {
+    "uuid": "d81e18d9-e3a9-498f-baa4-6635b2ee988a",
+    "name": "Scout"
+  },
+  "now": [
+    {
+      "taskUuid": "9afcb973-2d42-4884-8bfb-4dfa1f758437",
+      "title": "Add CSV export to the reports page",
+      "status": "in_progress",
+      "priority": "medium",
+      "projectUuid": "b47e53f2-3148-4860-a4ac-f0d1b26624ac",
+      "projectName": "Reports",
+      "ideaUuid": null,
+      "ideaTitle": null,
+      "assignedAt": "2026-12-27T15:38:18.517Z",
+      "pinnedTo": null,
+      "queued": false,
+      "blockers": [
+        {
+          "kind": "manual_block",
+          "block": {
+            "reason": "Paused until the export limit is raised",
+            "since": "2026-12-28T01:45:15.211Z",
+            "until": null,
+            "waitingOn": null,
+            "setBy": {
+              "type": "user",
+              "uuid": "41ee4af9-e178-47b4-a806-431e4ca1e6bb",
+              "name": "Alice Chen",
+              "avatarSeed": "17016db8-f691-4896-89a6-8fa700d0eb77"
+            }
+          }
+        }
+      ],
+      "sources": [
+        "checkin"
+      ],
+      "assignedToAgent": true
+    }
+  ],
+  "inProgress": [
+    {
+      "taskUuid": "bf6dda69-060a-4ac4-bbd2-13ae54013a73",
+      "title": "Fix the time zone in the weekly summary",
+      "status": "in_progress",
+      "priority": "medium",
+      "projectUuid": "b47e53f2-3148-4860-a4ac-f0d1b26624ac",
+      "projectName": "Reports",
+      "ideaUuid": null,
+      "ideaTitle": null,
+      "assignedAt": "2026-12-27T15:39:18.520Z",
+      "pinnedTo": null,
+      "queued": false,
+      "blockers": [
+        {
+          "kind": "manual_block",
+          "block": {
+            "reason": "Waiting for the time zone table",
+            "since": "2026-12-28T01:45:15.239Z",
+            "until": null,
+            "waitingOn": null,
+            "setBy": {
+              "type": "user",
+              "uuid": "41ee4af9-e178-47b4-a806-431e4ca1e6bb",
+              "name": "Alice Chen",
+              "avatarSeed": "17016db8-f691-4896-89a6-8fa700d0eb77"
+            }
+          }
+        }
+      ],
+      "workedOnBy": []
+    }
+  ],
+  "nextUp": [
+    {
+      "taskUuid": "010fb000-e9aa-4ebe-8518-233fd7e2c688",
+      "title": "Sort the report list by date",
+      "status": "assigned",
+      "priority": "high",
+      "projectUuid": "b47e53f2-3148-4860-a4ac-f0d1b26624ac",
+      "projectName": "Reports",
+      "ideaUuid": null,
+      "ideaTitle": null,
+      "assignedAt": "2026-12-27T15:40:18.520Z",
+      "pinnedTo": null,
+      "queued": false,
+      "blockers": [],
+      "ready": true
+    },
+    {
+      "taskUuid": "c62d5c8c-7a32-496a-86ed-79220f45ac2f",
+      "title": "Import the sample files",
+      "status": "assigned",
+      "priority": "medium",
+      "projectUuid": "b47e53f2-3148-4860-a4ac-f0d1b26624ac",
+      "projectName": "Reports",
+      "ideaUuid": null,
+      "ideaTitle": null,
+      "assignedAt": "2026-12-27T15:41:18.521Z",
+      "pinnedTo": null,
+      "queued": false,
+      "blockers": [
+        {
+          "kind": "manual_block",
+          "block": {
+            "reason": "Waiting for the sample files from the vendor",
+            "since": "2026-12-28T01:45:15.083Z",
+            "until": "2026-12-30T01:45:14.961Z",
+            "waitingOn": {
+              "type": "agent",
+              "uuid": "90f39782-942f-4927-a57c-fb5cbae60204",
+              "name": "Atlas"
+            },
+            "setBy": {
+              "type": "user",
+              "uuid": "41ee4af9-e178-47b4-a806-431e4ca1e6bb",
+              "name": "Alice Chen",
+              "avatarSeed": "17016db8-f691-4896-89a6-8fa700d0eb77"
+            }
+          }
+        }
+      ],
+      "ready": false
+    },
+    {
+      "taskUuid": "d872b8a4-d023-4e12-a7f6-34b0480d162e",
+      "title": "Publish the weekly summary",
+      "status": "assigned",
+      "priority": "medium",
+      "projectUuid": "b47e53f2-3148-4860-a4ac-f0d1b26624ac",
+      "projectName": "Reports",
+      "ideaUuid": null,
+      "ideaTitle": null,
+      "assignedAt": "2026-12-27T15:42:18.521Z",
+      "pinnedTo": null,
+      "queued": false,
+      "blockers": [
+        {
+          "kind": "dependency",
+          "task": {
+            "uuid": "91e04df2-249c-46cb-a683-45044e563877",
+            "projectUuid": "b47e53f2-3148-4860-a4ac-f0d1b26624ac",
+            "title": "Agree the summary layout",
+            "state": "ready",
+            "blocked": true,
+            "assignee": {
+              "type": "agent",
+              "uuid": "90f39782-942f-4927-a57c-fb5cbae60204",
+              "name": "Atlas"
+            }
+          },
+          "clearFirst": []
+        },
+        {
+          "kind": "manual_block",
+          "block": {
+            "reason": "The layout has to be signed off first",
+            "since": "2026-12-28T01:45:15.154Z",
+            "until": null,
+            "waitingOn": null,
+            "setBy": {
+              "type": "user",
+              "uuid": "41ee4af9-e178-47b4-a806-431e4ca1e6bb",
+              "name": "Alice Chen",
+              "avatarSeed": "17016db8-f691-4896-89a6-8fa700d0eb77"
+            }
+          }
+        }
+      ],
+      "ready": false
+    },
+    {
+      "taskUuid": "da76a519-442c-42ff-b90e-3fa237dddbe7",
+      "title": "Send the summary by email",
+      "status": "assigned",
+      "priority": "medium",
+      "projectUuid": "b47e53f2-3148-4860-a4ac-f0d1b26624ac",
+      "projectName": "Reports",
+      "ideaUuid": null,
+      "ideaTitle": null,
+      "assignedAt": "2026-12-27T15:43:18.522Z",
+      "pinnedTo": null,
+      "queued": false,
+      "blockers": [
+        {
+          "kind": "dependency",
+          "task": {
+            "uuid": "91e04df2-249c-46cb-a683-45044e563877",
+            "projectUuid": "b47e53f2-3148-4860-a4ac-f0d1b26624ac",
+            "title": "Agree the summary layout",
+            "state": "ready",
+            "blocked": true,
+            "assignee": {
+              "type": "agent",
+              "uuid": "90f39782-942f-4927-a57c-fb5cbae60204",
+              "name": "Atlas"
+            }
+          },
+          "clearFirst": []
+        }
+      ],
+      "ready": false
+    },
+    {
+      "taskUuid": "56b4b7f1-36f4-49f1-a087-7974529cb943",
+      "title": "Move invoices to the new ledger",
+      "status": "assigned",
+      "priority": "medium",
+      "projectUuid": "64ddf331-f58e-4ca4-af7a-be26d6ec03e0",
+      "projectName": "Billing migration",
+      "ideaUuid": null,
+      "ideaTitle": null,
+      "assignedAt": "2026-12-27T15:44:18.523Z",
+      "pinnedTo": null,
+      "queued": false,
+      "blockers": [],
+      "ready": false
+    },
+    {
+      "taskUuid": "882fab0e-abad-473e-a7b8-5f58ebd44b7b",
+      "title": "Add a footer to the PDF",
+      "status": "assigned",
+      "priority": "low",
+      "projectUuid": "b47e53f2-3148-4860-a4ac-f0d1b26624ac",
+      "projectName": "Reports",
+      "ideaUuid": null,
+      "ideaTitle": null,
+      "assignedAt": "2026-12-27T15:45:18.523Z",
+      "pinnedTo": null,
+      "queued": false,
+      "blockers": [],
+      "ready": true
+    }
+  ],
+  "totals": {
+    "now": 1,
+    "inProgress": 1,
+    "nextUp": 6
+  },
+  "leftOut": 0
+}
