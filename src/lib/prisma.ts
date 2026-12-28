@@ -6,11 +6,18 @@ import logger from "./logger";
 
 export type TransactionClient = Prisma.TransactionClient;
 
+const username = process.env.DB_USERNAME ?? "";
+const databaseName = process.env.DB_NAME || "chorus";
+// A raw username or path used to trigger pg's whole-URL repair. Retain its path interpretation.
+const needsUrlRepair = / |%[0-9a-f]?[^0-9a-f]/i;
+const database = needsUrlRepair.test(`${username}:`) || needsUrlRepair.test(databaseName)
+  ? encodeURI(databaseName).replace(/%25(\d\d)/g, "%$1")
+  : databaseName;
 // Use DATABASE_URL if set, otherwise build from individual env vars (ECS Secrets Manager)
 const connectionString =
   process.env.DATABASE_URL ||
   (process.env.DB_HOST
-    ? `postgresql://${process.env.DB_USERNAME}:${encodeURIComponent(process.env.DB_PASSWORD || "")}@${process.env.DB_HOST}:${process.env.DB_PORT || "5432"}/${process.env.DB_NAME || "chorus"}`
+    ? `postgresql://${encodeURIComponent(username)}:${encodeURIComponent(process.env.DB_PASSWORD || "")}@${process.env.DB_HOST}:${process.env.DB_PORT || "5432"}/${database}`
     : undefined);
 
 const connectionSettings = {
