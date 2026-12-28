@@ -47,7 +47,7 @@ const mockPrisma = vi.hoisted(() => {
       deleteMany: vi.fn(),
     },
     taskDependency: {
-      findMany: vi.fn(async (): Promise<unknown[]> => []),
+      findMany: vi.fn(),
       create: vi.fn(),
       deleteMany: vi.fn(),
     },

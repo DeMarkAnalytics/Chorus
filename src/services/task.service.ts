@@ -1469,9 +1469,9 @@ async function applyTaskUpdate(
         include,
       });
       // The blocker lines of other tasks show this task's title while it is unfinished.
-      const finishedChanged = current && status !== undefined &&
-        FINISHED_TASK_STATUSES.includes(current.status) !== FINISHED_TASK_STATUSES.includes(status);
-      if (finishedChanged || (data.title !== undefined && data.title !== current?.title)) {
+      const finished = FINISHED_TASK_STATUSES.includes(updated.status);
+      const finishedChanged = current && FINISHED_TASK_STATUSES.includes(current.status) !== finished;
+      if (finishedChanged || (!finished && data.title !== undefined && data.title !== current?.title)) {
         refreshWaitingTasks = await prepareWaitingTaskRefresh(
           tx, { companyUuid: updated.companyUuid, projectUuid: updated.project.uuid }, [uuid],
         );

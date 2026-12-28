@@ -8,17 +8,15 @@ import type { prisma } from "@/lib/prisma";
  * transaction that changes the tasks, before their dependencies are removed. Call the result after the commit.
  */
 export async function prepareWaitingTaskRefresh(
-  tx: Pick<typeof prisma, "taskDependency">,
+  tx: Pick<typeof prisma, "task">,
   { companyUuid, projectUuid }: { companyUuid: string; projectUuid: string },
   taskUuids: string[],
 ): Promise<() => void> {
   if (taskUuids.length === 0) return () => {};
-  const rows = await tx.taskDependency.findMany({
-    where: { dependsOnUuid: { in: taskUuids }, task: { companyUuid, projectUuid: { not: projectUuid } } },
-    select: { task: { select: { uuid: true, projectUuid: true } } },
+  const waitingTasks = await tx.task.findMany({
+    where: { companyUuid, projectUuid: { not: projectUuid }, dependsOn: { some: { dependsOnUuid: { in: taskUuids } } } },
+    select: { uuid: true, projectUuid: true },
   });
-  if (rows.length === 0) return () => {};
-  // One task can wait for several of the changed ones.
-  const waitingTasks = [...new Map(rows.map(({ task }) => [task.uuid, task])).values()];
+  if (waitingTasks.length === 0) return () => {};
   return () => eventBus.emitDependencyChanged({ companyUuid, projectUuid, waitingTasks });
 }

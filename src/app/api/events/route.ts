@@ -247,6 +247,8 @@ export async function GET(request: NextRequest) {
       const gateDeliver = (
         event: { projectUuid?: string; entityType?: string; entityUuid?: string },
         deliver: (allowed: () => boolean) => void,
+        /** A second project that the subscriber must be able to see. */
+        otherProjectUuid?: string,
       ) => {
         if (event.entityType === "project_group") {
           enqueueGate(async () => {
@@ -276,8 +278,9 @@ export async function GET(request: NextRequest) {
           return;
         }
         const decide = () => {
-          if (isProjectScoped(event) && (projectAccessClosed || !accessibleProjects.has(event.projectUuid!))) return;
-          deliver(() => !isProjectScoped(event) || (!projectAccessClosed && accessibleProjects.has(event.projectUuid!)));
+          const allowed = () => !isProjectScoped(event) || (!projectAccessClosed && accessibleProjects.has(event.projectUuid!) &&
+            (otherProjectUuid === undefined || accessibleProjects.has(otherProjectUuid)));
+          if (allowed()) deliver(allowed);
         };
         if (gateOutstanding === 0) decide();
         else enqueueGate(decide);
@@ -352,11 +355,7 @@ export async function GET(request: NextRequest) {
             entityUuid: waiting.uuid,
             action: "updated",
           };
-          gateDeliver({ projectUuid: event.projectUuid }, (sourceAllowed) => {
-            gateDeliver(payload, (allowed) => {
-              void send(`data: ${JSON.stringify(payload)}\n\n`, undefined, () => sourceAllowed() && allowed());
-            });
-          });
+          gateDeliver(payload, (allowed) => { void send(`data: ${JSON.stringify(payload)}\n\n`, undefined, allowed); }, event.projectUuid);
         }
       };
 

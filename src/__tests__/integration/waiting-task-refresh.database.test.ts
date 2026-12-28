@@ -154,6 +154,13 @@ it("refreshes the waiting task when the dependency is renamed or deleted, and no
   expect(await page()).toEqual([update(open, waiting)]);
   expect(await blockerLines(insider)).toEqual([["renamed"], ["renamed"]]);
 
+  await updateTask(dependency, { status: "done" }, actor());
+  expect(await page()).toEqual([update(open, waiting)]);
+  await updateTask(dependency, { title: "renamed again" }, actor());
+  expect(await page()).toEqual([]);
+
+  await updateTask(dependency, { status: "in_progress" }, actor());
+  await page();
   await deleteTask(dependency);
   expect(await page()).toEqual([update(open, waiting)]);
   expect(await blockerLines(insider)).toEqual([[], []]);
