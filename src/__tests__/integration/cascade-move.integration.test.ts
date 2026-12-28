@@ -93,8 +93,7 @@ import { moveIdea, moveIdeaPreview } from "@/services/idea.service";
 
 beforeEach(() => {
   resetCascadeMoveStore();
-  // Don't clearAllMocks here — that would wipe the activity-service mock
-  // implementation and break createActivity's append-to-store side effect.
+  // createActivityInTx appends move activity to the store reset above.
 });
 
 describe("cross-project Idea cascade move (integration)", () => {

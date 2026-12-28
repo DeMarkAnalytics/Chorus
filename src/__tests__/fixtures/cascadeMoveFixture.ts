@@ -830,10 +830,8 @@ export function seedFullPipelineFixture() {
 
 // ===== Mock activity-service factory =====
 //
-// All three integration tests need to mock @/services/activity.service so
-// that createActivity appends to cascadeMoveStore.activities (rather than
-// hitting a real DB). Each test file calls vi.mock with a hoisted factory;
-// this helper produces the shared implementation.
+// The integration tests share this activity-service mock. For an idea move,
+// createActivityInTx appends the activity to cascadeMoveStore.activities.
 
 type ActivityMockParams = { projectUuid: string; targetType: string; targetUuid: string; action: string; companyUuid?: string };
 
