@@ -228,3 +228,97 @@ Memory of the kept bitmaps at 4 bytes per pixel, full size window at 1920 × 108
 - **Not counted:** the canvas itself and the tinted character strips, which this change does not touch.
 
 See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/ee564f3dec4ae60cd68c189441dcea04785f00d1/evidence/pixel-zoom-pan), which has the scripts (`fps.mjs` for the frame rates, `sharp.mjs` for the time until the room is sharp, `mem.mjs` and `memdrag.mjs` for the memory, `proof.mjs` and `walkproof.mjs` for the comparison of the kept pictures with direct drawing) and the raw results.
+
+### Pinching and dragging with fingers
+
+Since 2026-12-28 the scene can be pinched and dragged with fingers on phones and tablets. The PRD asks that the frame rates of pinching and dragging are measured and recorded (NFR-2), and leaves the judgement of smoothness to a test on a real device (NFR-3). The 90% of the section above is used here as a mark to compare against, not as a target. **These are software-rendering figures as well. No real phone or tablet has been measured.**
+
+- **Build:** a local production build at `6be64fa61`, the commit that holds the code of this change.
+- **Browser:** headless Chrome 156 with ANGLE on Vulkan 1.3.0 (SwiftShader Device, Subzero), with the device emulation of a phone or tablet: touch input, a coarse pointer, and the window sizes and pixel ratios below. Full size view.
+- **Devices:** a phone of 390 × 844 CSS px at pixel ratio 3, and a tablet of 820 × 1180 CSS px at pixel ratios 2 and 3, both upright. An iPad of this size has ratio 2. Ratio 3 on the tablet is measured as the upper end.
+- **Host, load rule and scene:** as in the section above. 32 cores shared with other jobs, 20 agents, one browser session per device and ratio with the four cases in turn, three times, 10 seconds each. A case begins only at a 1-minute load of 5.5 or lower, and a case during which the load rises above 8 is not counted.
+- **Fingers:** pointer events of type `touch` on the scene box, sent from inside the page before each frame. So every frame has a new place of the fingers to draw. The browser's own handling of a touch (hit test, `touch-action`) is not in these figures.
+- **Walking:** the whole scene shows, and agents change zones every 3.5 seconds.
+- **Pinching:** two fingers that move on every frame: 45 frames apart, from 30 px to 300 px between them, then 45 frames together again, and so on. This goes from the whole scene to the zoom limit and back, so each round also draws the room sharp once at the limit.
+- **Dragging:** at the zoom limit, one finger that moves 16 to 24 px on every frame, round an ellipse 240 px wide and 160 px high. After its first round it stays within the pieces that are kept around the view.
+- **Dragging across the room:** at the zoom limit, one finger that moves 24 px on every frame along a line, 1000 px to each side and back. Every 256 px a column of pieces comes into view and is drawn in that frame.
+
+The canvas is as large as the scene box only while the scene is zoomed or moved. With the whole scene showing it is only as high as the scene itself, which is a small part of an upright screen:
+
+| Device | Scene box (CSS px) | Canvas with the whole scene (device px) | Canvas when zoomed (device px) |
+| --- | --- | --- | --- |
+| Phone, ratio 3 | 356 × 738 | 1068 × 630, 0.7 million pixels | 1068 × 2214, 2.4 million pixels |
+| Tablet, ratio 2 | 786 × 1102 | 1572 × 902, 1.4 million pixels | 1572 × 2204, 3.5 million pixels |
+| Tablet, ratio 3 | 786 × 1102 | 2358 × 1353, 3.2 million pixels | 2358 × 3306, 7.8 million pixels |
+
+| Device | Walking FPS, three runs | Pinching FPS, three runs | Dragging FPS, three runs | Dragging across the room FPS, three runs |
+| --- | --- | --- | --- | --- |
+| Phone, ratio 3 | 60.0, 60.0, 60.0 | 56.8, 59.9, 60.0 | 55.7, 56.0, 54.8 | 46.2, 51.9, 53.1 |
+| Tablet, ratio 2 | 60.0, 60.0, 60.0 | 52.6, 53.4, 54.0 | 60.0, 60.0, 59.9 | 58.0, 56.4, 56.9 |
+| Tablet, ratio 3 | 59.9, 60.0, 58.8 | 28.0, 28.8, 29.5 | 47.7, 44.1, 53.0 | 38.2, 34.9, 44.9 |
+
+Medians against the median of walking in the same session:
+
+| Device | Walking | Pinching | Dragging | Dragging across the room |
+| --- | --- | --- | --- | --- |
+| Phone, ratio 3 | 60.0 | 59.9 (100%) | 55.7 (93%) | **51.9 (87%)** |
+| Tablet, ratio 2 | 60.0 | **53.4 (89%)** | 60.0 (100%) | 56.9 (95%) |
+| Tablet, ratio 3 | 59.9 | **28.8 (48%)** | **47.7 (80%)** | **38.2 (64%)** |
+
+Host load (1 minute) when each run began. Four runs waited 10 to 115 seconds for the load to fall. No case was discarded, and the highest load during a counted case was 6.1:
+
+| Device | Run | Walking | Pinching | Dragging | Dragging across the room |
+| --- | --- | --- | --- | --- | --- |
+| Phone, ratio 3 | 1 | 5.0 | 3.9 | 5.4 | 5.1 |
+| Phone, ratio 3 | 2 | 4.3 | 3.8 | 3.7 | 3.4 |
+| Phone, ratio 3 | 3 | 3.0 | 3.1 | 3.4 | 4.7 |
+| Tablet, ratio 2 | 1 | 5.4 | 4.7 | 4.0 | 4.1 |
+| Tablet, ratio 2 | 2 | 4.1 | 3.7 | 3.2 | 3.1 |
+| Tablet, ratio 2 | 3 | 3.3 | 3.6 | 3.4 | 3.3 |
+| Tablet, ratio 3 | 1 | 4.0 | 4.5 | 4.5 | 4.4 |
+| Tablet, ratio 3 | 2 | 5.4 | 4.3 | 4.7 | 4.8 |
+| Tablet, ratio 3 | 3 | 5.5 | 5.2 | 5.0 | 5.2 |
+
+All three sessions on 2026-12-28: the tablet at ratio 2 from 05:06Z to 05:09Z, the tablet at ratio 3 from 05:30Z to 05:35Z, the phone from 05:35Z to 05:38Z.
+
+- **An earlier session,** on a build of this branch before two fixes for turning the device (they change no drawing), gave 100%, 92% and 88% on the phone. On the tablet at ratio 2 it gave 85% for pinching in two runs. Its third tablet run was discarded four times at host loads of 25 to 75, and the session was stopped.
+- **A session that is not counted.** A first session of the tablet at ratio 3 was stopped after seven cases. At that time the script began a case after 10 minutes of waiting, whatever the load was. One walking run began at a load of 5.7, and one dragging run gave 14.2 FPS while other jobs raised the load to 35. The counted sessions at ratio 3 ran with a limit of almost two hours instead, and no run in them waited longer than 115 seconds.
+
+What it shows:
+
+- **Under the 90% mark:** dragging across the room on the phone (87%, and 88% in the earlier session), pinching on the tablet at ratio 2 (89%, and 85% in the earlier session), and all three cases on the tablet at ratio 3 (48%, 80% and 64%).
+- **Software drawing is the likely cause.** The figures follow the number of pixels. The zoomed canvas has 2.4 to 3.5 times the pixels of the canvas the walking case draws, and on the tablet at ratio 3 it has 7.8 million.
+- **Pinching on the tablet at ratio 2:** the scene's own work takes 0.6 ms per frame (95th percentile 1.0 ms), and still about one frame in eight takes two frame times. That time is the browser's, which draws the stretched pictures without a graphics card here.
+- **Dragging across the room on the phone:** a frame that draws a new column of pieces takes 40 to 50 ms of the scene's own work (95th percentile). At ratio 3 a piece is 768 × 768 px, 2.25 times the pixels of a piece at ratio 2.
+- **The tablet at ratio 3:** a walking frame takes 9 ms of the scene's own work, a frame that draws new pieces 60 to 75 ms (95th percentile), and a pinching frame takes two frame times (median 33.3 ms).
+- **Real hardware has not been measured.** A phone or tablet draws a canvas with its graphics card. These figures say what the scene costs per pixel, not what a device shows. The device test before the merge judges smoothness: a long, fast drag across the room on a phone, and a pinch on a tablet.
+- **In the mouse build both canvases had the same size** (1886 × 1002 px at ratio 1), so its walking case drew as many pixels as its zooming case. Here the walking case draws far fewer, and the percentages of the two sections do not compare one to one.
+
+**Time until the room is sharp** after a pinch stops, measured as in the section above: from the last move of a finger to the first frame that copies every piece unscaled, with the 150 ms rest. Two fingers go from one distance to the other in 12 frames and come up. Same build, browser and load rule (the load was 1.6 to 4.9 after each case, once 6.5), three runs each:
+
+| Pinch | Phone, ratio 3 | Median | Tablet, ratio 2 | Median | Tablet, ratio 3 | Median |
+| --- | --- | --- | --- | --- | --- | --- |
+| From the whole scene to 3 times | 272, 220, 223 ms | 223 ms | 373, 333, 351 ms | 351 ms | 876, 565, 573 ms | 573 ms |
+| From 3 times to the zoom limit | 347, 186, 250 ms | 250 ms | 332, 194, 223 ms | 223 ms | 299, 217, 210 ms | 217 ms |
+| A little out from the limit, to 0.83 of it | 319, 267, 260 ms | 267 ms | 345, 436, 380 ms | 380 ms | 831, 675, 696 ms | 696 ms |
+| Out from the limit to a third of it | 321, 278, 291 ms | 291 ms | 278, 278, 489 ms | 278 ms | 519, 511, 507 ms | 511 ms |
+
+- **Pieces drawn for the new scale:** 8 to 12 on the phone, 20 to 24 on the tablet.
+- **On the phone and on the tablet at ratio 2 the room is sharp 0.2 to 0.5 seconds after the fingers stop.** On the tablet at ratio 3 it takes 0.2 to 0.9 seconds.
+
+Memory of the kept bitmaps at 4 bytes per pixel, counted as in the section above: the scene was pinched to its limit and dragged with one finger across the whole room in rows, until it no longer moved (70 drags on the phone, 55 on the tablet). The highest values after any of these drags, 20 agents, same build:
+
+| Kept bitmaps | Phone, ratio 3 | Tablet, ratio 2 | Tablet, ratio 3 |
+| --- | --- | --- | --- |
+| The floor bitmap, as before | 2.6 MiB | 5.4 MiB | 12.2 MiB |
+| Added from the first zoom on, and kept: the whole scene's picture | 2.6 MiB | 5.4 MiB | 12.2 MiB |
+| Added while zoomed: the pieces | 67.5 MiB (30 pieces, the limit there) | 54.0 MiB (54 pieces; the limit is 56) | 121.5 MiB (54 pieces; the limit is 56) |
+| Added while zoomed: the areas around the agents in view, two bitmaps each | 41.7 MiB | 26.5 MiB | 59.5 MiB |
+| **Highest total at one moment, without the floor bitmap** | **95.8 MiB** | **77.5 MiB** | **174.2 MiB** |
+
+- **The limit of the pieces counts pieces, not bytes.** A piece is 1 MiB at ratio 2 and 2.25 MiB at ratio 3. So the same view keeps 2.25 times the memory at ratio 3.
+- **On a phone at ratio 3 the pieces stay under the 77 MiB of the mouse build** (1920 × 1080 at ratio 2), because a phone's view needs fewer pieces. On a tablet at ratio 3 they go above it.
+- **At rest at the zoom limit** the pieces take 18.0 MiB on the phone, 20.0 MiB on the tablet at ratio 2 and 45.0 MiB at ratio 3.
+- **An agent's area is as large on a phone as on a tablet at the same ratio,** because at the zoom limit an agent is drawn at the art's own size on both. The tablet's view held up to 8 agents in these runs, the phone's up to 5.
+
+See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/4bd4e9d0a3522506c14619c32d9167941ce06f3b/evidence/pixel-touch), which has the scripts (`fps.mjs`, `sharp.mjs`, `memdrag.mjs`, and `checks.mjs` and `webkit.mjs` for the checks of the gestures in the built app) and the raw results.
