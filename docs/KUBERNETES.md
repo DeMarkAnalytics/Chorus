@@ -427,8 +427,11 @@ postgresql:
 - **`enabled: false`** turns the protection off for that part. The chart then
   sets no security settings for it, and the image decides the user, as in
   chart versions before 0.3.0. Use it for an image of your own that needs root.
-  You can turn the protection off and on again later, and the data stays. A
-  namespace that enforces "restricted" refuses a part without protection.
+  You can turn the protection off and on again later, and the data stays. For
+  PostgreSQL with a user number of your own, read
+  [The database user belongs to the data](#the-database-user-belongs-to-the-data)
+  first: while the protection is off, the image gives the data to its own user.
+  A namespace that enforces "restricted" refuses a part without protection.
 - **`user` and `group`** are numbers. Kubernetes also hands the volumes of the
   part to the group. That is why volumes that belong to root keep working, such
   as a new cloud disk or the volume of an older install. Leave a number empty
@@ -442,7 +445,10 @@ postgresql:
 
 With the read-only file system, Chorus can write to `/app/data`, `/tmp` and
 `/app/.next/cache`. PostgreSQL can write to its data, `/tmp` and
-`/var/run/postgresql`. Redis writes nothing. Only the database and, with
+`/var/run/postgresql`. Redis keeps nothing and can write nowhere: the chart
+puts an empty, read-only folder over `/data`, the working folder of its image.
+Like every container, each part can also write to `/dev/shm` and
+`/dev/mqueue`, which are kept in memory. Only the database and, with
 `persistence.enabled`, `/app/data` are kept when a Pod is replaced.
 
 #### The database user belongs to the data
@@ -451,8 +457,10 @@ PostgreSQL starts only when its user owns the existing data. On a new, empty
 volume, almost any number works. After the first start, the number must stay
 the same. So choose `postgresql.nonRoot.user` before the first install.
 
-A copy of the Alpine `postgres` image under a name without `alpine` needs
-`user: 70` and `group: 70`, because `auto` picks 999 for it.
+The Alpine `postgres` image under a name without `alpine` needs `user: 70` and
+`group: 70`, because `auto` picks 999 for it. This is a copy in a registry of
+your own, or the official image pinned by digest without a tag
+(`postgres@sha256:…`).
 
 To change the number later, or to repair a wrong one:
 
@@ -494,8 +502,13 @@ passwords and the sign-ins. Check these points first:
 
 - **An image of your own that needs root:** turn the protection off for that
   part.
-- **A copy of the Alpine `postgres` image under a name without `alpine`:** set
+- **The Alpine `postgres` image under a name without `alpine`** (a copy in a
+  registry of your own, or pinned by digest without a tag): set
   `postgresql.nonRoot.user` and `postgresql.nonRoot.group` to 70.
+- **A kept `/app/data` volume on storage that ignores the group**, as some
+  network storage does: the new user cannot change files that root wrote. Hand
+  them to user 1000 on the storage side first, or turn the protection off for
+  Chorus.
 - **A large database:** the first start takes longer, because Kubernetes
   changes the group of every file once.
 - **Do not use `--reuse-values`.** It ignores the new default settings, and

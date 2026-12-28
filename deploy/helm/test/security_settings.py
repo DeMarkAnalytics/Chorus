@@ -17,7 +17,8 @@ COMPONENT = "app.kubernetes.io/component"
 TEMPORARY = {
     "chorus": {"/tmp", "/app/.next/cache"},
     "postgresql": {"/tmp", "/var/run/postgresql"},
-    "redis": set(),
+    # The redis image declares /data as a volume. The chart puts an empty folder over it.
+    "redis": {"/data"},
 }
 
 
@@ -51,11 +52,15 @@ def problems(workload, part, settings):
             if not same(item.get("securityContext"), container):
                 yield f"container {item['name']} has {json.dumps(item.get('securityContext'), sort_keys=True)}"
     empty = {volume["name"] for volume in pod.get("volumes", []) if volume.get("emptyDir") == {}}
-    mounted = {mount["mountPath"] for mount in pod["containers"][0].get("volumeMounts", [])
-               if mount["name"] in empty}
+    mounts = [mount for mount in pod["containers"][0].get("volumeMounts", []) if mount["name"] in empty]
+    mounted = {mount["mountPath"] for mount in mounts}
     # /app/data is temporary too when it is not kept.
     if mounted - {"/app/data"} != TEMPORARY[part]:
         yield f"temporary folders are {sorted(mounted)}"
+    # Redis keeps nothing, so its folder is closed together with the root file system.
+    closed = {"/data"} if part == "redis" and settings.endswith(":ro") else set()
+    if {mount["mountPath"] for mount in mounts if mount.get("readOnly")} != closed:
+        yield f"read-only temporary folders are not {sorted(closed)}"
     fixed = json.dumps([workload["spec"]["selector"], workload["spec"].get("volumeClaimTemplates")])
     if any(word in fixed for word in ("securityContext", "runAs", "fsGroup")):
         yield "the selector or the volume template has security settings, which Kubernetes does not let change"

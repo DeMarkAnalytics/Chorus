@@ -299,18 +299,18 @@ postgresql:
     readOnlyFilesystem: true
 ```
 
-- **`enabled: false`** turns the protection off for that part. The chart then sets no security settings for it, and the image decides the user, as in chart versions before 0.3.0. Use it for an image of your own that needs root. You can turn the protection off and on again later, and the data stays. A namespace that enforces "restricted" refuses a part without protection.
+- **`enabled: false`** turns the protection off for that part. The chart then sets no security settings for it, and the image decides the user, as in chart versions before 0.3.0. Use it for an image of your own that needs root. You can turn the protection off and on again later, and the data stays. For PostgreSQL with a user number of your own, read [The database user belongs to the data](#the-database-user-belongs-to-the-data) first: while the protection is off, the image gives the data to its own user. A namespace that enforces "restricted" refuses a part without protection.
 - **`user` and `group`** are numbers. Kubernetes also hands the volumes of the part to the group. That is why volumes that belong to root keep working, such as a new cloud disk or the volume of an older install. Leave a number empty only when the cluster assigns it, as OpenShift does. This is not tested. On other clusters, a Pod without a user number does not start, and without a group number no group gets the volumes.
 - **`auto`** exists only for PostgreSQL. It means 70 when the image name contains `alpine`, and 999 otherwise. These are the users of the two kinds of the official `postgres` image.
 - **`readOnlyFilesystem: false`** lets the part write to its whole file system.
 
-With the read-only file system, Chorus can write to `/app/data`, `/tmp` and `/app/.next/cache`. PostgreSQL can write to its data, `/tmp` and `/var/run/postgresql`. Redis writes nothing. Only the database and, with `persistence.enabled`, `/app/data` are kept when a Pod is replaced.
+With the read-only file system, Chorus can write to `/app/data`, `/tmp` and `/app/.next/cache`. PostgreSQL can write to its data, `/tmp` and `/var/run/postgresql`. Redis keeps nothing and can write nowhere: the chart puts an empty, read-only folder over `/data`, the working folder of its image. Like every container, each part can also write to `/dev/shm` and `/dev/mqueue`, which are kept in memory. Only the database and, with `persistence.enabled`, `/app/data` are kept when a Pod is replaced.
 
 ### The database user belongs to the data
 
 PostgreSQL starts only when its user owns the existing data. On a new, empty volume, almost any number works. After the first start, the number must stay the same. So choose `postgresql.nonRoot.user` before the first install.
 
-A copy of the Alpine `postgres` image under a name without `alpine` needs `user: 70` and `group: 70`, because `auto` picks 999 for it.
+The Alpine `postgres` image under a name without `alpine` needs `user: 70` and `group: 70`, because `auto` picks 999 for it. This is a copy in a registry of your own, or the official image pinned by digest without a tag (`postgres@sha256:…`).
 
 To change the number later, or to repair a wrong one:
 
@@ -339,7 +339,8 @@ kubectl -n chorus delete pod chorus-postgresql-0
 Chart versions before 0.3.0 let the images decide the user, so Chorus ran as root. A normal `helm upgrade` switches the install and keeps the database, the passwords and the sign-ins. Check these points first:
 
 - **An image of your own that needs root:** turn the protection off for that part.
-- **A copy of the Alpine `postgres` image under a name without `alpine`:** set `postgresql.nonRoot.user` and `postgresql.nonRoot.group` to 70.
+- **The Alpine `postgres` image under a name without `alpine`** (a copy in a registry of your own, or pinned by digest without a tag): set `postgresql.nonRoot.user` and `postgresql.nonRoot.group` to 70.
+- **A kept `/app/data` volume on storage that ignores the group**, as some network storage does: the new user cannot change files that root wrote. Hand them to user 1000 on the storage side first, or turn the protection off for Chorus.
 - **A large database:** the first start takes longer, because Kubernetes changes the group of every file once.
 - **Do not use `--reuse-values`.** It ignores the new default settings, and the chart stops with a message before anything changes. Pass your settings file with `-f`, or use `--reset-then-reuse-values`.
 
@@ -403,7 +404,7 @@ With another release name, replace `chorus` in those object names with the name 
 | `redis.nonRoot.enabled` | `true` | Run bundled Redis as a normal user with no extra rights. |
 | `redis.nonRoot.user` | `999` | User number of bundled Redis. |
 | `redis.nonRoot.group` | `1000` | Group number of bundled Redis. |
-| `redis.nonRoot.readOnlyFilesystem` | `true` | Bundled Redis cannot write to its file system. |
+| `redis.nonRoot.readOnlyFilesystem` | `true` | Bundled Redis cannot write to its file system, and not to `/data`, the working folder of its image. |
 | `externalRedis.existingSecret` | Empty | Secret holding the external Redis connection address. |
 | `externalRedis.key` | `redis-url` | Secret key for the Redis connection address. |
 | `caCertificates.existingSecret` | Empty | Secret containing a private CA certificate bundle. |
@@ -454,9 +455,11 @@ also be run from the Actions tab. Other workflows can call it.
 
 **install**, **scale** and **external** run in a namespace that enforces the
 "restricted" level of Kubernetes from the start. **upgrade** turns it on after
-the old chart is installed. A Pod that becomes ready there meets the level.
+the old chart is installed, except for its switch to an external database and
+back. A Pod that becomes ready there meets the level.
 The tests also read every process of every container: none may be user 0 or
-have extra rights, and only the data and the temporary folders may be writable.
+have extra rights. They try every mounted folder too: only the data and the
+temporary folders may be writable.
 
 One more test runs only by hand, because it needs a Chorus image with recurring
 tasks. **recurring** starts two copies and two schedules that run every minute.

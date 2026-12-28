@@ -2,8 +2,13 @@
 {{- if .Values.redis.enabled }}
 {{- $name := printf "%s-redis" (include "chorus.fullname" .) }}
 {{- $labels := dict "root" . "component" "redis" }}
-{{- /* Redis has no volume, so the policy never applies. */}}
+{{- /* The only volume of Redis is an empty folder, and the policy has no effect on those. */}}
 {{- $security := dict "nonRoot" .Values.redis.nonRoot "name" "redis.nonRoot" "fsGroupChangePolicy" "OnRootMismatch" }}
+{{- /*
+The redis image declares /data as a volume, so the container could write there even with a
+read-only file system. Redis keeps nothing: an empty folder takes its place, read-only with the file system.
+*/}}
+{{- $readOnly := and (include "chorus.nonRootOn" .Values.redis.nonRoot.enabled) (include "chorus.nonRootOn" .Values.redis.nonRoot.readOnlyFilesystem) }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -78,4 +83,11 @@ spec:
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+              readOnly: {{ not (empty $readOnly) }}
+      volumes:
+        - name: data
+          emptyDir: {}
 {{- end }}

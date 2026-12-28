@@ -315,6 +315,9 @@ reject 'postgresql.nonRoot.group must be a whole number, or empty to let the clu
 # Helm would read the text 0100 as the octal number 64.
 reject 'nonRoot.user must be a whole number, or empty to let the cluster assign it.' chorus \
   --set-string nonRoot.user=0100
+# Helm would read true as 1.
+reject 'nonRoot.group must be a whole number, or empty to let the cluster assign it.' chorus \
+  --set nonRoot.group=true
 
 needs_redis='replicaCount > 1 requires Redis. Enable redis.enabled, set externalRedis.existingSecret, or reduce replicaCount.'
 needs_shared_storage='Disable persistence, or use shared storage. For an existing claim, back up the files, stop Chorus with replicaCount=0, delete the claim, then upgrade with ReadWriteMany.'

@@ -36,20 +36,26 @@ ENFORCE_LABEL = "pod-security.kubernetes.io/enforce"
 # These modes prove the "restricted" level: every pod of the release starts in a namespace that enforces it.
 RESTRICTED_FROM_START = {"install", "scale", "external"}
 TIME_LIMITED = {"scale", "recurring", "root-volumes"}
-# Every process of a container, and whether its root file system and each named folder can be written.
+# Every process of a container, and every folder that it can write to. With a read-only root file system
+# such a folder is always a mount of its own, also one that only the image declares.
 INSPECT = r'''for status in /proc/[0-9]*/status; do
   grep -E "^(Uid|Gid|CapPrm|CapEff|CapBnd):" "$status" 2>/dev/null | tr "\n\t" "  " && echo
 done
-if touch /chorus-test 2>/dev/null; then echo "writable /"; rm -f /chorus-test; fi
-for folder in "$@"; do
-  if touch "$folder/.chorus-test" 2>/dev/null; then echo "writable $folder"; rm -f "$folder/.chorus-test"; fi
-done'''
+while read -r _ folder _; do
+  if [ -d "$folder" ] && touch "$folder/.chorus-test" 2>/dev/null; then
+    echo "writable $folder"
+    rm -f "$folder/.chorus-test"
+  fi
+done < /proc/mounts'''
 PROCESS_FIELD = re.compile(r"(Uid|Gid|CapPrm|CapEff|CapBnd):\s*([0-9a-f ]*?)\s*(?=(?:Uid|Gid|CapPrm|CapEff|CapBnd):|$)")
+# As the mount table names them: /var/run is a link to /run in the postgres images.
 WRITABLE = {
-    "chorus": ("/tmp", "/app/.next/cache", "/app/data"),
-    "postgresql": ("/tmp", "/var/run/postgresql"),
-    "redis": (),
+    "chorus": {"/tmp", "/app/.next/cache", "/app/data"},
+    "postgresql": {"/tmp", "/run/postgresql", "/var/lib/postgresql/data"},
+    "redis": set(),
 }
+# Memory-backed folders that the container runtime gives to every container.
+RUNTIME_WRITABLE = {"/dev/shm", "/dev/mqueue"}
 
 
 class CheckFailed(Exception):
@@ -188,8 +194,7 @@ class ClusterTest:
                     problems.append(f"{name}/{container['name']}: settings allow extra rights or a writable file system")
             for container in spec["containers"]:
                 where = f"{name}/{container['name']}"
-                reply = self.k("exec", name, "-c", container["name"], "--",
-                               "sh", "-c", INSPECT, "sh", *WRITABLE[part])
+                reply = self.k("exec", name, "-c", container["name"], "--", "sh", "-c", INSPECT)
                 lines = reply.stdout.splitlines()
                 processes = [dict(re.findall(PROCESS_FIELD, line)) for line in lines if line.startswith("Uid:")]
                 if reply.returncode or not processes or any(len(process) != 5 for process in processes):
@@ -205,7 +210,7 @@ class ClusterTest:
                     if any(int(process[kind], 16) for kind in ("CapPrm", "CapEff", "CapBnd")):
                         problems.append(f"{where}: a process has extra rights")
                 writable = {line.removeprefix("writable ") for line in lines if line.startswith("writable ")}
-                if writable != set(WRITABLE[part]):
+                if writable - RUNTIME_WRITABLE != WRITABLE[part]:
                     problems.append(f"{where}: writable folders are {sorted(writable)}")
         for problem in sorted(set(problems)):
             print(f"     {problem}", flush=True)
@@ -564,7 +569,8 @@ class ClusterTest:
                 and all(with_redis[key] == value for key, value in original.items()))
         require_api(self.verify_state("with chart Redis", with_redis, login, cookie, uuid))
         redis = json.loads(self.k("get", "deployment", "chorus-redis", "-o", "json").stdout)
-        require("chart Redis has no volumes", not redis["spec"]["template"]["spec"].get("volumes"))
+        require("chart Redis keeps no data: its only volume is an empty folder",
+                redis["spec"]["template"]["spec"].get("volumes") == [{"name": "data", "emptyDir": {}}])
         chorus = json.loads(self.k("get", "deployment", "chorus", "-o", "json").stdout)
         require("Chorus waits for Redis in an init container",
                 [container["name"] for container in chorus["spec"]["template"]["spec"]["initContainers"]]

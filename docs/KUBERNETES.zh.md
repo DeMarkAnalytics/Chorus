@@ -394,6 +394,8 @@ postgresql:
 
 - **`enabled: false`** 关闭该部分的保护。此时 Chart 不为它设置任何安全配置，由镜像决定运行用户，
   与 0.3.0 之前的 Chart 相同。自己的镜像需要 root 时使用此项。之后可以再次开启或关闭保护，数据不会丢失。
+  如果 PostgreSQL 使用了自定义的用户编号，请先阅读[数据库用户与数据绑定](#数据库用户与数据绑定)：
+  保护关闭期间，镜像会把数据交给它自己的用户。
   强制执行 "restricted" 的命名空间会拒绝未受保护的部分。
 - **`user` 和 `group`** 是数字。Kubernetes 还会把该部分的存储卷交给这个用户组。
   因此属于 root 的存储卷仍然可用，例如新的云盘或旧版安装留下的存储卷。
@@ -404,7 +406,9 @@ postgresql:
 - **`readOnlyFilesystem: false`** 允许该部分写入整个文件系统。
 
 文件系统只读时，Chorus 可以写入 `/app/data`、`/tmp` 和 `/app/.next/cache`，
-PostgreSQL 可以写入数据目录、`/tmp` 和 `/var/run/postgresql`，Redis 不写入任何文件。
+PostgreSQL 可以写入数据目录、`/tmp` 和 `/var/run/postgresql`。Redis 不保存任何内容，也无处可写：
+Chart 在其镜像的工作目录 `/data` 上挂载了一个只读的空目录。
+与所有容器一样，各部分还可以写入保存在内存中的 `/dev/shm` 和 `/dev/mqueue`。
 替换 Pod 后，只保留数据库，以及启用 `persistence.enabled` 时的 `/app/data`。
 
 #### 数据库用户与数据绑定
@@ -412,8 +416,9 @@ PostgreSQL 可以写入数据目录、`/tmp` 和 `/var/run/postgresql`，Redis �
 PostgreSQL 只有在其运行用户拥有现有数据时才会启动。在新的空存储卷上，几乎任何编号都可以。
 首次启动后，编号必须保持不变。因此请在首次安装前确定 `postgresql.nonRoot.user`。
 
-如果把 Alpine 版 `postgres` 镜像复制到名称中不含 `alpine` 的地址，需要设置 `user: 70` 和
-`group: 70`，否则 `auto` 会选择 999。
+名称中不含 `alpine` 的 Alpine 版 `postgres` 镜像需要设置 `user: 70` 和 `group: 70`，
+因为 `auto` 会为它选择 999。这包括复制到自己镜像仓库的镜像，以及只用摘要、不带标签引用的官方镜像
+（`postgres@sha256:…`）。
 
 之后更改编号，或修复错误的编号：
 
@@ -448,8 +453,10 @@ kubectl -n "$NAMESPACE" delete pod chorus-postgresql-0
 即可完成切换，并保留数据库、密码和登录会话。升级前请检查：
 
 - **自己的镜像需要 root：** 关闭该部分的保护。
-- **Alpine 版 `postgres` 镜像被复制到名称中不含 `alpine` 的地址：** 将
-  `postgresql.nonRoot.user` 和 `postgresql.nonRoot.group` 设为 70。
+- **名称中不含 `alpine` 的 Alpine 版 `postgres` 镜像**（复制到自己镜像仓库的镜像，或只用摘要、不带标签引用的镜像）：
+  将 `postgresql.nonRoot.user` 和 `postgresql.nonRoot.group` 设为 70。
+- **保留的 `/app/data` 存储卷位于忽略用户组的存储上**（部分网络存储会这样）：新用户无法修改 root 写入的文件。
+  请先在存储侧把这些文件交给用户 1000，或关闭 Chorus 的保护。
 - **数据库很大：** 首次启动耗时更长，因为 Kubernetes 要更改一次每个文件的用户组。
 - **不要使用 `--reuse-values`。** 它会忽略新的默认配置，Chart 会在更改任何内容之前停止并给出提示。
   请用 `-f` 传入配置文件，或使用 `--reset-then-reuse-values`。
