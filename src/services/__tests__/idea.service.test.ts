@@ -1144,8 +1144,11 @@ describe("moveIdea", () => {
       activityCount: 5,
     });
 
+    const transactionCommitted = vi.fn();
     mockPrisma.$transaction.mockImplementation(async (fn: (tx: typeof mockPrisma) => Promise<unknown>) => {
-      return await fn(mockPrisma);
+      const result = await fn(mockPrisma);
+      transactionCommitted();
+      return result;
     });
 
     const result = await moveIdea(
@@ -1230,6 +1233,7 @@ describe("moveIdea", () => {
     );
     expect(mockCreateActivity).not.toHaveBeenCalled();
     expect(mockPublishMoved).toHaveBeenCalledTimes(1);
+    expect(transactionCommitted).toHaveBeenCalledBefore(mockPublishMoved);
     // The answer is the idea as read inside the transaction; nothing is read after it.
     expect(mockPrisma.idea.findFirstOrThrow).toHaveBeenCalledWith({
       where: { uuid: IDEA_UUID, companyUuid: COMPANY_UUID },

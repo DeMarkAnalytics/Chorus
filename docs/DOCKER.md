@@ -172,9 +172,13 @@ If `DATABASE_URL` is not set, the entrypoint builds it from these individual var
 |---|---|
 | `DB_HOST` | PostgreSQL host |
 | `DB_PORT` | PostgreSQL port (default: `5432`) |
-| `DB_USERNAME` | PostgreSQL username |
-| `DB_PASSWORD` | PostgreSQL password |
+| `DB_USERNAME` | Raw PostgreSQL username |
+| `DB_PASSWORD` | Raw PostgreSQL password |
 | `DB_NAME` | Database name |
+
+Supply the original values for `DB_USERNAME` and `DB_PASSWORD`. Chorus percent-encodes both when it builds the URL.
+If you previously percent-encoded either variable as a workaround, replace it with the original credential.
+For a full `DATABASE_URL`, percent-encode reserved characters in the credentials yourself because Chorus uses the URL as supplied.
 
 ### Redis
 
