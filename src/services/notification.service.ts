@@ -1,8 +1,4 @@
 import { parseSessionAnchor } from "@/lib/session-anchor";
-// src/services/notification.service.ts
-// Notification Service Layer — creation, querying, marking as read, preference management
-// All operations scoped by companyUuid for multi-tenancy
-
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import logger from "@/lib/logger";
@@ -527,7 +523,7 @@ function notificationData(params: NotificationCreateParams) {
     actorUuid: params.actorUuid,
     actorName: params.actorName,
     instructionText: params.instructionText ?? null,
-    ...(params.sessionAnchorHint && parseSessionAnchor(params.sessionAnchorHint).kind === "review" ? { isReviewRequest: true } : {}),
+    isReviewRequest: !!params.sessionAnchorHint && parseSessionAnchor(params.sessionAnchorHint).kind === "review",
     ...(params.approvalRequestUuid ? { approvalRequestUuid: params.approvalRequestUuid } : {}),
   };
 }

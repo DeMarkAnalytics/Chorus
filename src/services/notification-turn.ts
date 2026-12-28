@@ -1113,9 +1113,7 @@ export async function createTurnAndResolveTarget(
     // resolves this key to its current project; null lineage is not an access exemption.
     if (!await canReceive()) return { ...empty, suppressWake: true };
 
-    // Where the work goes, for the agent that has it. Read here, on the global client and outside the write below: a failed
-    // read inside a transaction would end it, and with it the wake. A caller may hold a transaction of its own already
-    // (storeNotificationInTx); this read is not part of it. It never throws; without a value the agent reads `delivery` from the task.
+    // Optional delivery enrichment uses the global client, outside the wake write transaction.
     const delivery = await wakeDelivery(ctx.companyUuid, ctx.recipientUuid, {
       action: ctx.action, entityType: ctx.entityType, entityUuid: ctx.entityUuid, projectUuid: ctx.projectUuid ?? null, sessionId,
     });

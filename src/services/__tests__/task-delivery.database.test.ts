@@ -1,7 +1,6 @@
 // Where a task's work goes, and who is told: the rules, chorus_get_task, the stored wake context, the notification list and the hand-off comment.
 // Runs the real services on an in-memory database. With RESEARCH_DATABASE_URL it runs on PostgreSQL too.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { readFile } from "node:fs/promises";
 import type { AgentAuthContext } from "@/types/auth";
 import type { PrismaClient } from "../../generated/prisma/client";
 
@@ -395,35 +394,39 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
       expect(listed.notifications.find(({ uuid }) => uuid === mention.notification.uuid)?.delivery).toEqual(await delivery());
     });
 
-    it("treats pre-upgrade structured review envelopes as read-only without a request or turn", async () => {
+    it("recognizes legacy review envelopes from older writers during an upgrade", async () => {
       const params = {
         companyUuid: w.companyUuid, projectUuid: w.projectUuid, projectName: "project",
         recipientType: "agent", recipientUuid: homer.actorUuid, entityType: "task", entityUuid: taskUuid,
         entityTitle: "Task", action: "mentioned", actorType: "agent", actorUuid: riker.actorUuid, actorName: "Riker",
       };
-      const review = await db.notification.create({
-        data: { ...params, message: `Riker mentioned you: "Team review request — task, round 1\nTarget: task ${taskUuid} (Task)\nReview request ID: …"` },
+      const header = `Team review request — task, round 1\nTarget: task ${taskUuid} (`;
+      const insert = async (snippet: string, isReviewRequest?: boolean) => db.notification.create({
+        data: { ...params, message: `Riker mentioned you: "${snippet}"`, isReviewRequest },
       });
-      const ordinary = await db.notification.create({
-        data: { ...params, message: review.message.replace('mentioned you: "', 'mentioned you: "Quoting an earlier request:\n') },
-      });
-      const retry = await db.notification.create({ data: { ...params, message: review.message } });
+      const review = await insert(`${header}Task)\nReview request ID: 12345...`);
+      const truncated = await insert(`${header}${"Long title ".repeat(20)}`.slice(0, 117) + "...");
+      const ordinary = await insert(`${header}Task)\nPlease check your task.`);
+      const newQuote = await insert(`${header}Task)\nReview request ID: 12345...`, false);
 
-      const migration = await readFile("prisma/migrations/20261228223000_notification_review_request/migration.sql", "utf8");
-      await db.$executeRawUnsafe(migration.slice(migration.indexOf('WITH legacy_mentions')));
       const listed = await notifications.list({ companyUuid: w.companyUuid, recipientType: "agent", recipientUuid: homer.actorUuid });
-      for (const mention of [review, retry]) {
+      for (const mention of [review, truncated]) {
+        expect(mention.isReviewRequest).toBeNull();
         expect(listed.notifications.find(({ uuid }) => uuid === mention.uuid)).not.toHaveProperty("delivery");
       }
-      expect(listed.notifications.find(({ uuid }) => uuid === ordinary.uuid)?.delivery).toEqual(await delivery());
+      for (const mention of [ordinary, newQuote]) {
+        expect(listed.notifications.find(({ uuid }) => uuid === mention.uuid)?.delivery).toEqual(await delivery());
+      }
     });
 
     it("uses the same number of queries to list one or ten deliveries through proposals and inherited settings", async () => {
       const theme = await newIdea("Theme", true, { isContainer: true });
       const instanceUuid = await online(homer, "/batch");
       const expected: Delivery[] = [];
+      let parent = theme;
       for (let n = 0; n < 10; n++) {
-        const child = await newIdea(`Child ${n}`, null, { parentUuid: theme });
+        const child = await newIdea(`Child ${n}`, null, { parentUuid: parent });
+        parent = child;
         const childBranch = suggestBranchName(child, `Child ${n}`);
         const proposalUuid = await w.newProposal([child]);
         const uuid = await newTask({ proposalUuid, ...ownedBy(homer), assigneeType: "agent_instance", assigneeUuid: instanceUuid });
@@ -437,7 +440,7 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
           recipientType: "agent", recipientUuid: homer.actorUuid, entityType: "task", entityUuid: uuid,
           entityTitle: "Title", action: "task_assigned", message: "Message",
           actorType: "user", actorUuid: w.person.actorUuid, actorName: "person",
-          createdAt: new Date(2026, 0, 1, 0, 0, n),
+          createdAt: new Date(2026, 0, 1, 0, 0, 9 - n),
         } });
       }
       const list = (take: number, includeDelivery: boolean) =>
@@ -448,7 +451,7 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
         const withDelivery = queries;
         queries = 0;
         await list(take, false);
-        expect(listed.map(({ delivery }) => delivery)).toEqual(expected.toReversed().slice(0, take));
+        expect(listed.map(({ delivery }) => delivery)).toEqual(expected.slice(0, take));
         return withDelivery - queries;
       };
       const single = await deliveryQueries(1);
@@ -479,7 +482,10 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
     it("lists the notifications without delivery when it can't be worked out for them", async () => {
       const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
       const failure = new Error("no table of wakes");
-      const rows = [{ uuid: "n1", action: "task_assigned", entityType: "task", entityUuid: taskUuid, projectUuid: w.projectUuid }];
+      const rows = [{
+        uuid: "n1", action: "task_assigned", entityType: "task", entityUuid: taskUuid, projectUuid: w.projectUuid,
+        isReviewRequest: null, actorType: "user", actorName: "person", message: "Assigned",
+      }];
       expect(await notificationDeliveries(w.companyUuid, homer.actorUuid, rows, () => { throw failure; })).toEqual(new Map());
       expect(warn).toHaveBeenCalledWith(expect.objectContaining({ err: failure }), expect.stringContaining("listed without it"));
       expect(await notificationDeliveries(w.companyUuid, homer.actorUuid, rows, () => true)).toEqual(new Map([["n1", await delivery()]]));

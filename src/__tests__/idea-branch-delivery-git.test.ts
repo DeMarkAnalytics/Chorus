@@ -155,13 +155,16 @@ function worktreesWithTaskBranch(agent: Agent): string[] {
 }
 
 /** Step 1 as the section has it. Returns the case that it took. */
-function start(agent: Agent): "in another worktree" | "current" | "taken over by another agent" | "continued" | "new" {
+function start(agent: Agent): "in another worktree" | "resume merge" | "current" | "taken over by another agent" | "continued" | "new" {
   ok(agent, FETCH_PRUNE);
   if (run(agent, HAS_BRANCH).stdout === "") {
     run(agent, CREATE_BRANCH); // a refusal means that another agent created it
     ok(agent, FETCH_PRUNE);
   }
   if (worktreesWithTaskBranch(agent).some((dir) => dir !== realpathSync(agent.dir))) return "in another worktree";
+  if (!git(agent.dir, "branch", "--show-current") && run(agent, OTHER_MERGING, {}, { OTHER: agent.dir }).status === 0) {
+    return "resume merge";
+  }
   let keptOld = false;
   if (run(agent, HAS_LOCAL).stdout !== "") {
     const onRemote = run(agent, HAS_REMOTE).stdout;
@@ -455,6 +458,9 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
     ok(second, DETACH);
     expect(worktreesWithTaskBranch(first)).toEqual([realpathSync(second.dir)]);
     expect(start(first)).toBe("in another worktree");
+    expect(start(second)).toBe("resume merge");
+    expect(git(second.dir, "branch", "--show-current")).toBe("");
+    expect(section).toContain("resume step 6 here before switching branches");
     ok(second, SWITCH);
     ok(second, CLEAR_MERGING);
     rmSync(second.dir, { recursive: true });

@@ -41,11 +41,7 @@ export async function startDatabase(onQuery?: () => void) {
   return { db, stop };
 }
 
-/**
- * A new database on a real PostgreSQL server with every migration applied, dropped again by `stop`. Its pool
- * has several connections, so two calls can wait on each other's locks. `applicationName` is what
- * `countLockWaits` looks for.
- */
+/** An isolated PostgreSQL database with room for concurrent locks. countLockWaits uses applicationName. */
 export async function startPostgresDatabase(databaseUrl: string, prefix: string, applicationName: string, onQuery?: () => void) {
   const name = `${prefix}_${randomUUID().replaceAll("-", "")}`;
   const admin = new pg.Client({ connectionString: databaseUrl });

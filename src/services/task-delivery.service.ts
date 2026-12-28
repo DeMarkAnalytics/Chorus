@@ -1,5 +1,6 @@
 // Where a task's work goes: onto the branch of its idea, or into a pull request of its own.
 // This is the only place that decides it. Tools, wakes and comments read the answer here and never work out a branch themselves.
+import type { Notification } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { parseSessionAnchor } from "@/lib/session-anchor";
@@ -33,7 +34,7 @@ export type IdeaBranchDelivery = {
 
 export type Delivery = { mode: "own_pr" } | IdeaBranchDelivery;
 
-type DeliveryDb = Pick<typeof prisma, "task" | "proposal" | "idea" | "ideaRepository" | "gitHostConnection">;
+type DeliveryDb = Pick<typeof prisma, "task" | "proposal" | "idea" | "ideaRepository" | "gitHostConnection" | "$queryRaw">;
 
 const OWN_PR: Delivery = { mode: "own_pr" };
 
@@ -71,17 +72,7 @@ export async function ideaBranchOfTask(companyUuid: string, taskUuid: string, db
   return found?.projectUuid === task.projectUuid ? { ideaUuid, branch: found.branch, taskBranch: taskBranchName(taskUuid) } : null;
 }
 
-/**
- * Where work goes in each repository of the idea, oldest repository first. Only pull requests on the idea's branch count:
- *
- * | pull requests on the idea's branch      | target      | pullRequestUrl |
- * | none, with or without a branch record   | idea_branch | null           |
- * | one that is not merged or closed        | idea_branch | that one       |
- * | one merged, and none still open         | own_pr      | the merged one |
- * | only closed ones                        | idea_branch | null           |
- *
- * A pull request whose status is not known yet counts as open. The newest one wins among several of a kind.
- */
+/** Oldest repository first. Prefer the newest live PR on the idea branch, then the newest merged PR. */
 async function repositoriesOfIdeas(db: DeliveryDb, companyUuid: string, branches: Map<string, string>): Promise<Map<string, RepositoryDelivery[]>> {
   const result = new Map<string, RepositoryDelivery[]>();
   if (!branches.size) return result;
@@ -232,20 +223,47 @@ export async function wakeDelivery(companyUuid: string, agentUuid: string, wake:
   return (await wakeDeliveries(companyUuid, agentUuid, [{ ...wake, key: "wake" }])).get("wake") ?? null;
 }
 
+type StoredWake = Pick<Notification,
+  "uuid" | "action" | "entityType" | "entityUuid" | "projectUuid" | "isReviewRequest" | "actorType" | "actorName" | "message">;
+
+/** Older writers have no review marker. Their canonical review snippet can be truncated mid-envelope. */
+function isLegacyReviewMention(notification: StoredWake): boolean {
+  if (notification.isReviewRequest !== null || notification.action !== "mentioned" ||
+      notification.actorType !== "agent" || notification.entityType !== "task") return false;
+  const prefix = `${notification.actorName} mentioned you: "`;
+  if (!notification.message.startsWith(prefix) || !notification.message.endsWith('"')) return false;
+  const snippet = notification.message.slice(prefix.length, -1);
+  const header = /^Team review request — task, round [0-9]+\n/.exec(snippet);
+  if (!header) return false;
+  const target = `Target: task ${notification.entityUuid} (`;
+  const detail = snippet.slice(header[0].length);
+  if (!detail.startsWith(target)) return false;
+  const requestLabel = "Review request ID: ";
+  if (detail.includes(`)\n${requestLabel}`)) return true;
+  // Mention snippets longer than 120 characters end in an ellipsis.
+  if (snippet.length !== 120 || !snippet.endsWith("...")) return false;
+  const endOfTitle = detail.lastIndexOf(")\n");
+  return endOfTitle < 0 || requestLabel.startsWith(detail.slice(endOfTitle + 2, -3));
+}
+
 /**
  * Delivery for stored notifications, keyed by UUID. Older review mentions can also be recognized by their queued turn.
  */
 export async function notificationDeliveries(
   companyUuid: string,
   agentUuid: string,
-  notifications: Array<{ uuid: string; action: string; entityType: string; entityUuid: string; projectUuid: string; isReviewRequest?: boolean }>,
+  notifications: StoredWake[],
   isWake: (action: string) => boolean,
 ): Promise<Map<string, IdeaBranchDelivery>> {
   try {
-    const wakes = notifications.filter(({ action, entityType, isReviewRequest }) =>
-      !isReviewRequest && isWake(action) && (entityType === "task" || (entityType === "idea" && IDEA_DELIVERY_ACTIONS.has(action))));
+    const wakes = notifications.filter(notification => {
+      const { action, entityType, isReviewRequest } = notification;
+      return !isReviewRequest && isWake(action) &&
+        (entityType === "task" || (entityType === "idea" && IDEA_DELIVERY_ACTIONS.has(action))) &&
+        !isLegacyReviewMention(notification);
+    });
     if (!wakes.length) return new Map();
-    const mentions = wakes.filter(({ action }) => action === "mentioned").map(({ uuid }) => uuid);
+    const mentions = wakes.filter(({ action, isReviewRequest }) => action === "mentioned" && isReviewRequest === null).map(({ uuid }) => uuid);
     const turns = mentions.length ? await prisma.daemonSessionTurn.findMany({
       where: { wakeNotificationUuid: { in: mentions }, session: { companyUuid } },
       select: { wakeNotificationUuid: true, session: { select: { sessionId: true } } },

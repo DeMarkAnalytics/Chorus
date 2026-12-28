@@ -21,7 +21,7 @@ export interface IdeaFeatureBranch {
   fixed: boolean;
 }
 
-type IdeaDb = Pick<typeof prisma, "idea">;
+type IdeaDb = Pick<typeof prisma, "idea" | "$queryRaw">;
 type BranchDefault = Pick<IdeaFeatureBranch, "source" | "theme"> & { value: boolean };
 
 const ancestorFields = { uuid: true, title: true, parentUuid: true, isContainer: true, useFeatureBranch: true } as const;
@@ -59,38 +59,45 @@ export async function getIdeaFeatureBranch(
   return (await resolveIdeaFeatureBranches(companyUuid, [idea], db)).get(ideaUuid)!;
 }
 
-/** Resolve inherited choices with one read per missing level of the ancestor graph. */
+/** Resolve the nearest configured theme for all requested ideas in one recursive read. */
 export async function resolveIdeaFeatureBranches(
   companyUuid: string, ideas: PolicyIdea[], db: IdeaDb,
 ): Promise<Map<string, IdeaFeatureBranch>> {
-  const known = new Map<string, Ancestor | null>(ideas.map((idea) => [idea.uuid, idea]));
-  const defaults = new Map<string, BranchDefault>();
-  let pending = ideas.flatMap((idea) =>
-    idea.useFeatureBranch === null && (idea.featureBranchAtStart === null || idea.isContainer)
-      ? [{ idea, cursor: idea.parentUuid, seen: new Set([idea.uuid]) }]
-      : [],
-  );
-  while (pending.length) {
-    const missing = [...new Set(pending.flatMap(({ cursor }) => cursor && !known.has(cursor) ? [cursor] : []))];
-    if (missing.length) {
-      const rows = await db.idea.findMany({ where: { companyUuid, uuid: { in: missing } }, select: ancestorFields });
-      for (const uuid of missing) known.set(uuid, null);
-      for (const row of rows) known.set(row.uuid, row);
+  const inherits = (idea: PolicyIdea) =>
+    idea.useFeatureBranch === null && (idea.featureBranchAtStart === null || idea.isContainer);
+  const parents = [...new Set(ideas.flatMap((idea) => inherits(idea) && idea.parentUuid ? [idea.parentUuid] : []))];
+  // UNION deduplicates ancestors shared by several ideas and terminates cycles.
+  const ancestors = parents.length ? await db.$queryRaw<Ancestor[]>`
+    WITH RECURSIVE ancestors AS (
+      SELECT uuid, title, "parentUuid", "isContainer", "useFeatureBranch"
+      FROM "Idea"
+      WHERE "companyUuid" = ${companyUuid} AND uuid = ANY(${parents}::text[])
+      UNION
+      SELECT parent.uuid, parent.title, parent."parentUuid", parent."isContainer", parent."useFeatureBranch"
+      FROM "Idea" AS parent
+      JOIN ancestors AS child ON child."parentUuid" = parent.uuid
+      WHERE parent."companyUuid" = ${companyUuid}
+        AND (NOT child."isContainer" OR child."useFeatureBranch" IS NULL)
+    )
+    SELECT * FROM ancestors` : [];
+  const known = new Map(ancestors.map(ancestor => [ancestor.uuid, ancestor]));
+  return new Map(ideas.map(idea => [
+    idea.uuid, featureBranchPolicy(idea, inherits(idea) ? inheritedDefault(idea, known) : undefined),
+  ]));
+}
+
+function inheritedDefault(idea: PolicyIdea, known: Map<string, Ancestor>): BranchDefault | undefined {
+  const seen = new Set([idea.uuid]);
+  let cursor = idea.parentUuid;
+  while (cursor && !seen.has(cursor)) {
+    seen.add(cursor);
+    const ancestor = known.get(cursor);
+    if (ancestor?.isContainer && ancestor.useFeatureBranch !== null) {
+      return { value: ancestor.useFeatureBranch, source: "theme", theme: { uuid: ancestor.uuid, title: ancestor.title } };
     }
-    pending = pending.filter((walk) => {
-      const { idea, cursor, seen } = walk;
-      const ancestor = cursor && !seen.has(cursor) ? known.get(cursor) : null;
-      if (ancestor?.isContainer && ancestor.useFeatureBranch !== null) {
-        defaults.set(idea.uuid, { value: ancestor.useFeatureBranch, source: "theme", theme: { uuid: ancestor.uuid, title: ancestor.title } });
-        return false;
-      }
-      if (!ancestor) return false;
-      seen.add(ancestor.uuid);
-      walk.cursor = ancestor.parentUuid;
-      return true;
-    });
+    cursor = ancestor?.parentUuid ?? null;
   }
-  return new Map(ideas.map((idea) => [idea.uuid, featureBranchPolicy(idea, defaults.get(idea.uuid))]));
+  return undefined;
 }
 
 function featureBranchPolicy(idea: PolicyIdea, inherited: BranchDefault | undefined): IdeaFeatureBranch {
