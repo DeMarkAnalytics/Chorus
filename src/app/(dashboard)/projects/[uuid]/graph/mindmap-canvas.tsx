@@ -3,7 +3,7 @@
 // Paints the resolved graph layout, interpolates node positions during live
 // updates, and handles canvas pan, zoom, hit-testing and tooltips.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { Plus, Minus, Maximize } from "lucide-react";
 
@@ -60,8 +60,11 @@ interface MindMapCanvasProps {
   layout?: ReturnType<typeof computeTreeLayout>;
   chainOf?: (id: string) => Set<string>;
   fitRequest?: number;
-  /** UUID of the currently-selected node (keeps a ring while a panel is open). */
+  /** In chain view, the bottom of the fit area is the top edge of this bar. */
+  fitBarRef?: RefObject<HTMLDivElement | null>;
   selectedId: string | null;
+  dimSelection?: boolean;
+  onBackgroundClick?: () => void;
   /**
    * Click router. `onAffordance` is true when the pointer landed on the
    * expand/collapse region of a hub (→ toggle) rather than the card body
@@ -430,7 +433,10 @@ export function MindMapCanvas({
   layout: sharedLayout,
   chainOf,
   fitRequest = 0,
+  fitBarRef,
   selectedId,
+  dimSelection = true,
+  onBackgroundClick,
   onNodeClick,
   matchIds = null,
   currentMatchId = null,
@@ -532,13 +538,37 @@ export function MindMapCanvas({
   const hoveredNode = hoverId ? nodeById.get(hoverId) ?? null : null;
 
   const treeParentById = layout.treeParentById;
-  const focusId = hoverId ?? selectedId;
+  const focusId = hoverId ?? (dimSelection ? selectedId : null);
   const focusLineage = useMemo(() => {
     if (!focusId || !nodeById.has(focusId)) return null;
     return chainOf?.(focusId) ?? new Set([focusId]);
   }, [focusId, nodeById, chainOf]);
 
-  const fit = useMemo(() => fitTransformFor(layout, dims), [layout, dims]);
+  const [fitBottomInset, setFitBottomInset] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    const bar = fitBarRef?.current;
+    if (!container || !bar) {
+      setFitBottomInset(null);
+      return;
+    }
+    const measure = () => {
+      setFitBottomInset(Math.max(0, Math.ceil(
+        container.getBoundingClientRect().bottom - bar.getBoundingClientRect().top,
+      )));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [fitBarRef]);
+
+  const fitDims = useMemo(() => ({
+    width: dims.width,
+    height: Math.max(1, dims.height - (fitBarRef ? fitBottomInset ?? 0 : 0)),
+  }), [dims, fitBarRef, fitBottomInset]);
+  const fit = useMemo(() => fitTransformFor(layout, fitDims), [layout, fitDims]);
   const minScale = Math.min(SCALE_MIN, fit?.scale ?? SCALE_MIN);
 
   // --- Animation state (refs, not React state) ------------------------------
@@ -633,12 +663,13 @@ export function MindMapCanvas({
   }, []);
 
   useEffect(() => {
-    if (!fit || !measuredDims || lastFitRequest.current === fitRequest) return;
+    if (!fit || !measuredDims || (fitBarRef && fitBottomInset === null) ||
+        lastFitRequest.current === fitRequest) return;
     lastFitRequest.current = fitRequest;
     viewRef.current = fit;
     scheduleRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fit, fitRequest, measuredDims]);
+  }, [fit, fitBarRef, fitBottomInset, fitRequest, measuredDims]);
 
   // --- Render loop ----------------------------------------------------------
   // A single rAF-driven painter. Runs while any tween is in flight; otherwise
@@ -880,18 +911,18 @@ export function MindMapCanvas({
       centeredNode.current = null;
       return;
     }
-    if (centeredNode.current === centerNodeId) return;
-    if (dims.width <= 1 || dims.height <= 1) return;
+    if (centeredNode.current === centerNodeId || !measuredDims) return;
+    if (fitDims.width <= 1 || fitDims.height <= 1) return;
     const pos = layout.positions.get(centerNodeId);
-    if (!pos || !measuredDims) return;
-    centeredNode.current = centerNodeId; // not laid out (yet) — a later center signal will catch it
+    if (!pos) return;
+    centeredNode.current = centerNodeId;
     viewRef.current = centerTransformFor(
       pos,
-      dims,
+      fitDims,
       viewRef.current.scale,
     );
     scheduleRender();
-  }, [centerNodeId, layout, dims, measuredDims, scheduleRender]);
+  }, [centerNodeId, layout, fitDims, measuredDims, scheduleRender]);
 
   useEffect(() => {
     return () => {
@@ -1086,7 +1117,6 @@ export function MindMapCanvas({
   const zoomInAt = useCallback(
     (sx: number, sy: number) => {
       const v = viewRef.current;
-      const fit = fitTransformFor(layout, dims);
       const target = Math.min(
         SCALE_MAX,
         Math.max(0.4, (fit?.scale ?? v.scale) * DOUBLE_TAP_ZOOM_FACTOR),
@@ -1100,7 +1130,7 @@ export function MindMapCanvas({
       };
       scheduleRender();
     },
-    [layout, dims, scheduleRender],
+    [fit, scheduleRender],
   );
 
   const handlePointerUp = useCallback(
@@ -1142,7 +1172,6 @@ export function MindMapCanvas({
       ) {
         lastTapRef.current = null; // consume; a triple-tap starts fresh
         cancelPendingTap(); // drop the first tap's deferred node click
-        const fit = fitTransformFor(layout, dims);
         const atFit =
           fit !== null && Math.abs(viewRef.current.scale - fit.scale) < 0.01;
         if (atFit) {
@@ -1157,12 +1186,11 @@ export function MindMapCanvas({
 
       const g = screenToGraph(sx, sy);
       const hit = hitTest(g.x, g.y);
-      if (!hit) return;
 
       // +/- button hit-test: the right BTN_W strip of the card, same geometry
       // the painter uses (mirrors the old screen2GraphCoords affordance check).
       let onAff = false;
-      if (hit.hasAffordance && viewRef.current.scale >= 0.4) {
+      if (hit?.hasAffordance && viewRef.current.scale >= 0.4) {
         const center = renderedRef.current.get(hit.id);
         if (center) {
           const right = center.x + CARD_W / 2;
@@ -1180,21 +1208,22 @@ export function MindMapCanvas({
       // fires immediately: expand/collapse is not a double-tap target.
       if (ev.pointerType === "touch" && !onAff) {
         cancelPendingTap();
-        const { id, type } = hit;
         pendingTapRef.current = setTimeout(() => {
           pendingTapRef.current = null;
-          onNodeClick(id, type, false);
+          if (hit) onNodeClick(hit.id, hit.type, false);
+          else onBackgroundClick?.();
         }, DOUBLE_TAP_MS);
         return;
       }
-      onNodeClick(hit.id, hit.type, onAff);
+      if (hit) onNodeClick(hit.id, hit.type, onAff);
+      else onBackgroundClick?.();
     },
     [
       hitTest,
       screenToGraph,
       onNodeClick,
-      layout,
-      dims,
+      onBackgroundClick,
+      fit,
       zoomInAt,
       scheduleRender,
       cancelPendingTap,
@@ -1278,12 +1307,11 @@ export function MindMapCanvas({
     zoomAround(1 / ZOOM_BUTTON_STEP, dims.width / 2, dims.height / 2);
   }, [zoomAround, dims.width, dims.height]);
   const fitByButton = useCallback(() => {
-    const next = fitTransformFor(layout, dims);
-    if (next) {
-      viewRef.current = next;
+    if (fit) {
+      viewRef.current = fit;
       scheduleRender();
     }
-  }, [layout, dims, scheduleRender]);
+  }, [fit, scheduleRender]);
   const hasNodes = layout.positions.size > 0;
 
   return (

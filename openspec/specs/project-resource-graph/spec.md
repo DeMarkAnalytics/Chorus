@@ -53,7 +53,7 @@ The system SHALL provide a project-scoped aggregation that returns the project's
 
 ### Requirement: Origins and independent expand and collapse
 
-The graph SHALL open with every node visible. An idea SHALL contain its
+On initial load, the graph SHALL open with every node visible. An idea SHALL contain its
 proposals and directly linked tasks. A proposal SHALL contain its tasks and
 documents. A task SHALL follow its first same-container prerequisite in the
 tree. Tasks with no container can form a chain together. A task with no
@@ -277,7 +277,7 @@ The resource-graph view SHALL provide a search input that filters nodes by a cas
 
 ### Requirement: Hover lineage-highlight takes over during an active search
 
-While a search is active, the hover (and selection) lineage-highlight SHALL take precedence over the search highlight. When the user hovers a node during an active search, the graph SHALL light that node's full upstream-and-downstream lineage and dim everything else — including other search matches — exactly as it does without a search; the search match set SHALL drive node opacity only when no node is hovered or selected. The current-match navigation cursor SHALL NOT trigger the lineage-highlight, so stepping through matches does not light up a match's ancestors and descendants.
+While a search is active, the hover (and selection) lineage-highlight SHALL take precedence over the search highlight. When the user hovers a node during an active search, the graph SHALL light that node's full upstream-and-downstream lineage and dim everything else — including other search matches — exactly as it does without a search; the search match set SHALL drive node opacity when no node is hovered and no selected node has an open panel. The current-match navigation cursor SHALL NOT trigger the lineage-highlight, so stepping through matches does not light up a match's ancestors and descendants.
 
 #### Scenario: Hovering during search lights only the hovered node's lineage
 
@@ -423,6 +423,50 @@ The canvas mind-map SHALL use a deterministic wheel model in which a wheel event
 
 - **WHEN** a user uses a two-finger touch pinch, a double-tap, a single-finger touch drag, or a single-pointer mouse drag on the canvas
 - **THEN** those gestures behave exactly as they did before the wheel model changed
+
+### Requirement: Follow a single resource chain
+
+The Project Graph SHALL offer **Show only this chain** in a localized bottom
+bar for the current selection or search match, whichever was chosen most
+recently. The bar SHALL name the item and show the full draft counts for a
+proposal with drafts. With a search match, Tab from the search field SHALL
+focus the chain action. The next forward Tab SHALL continue through the search
+controls. A proposal with no project-local source idea remains
+available for chain selection through search, since its card opens its standalone
+detail page on click.
+
+A chain SHALL show the chosen item, everything it came from, and everything
+derived from it. A proposal reaches all its source ideas when tracing upward.
+A task follows every prerequisite and dependent that shares its proposal or
+idea, or that also has no container when the task is loose. A wait between
+different containers SHALL NOT pull the other task into the chain. A node
+included only as an ancestor SHALL NOT bring its other branches into the chain.
+
+Entering the chain SHALL open its ideas and proposals and fit its cards to the
+space above the measured top edge of the bar. The type switches and individual
+expand controls SHALL remain available. Search SHALL match within the chain.
+The bar SHALL keep naming the original item as the user selects other cards,
+and **Show all** SHALL restore the full graph scope and fit it again. Those
+fits SHALL take precedence over pending search centering.
+
+#### Scenario: A shared proposal appears under the idea whose chain is open
+
+- **WHEN** the user follows the second source idea of a proposal from two ideas
+- **THEN** the proposal appears under that idea, and the first source idea and its line are absent unless they independently belong to the selected chain
+
+#### Scenario: Closing the side panel leaves the selection available
+
+- **WHEN** a user selects a card and closes its detail panel
+- **THEN** the bar remains available and the card keeps its ring and emphasized lines without selection dimming
+- **WHEN** the user clicks or taps empty canvas
+- **THEN** the card selection is cleared
+
+#### Scenario: Live updates keep the chain current
+
+- **WHEN** a live update changes what belongs to the chain
+- **THEN** the graph updates its cards and lines while preserving the camera
+- **WHEN** that update deletes the chain's original item, or the user switches projects
+- **THEN** the graph returns to the full scope and fits it
 
 ### Requirement: On-screen zoom and fit controls on the graph canvas
 

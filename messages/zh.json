@@ -3122,6 +3122,11 @@
       "open": "显示图谱控制面板",
       "close": "隐藏图谱控制面板"
     },
+    "chain": {
+      "showOnly": "只显示此链路",
+      "showAll": "显示全部",
+      "showingOnly": "仅显示此项的链路"
+    },
     "search": {
       "placeholder": "搜索节点…",
       "clear": "清除搜索",

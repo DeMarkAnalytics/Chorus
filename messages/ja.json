@@ -3122,6 +3122,11 @@
       "open": "グラフコントロールを表示",
       "close": "グラフコントロールを非表示"
     },
+    "chain": {
+      "showOnly": "このつながりのみ表示",
+      "showAll": "すべて表示",
+      "showingOnly": "次の項目のつながりのみ表示中"
+    },
     "search": {
       "placeholder": "ノードを検索…",
       "clear": "検索をクリア",

@@ -7,6 +7,7 @@ export type ResourceGraphChains = ReturnType<typeof buildResourceGraphChains>;
 export function buildResourceGraphChains(
   graph: ResourceGraphResult,
   allowed?: ReadonlySet<string>,
+  preferredIdeaId?: string,
 ) {
   const nodes = graph.nodes.filter(({ uuid }) => !allowed || allowed.has(uuid));
   const byId = new Map(nodes.map((node) => [node.uuid, node]));
@@ -64,14 +65,20 @@ export function buildResourceGraphChains(
     const parents = new Map<string, string>();
     for (const { uuid, type } of nodes) {
       const origins = originsById.get(uuid) ?? [];
-      const parent = type === "proposal"
-        ? origins.find((id) => !closedIdeas.has(id)) ?? origins[0]
-        : origins[0];
+      let parent = origins[0];
+      if (type === "proposal") {
+        // A selected source can share the chain with another source that is
+        // also its ancestor. Keep the proposal under the selected open source.
+        parent = preferredIdeaId && origins.includes(preferredIdeaId) && !closedIdeas.has(preferredIdeaId)
+          ? preferredIdeaId
+          : origins.find((id) => !closedIdeas.has(id)) ?? parent;
+      }
       if (parent) parents.set(uuid, parent);
     }
 
-    // Malformed cycles still get laid out. Cut the oldest member's parent
-    // (the service supplies creation order) and attach it to its container.
+    // Break a malformed cycle at its oldest member (the service supplies
+    // creation order). A task falls back to its container when it has one.
+    // Otherwise, drop the parent.
     const visited = new Set<string>();
     for (const { uuid } of nodes) {
       const path = new Set<string>();

@@ -19,6 +19,8 @@ import {
   ChevronUp,
   ChevronDown,
   SlidersHorizontal,
+  Network,
+  Waypoints,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -37,7 +39,7 @@ import { usePanelUrl } from "@/hooks/use-panel-url";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { isImeComposing } from "@/lib/ime";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
-import { buildResourceGraphChains } from "@/lib/resource-graph-chains";
+import { buildResourceGraphChains, type ResourceGraphChains } from "@/lib/resource-graph-chains";
 import { computeVisibleSet } from "@/lib/resource-graph-visible-set";
 import {
   computeSearchMatches,
@@ -81,12 +83,12 @@ const ForceGraphCanvas = dynamic(
 // — same pattern as `.project-icon`); see the `.graph-swatch` rule in globals.css.
 const FILTER_SWATCH: Record<
   NodeType,
-  { color: string; darkColor: string; Icon: typeof Lightbulb }
+  { color: string; darkColor: string; textColor?: string; Icon: typeof Lightbulb }
 > = {
   idea: { color: "#7C4DFF", darkColor: "#9B82FF", Icon: Lightbulb },
   proposal: { color: "#2563EB", darkColor: "#5A8DEF", Icon: ClipboardList },
-  task: { color: "#E8833A", darkColor: "#F0964E", Icon: CheckSquare },
-  document: { color: "#00897B", darkColor: "#1CA695", Icon: FileText },
+  task: { color: "#E8833A", darkColor: "#F0964E", textColor: "#A74F13", Icon: CheckSquare },
+  document: { color: "#00897B", darkColor: "#1CA695", textColor: "#00766B", Icon: FileText },
 };
 
 // --- Component -------------------------------------------------------------
@@ -98,6 +100,7 @@ interface ResourceGraphProps {
 }
 
 type VisibleTypes = Record<NodeType, boolean>;
+type ClosedHubs = { ideas: Set<string>; proposals: Set<string> };
 
 const ALL_VISIBLE: VisibleTypes = {
   idea: true,
@@ -192,13 +195,20 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   const [selectedTask, setSelectedTask] = useState<TaskForPanel | null>(null);
   const [taskReloadKey, setTaskReloadKey] = useState(0);
   const [selectedDoc, setSelectedDoc] = useState<DocumentForPanel | null>(null);
+  const [selectedDocUuid, setSelectedDocUuid] = useState<string | null>(null);
 
-  const [closed, setClosed] = useState(() => ({
+  const [closed, setClosed] = useState<ClosedHubs>(() => ({
     ideas: new Set<string>(),
     proposals: new Set<string>(),
   }));
   const [fitRequest, setFitRequest] = useState(0);
-  const [clickedProposal, setClickedProposal] = useState<{ id: string; ideaUuid: string } | null>(null);
+  const [clickedNode, setClickedNode] = useState<{ id: string; panelUuid?: string } | null>(null);
+  const [chainRootId, setChainRootId] = useState<string | null>(null);
+  const [actionSource, setActionSource] = useState<"selection" | "search">("selection");
+  const chainBarRef = useRef<HTMLDivElement>(null);
+  const chainActionRef = useRef<HTMLButtonElement>(null);
+  const searchClearRef = useRef<HTMLButtonElement>(null);
+  const chainShortcutTarget = useRef<HTMLButtonElement | null>(null);
 
   // --- Node search state (Tech Design D1/D3/D5/D6) --------------------------
   // The search state lives HERE (in the parent, not the canvas) for the same
@@ -301,7 +311,12 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     setError(null);
     setGraph(null);
     setClosed({ ideas: new Set(), proposals: new Set() });
-    setClickedProposal(null);
+    setClickedNode(null);
+    setChainRootId(null);
+    setActionSource("selection");
+    setSelectedTaskUuid(null);
+    setSelectedDoc(null);
+    setSelectedDocUuid(null);
     // Reset the search session too — the whole graph is foreign on a project
     // switch, so any active query is meaningless.
     setSearchQuery("");
@@ -360,25 +375,58 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     });
   }, []);
 
-  const anyClosed = closed.ideas.size > 0 || closed.proposals.size > 0;
-
-  const toggleAll = useCallback(() => {
-    if (!graph) return;
-    const ideas = new Set<string>();
-    const proposals = new Set<string>();
-    if (!anyClosed) {
-      for (const { uuid, type } of graph.nodes) {
-        if (type === "idea") ideas.add(uuid);
-        if (type === "proposal") proposals.add(uuid);
-      }
-    }
-    setClosed({ ideas, proposals });
+  const requestFit = useCallback(() => {
     if (searchCenterTimer.current !== null) clearTimeout(searchCenterTimer.current);
     setCenterNodeId(null);
     setFitRequest((request) => request + 1);
-  }, [anyClosed, graph]);
+  }, []);
 
-  const chains = useMemo(() => graph ? buildResourceGraphChains(graph) : null, [graph]);
+  const fullChains = useMemo(() => graph ? buildResourceGraphChains(graph) : null, [graph]);
+  const chainRoot = chainRootId ? fullChains?.byId.get(chainRootId) : undefined;
+  const activeChainId = chainRoot?.uuid;
+  const chains = useMemo(() => {
+    if (!graph || !fullChains || !activeChainId) return fullChains;
+    return buildResourceGraphChains(graph, fullChains.chainOf(activeChainId), activeChainId);
+  }, [activeChainId, fullChains, graph]);
+
+  const leaveChain = useCallback(() => {
+    // Reveal matches outside the old scope before fitting the full layout.
+    if (fullChains && searchQuery.trim()) {
+      const matches = computeSearchMatches(
+        fullChains.nodes.filter(({ uuid, type }) =>
+          visible[type] && (!activeChainId || !chains?.byId.has(uuid))),
+        searchQuery,
+      );
+      if (matches?.size) setClosed((previous) => revealMatches(fullChains, matches, previous));
+    }
+    setChainRootId(null);
+    requestFit();
+  }, [activeChainId, chains, fullChains, requestFit, searchQuery, visible]);
+
+  useEffect(() => {
+    if (graph && chainRootId && !chainRoot) leaveChain();
+  }, [chainRoot, chainRootId, graph, leaveChain]);
+
+  const anyClosed = useMemo(() => {
+    if (!activeChainId) return closed.ideas.size > 0 || closed.proposals.size > 0;
+    return !!chains?.nodes.some(({ uuid }) => closed.ideas.has(uuid) || closed.proposals.has(uuid));
+  }, [activeChainId, chains, closed]);
+
+  const toggleAll = useCallback(() => {
+    if (!chains) return;
+    setClosed((previous) => {
+      const ideas = new Set(previous.ideas);
+      const proposals = new Set(previous.proposals);
+      for (const { uuid, type } of chains.nodes) {
+        const ids = type === "idea" ? ideas : type === "proposal" ? proposals : null;
+        if (anyClosed) ids?.delete(uuid);
+        else ids?.add(uuid);
+      }
+      return { ideas, proposals };
+    });
+    requestFit();
+  }, [anyClosed, chains, requestFit]);
+
   const { forceNodes, forceLinks, isEmpty } = useMemo(() => {
     if (!chains) return { forceNodes: [], forceLinks: [], isEmpty: true };
 
@@ -404,19 +452,13 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
 
   // --- Search: match set, ordering, current-match cursor (D1/D2/D5) ---------
   //
-  // Match set is computed over the TYPE-FILTERED nodes of the WHOLE graph — NOT
-  // the expand-filtered `visibleNodes` the renderer receives. This is required
-  // by the spec ("auto-expand the ancestor hubs … so that every match becomes
-  // visible even when it was hidden under a collapsed hub"): if we matched only
-  // expand-visible nodes, a deep match under a collapsed hub could never be
-  // found, so its ancestors would never be expanded, so it would never be
-  // revealed. Restricting to type-filtered nodes still satisfies Q7=a (a
-  // filtered-out type cannot match) and never touches the filter checkboxes.
+  // Include cards inside closed hubs so a search can reveal them. Apply the
+  // type filter and the current chain scope before matching on titles.
   const matchIds = useMemo<Set<string> | null>(() => {
-    if (!graph) return null;
-    const typeFiltered = graph.nodes.filter((n) => visible[n.type]);
+    if (!chains) return null;
+    const typeFiltered = chains.nodes.filter((n) => visible[n.type]);
     return computeSearchMatches(typeFiltered, searchQuery);
-  }, [graph, searchQuery, visible]);
+  }, [chains, searchQuery, visible]);
 
   // `null` = not searching (no dim, no count); a non-null Set (even empty) means
   // a search is active. Drives the sticky-clear cursor reset + the count UI.
@@ -455,16 +497,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     if (lastSearchReveal.current?.query === query && lastSearchReveal.current.visible === visible) return;
     lastSearchReveal.current = { query, visible };
     if (!matchIds?.size) return;
-    setClosed((previous) => {
-      const { ideaUuids, proposalUuids } = expandAncestorsForMatches(
-        chains, matchIds, previous.ideas, previous.proposals,
-      );
-      if (!ideaUuids.size && !proposalUuids.size) return previous;
-      return {
-        ideas: new Set([...previous.ideas].filter((id) => !ideaUuids.has(id))),
-        proposals: new Set([...previous.proposals].filter((id) => !proposalUuids.has(id))),
-      };
-    });
+    setClosed((previous) => revealMatches(chains, matchIds, previous));
   }, [chains, matchIds, searchQuery, visible]);
 
   // Sticky expand on search-clear (Q3=a, D6). Search auto-expansion is add-only
@@ -492,12 +525,20 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     setCurrentMatchIndex(0);
   }, [searchQuery]);
 
-  // Debounce the latest current match. An explicit toolbar fit takes precedence.
+  // Keep the full graph's automatic centering when a result becomes current.
+  // In chain view, a changing result list leaves the camera where it is.
+  const searchCameraMatchId = chainRoot ? null : currentMatchId;
+  useEffect(() => {
+    if (activeChainId) setCenterNodeId((id) => id === currentMatchId ? id : null);
+  }, [activeChainId, currentMatchId]);
+
+  // Debounce query edits and type-filter changes so auto-expansion can settle.
+  // Explicit fits cancel pending moves.
   useEffect(() => {
     const explicitFit = lastSearchFit.current !== fitRequest;
     lastSearchFit.current = fitRequest;
     if (!isSearching || explicitFit) return;
-    setCenterNodeId((id) => id === currentMatchId ? id : null);
+    setCenterNodeId((id) => id === searchCameraMatchId ? id : null);
     const handle = setTimeout(() => {
       searchCenterTimer.current = null;
       const list = orderedMatchIdsRef.current;
@@ -515,7 +556,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
       clearTimeout(handle);
       searchCenterTimer.current = null;
     };
-  }, [searchQuery, isSearching, visible, currentMatchId, fitRequest]);
+  }, [searchQuery, isSearching, visible, searchCameraMatchId, fitRequest]);
 
   // Step the current-match cursor by ±1 with wrap-around, and signal the
   // renderers to bring the new current match into view. Reads latest via refs.
@@ -525,6 +566,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     if (n === 0) return;
     const next = (((currentMatchIndexRef.current + delta) % n) + n) % n;
     setCurrentMatchIndex(next);
+    setActionSource("search");
     setCenterNodeId(list[next]);
   }, []);
 
@@ -546,7 +588,11 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   const handleSearchKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (isImeComposing(e)) return;
-      if (e.key === "Enter") {
+      if (e.key === "Tab" && !e.shiftKey && currentMatchId && chainActionRef.current) {
+        e.preventDefault();
+        chainShortcutTarget.current = chainActionRef.current;
+        chainActionRef.current.focus();
+      } else if (e.key === "Enter") {
         e.preventDefault();
         stepMatch(e.shiftKey ? -1 : 1);
       } else if (e.key === "Escape") {
@@ -554,7 +600,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
         clearSearch();
       }
     },
-    [clearSearch, stepMatch],
+    [clearSearch, currentMatchId, stepMatch],
   );
 
   // Open the Task panel by fetching the full task by UUID. Mirrors the
@@ -605,7 +651,6 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // document detail (REST /api/documents/[uuid]) when selectedDocUuid is
   // set. We store the "open" trigger as a UUID separately so the panel
   // mounts as soon as we have content.
-  const [selectedDocUuid, setSelectedDocUuid] = useState<string | null>(null);
   useEffect(() => {
     if (!selectedDocUuid) return;
     const ac = new AbortController();
@@ -650,7 +695,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
         return;
       }
 
-      if (type !== "proposal") setClickedProposal(null);
+      setActionSource("selection");
       switch (type) {
         case "idea": {
           // Open the IdeaDetailPanel via ?panel=<uuid>, focused on the
@@ -659,6 +704,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
           // the graph. The panel reads ?tab from the URL (idea-detail-panel
           // urlTab), and "elaboration" is always a visible tab. The
           // hasRenderedRef gate inside usePanelUrl keeps the seed from leaking.
+          setClickedNode({ id, panelUuid: id });
           openPanel(id, "elaboration");
           return;
         }
@@ -667,20 +713,22 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
           // idea-tracker's Proposal tab keyed by its source Idea. The
           // aggregation already filters sourceIdeaUuids to project-local
           // ideas, so the first entry is the right project-local source.
-          const ideaUuid = chains?.originsById.get(id)?.[0];
+          const ideaUuid = fullChains?.originsById.get(id)?.[0];
           if (!ideaUuid) {
             router.push(`/projects/${projectUuid}/proposals/${id}`);
             return;
           }
-          setClickedProposal({ id, ideaUuid });
+          setClickedNode({ id, panelUuid: ideaUuid });
           openPanel(ideaUuid, "proposal");
           return;
         }
         case "task": {
+          setClickedNode({ id });
           openTask(id);
           return;
         }
         case "document": {
+          setClickedNode({ id });
           // Trigger the document fetch; once content arrives the effect
           // above calls openDoc and the panel mounts.
           setSelectedTaskUuid(null);
@@ -691,21 +739,37 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
         }
       }
     },
-    [chains, openPanel, openTask, projectUuid, router, toggleHubExpand],
+    [fullChains, openPanel, openTask, projectUuid, router, toggleHubExpand],
   );
 
-  // A proposal uses its source idea's panel address. Read the clicked
-  // proposal only while that address still refers to its Proposal tab.
-  const proposalInPanel = urlPanelTab === "proposal" && clickedProposal?.ideaUuid === urlPanelUuid
-    ? clickedProposal.id
-    : null;
-  const selectedNodeId = proposalInPanel ?? urlPanelUuid ?? selectedTaskUuid ?? selectedDocUuid;
-
+  // A proposal's panel is addressed by its source idea. Keep the actual
+  // clicked card selected after closing the panel, but honor a new deep link.
   useEffect(() => {
-    setClickedProposal((previous) => urlPanelTab === "proposal" && previous?.ideaUuid === urlPanelUuid
-      ? previous
-      : null);
-  }, [urlPanelUuid, urlPanelTab]);
+    if (!urlPanelUuid) return;
+    setClickedNode((previous) => previous?.panelUuid === urlPanelUuid ? previous : null);
+    setActionSource("selection");
+  }, [urlPanelUuid]);
+
+  const clickedId = clickedNode?.id;
+  const selectedNodeId = clickedId && fullChains?.byId.has(clickedId) ? clickedId : urlPanelUuid;
+  const actionTargetId = actionSource === "search" && currentMatchId ? currentMatchId : selectedNodeId;
+  const actionTarget = chainRoot ?? (actionTargetId ? fullChains?.byId.get(actionTargetId) : undefined);
+
+  const clearSelection = useCallback(() => {
+    setClickedNode(null);
+    setActionSource("search");
+  }, []);
+
+  const enterChain = useCallback((id: string) => {
+    if (!fullChains) return;
+    const members = fullChains.chainOf(id);
+    setClosed((previous) => ({
+      ideas: new Set([...previous.ideas].filter((uuid) => !members.has(uuid))),
+      proposals: new Set([...previous.proposals].filter((uuid) => !members.has(uuid))),
+    }));
+    setChainRootId(id);
+    requestFit();
+  }, [fullChains, requestFit]);
 
   // Reset doc-trigger when the selected doc is closed (keeps re-clicking
   // the same document from being a no-op because setSelectedDocUuid === id).
@@ -729,12 +793,9 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
           urlTab={urlPanelTab}
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
-          onClose={() => {
-            setClickedProposal(null);
-            closePanel();
-          }}
+          onClose={closePanel}
           onNavigate={(id) => {
-            setClickedProposal(null);
+            setClickedNode(null);
             openPanel(id);
           }}
         />
@@ -822,8 +883,11 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
             links={forceLinks}
             layout={layout}
             fitRequest={fitRequest}
+            fitBarRef={chainRoot ? chainBarRef : undefined}
             chainOf={chains?.chainOf}
             selectedId={selectedNodeId}
+            dimSelection={Boolean(urlPanelUuid || selectedTask || selectedDoc)}
+            onBackgroundClick={clearSelection}
             onNodeClick={handleNodeClick}
             matchIds={matchIds}
             currentMatchId={currentMatchId}
@@ -885,7 +949,10 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
                     <Input
                       type="text"
                       value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        setActionSource("search");
+                      }}
                       onKeyDown={handleSearchKeyDown}
                       placeholder={t("graph.search.placeholder")}
                       aria-label={t("graph.search.placeholder")}
@@ -894,6 +961,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
                     />
                     {searchQuery !== "" && (
                       <Button
+                        ref={searchClearRef}
                         type="button"
                         variant="ghost"
                         size="icon-xs"
@@ -998,7 +1066,6 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
                 the search row, so no heading is needed here. */}
             <div className="grid grid-cols-2 gap-x-2 gap-y-1.5">
               {(["idea", "proposal", "task", "document"] as NodeType[]).map((type) => {
-                const swatch = FILTER_SWATCH[type];
                 const id = `graph-filter-${type}`;
                 return (
                   <div key={type} className="flex items-center gap-1.5">
@@ -1009,12 +1076,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
                     />
                     <span
                       className="graph-swatch h-2 w-2 shrink-0 rounded-full"
-                      style={
-                        {
-                          "--swatch": swatch.color,
-                          "--swatch-dark": swatch.darkColor,
-                        } as CSSProperties
-                      }
+                      style={nodeTypeStyle(type)}
                     />
                     <Label htmlFor={id} className="cursor-pointer text-xs text-foreground">
                       {t(`graph.filters.${type}` as const)}
@@ -1026,6 +1088,54 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
           </Card>
           )}
         </div>
+        {actionTarget && (
+          <Card
+            ref={chainBarRef}
+            className="absolute right-3 bottom-3 left-15 z-10 flex flex-col gap-2 rounded-xl p-2 shadow-lg md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100%-8rem)] md:-translate-x-1/2 md:flex-row md:items-center md:gap-4"
+            data-testid="graph-chain-bar"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <ChainTypeIcon type={actionTarget.type} />
+              <div className="min-w-0">
+                <div className="text-xs text-muted-foreground">
+                  {chainRoot
+                    ? t("graph.chain.showingOnly")
+                    : <span className="font-semibold uppercase text-[var(--swatch-text)] dark:text-[var(--swatch-dark)]" style={nodeTypeStyle(actionTarget.type)}>
+                        {t(`graph.nodeType.${actionTarget.type}`)}
+                      </span>}
+                </div>
+                <div className="line-clamp-2 break-words text-sm font-medium leading-tight text-foreground" title={actionTarget.title}>
+                  {actionTarget.title}
+                </div>
+                {actionTarget.draftCounts && (actionTarget.draftCounts.tasks > 0 || actionTarget.draftCounts.documents > 0) && (
+                  <div className="text-xs text-muted-foreground">
+                    {t("graph.draftCounts", actionTarget.draftCounts)}
+                  </div>
+                )}
+              </div>
+            </div>
+            <Button
+              ref={chainActionRef}
+              type="button"
+              variant="outline"
+              size="sm"
+              className="min-h-9 w-full md:min-h-8 md:w-auto"
+              onClick={chainRoot ? leaveChain : () => enterChain(actionTarget.uuid)}
+              onBlur={() => { chainShortcutTarget.current = null; }}
+              onKeyDown={(event) => {
+                // Resume the normal forward order after jumping from search.
+                if (event.key !== "Tab" || event.shiftKey ||
+                    chainShortcutTarget.current !== event.currentTarget || !searchClearRef.current) return;
+                event.preventDefault();
+                searchClearRef.current.focus();
+              }}
+              data-testid="graph-chain-action"
+            >
+              {chainRoot ? <Network aria-hidden="true" /> : <Waypoints aria-hidden="true" />}
+              {t(chainRoot ? "graph.chain.showAll" : "graph.chain.showOnly")}
+            </Button>
+          </Card>
+        )}
       </div>
       {panels}
     </div>
@@ -1033,6 +1143,43 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
 }
 
 // --- Helpers ---------------------------------------------------------------
+
+function revealMatches(
+  chains: ResourceGraphChains,
+  matches: ReadonlySet<string>,
+  closed: ClosedHubs,
+): ClosedHubs {
+  const { ideaUuids, proposalUuids } = expandAncestorsForMatches(
+    chains, matches, closed.ideas, closed.proposals,
+  );
+  if (!ideaUuids.size && !proposalUuids.size) return closed;
+  return {
+    ideas: new Set([...closed.ideas].filter((id) => !ideaUuids.has(id))),
+    proposals: new Set([...closed.proposals].filter((id) => !proposalUuids.has(id))),
+  };
+}
+
+function nodeTypeStyle(type: NodeType): CSSProperties {
+  const { color, darkColor, textColor = color } = FILTER_SWATCH[type];
+  return {
+    "--swatch": color,
+    "--swatch-dark": darkColor,
+    "--swatch-text": textColor,
+  } as CSSProperties;
+}
+
+function ChainTypeIcon({ type }: { type: NodeType }) {
+  const { Icon } = FILTER_SWATCH[type];
+  return (
+    <span
+      className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[var(--swatch)] text-white dark:bg-[color-mix(in_srgb,var(--swatch-dark)_22%,transparent)] dark:text-[var(--swatch-dark)]"
+      style={nodeTypeStyle(type)}
+      aria-hidden="true"
+    >
+      <Icon className="size-4" />
+    </span>
+  );
+}
 
 function Header({ t }: { t: ReturnType<typeof useTranslations> }) {
   return (
