@@ -25,7 +25,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOpenQuestionRound } from "@/hooks/use-open-question-round";
 import { ApprovalScope } from "@/components/approval-scope";
+import { ReviewNotice } from "@/components/review-notice";
 import type { ApprovalScopeData } from "@/lib/approval-scope";
+import type { ReviewNoticeKind } from "@/lib/review-notice";
 import { approveProposalAction, rejectProposalAction, closeProposalAction, revokeProposalAction, submitProposalAction, deleteProposalAction } from "./actions";
 
 interface MaterializedEntities {
@@ -42,9 +44,11 @@ interface ProposalActionsProps {
   openQuestionRoundNumber?: number | null;
   /** What approval will materialize (D7) — shown in the approve dialog. */
   approvalScope?: ApprovalScopeData | null;
+  /** The review warning of the approve dialog, or null for none. */
+  reviewNotice?: ReviewNoticeKind | null;
 }
 
-export function ProposalActions({ proposalUuid, projectUuid, status, materializedEntities, openQuestionRoundNumber = null, approvalScope }: ProposalActionsProps) {
+export function ProposalActions({ proposalUuid, projectUuid, status, materializedEntities, openQuestionRoundNumber = null, approvalScope, reviewNotice }: ProposalActionsProps) {
   const t = useTranslations();
   const openRound = useOpenQuestionRound("proposal", proposalUuid, openQuestionRoundNumber);
   const submitBlockedReason = openRound === null ? null : t("questions.submitBlocked", { number: openRound });
@@ -251,6 +255,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             <DialogDescription>{t("proposals.approveProposalDesc")}</DialogDescription>
           </DialogHeader>
           {approvalScope && <ApprovalScope scope={approvalScope} />}
+          {reviewNotice && <ReviewNotice kind={reviewNotice} targetType="proposal" />}
           <Textarea
             value={approveNote}
             onChange={(e) => setApproveNote(e.target.value)}

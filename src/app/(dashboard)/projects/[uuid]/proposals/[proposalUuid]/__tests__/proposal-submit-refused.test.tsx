@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// A refused submit or approval shows its error and keeps the confirm dialog open.
+// A refused submit or approval shows its error and keeps the confirm dialog open. A review warning never blocks approval.
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -69,5 +69,28 @@ describe("ProposalActions — refused approval", () => {
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(shown));
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("ProposalActions — review warning", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
+
+  const openApprove = async (reviewNotice: React.ComponentProps<typeof ProposalActions>["reviewNotice"]) => {
+    render(<ProposalActions proposalUuid="pr" projectUuid="p" status="pending" reviewNotice={reviewNotice} />);
+    fireEvent.click(screen.getByText("common.approve"));
+    return within(await screen.findByRole("dialog"));
+  };
+
+  it.each(["selfReview", "noPass", "unknownAuthor", "loadFailed"] as const)("shows %s and still approves", async (kind) => {
+    mocks.approve.mockResolvedValue({ success: true });
+    const dialog = await openApprove(kind);
+    expect(dialog.getByTestId("review-notice").textContent).toBe(kind === "loadFailed" ? kind : `${kind}.title${kind}.proposal`);
+    fireEvent.click(dialog.getByText("common.approve"));
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+  });
+
+  it("shows nothing without a warning", async () => {
+    expect((await openApprove(null)).queryByTestId("review-notice")).toBeNull();
   });
 });

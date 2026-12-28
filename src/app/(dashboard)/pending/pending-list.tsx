@@ -24,7 +24,9 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ApprovalScope, AcceptanceScope } from "@/components/approval-scope";
+import { ReviewNotice } from "@/components/review-notice";
 import { VerifyTaskDialog } from "@/components/verify-task-dialog";
+import { loadReviewNotice, type ReviewNoticeKind } from "@/lib/review-notice";
 import { ApprovalAnswerDialog, ApprovalRequestCard, WRAP_ANYWHERE } from "@/components/approval-request-card";
 import { AgentErrorText, StopActions, WakeNotices, useResetTime, type StopActionKind } from "./pending-stop-parts";
 import { BlockerList } from "@/app/(dashboard)/projects/[uuid]/tasks/blocker-list";
@@ -759,6 +761,9 @@ export function PendingActionDialog({
   const [approvalScope, setApprovalScope] = useState<ApprovalScopeData | null>(null);
   const [acceptanceScope, setAcceptanceScope] = useState<AcceptanceScopeData | null>(null);
   const [scopeError, setScopeError] = useState(false);
+  const [reviewNotice, setReviewNotice] = useState<ReviewNoticeKind | null | undefined>(
+    kind === "approve_proposal" ? undefined : null,
+  );
   const isProposal = kind === "approve_proposal" || kind === "reject_proposal";
   const noteRequired = kind === "reject_proposal";
 
@@ -776,10 +781,13 @@ export function PendingActionDialog({
           else setScopeError(true);
         });
     load.catch(() => !cancelled && setScopeError(true));
+    if (kind === "approve_proposal") {
+      loadReviewNotice("proposal", item.entity.uuid).then((notice) => !cancelled && setReviewNotice(notice));
+    }
     return () => {
       cancelled = true;
     };
-  }, [isProposal, item.entity.uuid]);
+  }, [isProposal, item.entity.uuid, kind]);
 
   const run = () => {
     setError(null);
@@ -830,18 +838,20 @@ export function PendingActionDialog({
           <DialogDescription>{t(copy.description, { title: item.entity.title })}</DialogDescription>
         </DialogHeader>
 
-        {scopeError ? (
-          <p className="text-xs text-muted-foreground">{t("pending.scope.loadFailed")}</p>
-        ) : !scopeReady ? (
+        {/* The scope waits for the review warning, so the buttons move only once. */}
+        {(!scopeError && !scopeReady) || reviewNotice === undefined ? (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
             {t("pending.scope.loading")}
           </div>
+        ) : scopeError ? (
+          <p className="text-xs text-muted-foreground">{t("pending.scope.loadFailed")}</p>
         ) : approvalScope ? (
           <ApprovalScope scope={approvalScope} />
         ) : acceptanceScope ? (
           <AcceptanceScope scope={acceptanceScope} />
         ) : null}
+        {reviewNotice && (scopeError || scopeReady) && <ReviewNotice kind={reviewNotice} targetType="proposal" />}
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="pending-note" className="text-xs text-muted-foreground">

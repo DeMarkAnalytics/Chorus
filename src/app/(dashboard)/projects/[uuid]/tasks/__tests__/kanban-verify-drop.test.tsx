@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+// Dropping a card from To Verify on Done asks for a confirmation only when a review warning applies.
+import React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { DragStart, DropResult } from "@hello-pangea/dnd";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../../../../../../messages/en.json";
+
+const mocks = vi.hoisted(() => ({
+  move: vi.fn(),
+  verify: vi.fn(),
+  notice: vi.fn(),
+  fetchBoard: vi.fn(),
+  start: null as null | ((s: DragStart) => void),
+  end: null as null | ((r: DropResult) => Promise<void>),
+}));
+
+vi.mock("@hello-pangea/dnd", () => ({
+  DragDropContext: ({ children, onDragStart, onDragEnd }: {
+    children: React.ReactNode; onDragStart: (s: DragStart) => void; onDragEnd: (r: DropResult) => Promise<void>;
+  }) => {
+    mocks.start = onDragStart;
+    mocks.end = onDragEnd;
+    return <div>{children}</div>;
+  },
+  Droppable: ({ children, droppableId }: { droppableId: string; children: (p: unknown, s: unknown) => React.ReactNode }) =>
+    <div data-testid={`column-${droppableId}`}>{children({ innerRef: () => {}, droppableProps: {}, placeholder: null }, { isDraggingOver: false })}</div>,
+  Draggable: ({ children }: { children: (p: unknown, s: unknown) => React.ReactNode }) =>
+    <>{children({ draggableProps: {}, dragHandleProps: {} }, { isDragging: false })}</>,
+}));
+vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: () => {} }));
+vi.mock("@/components/ui/presence-indicator", () => ({ PresenceIndicator: ({ children }: { children: React.ReactNode }) => children }));
+vi.mock("@/contexts/project-access-context", () => ({ useCanEditProject: () => true }));
+vi.mock("@/lib/review-notice", () => ({ loadReviewNotice: mocks.notice }));
+vi.mock("@/app/(dashboard)/pending/actions", () => ({ getTaskAcceptanceScopeAction: vi.fn() }));
+vi.mock("../actions", () => ({ moveTaskToColumnAction: mocks.move, forceMoveTaskToColumnAction: vi.fn(), fetchBoardTasksAction: mocks.fetchBoard }));
+vi.mock("../[taskUuid]/actions", () => ({ verifyTaskAction: mocks.verify }));
+vi.mock("../session-actions", () => ({ getBoardWorkerCountsAction: vi.fn(async () => ({ success: false })) }));
+vi.mock("../task-detail-panel", () => ({ TaskDetailPanel: () => null }));
+
+import { KanbanBoard } from "../kanban-board";
+
+const task = {
+  uuid: "t1", title: "Add the month picker", description: null, status: "to_verify", priority: "medium",
+  storyPoints: null, proposalUuid: null, assignee: null, acceptanceCriteriaItems: [{ required: true, status: "passed" }] as never,
+};
+const from = { droppableId: "to_verify", index: 0 };
+
+function renderBoard() {
+  render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <KanbanBoard projectUuid="p" initialBoard={{ tasks: [task], hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} onTaskUnavailable={vi.fn()} />
+    </NextIntlClientProvider>,
+  );
+}
+const pickUp = () => act(async () => mocks.start!({ draggableId: "t1", source: from } as DragStart));
+const drop = (to = "done") => act(async () => {
+  await mocks.end!({ draggableId: "t1", source: from, destination: { droppableId: to, index: 0 } } as DropResult);
+});
+const cardIn = (column: string) => within(screen.getByTestId(`column-${column}`)).queryByText(task.title) !== null;
+
+describe("KanbanBoard — dropping a card on Done", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.fetchBoard.mockResolvedValue({ success: false });
+    mocks.move.mockResolvedValue({ success: true });
+  });
+  afterEach(cleanup);
+
+  it("moves the card at once when no warning applies, with the status loaded during the drag", async () => {
+    mocks.notice.mockResolvedValue(null);
+    renderBoard();
+    await pickUp();
+    expect(mocks.notice).toHaveBeenCalledWith("task", "t1");
+    await drop();
+    expect(mocks.notice).toHaveBeenCalledTimes(1);
+    expect(mocks.move).toHaveBeenCalledWith("t1", "done", "p");
+    expect(cardIn("done")).toBe(true);
+    expect(screen.queryByTestId("verify-task-dialog")).toBeNull();
+  });
+
+  it.each(["selfReview", "noPass", "loadFailed"] as const)("opens the Verify dialog for %s and moves the card only once it is confirmed", async (kind) => {
+    mocks.notice.mockResolvedValue(kind);
+    mocks.verify.mockResolvedValue({ success: true });
+    renderBoard();
+    await pickUp();
+    await drop();
+    const dialog = within(screen.getByTestId("verify-task-dialog"));
+    expect(dialog.getByTestId("review-notice")).toBeTruthy();
+    expect(dialog.getByText("1/1 acceptance criteria passed")).toBeTruthy();
+    expect(cardIn("to_verify")).toBe(true);
+    expect(mocks.verify).not.toHaveBeenCalled();
+
+    fireEvent.click(dialog.getByTestId("verify-task-confirm"));
+    await waitFor(() => expect(cardIn("done")).toBe(true));
+    expect(mocks.verify).toHaveBeenCalledWith("t1");
+    expect(mocks.move).not.toHaveBeenCalled();
+    expect(mocks.fetchBoard).toHaveBeenCalled();
+    expect(screen.queryByTestId("verify-task-dialog")).toBeNull();
+  });
+
+  it("leaves the card where it is on Cancel", async () => {
+    mocks.notice.mockResolvedValue("noPass");
+    renderBoard();
+    await drop();
+    fireEvent.click(screen.getByText(en.pending.dialog.cancel));
+    await waitFor(() => expect(screen.queryByTestId("verify-task-dialog")).toBeNull());
+    expect(cardIn("to_verify")).toBe(true);
+    expect(mocks.verify).not.toHaveBeenCalled();
+    expect(mocks.move).not.toHaveBeenCalled();
+  });
+
+  it("keeps the card and the dialog when the verification is refused", async () => {
+    mocks.notice.mockResolvedValue("noPass");
+    mocks.verify.mockResolvedValue({ success: false, error: "Task is not in to_verify status" });
+    renderBoard();
+    await drop();
+    fireEvent.click(screen.getByTestId("verify-task-confirm"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Task is not in to_verify status");
+    expect(cardIn("to_verify")).toBe(true);
+  });
+
+  it("does not wait for the review status on a move to another column", async () => {
+    mocks.notice.mockReturnValue(new Promise(() => {}));
+    renderBoard();
+    await pickUp();
+    await drop("in_progress");
+    expect(mocks.move).toHaveBeenCalledWith("t1", "in_progress", "p");
+    expect(cardIn("in_progress")).toBe(true);
+  });
+});

@@ -1,9 +1,8 @@
 "use client";
 
 // Shared "Verify task" confirm dialog (openspec add-pending-actions-view D7):
-// shows the AcceptanceScope (AC passed/total, required unmet) before the
-// caller's verify action runs. Used by the Pending page inline verify and the
-// task detail panel's "Mark as verified" button. The caller supplies the action
+// shows the AcceptanceScope (AC passed/total, required unmet) and any review
+// warning before the caller's verify action runs. The caller supplies the action
 // so each surface keeps its own server path; this component only confirms.
 
 import { useEffect, useState, useTransition } from "react";
@@ -19,7 +18,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { AcceptanceScope } from "@/components/approval-scope";
+import { ReviewNotice } from "@/components/review-notice";
 import type { AcceptanceScopeData } from "@/lib/approval-scope";
+import { loadReviewNotice, type ReviewNoticeKind } from "@/lib/review-notice";
 import { getTaskAcceptanceScopeAction } from "@/app/(dashboard)/pending/actions";
 
 export interface VerifyTaskResult {
@@ -35,6 +36,8 @@ interface VerifyTaskDialogProps {
   taskTitle?: string;
   /** Pre-computed scope; when omitted it is loaded on open. */
   scope?: AcceptanceScopeData | null;
+  /** The review warning, or null for none; when omitted it is loaded on open. */
+  reviewNotice?: ReviewNoticeKind | null;
   onConfirm: () => Promise<VerifyTaskResult>;
   onSuccess?: () => void;
   /** Called instead of showing an error when the result carries code "stale". */
@@ -47,6 +50,7 @@ export function VerifyTaskDialog({
   taskUuid,
   taskTitle,
   scope,
+  reviewNotice,
   onConfirm,
   onSuccess,
   onStale,
@@ -57,6 +61,8 @@ export function VerifyTaskDialog({
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const effective = scope ?? loaded;
+  const [loadedNotice, setLoadedNotice] = useState<ReviewNoticeKind | null>();
+  const notice = reviewNotice === undefined ? loadedNotice : reviewNotice;
 
   useEffect(() => {
     if (!open) {
@@ -77,6 +83,19 @@ export function VerifyTaskDialog({
       cancelled = true;
     };
   }, [open, scope, taskUuid]);
+
+  const loadsNotice = open && reviewNotice === undefined;
+  useEffect(() => {
+    if (!loadsNotice) return;
+    let cancelled = false;
+    setLoadedNotice(undefined);
+    loadReviewNotice("task", taskUuid).then((result) => {
+      if (!cancelled) setLoadedNotice(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadsNotice, taskUuid]);
 
   const confirm = () => {
     setError(null);
@@ -104,15 +123,21 @@ export function VerifyTaskDialog({
             {taskTitle ? t("dialog.verifyDescription", { title: taskTitle }) : t("dialog.verifyDescriptionGeneric")}
           </DialogDescription>
         </DialogHeader>
-        {effective ? (
-          <AcceptanceScope scope={effective} />
-        ) : loadFailed ? (
-          <p className="text-xs text-muted-foreground">{t("scope.loadFailed")}</p>
-        ) : (
+        {/* Shown together, so the buttons move only once. */}
+        {(!effective && !loadFailed) || notice === undefined ? (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
             {t("scope.loading")}
           </div>
+        ) : (
+          <>
+            {effective ? (
+              <AcceptanceScope scope={effective} />
+            ) : (
+              <p className="text-xs text-muted-foreground">{t("scope.loadFailed")}</p>
+            )}
+            {notice && <ReviewNotice kind={notice} targetType="task" />}
+          </>
         )}
         {error && (
           <p role="alert" className="text-xs text-destructive">

@@ -21,6 +21,8 @@ const actions = vi.hoisted(() => ({
   getTaskAcceptanceScopeAction: vi.fn(),
 }));
 vi.mock("../actions", () => actions);
+const loadReviewNotice = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/review-notice", () => ({ loadReviewNotice }));
 
 const requestActions = vi.hoisted(() => ({ answerApprovalRequestAction: vi.fn(), getApprovalRequestsAction: vi.fn() }));
 vi.mock("../approval-request-actions", () => requestActions);
@@ -118,6 +120,7 @@ function renderList(items: PendingItem[], opts: { locale?: string; messages?: ob
 }
 
 beforeEach(() => {
+  loadReviewNotice.mockReset().mockResolvedValue(null);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   for (const fn of [...Object.values(actions), ...Object.values(requestActions), pendingCount.refresh]) fn.mockReset();
@@ -277,6 +280,46 @@ describe("PendingList (en)", () => {
       expect(span.getAttribute("title")).toBe(longTitle);
       expect(span.className).toContain("min-w-0");
     }
+  });
+
+  const EMPTY_SCOPE = { success: true, data: { documents: [], tasks: [], updatedAt: new Date(NOW).toISOString() } };
+
+  it.each(["selfReview", "noPass"] as const)("warns in the approve dialog (%s) and still approves", async (kind) => {
+    loadReviewNotice.mockResolvedValue(kind);
+    actions.getProposalScopeAction.mockResolvedValue(EMPTY_SCOPE);
+    actions.approveProposalFromPending.mockResolvedValue({ success: true });
+    renderList([proposalItem]);
+    fireEvent.click(screen.getByTestId("pending-action-approve_proposal"));
+    const dialog = await screen.findByTestId("pending-action-dialog");
+    expect((await within(dialog).findByTestId("review-notice")).textContent).toContain(en.reviewWarnings.dialog[kind].proposal);
+    expect(loadReviewNotice).toHaveBeenCalledWith("proposal", "p1");
+    fireEvent.click(within(dialog).getByTestId("pending-dialog-confirm"));
+    await waitFor(() => expect(actions.approveProposalFromPending).toHaveBeenCalled());
+  });
+
+  it("shows the approval scope together with the review status, also when that can't be loaded", async () => {
+    const notice = Promise.withResolvers<string>();
+    loadReviewNotice.mockReturnValue(notice.promise);
+    actions.getProposalScopeAction.mockResolvedValue(EMPTY_SCOPE);
+    renderList([proposalItem]);
+    fireEvent.click(screen.getByTestId("pending-action-approve_proposal"));
+    const dialog = await screen.findByTestId("pending-action-dialog");
+    await act(async () => {});
+    expect(within(dialog).queryByTestId("approval-scope")).toBeNull();
+    await act(async () => notice.resolve("loadFailed"));
+    expect(within(dialog).getByTestId("approval-scope")).toBeTruthy();
+    expect(within(dialog).getByText(en.reviewWarnings.dialog.loadFailed)).toBeTruthy();
+    expect((within(dialog).getByTestId("pending-dialog-confirm") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("does not look up the review for a rejection", async () => {
+    loadReviewNotice.mockResolvedValue("noPass");
+    actions.getProposalScopeAction.mockResolvedValue(EMPTY_SCOPE);
+    renderList([proposalItem]);
+    fireEvent.click(screen.getByTestId("pending-action-reject_proposal"));
+    expect(await screen.findByTestId("approval-scope")).toBeTruthy();
+    expect(screen.queryByTestId("review-notice")).toBeNull();
+    expect(loadReviewNotice).not.toHaveBeenCalled();
   });
 
   it("requires a reason before rejecting", async () => {

@@ -41,6 +41,7 @@ import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import { useUnsentText } from "@/contexts/unsent-text-context";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
+import { ReviewBadge, ReviewerAvatar } from "@/components/review-badge";
 import { getAgentColor } from "@/lib/agent-color";
 import { formatDateTime } from "@/lib/format-date";
 import { toast } from "sonner";
@@ -892,12 +893,13 @@ function CommentItem({
 }) {
   const [expanded, setExpanded] = useState(false);
   const isAgent = c.author.type === "agent";
+  const isReviewer = !!c.review?.shownAsReviewer;
   const canDelete =
     !!currentUserUuid &&
     ((c.author.type === "user" && c.author.uuid === currentUserUuid) ||
       (c.author.type === "agent" &&
         c.author.owner?.uuid === currentUserUuid));
-  const agentColor = isAgent ? getAgentColor(c.author.name) : null;
+  const agentColor = isAgent && !isReviewer ? getAgentColor(c.author.name) : null;
   const shouldCollapse = c.content.length > COLLAPSE_THRESHOLD;
 
   // Derive lighter background from agent color
@@ -905,7 +907,9 @@ function CommentItem({
 
   return (
     <div className={`flex ${gap} py-3 border-b border-[#F0EDE8] dark:border-[#26241f] last:border-b-0`}>
-      {isAgent ? (
+      {isReviewer ? (
+        <ReviewerAvatar size={compact ? 24 : 30} />
+      ) : isAgent ? (
         <AgentAvatar
           name={c.author.name}
           size={compact ? 24 : 30}
@@ -919,20 +923,21 @@ function CommentItem({
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             <span className={`${compact ? "text-xs" : "text-[13px]"} font-semibold text-[#1A1A1A] dark:text-[#CFCFCF]`}>
-              {c.author.name}
+              {isReviewer ? t("comments.reviewer") : c.author.name}
             </span>
             <span
               style={
-                isAgent
-                  ? { backgroundColor: agentBgColor, color: agentColor ?? undefined }
+                agentColor
+                  ? { backgroundColor: agentBgColor, color: agentColor }
                   : undefined
               }
               className={`inline-flex items-center rounded px-1.5 py-px text-[9px] font-medium ${
-                isAgent ? "" : "bg-[#F0EDE8] dark:bg-[#1f1e1c] text-muted-foreground"
+                agentColor ? "" : "bg-[#F0EDE8] dark:bg-[#1f1e1c] text-muted-foreground"
               }`}
             >
               {isAgent ? t("comments.roleAgent") : t("comments.roleHuman")}
             </span>
+            {c.review && <ReviewBadge relation={c.review.relation} />}
             <span className="text-[11px] text-muted-foreground">
               {formatRelativeTime(c.createdAt, t)}
             </span>
@@ -958,11 +963,16 @@ function CommentItem({
           )}
         </div>
 
-        {/* Delegation line */}
-        {isAgent && c.author.owner && (
+        {/* Delegation line. For a sub-agent's review it names the agent that started it. */}
+        {isAgent && (isReviewer || c.author.owner) && (
           <div className="flex items-center gap-1 mt-0.5">
             <span className="text-[11px] text-muted-foreground italic">
-              {t("comments.onBehalfOf", { name: c.author.owner.name })}
+              {isReviewer
+                ? t.rich(c.review?.relation === "self" ? "comments.startedByAuthor" : "comments.startedBy", {
+                    name: c.author.name,
+                    b: (chunks) => <span className="font-semibold">{chunks}</span>,
+                  })
+                : t("comments.onBehalfOf", { name: c.author.owner?.name ?? "" })}
             </span>
           </div>
         )}

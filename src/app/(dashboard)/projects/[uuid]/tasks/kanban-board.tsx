@@ -7,6 +7,7 @@ import {
   DragDropContext,
   Droppable,
   Draggable,
+  DragStart,
   DropResult,
 } from "@hello-pangea/dnd";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
@@ -28,7 +29,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { VerifyTaskDialog } from "@/components/verify-task-dialog";
+import { toAcceptanceScope } from "@/lib/approval-scope";
+import { loadReviewNotice, type ReviewNoticeKind } from "@/lib/review-notice";
 import { moveTaskToColumnAction, fetchBoardTasksAction } from "./actions";
+import { verifyTaskAction } from "./[taskUuid]/actions";
 import { clientLogger } from "@/lib/logger-client";
 import { TaskDetailPanel } from "./task-detail-panel";
 import { TaskBlockerLines } from "./task-blocker-lines";
@@ -130,6 +135,9 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   const [gateDialogOpen, setGateDialogOpen] = useState(false);
   const [gateDialogCriteria, setGateDialogCriteria] = useState<Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>>([]);
   const [isDragging, setIsDragging] = useState(false);
+  const [verifyDrop, setVerifyDrop] = useState<{ task: Task; reviewNotice: ReviewNoticeKind } | null>(null);
+  // Loaded when a drag starts, so that the drop rarely has to wait for it.
+  const dragReview = useRef<{ taskUuid: string; notice: Promise<ReviewNoticeKind | null> } | null>(null);
 
   // Discard superseded responses when a task event or scope change starts a newer read.
   const boardRequest = useRef(0);
@@ -192,6 +200,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       currentRefetch.current = refetchTasks;
       setBlockedMove(null);
       setGateDialogOpen(false);
+      setVerifyDrop(null);
       refetchTasks();
     }
   }, [refetchTasks, scopeKey]);
@@ -253,8 +262,11 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   };
 
 
-  const handleDragStart = () => {
+  const handleDragStart = ({ draggableId, source }: DragStart) => {
     setIsDragging(true);
+    dragReview.current = source.droppableId === "to_verify"
+      ? { taskUuid: draggableId, notice: loadReviewNotice("task", draggableId) }
+      : null;
   };
 
   const handleDragEnd = async (result: DropResult) => {
@@ -293,6 +305,15 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       newStatus = task.status === "to_verify" ? "done" : "to_verify";
     } else {
       return;
+    }
+
+    if (newStatus === "done") {
+      const started = dragReview.current;
+      const reviewNotice = await (started?.taskUuid === taskUuid ? started.notice : loadReviewNotice("task", taskUuid));
+      if (reviewNotice) {
+        if (mounted.current && currentRefetch.current === refetchTasks) setVerifyDrop({ task, reviewNotice });
+        return;
+      }
     }
 
     // Optimistically update the UI
@@ -592,6 +613,25 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         onStatusRefused={() => { currentRefetch.current?.(); }}
         urlTab={selectedTab}
         onTabChange={onTabChange}
+      />
+    )}
+
+    {verifyDrop && loadedScopeKey === scopeKey && (
+      <VerifyTaskDialog
+        open
+        onOpenChange={(open) => !open && setVerifyDrop(null)}
+        taskUuid={verifyDrop.task.uuid}
+        taskTitle={verifyDrop.task.title}
+        scope={verifyDrop.task.acceptanceCriteriaItems ? toAcceptanceScope(verifyDrop.task.acceptanceCriteriaItems) : null}
+        reviewNotice={verifyDrop.reviewNotice}
+        onConfirm={() => verifyTaskAction(verifyDrop.task.uuid)}
+        onSuccess={() => {
+          setBoard((previous) => ({
+            ...previous,
+            tasks: previous.tasks.map((row) => row.uuid === verifyDrop.task.uuid ? { ...row, status: "done" } : row),
+          }));
+          currentRefetch.current?.();
+        }}
       />
     )}
 
