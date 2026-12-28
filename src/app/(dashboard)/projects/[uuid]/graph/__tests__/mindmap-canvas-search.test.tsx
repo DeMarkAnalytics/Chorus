@@ -137,6 +137,8 @@ function stubCanvas2D(): CanvasRenderingContext2D {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
   (window as unknown as { ResizeObserver: typeof ResizeObserver }).ResizeObserver =
     StubResizeObserver as unknown as typeof ResizeObserver;
   if (typeof (globalThis as { Path2D?: unknown }).Path2D === "undefined") {

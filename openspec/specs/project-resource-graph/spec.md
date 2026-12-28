@@ -51,45 +51,42 @@ The system SHALL provide a project-scoped aggregation that returns the project's
 - **WHEN** a project contains an entity with no relationships to any other entity
 - **THEN** the aggregation returns it as a node with no incident edges, still carrying its status value
 
-### Requirement: Per-Idea expand and collapse of derivative subgraphs
+### Requirement: Origins and independent expand and collapse
 
-The graph SHALL group derivatives under their originating Idea and collapse them
-by default, showing each Idea as the root of its subtree. A collapsed expandable
-node SHALL display a count of its hidden direct children. Activating a collapsed
-Idea SHALL reveal its derivative Proposals as the next tree level; activating a
-collapsed Proposal SHALL reveal its Tasks and Documents as the next level;
-activating an expanded node SHALL collapse its revealed children again. A node
-with no further derivatives SHALL NOT present an expand affordance. Idea-to-Idea
-lineage SHALL always be part of the tree regardless of expand state, so child
-Ideas remain visible as subtrees of their parent Idea.
+The graph SHALL open with every node visible. An idea SHALL contain its
+proposals and directly linked tasks. A proposal SHALL contain its tasks and
+documents. A task SHALL follow its first same-container prerequisite in the
+tree. Tasks with no container can form a chain together. A task with no
+qualifying prerequisite SHALL appear under its own container, if it has one.
+Within a placement cycle the oldest task SHALL fall back to its container.
 
-#### Scenario: Ideas are collapsed by default with a derivative count
+A collapsed idea SHALL display a count of its proposals and directly linked
+tasks. A collapsed proposal SHALL display a count of its tasks and documents.
+Counts SHALL be independent of the type switches. Leaf nodes SHALL have no
+expand affordance. Child ideas SHALL stay visible when their parent idea closes.
 
-- **WHEN** a user opens the graph view
-- **THEN** each Idea renders as the root of its subtree showing a count of its hidden direct derivatives, and those derivatives are not yet shown
+#### Scenario: Closing one source of a proposal
 
-#### Scenario: Expanding a node reveals its next tree level
+- **WHEN** a user closes one of a proposal's source ideas
+- **THEN** the proposal remains visible under the first open source idea, while resources that only came from the closed idea hide
 
-- **WHEN** a user activates the expand affordance on a collapsed Idea or Proposal node
-- **THEN** that node's direct children (an Idea's Proposals, or a Proposal's Tasks and Documents) and the connectors to them are added to the tree, and the affordance changes to a collapse state
+#### Scenario: All source ideas or the proposal are closed
 
-#### Scenario: Collapsing a node hides its subtree again
+- **WHEN** every source idea of a proposal is closed, or the visible proposal itself is closed
+- **THEN** the proposal's tasks and documents hide until their container is visible and open again
 
-- **WHEN** a user activates the collapse affordance on an expanded node
-- **THEN** that node's revealed children are removed from the visible tree and the node returns to showing the child count
+#### Scenario: A project receives a new item during exploration
 
-#### Scenario: Leaf node shows no expand affordance
-
-- **WHEN** a node has no further derivatives in the four-type model
-- **THEN** it renders without any expand or collapse affordance
+- **WHEN** a live update introduces a new node
+- **THEN** it appears immediately unless its type is switched off or a closed container hides it, and existing closures are preserved
 
 ### Requirement: Type-based node styling and entity-type filtering
 
-Each node SHALL encode its entity type by color and icon and a type label, and SHALL display a status indicator drawn from the node's status value. The status indicator SHALL show: for an Idea, Proposal, or Task, a label and color reflecting the entity's status; for a Document, a label and color reflecting its document type. The status indicator's labels and colors SHALL reuse the application's existing status/type vocabulary (the idea tracker's pipeline-status labels and colors for Ideas; the established proposal, task, and document-type labels and colors for the others) so a node reads consistently with the rest of the app. The status indicator SHALL be placed so it does not overflow the card or obscure the node's title (a long label may be truncated). The graph SHALL provide a filter that toggles the visibility of each of the four entity types.
+Every node SHALL encode its entity type by color. At 40% zoom and above, the node SHALL also display its type icon and label and a status indicator drawn from the node's status value. The status indicator SHALL show: for an Idea, Proposal, or Task, a label and color reflecting the entity's status; for a Document, a label and color reflecting its document type. The status indicator's labels and colors SHALL reuse the application's existing status/type vocabulary (the idea tracker's pipeline-status labels and colors for Ideas; the established proposal, task, and document-type labels and colors for the others) so a node reads consistently with the rest of the app. The status indicator SHALL be placed so it does not overflow the card or obscure the node's title (a long label may be truncated). The graph SHALL provide a filter that toggles the visibility of each of the four entity types.
 
 #### Scenario: Node shows type and status
 
-- **WHEN** the graph renders a node
+- **WHEN** the graph renders a node at 40% zoom or above
 - **THEN** the node shows a type-specific color, icon, and label, plus a status indicator whose label and color reflect the entity's status (or, for a Document, its document type)
 
 #### Scenario: Status indicator updates live on entity change
@@ -100,7 +97,7 @@ Each node SHALL encode its entity type by color and icon and a type label, and S
 #### Scenario: Filtering hides a node type
 
 - **WHEN** a user toggles off an entity type in the filter
-- **THEN** nodes of that type are hidden from the graph, and toggling it back on restores them
+- **THEN** nodes of that type are hidden and each visible descendant connects to its next visible ancestor, if any. With proposals hidden, a task or document can connect to every visible source idea of its proposal. Re-enabling the type restores its open nodes
 
 ### Requirement: Agent-presence node highlighting
 
@@ -152,17 +149,22 @@ edges.
 
 ### Requirement: Node click opens a reused side panel
 
-Clicking a node SHALL open a side preview panel for that entity, reusing the existing per-entity panels rather than navigating away from the graph. An Idea node SHALL open the existing Idea detail panel; a Task node SHALL open the existing Task detail panel; a Proposal node SHALL open the idea tracker focused on its Proposal tab; a Document node SHALL open the existing standalone Document panel. The graph SHALL remain mounted while the panel is open so exploration can continue, and the selected node SHALL retain a selection indication.
+Clicking a node SHALL open its detail view. An Idea node SHALL open the existing Idea detail panel; a Task node SHALL open the existing Task detail panel; a Proposal node with a source idea SHALL open the idea tracker focused on its Proposal tab; a Proposal without a project-local source idea SHALL open its own proposal page; a Document node SHALL open the existing standalone Document panel. The graph SHALL remain mounted while the panel is open so exploration can continue, and the selected node SHALL retain a selection indication.
 
 #### Scenario: Clicking an Idea node opens the Idea panel
 
 - **WHEN** a user clicks an Idea node
 - **THEN** the existing Idea detail panel opens for that idea while the graph stays mounted
 
-#### Scenario: Clicking a Proposal node opens the Proposal tab
+#### Scenario: Clicking a Proposal with a project-local source idea
 
-- **WHEN** a user clicks a Proposal node
-- **THEN** the idea tracker opens focused on the Proposal tab for that proposal's source idea
+- **WHEN** a user clicks a Proposal that has a project-local source idea
+- **THEN** the idea tracker opens focused on that source idea’s Proposal tab
+
+#### Scenario: Clicking a Proposal without a project-local source idea
+
+- **WHEN** a user clicks a Proposal that has no project-local source idea
+- **THEN** the proposal page opens
 
 #### Scenario: Clicking a Task node opens the Task panel
 
@@ -174,38 +176,55 @@ Clicking a node SHALL open a side preview panel for that entity, reusing the exi
 - **WHEN** a user clicks a Document node
 - **THEN** the existing standalone Document panel opens for that document while the graph stays mounted
 
-### Requirement: Mind-map tree rendering
+### Requirement: Mind-map placement, connectors, and camera
 
-The graph view SHALL render the aggregated nodes and edges as a deterministic, collapsible mind-map tree on every viewport; there is no separate narrow-viewport rendering. The tree SHALL be laid out horizontally on all viewports — root Ideas on the left with derivation growing rightward, so a node's horizontal depth encodes its derivation level — and multiple root Ideas SHALL stack vertically. Node coordinates SHALL be computed deterministically (a tree layout, not a physics simulation), so that identical inputs and expand state produce identical positions and no node moves except in response to an expand, collapse, or user action. The view SHALL support zoom and pan; on a device with a mouse this is the wheel-to-zoom and drag-to-pan behavior, and on a touch device this is the pinch, double-tap, and drag behavior defined by the touch-gesture requirement. On the first non-empty layout the view SHALL fit the whole tree to the viewport exactly once, so that on any viewport (including a small phone screen) the user initially sees the entire tree before zooming in, and the view SHALL NOT auto-refit on later updates. The `derive` and `lineage` edges form the tree's connectors and SHALL be drawn as solid links that convey direction toward the derived node. The `depends` edges and any multi-source proposal links are NOT tree edges: they SHALL be drawn as a distinct dashed-style overlay that does not affect the tree layout, SHALL be visually quiet by default, and SHALL emphasize only when a node they connect is hovered or selected. The three relationship kinds SHALL remain visually distinguishable from one another.
+The graph SHALL render a deterministic horizontal forest on every viewport.
+Ideas and roots with children SHALL stack vertically. Single non-idea roots
+SHALL occupy a grid below the chains with comparable spacing and stable order
+across viewport sizes. The viewport SHALL fit the entire graph at first paint
+and following Expand all or Collapse all. Live updates SHALL preserve the view.
+The toolbar SHALL offer Expand all when anything is closed and Collapse all
+when everything is open.
 
-#### Scenario: Tree renders horizontally with pan and zoom on any viewport
+The camera SHALL support pointer and touch pan and zoom. All incremental zoom
+controls SHALL use the smaller of 20% and the fit scale as the minimum and 250%
+as the maximum. When a layout change leaves the camera below its new minimum,
+wheel and button zoom-out SHALL preserve the current scale, and zoom-in SHALL
+increase it by the usual step until the normal bounds apply. Pinch SHALL use
+the smaller of its starting scale and the graph's minimum as its lower bound.
+Below 40%, cards SHALL render as plain blocks in their type colors. Read and
+write highlights SHALL remain visible. Agent names SHALL use legible labels
+where they fit clear of cards and other names.
+Lines SHALL stay at least 1 px wide in screen space. A double-tap zoom-in SHALL
+reach at least 40%.
 
-- **WHEN** a user opens the graph view for a project with entities on any viewport
-- **THEN** the entities render as a horizontal mind-map tree with root Ideas on the left and derivatives to the right, and the user can zoom and pan the view
 
-#### Scenario: Graph fits the whole tree to the viewport on first load
+#### Scenario: Several source ideas
 
-- **WHEN** the graph view first renders a non-empty tree on any viewport, including a narrow phone screen
-- **THEN** the view is fit once so the entire tree is visible, and it is not automatically refit on subsequent updates
+- **WHEN** a proposal has multiple project-local source ideas
+- **THEN** the graph renders one proposal card and a solid directional connector from each visible source idea, including the secondary sources
 
-#### Scenario: Layout is deterministic and does not jitter
+#### Scenario: Dependencies that do not determine placement
 
-- **WHEN** the graph is displayed and the user expands or collapses a node, or drags a node, or a live update arrives
-- **THEN** node positions are recomputed deterministically and only the affected nodes move (animating to their new positions), with no force-simulation re-settling of the whole graph
+- **WHEN** a task waits for a task outside its container or has an additional prerequisite in its own container
+- **THEN** the waiting link between visible endpoints is a straight dashed orange arrow toward the waiting task, behind the cards, at 60% opacity. It strengthens to full opacity when either endpoint is hovered or selected
 
-#### Scenario: Relationship kinds are visually distinguished and tree vs non-tree edges differ
+#### Scenario: Directional highlighting
 
-- **WHEN** the graph contains `derive`, `lineage`, and `depends` edges
-- **THEN** `derive` and `lineage` render as solid tree connectors indicating direction toward the derived node, while `depends` (and any multi-source proposal link) renders as a distinct dashed overlay that does not change the tree layout
+- **WHEN** a card is hovered or selected
+- **THEN** the card, its upstream origins and its downstream results stay highlighted. Sibling branches and tasks from another container connected only through waiting links stay dim. A clicked proposal remains the highlighted card while its idea panel is open
 
-#### Scenario: Non-tree overlay edges stay quiet until related node is focused
+### Requirement: Proposal draft counts
 
-- **WHEN** no node is hovered or selected
-- **THEN** the `depends` / multi-source overlay edges are visually quiet, and hovering or selecting a node they connect emphasizes those edges
+The service SHALL count task and document drafts for proposals in draft or
+pending status within the requested company and project, without selecting
+draft contents. Null and non-array draft data SHALL count as zero. A proposal
+card SHALL show nonzero counts in a compact dashed pill beside its title
+without changing card dimensions or suppressing its expand affordance.
 
 ### Requirement: Desktop hover tooltip previewing a node's title and status
 
-On the canvas rendering of the resource graph, hovering a node with a pointer SHALL, after a short delay, display a tooltip anchored beside that node's card showing the entity's full (untruncated) title. Because the node card itself already shows the entity's status, the tooltip SHALL NOT show a status badge — its sole purpose is to reveal the full title that the card may truncate. The tooltip SHALL be anchored to the node card (not tracking the cursor), SHALL NOT occlude the hovered card, SHALL disappear when the pointer leaves the node, and SHALL NOT interfere with the existing hover lineage-highlight or with clicking a node. The title shown by the tooltip SHALL come from data already present in the graph payload, so the tooltip SHALL NOT issue a per-entity network request on hover. Because it is driven by a hovering pointer, the tooltip appears only on a device with a mouse; on a touch device, where there is no hover, the tooltip SHALL NOT appear, and a tap SHALL instead open the node's side panel so the full title is read there. All user-facing text in the tooltip SHALL be localized in both supported locales.
+On the canvas rendering of the resource graph, hovering a node with a pointer SHALL, after a short delay, display a tooltip anchored beside that node's card showing the entity's full (untruncated) title. Because the node card itself already shows the entity's status, the tooltip SHALL NOT show a status badge — its sole purpose is to reveal the full title that the card may truncate. The tooltip SHALL be anchored to the node card (not tracking the cursor), SHALL NOT occlude the hovered card, SHALL disappear when the pointer leaves the node, and SHALL NOT interfere with the existing hover lineage-highlight or with clicking a node. The title shown by the tooltip SHALL come from data already present in the graph payload, so the tooltip SHALL NOT issue a per-entity network request on hover. Because it is driven by a hovering pointer, the tooltip appears only on a device with a mouse; on a touch device, where there is no hover, the tooltip SHALL NOT appear, and a tap SHALL instead open the node's side panel so the full title is read there. All user-facing text in the tooltip SHALL be localized in all supported locales.
 
 #### Scenario: Hovering a node shows its full title
 
@@ -229,7 +248,7 @@ On the canvas rendering of the resource graph, hovering a node with a pointer SH
 
 ### Requirement: Node search with highlight, dim, and auto-expand to matches
 
-The resource-graph view SHALL provide a search input that filters nodes by a case-insensitive substring match on the node title only (not on type or status text, and not fuzzy). As the query changes, the graph SHALL keep every matching node at full opacity, SHALL dim every non-matching node using the same dim treatment the hover lineage-highlight uses, and SHALL automatically expand the ancestor hubs (the matching node's idea and, where applicable, its proposal) so that every match becomes visible even when it was hidden under a collapsed hub. Matching SHALL be restricted to entity types currently visible under the type filter, so a filtered-out type produces no matches, and search SHALL NOT change the type-filter selections. The title used for matching SHALL come from data already present in the graph payload, so search SHALL NOT issue any per-entity or backend search request. When the query is empty or blank the graph SHALL behave as if no search is active (all nodes at normal opacity, no forced expansion). All user-facing search text SHALL be localized in both supported locales.
+The resource-graph view SHALL provide a search input that filters nodes by a case-insensitive substring match on the node title only (not on type or status text, and not fuzzy). As the query changes, the graph SHALL keep every matching node at full opacity, SHALL dim every non-matching node using the same dim treatment the hover lineage-highlight uses, and SHALL automatically expand the ancestor hubs (the matching node's idea and, where applicable, its proposal) so that every match becomes visible even when it was hidden under a collapsed hub. Matching SHALL be restricted to entity types currently visible under the type filter, so a filtered-out type produces no matches, and search SHALL NOT change the type-filter selections. The title used for matching SHALL come from data already present in the graph payload, so search SHALL NOT issue any per-entity or backend search request. When the query is empty or blank the graph SHALL behave as if no search is active (all nodes at normal opacity, no forced expansion). All user-facing search text SHALL be localized in all supported locales.
 
 #### Scenario: Typing a query highlights matches and dims the rest
 
@@ -311,12 +330,12 @@ The search controls SHALL display a match count and SHALL support stepping throu
 
 ### Requirement: Touch pinch, double-tap, and drag gestures on the canvas
 
-The canvas mind-map SHALL be zoomable and pannable by touch on a touch device, reusing the same view transform (scale plus translation) and the same zoom clamp the mouse-wheel path uses. A two-finger pinch SHALL zoom the tree — spreading the fingers zooms in and pinching them together zooms out — anchored on the midpoint between the two touch points so the graph point under that midpoint stays under it during the gesture; while the two fingers move, the tree SHALL also pan to follow the midpoint, giving a map-like feel where the graph both scales and moves with the fingers. A double-tap SHALL zoom in centered on the tapped point, and a subsequent double-tap SHALL reset the zoom, so a double-tap toggles between a zoomed-in view and the fit view. A single-finger drag SHALL pan the tree as it does today. The resulting scale SHALL be clamped to the same minimum and maximum bounds the wheel zoom uses. These touch gestures SHALL NOT change the existing mouse behavior (wheel zoom, drag pan) on a pointer device.
+The canvas mind-map SHALL be zoomable and pannable by touch on a touch device, reusing the same view transform (scale plus translation) and the same zoom clamp the mouse-wheel path uses. A two-finger pinch SHALL zoom the tree — spreading the fingers zooms in and pinching them together zooms out — anchored on the midpoint between the two touch points so the graph point under that midpoint stays under it during the gesture; while the two fingers move, the tree SHALL also pan to follow the midpoint, giving a map-like feel where the graph both scales and moves with the fingers. A double-tap SHALL zoom in centered on the tapped point, and a subsequent double-tap SHALL reset the zoom, so a double-tap toggles between a zoomed-in view and the fit view. A single-finger drag SHALL pan the tree as it does today. Pinch zoom SHALL follow the shared camera zoom bounds, including the transition when a layout change raises the minimum. These touch gestures SHALL NOT change the existing mouse behavior (wheel zoom, drag pan) on a pointer device.
 
 #### Scenario: Two-finger pinch zooms around the midpoint
 
 - **WHEN** a user places two fingers on the canvas and spreads them apart or pinches them together
-- **THEN** the tree zooms in or out around the midpoint between the fingers, staying within the same minimum and maximum zoom bounds as the wheel zoom
+- **THEN** the tree zooms in or out around the midpoint between the fingers, using the shared camera zoom bounds
 
 #### Scenario: Pinch follows the two-finger midpoint
 
@@ -383,7 +402,7 @@ When a search ends, the graph SHALL keep every currently expanded node expanded 
 
 ### Requirement: Trackpad two-finger pan and pinch-zoom on the canvas
 
-The canvas mind-map SHALL use a deterministic wheel model in which a wheel event over the canvas ALWAYS zooms the tree around the cursor, at any scroll speed and with no modifier key required, and SHALL NOT infer the pointing device or pan in response to a wheel. Because a browser reports a trackpad pinch as a wheel event, a trackpad pinch SHALL therefore also zoom. Zooming SHALL reuse the existing view transform and SHALL clamp the resulting scale to the same minimum and maximum bounds the touch path uses. Panning SHALL be available through dragging (the existing single-pointer drag-to-pan), not through the wheel. While the pointer is over the canvas, the graph SHALL prevent the browser's default page scroll so the page does not move while zooming. These wheel changes SHALL NOT alter the existing touch gestures (two-finger pinch, double-tap, single-finger drag) or the single-pointer drag-to-pan behavior.
+The canvas mind-map SHALL use a deterministic wheel model in which a wheel event over the canvas ALWAYS zooms the tree around the cursor, at any scroll speed and with no modifier key required, and SHALL NOT infer the pointing device or pan in response to a wheel. Because a browser reports a trackpad pinch as a wheel event, a trackpad pinch SHALL therefore also zoom. Zooming SHALL reuse the existing view transform and SHALL follow the shared camera zoom bounds. Panning SHALL be available through dragging (the existing single-pointer drag-to-pan), not through the wheel. While the pointer is over the canvas, the graph SHALL prevent the browser's default page scroll so the page does not move while zooming. These wheel changes SHALL NOT alter the existing touch gestures (two-finger pinch, double-tap, single-finger drag) or the single-pointer drag-to-pan behavior.
 
 #### Scenario: Plain mouse wheel zooms the tree at any speed
 
@@ -393,7 +412,7 @@ The canvas mind-map SHALL use a deterministic wheel model in which a wheel event
 #### Scenario: Trackpad pinch zooms around the cursor
 
 - **WHEN** a user performs a pinch gesture on a trackpad over the canvas (reported by the browser as a wheel event)
-- **THEN** the tree zooms in or out around the cursor position, clamped to the same minimum and maximum zoom bounds as the other zoom paths
+- **THEN** the tree zooms in or out around the cursor position, using the shared camera zoom bounds
 
 #### Scenario: Panning is via drag, not the wheel
 
@@ -407,12 +426,12 @@ The canvas mind-map SHALL use a deterministic wheel model in which a wheel event
 
 ### Requirement: On-screen zoom and fit controls on the graph canvas
 
-The graph canvas SHALL present an on-screen control cluster offering zoom-in, zoom-out, and fit-to-view (reset) actions, so a user can change the zoom and re-frame the whole tree without relying on any trackpad gesture, mouse wheel, or modifier key. Zoom-in and zoom-out SHALL step the zoom by a fixed factor centered on the viewport, clamped to the same minimum and maximum zoom bounds as the gesture paths. Fit-to-view SHALL re-frame the entire tree centered in the viewport, using the same fit computation the first-load fit and the double-tap reset use. Each control SHALL carry an accessible label and a tooltip, and all of its user-facing text SHALL be internationalized in both supported locales. The control cluster SHALL be hidden when the graph is empty (there is nothing to zoom or fit).
+The graph canvas SHALL present an on-screen control cluster offering zoom-in, zoom-out, and fit-to-view (reset) actions, so a user can change the zoom and re-frame the whole tree without relying on any trackpad gesture, mouse wheel, or modifier key. Zoom-in and zoom-out SHALL step the zoom by a fixed factor centered on the viewport, using the shared camera zoom bounds. Fit-to-view SHALL re-frame the entire tree centered in the viewport, using the same fit computation the first-load fit and the double-tap reset use. Each control SHALL carry an accessible label and a tooltip, and all of its user-facing text SHALL be internationalized in all supported locales. The control cluster SHALL be hidden when the graph is empty (there is nothing to zoom or fit).
 
 #### Scenario: Zoom-in and zoom-out buttons change the zoom
 
 - **WHEN** a user clicks the zoom-in or zoom-out control
-- **THEN** the tree zooms in or out by a fixed step centered on the viewport, staying within the minimum and maximum zoom bounds
+- **THEN** the tree zooms in or out by a fixed step centered on the viewport, using the shared camera zoom bounds
 
 #### Scenario: Fit control re-frames the whole tree
 
@@ -422,7 +441,7 @@ The graph canvas SHALL present an on-screen control cluster offering zoom-in, zo
 #### Scenario: Controls are accessible and localized
 
 - **WHEN** the control cluster is shown
-- **THEN** each button exposes an accessible label and a tooltip whose text is internationalized in both supported locales
+- **THEN** each button exposes an accessible label and a tooltip whose text is internationalized in all supported locales
 
 #### Scenario: Controls hidden when the graph is empty
 

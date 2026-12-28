@@ -28,16 +28,18 @@ export type NodeType = ResourceGraphNodeType;
 export interface NodeTooltipProps {
   /** The hovered node's full (untruncated) title — already known from the node payload. */
   title: string;
+  accessibleLabel?: string;
   /** Absolute screen position of the tooltip's top-left, in container pixels. */
   x: number;
   y: number;
 }
 
-export function NodeTooltip({ title, x, y }: NodeTooltipProps) {
+export function NodeTooltip({ title, accessibleLabel, x, y }: NodeTooltipProps) {
   return (
     <div
       data-testid="node-tooltip"
       role="tooltip"
+      aria-label={accessibleLabel}
       // pointer-events-none: the tooltip never intercepts a click meant for the
       // canvas, and never blocks moving the pointer onto an adjacent node.
       className="pointer-events-none absolute z-20 max-w-[260px] rounded-lg border border-border bg-card px-3 py-2 shadow-lg"

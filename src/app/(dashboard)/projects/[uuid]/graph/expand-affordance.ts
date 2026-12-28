@@ -1,7 +1,7 @@
 // Pure helper shared by the resource-graph canvas + tests: should a node
 // render an expand/collapse affordance?
 //
-// The graph uses a TWO-LEVEL expand model: an Idea expands to its Proposals,
+// The graph uses a TWO-LEVEL expand model: an Idea expands to its Proposals and linked Tasks,
 // and a Proposal expands to its Tasks + Documents. So BOTH Idea and Proposal
 // hubs can carry an affordance — any hub with at least one direct child.
 // Tasks and Documents are leaves (level 2 is the bottom) and never expand.

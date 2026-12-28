@@ -3092,6 +3092,7 @@
     }
   },
   "graph": {
+    "draftCounts": "下書きのタスク {tasks} 件、ドキュメント {documents} 件",
     "title": "グラフ",
     "subtitle": "このプロジェクトの着想・提案・課題・文書のマインドマップです。",
     "emptyTitle": "まだグラフ化するものがありません",

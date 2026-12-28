@@ -3092,6 +3092,7 @@
     }
   },
   "graph": {
+    "draftCounts": "{tasks, plural, one {# task} other {# tasks}}, {documents, plural, one {# document} other {# documents}} in draft",
     "title": "Graph",
     "subtitle": "A mind-map of this project's Ideas, Proposals, Tasks, and Documents.",
     "emptyTitle": "Nothing to graph yet",
