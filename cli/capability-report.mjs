@@ -9,6 +9,9 @@ const safe = name => typeof name === "string" && name.length <= 256
   && /^(?:(?:plugin:)?@[\w.-]+\/)?[\w@.:-]+$/.test(name)
   && !/cho_[\w-]{43}|sk-(?:proj-|ant-|svcacct-|admin-)[\w-]{20,}|(?:(?:^|[^a-zA-Z0-9])sk-|github_pat_|xox[baprs]-|glpat-|gh[pousr]_|eyJ)[\w-]{20,}|AKIA[A-Z0-9]{16}/i.test(name);
 
+// Keep the reserved source distinct from a plugin whose literal name is "builtin".
+const pluginSource = name => name === "builtin" ? "plugin:builtin" : name;
+
 async function containedPath(root, path) {
   if (typeof path !== "string" || !path || path.includes("\0")) return null;
   const target = resolve(root, path);
@@ -41,9 +44,8 @@ export async function collectCapabilities(init, cwd, env) {
     items.set(JSON.stringify([type, name, source]), { type, name, source });
   }
 
-  // Keep the reserved source distinct from a provider whose literal name is "builtin".
   const plugins = list(init.plugins).filter(p => safe(p?.name))
-    .map(p => ({ ...p, source: p.name === "builtin" ? "plugin:builtin" : p.name }));
+    .map(p => ({ ...p, source: pluginSource(p.name) }));
   for (const p of plugins) add("plugin", p.name, p.source);
   for (const server of list(init.mcp_servers)) {
     if (!safe(server?.name)) continue;
@@ -216,11 +218,12 @@ export async function collectCodexCapabilities({
   const version = /^[^/]*\/(\d+\.\d+\.\d+[\w.+-]*)(?:\s|$)/.exec(typeof userAgent === "string" ? userAgent : "")?.[1];
   if (!version || version.length > 58) return null; // "codex-" plus 58 is the limit of 64.
   const deadline = Date.now() + timeoutMs;
+  const remaining = () => Math.max(1, deadline - Date.now());
   // Resolves to null when this Codex version does not have the method.
   async function request(method, params) {
     try {
       const answer = await client.request(method, params, {
-        timeoutMs: Math.max(1, deadline - Date.now()), fatalTimeout: false,
+        timeoutMs: remaining(), fatalTimeout: false,
       });
       if (!object(answer)) throw malformed();
       return answer;
@@ -250,22 +253,22 @@ export async function collectCodexCapabilities({
     const [major, minor] = version.split(".").map(Number);
     if (major === 0 && minor < 159) return null;
     const names = await mcpStartups.settled(threadId, {
-      quietMs, timeoutMs: Math.max(1, deadline - Date.now()), stopped: client.failure,
+      quietMs, timeoutMs: remaining(), stopped: client.failure,
     });
     // No server was started, so the full list has nothing to start either.
     if (!names.length) return mcpPages({});
     const pages = await Promise.all(names.map(serverName => mcpPages({ serverName })));
     return pages.includes(null) ? null : pages.flat();
   }
-  const cwds = [resolve(cwd)];
+  async function nested(method, outer, inner, ...fields) {
+    const answer = await request(method, { cwds: [resolve(cwd)] });
+    return answer && rows(answer[outer]).flatMap(entry => rows(entry[inner], ...fields));
+  }
   const [plugins, servers, hooks, skills] = await Promise.all([
-    request("plugin/installed", { cwds })
-      .then(answer => answer && rows(answer.marketplaces).flatMap(m => rows(m.plugins, "id", "name"))),
+    nested("plugin/installed", "marketplaces", "plugins", "id", "name"),
     mcpServers(),
-    request("hooks/list", { cwds })
-      .then(answer => answer && rows(answer.data).flatMap(entry => rows(entry.hooks, "eventName", "source"))),
-    request("skills/list", { cwds })
-      .then(answer => answer && rows(answer.data).flatMap(entry => rows(entry.skills, "name", "scope"))),
+    nested("hooks/list", "data", "hooks", "eventName", "source"),
+    nested("skills/list", "data", "skills", "name", "scope"),
   ]);
   if (!plugins && !servers && !hooks && !skills) return null;
 
@@ -276,14 +279,13 @@ export async function collectCodexCapabilities({
     items.set(JSON.stringify([type, name, source]), { type, name, source });
     return true;
   }
-  // Keep the reserved source distinct from a plugin whose literal name is "builtin".
-  const addPlugin = name => add("plugin", name, name === "builtin" ? "plugin:builtin" : name);
+  const addPlugin = name => add("plugin", name, pluginSource(name));
   function addOwned(type, name, source, id) {
     if (typeof id !== "string" || !id) { add(type, name, source); return; }
     const at = id.lastIndexOf("@");
     const plugin = names.get(id) ?? (at > 0 ? id.slice(0, at) : id);
     // plugin/installed leaves out plugins of a marketplace that Codex can't read.
-    if (add(type, name, plugin === "builtin" ? "plugin:builtin" : plugin)) addPlugin(plugin);
+    if (add(type, name, pluginSource(plugin))) addPlugin(plugin);
   }
   for (const p of list(plugins)) if (p.installed === true && p.enabled !== false) addPlugin(p.name);
   for (const s of list(servers)) {
