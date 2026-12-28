@@ -22,6 +22,7 @@ import { MAX_COLLECTION_JSON_BYTES } from "@/mcp/tools/collection-contract";
 import { createMcpServer } from "@/mcp/server";
 import type { AgentQueue } from "@/services/agent-queue.service";
 import { callRoute, startDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
+import { removeMember } from "@/services/project-member.service";
 
 const TOOL = "chorus_get_my_queue";
 let db: PrismaClient;
@@ -63,12 +64,12 @@ async function checkIn(taskUuid: string) {
 }
 
 /** Calls the tool through a real MCP client, so inputs are validated as they are for an agent. */
-async function call(auth: AgentAuthContext, input: Record<string, unknown> = {}) {
+async function call(auth: AgentAuthContext, input: Record<string, unknown> = {}, tool = TOOL) {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "1.0.0" });
   await createMcpServer(auth).connect(serverTransport);
   await client.connect(clientTransport);
-  const result = await client.callTool({ name: TOOL, arguments: input });
+  const result = await client.callTool({ name: tool, arguments: input });
   await client.close();
   return { isError: result.isError ?? false, text: (result.content as { text: string }[])[0].text };
 }
@@ -228,6 +229,66 @@ describe("chorus_get_my_queue", () => {
     expect(JSON.stringify(own).replaceAll(short, long)).toBe(
       JSON.stringify({ ...data, generatedAt: own.generatedAt }).replaceAll(`${long} waiting`, long).replaceAll(`${long} moving`, long),
     );
+  });
+
+  it("returns the blocked flag the web API returns, with the whole reason, and only its kind for a hidden task", async () => {
+    const reason = "界".repeat(500);
+    const block = { blockedReason: reason, blockedAt: new Date("2026-03-01T10:00:00Z"), blockedByType: "user", blockedByUuid: owner.actorUuid };
+    const waitsFor = { blockedWaitingType: "agent", blockedWaitingUuid: worker.actorUuid, blockedUntil: new Date("2026-04-05T06:07:08Z") };
+    await newTask("flagged", { ...block, ...waitsFor, priority: "high" });
+    await newTask("Secret", { ...block, projectUuid: privateProject });
+    await checkIn(await newTask("working", { ...block, status: "in_progress" }));
+
+    const own = await read(worker);
+    const flag = {
+      kind: "manual_block",
+      block: {
+        reason, waitingOn: null, since: "2026-03-01T10:00:00.000Z", until: null,
+        setBy: { type: "user", uuid: owner.actorUuid, name: "Owner", avatarSeed: expect.any(String) },
+      },
+    };
+    expect(own.nextUp.map((e) => [e.title, e.ready, e.blockers])).toEqual([
+      ["flagged", false, [{
+        ...flag,
+        block: { ...flag.block, waitingOn: { type: "agent", uuid: worker.actorUuid, name: "Worker" }, until: "2026-04-05T06:07:08.000Z" },
+      }]],
+      ["Secret", false, [flag]],
+    ]);
+    expect(own.now.map((e) => [e.title, e.blockers])).toEqual([["working", [flag]]]);
+    state.auth = owner;
+    const { body: { data } } = await callRoute(getQueueRoute, { uuid: worker.actorUuid }, undefined, "GET");
+    expect({ ...own, generatedAt: null }).toEqual({ ...data, generatedAt: null });
+
+    const outside = await read(await newAgent("Outside PM", otherOwner, "pm_agent"), { agentUuid: worker.actorUuid });
+    expect(outside.nextUp.map((e) => [e.title, e.ready, e.blockers])).toStrictEqual([
+      ["flagged", false, [expect.objectContaining({ kind: "manual_block", block: expect.objectContaining({ reason }) })]],
+      [null, false, [{ kind: "manual_block" }]],
+    ]);
+  });
+
+  it("is not ready for a task the agent can no longer open, as the start of that task is refused", async () => {
+    // Each request has its own auth object. The access check keeps its answers on it.
+    const start = (taskUuid: string) => call({ ...worker }, { taskUuid, status: "in_progress" }, "chorus_update_task");
+    const secret = await newTask("Secret", { projectUuid: privateProject, priority: "high" });
+    await newTask("open");
+    await db.projectMember.create({ data: { companyUuid, projectUuid: privateProject, userUuid: otherOwner.actorUuid, role: "admin" } });
+    expect((await read(worker)).nextUp.map((e) => [e.title, e.ready])).toEqual([["Secret", true], ["open", true]]);
+
+    // Removing the agent's owner from the project leaves the agent's task there assigned.
+    await removeMember(otherOwner, privateProject, owner.actorUuid);
+    expect(await db.task.findUniqueOrThrow({ where: { uuid: secret } })).toMatchObject({ status: "assigned", assigneeUuid: worker.actorUuid });
+    expect((await read(worker)).nextUp.map((e) => [e.title, e.ready, e.blockers])).toEqual([[null, false, []], ["open", true, []]]);
+    expect(await start(secret)).toEqual({ isError: true, text: "Task not found" });
+    expect((await db.task.findUniqueOrThrow({ where: { uuid: secret } })).status).toBe("assigned");
+
+    // A viewer's agent can read the task and still can't start it.
+    await db.projectMember.create({ data: { companyUuid, projectUuid: privateProject, userUuid: owner.actorUuid, role: "viewer" } });
+    expect((await read(worker)).nextUp.map((e) => [e.title, e.ready])).toEqual([["Secret", false], ["open", true]]);
+    expect(await start(secret)).toEqual({ isError: true, text: "Insufficient project access" });
+
+    await db.projectMember.updateMany({ where: { projectUuid: privateProject, userUuid: owner.actorUuid }, data: { role: "editor" } });
+    expect((await read(worker)).nextUp.map((e) => [e.title, e.ready])).toEqual([["Secret", true], ["open", true]]);
+    expect(await start(secret)).toMatchObject({ isError: false });
   });
 
   it("cuts a queue with blockers that is too large from the end and keeps the full counts", async () => {
