@@ -1216,7 +1216,8 @@ async function applyTaskUpdate(
   const links = data.ideaUuid !== undefined;
   // Lock before Prisma timestamps the update and read the description this save actually replaces.
   const tracksMentions = Boolean(actorContext && data.description);
-  const locks = Boolean(data.status || criteria || loaded || links || tracksMentions);
+  // A new title is compared with the stored one.
+  const locks = Boolean(data.status || criteria || loaded || links || tracksMentions || data.title !== undefined);
   let oldDescription: string | null = null;
 
   const returnsToWork = (from: string) => moveToTodo ||

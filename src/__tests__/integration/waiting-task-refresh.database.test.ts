@@ -147,6 +147,7 @@ it("does not tell a viewer about a waiting task in a project they can't see", as
 it("refreshes the waiting task when the dependency is renamed or deleted, and not for other edits", async () => {
   const page = await openStream(insider, open);
   await updateTask(dependency, { description: "new", title: "secret dependency", priority: "high" }, actor());
+  await updateTask(dependency, { title: "secret dependency" });
   await updateTask(dependency, { status: "in_progress" }, actor());
   expect(await page()).toEqual([]);
 
