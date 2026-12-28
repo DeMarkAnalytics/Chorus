@@ -16,13 +16,14 @@ const BASE = "redis://base";
 
 export function isUsableRedisAddress(address: string): boolean {
   const text = address.trim();
+  // A path to a socket: there is no host part to misread. Not "//" and not "/\", which
+  // the old parser reads as "//": both start a host part.
+  if (/^\/(?![/\\])/.test(text)) return true;
   // The old parser reads a "\" before the query as a "/".
   if (text.split("?", 1)[0].includes("\\")) return false;
 
   const scheme = /^[a-z0-9.+-]+:/i.exec(text)?.[0] ?? "";
   const namesHost = text.startsWith("//", scheme.length);
-  // A path to a socket: there is no host part to misread.
-  if (!namesHost && text.startsWith("/")) return true;
 
   let url: URL;
   try {

@@ -27,6 +27,7 @@ describe("isUsableRedisAddress", () => {
     ["two slashes without a scheme", "//redis.example:6379"],
     ["a path to a socket", "/run/redis/redis.sock"],
     ["a path to a socket with an @", "/run/redis@one/redis.sock"],
+    ["a path to a socket with a \\", "/run/redis\\one.sock"],
     ["a \\ in an option value", "redis://redis.example:6379?name=one\\two"],
   ])("accepts %s", (_what, address) => {
     expect(isUsableRedisAddress(address)).toBe(true);
@@ -41,6 +42,7 @@ describe("isUsableRedisAddress", () => {
     ["an unencoded / after a number", "redis://default:12345/pass@redis.example:6379"],
     ["an unencoded / at the start of the password", "redis://default:/pass@redis.example:6379"],
     ["an unencoded # after a number", "redis://default:12345#pass@redis.example:6379"],
+    ["a /\\ in front, which the old parser reads as //", "/\\default:made-up/pass@redis.example:6379"],
     ["an unencoded / without a scheme", "default:made-up/pass@redis.example:6379"],
     ["an unencoded / after a number, without a scheme", "default:12345/pass@redis.example:6379"],
     ["a port that is not a number", "redis://default:made-up-pass@redis.example:63x9"],
@@ -51,8 +53,12 @@ describe("isUsableRedisAddress", () => {
     expect(isUsableRedisAddress(address)).toBe(false);
   });
 
-  it("cannot tell an unencoded ? after a number from an option, and accepts it", () => {
-    // Known limit: Node prints nothing for this one, and ioredis tries the host "default".
-    expect(isUsableRedisAddress("redis://default:12345?pass@redis.example:6379")).toBe(true);
+  it.each([
+    ["a ? after a number", "redis://default:12345?pass@redis.example:6379"],
+    ["a ? after a number and a /", "redis://default:12345/pass?word@redis.example:6379"],
+  ])("cannot tell %s in the password from an option, and accepts it", (_what, address) => {
+    // Known limit: the "@" is then in the query, where an option value may hold one.
+    // Node prints nothing for these, and ioredis tries the host "default".
+    expect(isUsableRedisAddress(address)).toBe(true);
   });
 });
