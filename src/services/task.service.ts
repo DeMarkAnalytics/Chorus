@@ -1383,17 +1383,16 @@ async function applyTaskUpdate(
         reviewWarning = await getReviewWarningInTx(tx, target, {
           projectUuid, taskIdeaUuid: current.proposalUuid ? undefined : data.ideaUuid,
         });
-        const verifier = await tx.agent.findUnique({
-          where: { uuid: verificationAuth.actorUuid },
-          select: { owner: { select: { uuid: true, name: true, email: true } } },
-        });
-        const owner = verifier?.owner;
+        const ownerUuid = isAgent(verificationAuth) ? verificationAuth.ownerUuid : undefined;
+        const owner = ownerUuid
+          ? (await batchResolveActorIdentities(companyUuid, [{ type: "user", uuid: ownerUuid }], false, tx)).get(`user:${ownerUuid}`)
+          : undefined;
         ({ publish: publishVerification } = await activityService.createActivityInTx(tx, {
           ...target, projectUuid, actorType: "agent", actorUuid: verificationAuth.actorUuid, action: "verified",
           value: {
             ...(reviewWarning && { reviewWarning: reviewWarning.code }),
             // The owner at this moment. A later change of owner doesn't change who the agent acted for.
-            ...(owner && { onBehalfOf: { uuid: owner.uuid, name: owner.name || owner.email || "Unknown" } }),
+            ...(owner && { onBehalfOf: { uuid: owner.uuid, name: owner.name } }),
           },
         }));
       }

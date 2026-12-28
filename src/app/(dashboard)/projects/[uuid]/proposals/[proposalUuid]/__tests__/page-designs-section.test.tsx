@@ -19,7 +19,6 @@ const mocks = vi.hoisted(() => ({
   waiverControls: vi.fn(),
   canWriteDesign: vi.fn(),
   authFetch: vi.fn(),
-  reviewNotice: vi.fn(async (): Promise<string | null> => null),
   canEditProject: { value: true },
   translator: { t: null as unknown },
 }));
@@ -43,10 +42,7 @@ vi.mock("@/services/reference-artifact.service", () => ({ listReferences: async 
 vi.mock("@/services/comment.service", () => ({ batchCommentCounts: async () => ({}) }));
 vi.mock("../../../dashboard/panels/utils", () => ({ normalizeNewlines: (text: string) => text }));
 vi.mock("../source-ideas-card", () => ({ SourceIdeasCard: () => null }));
-vi.mock("../proposal-actions", () => ({
-  ProposalActions: ({ reviewNotice }: { reviewNotice: string | null }) => <div data-testid="actions" data-review-notice={String(reviewNotice)} />,
-}));
-vi.mock("@/lib/review-notice", () => ({ loadReviewNotice: mocks.reviewNotice }));
+vi.mock("../proposal-actions", () => ({ ProposalActions: () => null }));
 vi.mock("../proposal-validation-checklist", () => ({ ProposalValidationChecklist: () => <div data-testid="checklist" /> }));
 vi.mock("../discussion-drawer", () => ({ DiscussionDrawer: () => null }));
 vi.mock("@/components/question-rounds-section", () => ({ QuestionRoundsSection: () => null }));
@@ -238,20 +234,5 @@ describe("proposal page: the Designs section", () => {
       expect(within(section()).queryByText(en.designLinks.empty)).not.toBeInTheDocument();
       expect(mocks.authFetch).not.toHaveBeenCalled();
     });
-  });
-});
-
-describe("the review warning of the approve dialog", () => {
-  it("is loaded for a proposal that waits for approval, and only for someone who can approve it", async () => {
-    mocks.reviewNotice.mockClear().mockResolvedValue("noPass");
-    render(await page({ status: "pending" }));
-    expect(screen.getByTestId("actions")).toHaveAttribute("data-review-notice", "noPass");
-    expect(mocks.reviewNotice).toHaveBeenCalledWith("proposal", PROPOSAL);
-    cleanup();
-
-    mocks.reviewNotice.mockClear();
-    render(await page({ status: "draft" }));
-    render(await page({ status: "pending", viewer: "viewer" }));
-    expect(mocks.reviewNotice).not.toHaveBeenCalled();
   });
 });

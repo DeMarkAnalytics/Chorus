@@ -31,7 +31,6 @@ import { ApprovalRequestsSection } from "@/components/approval-requests-section"
 import { getQuestionState } from "@/services/question-round.service";
 import { openRoundNumber } from "@/types/question-round";
 import { toApprovalScope } from "@/lib/approval-scope";
-import { loadReviewNotice } from "@/lib/review-notice";
 import { ProposalEditor } from "./proposal-editor";
 import { SourceIdeasCard } from "./source-ideas-card";
 import { RepositoriesCard } from "./repositories-card";
@@ -143,8 +142,6 @@ export default async function ProposalDetailPage({ params }: PageProps) {
   const questionState = await getQuestionState({ companyUuid: auth.companyUuid, targetType: "proposal", targetUuid: proposalUuid });
   const openQuestionRoundNumber = openRoundNumber(questionState);
 
-  const reviewNotice = canEdit && proposal.status === "pending" ? await loadReviewNotice("proposal", proposalUuid) : null;
-
   // Fetch comment count for the discussion drawer badge
   const commentCounts = await batchCommentCounts(auth.companyUuid, "proposal", [proposalUuid]);
   const commentCount = commentCounts[proposalUuid] || 0;
@@ -232,7 +229,6 @@ export default async function ProposalDetailPage({ params }: PageProps) {
               materializedEntities={materializedEntities}
               openQuestionRoundNumber={openQuestionRoundNumber}
               approvalScope={toApprovalScope(documentDrafts, taskDrafts, proposal.updatedAt)}
-              reviewNotice={reviewNotice}
             />
           )}
         </div>

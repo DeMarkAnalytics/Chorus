@@ -4,7 +4,7 @@ import { useRouter } from "@/hooks/use-progress-router";
 import { useId, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { MoreHorizontal, Send, Check, X, Archive, Trash2, Undo2, FileText, ListChecks } from "lucide-react";
+import { MoreHorizontal, Send, Check, X, Archive, Trash2, Undo2, FileText, ListChecks, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -27,7 +27,7 @@ import { useOpenQuestionRound } from "@/hooks/use-open-question-round";
 import { ApprovalScope } from "@/components/approval-scope";
 import { ReviewNotice } from "@/components/review-notice";
 import type { ApprovalScopeData } from "@/lib/approval-scope";
-import type { ReviewNoticeKind } from "@/lib/review-notice";
+import { useReviewNotice } from "@/hooks/use-review-notice";
 import { approveProposalAction, rejectProposalAction, closeProposalAction, revokeProposalAction, submitProposalAction, deleteProposalAction } from "./actions";
 
 interface MaterializedEntities {
@@ -44,11 +44,9 @@ interface ProposalActionsProps {
   openQuestionRoundNumber?: number | null;
   /** What approval will materialize (D7) — shown in the approve dialog. */
   approvalScope?: ApprovalScopeData | null;
-  /** The review warning of the approve dialog, or null for none. */
-  reviewNotice?: ReviewNoticeKind | null;
 }
 
-export function ProposalActions({ proposalUuid, projectUuid, status, materializedEntities, openQuestionRoundNumber = null, approvalScope, reviewNotice }: ProposalActionsProps) {
+export function ProposalActions({ proposalUuid, projectUuid, status, materializedEntities, openQuestionRoundNumber = null, approvalScope }: ProposalActionsProps) {
   const t = useTranslations();
   const openRound = useOpenQuestionRound("proposal", proposalUuid, openQuestionRoundNumber);
   const submitBlockedReason = openRound === null ? null : t("questions.submitBlocked", { number: openRound });
@@ -56,6 +54,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [approveDialogOpen, setApproveDialogOpen] = useState(false);
+  const reviewNotice = useReviewNotice("proposal", proposalUuid, approveDialogOpen);
   const [approveNote, setApproveNote] = useState("");
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
@@ -254,7 +253,15 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             <DialogTitle>{t("proposals.approveProposal")}</DialogTitle>
             <DialogDescription>{t("proposals.approveProposalDesc")}</DialogDescription>
           </DialogHeader>
-          {approvalScope && <ApprovalScope scope={approvalScope} />}
+          {/* The scope waits for the review warning, so the buttons move only once. */}
+          {reviewNotice === undefined ? (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              {t("pending.scope.loading")}
+            </div>
+          ) : approvalScope ? (
+            <ApprovalScope scope={approvalScope} />
+          ) : null}
           {reviewNotice && <ReviewNotice kind={reviewNotice} targetType="proposal" />}
           <Textarea
             value={approveNote}

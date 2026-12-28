@@ -20,7 +20,8 @@ import {
 import { AcceptanceScope } from "@/components/approval-scope";
 import { ReviewNotice } from "@/components/review-notice";
 import type { AcceptanceScopeData } from "@/lib/approval-scope";
-import { loadReviewNotice, type ReviewNoticeKind } from "@/lib/review-notice";
+import type { ReviewNoticeKind } from "@/lib/review-notice";
+import { useReviewNotice } from "@/hooks/use-review-notice";
 import { getTaskAcceptanceScopeAction } from "@/app/(dashboard)/pending/actions";
 
 export interface VerifyTaskResult {
@@ -36,8 +37,8 @@ interface VerifyTaskDialogProps {
   taskTitle?: string;
   /** Pre-computed scope; when omitted it is loaded on open. */
   scope?: AcceptanceScopeData | null;
-  /** The review warning, or null for none; when omitted it is loaded on open. */
-  reviewNotice?: ReviewNoticeKind | null;
+  /** The review warning, if the caller already has it; when omitted it is loaded on open. */
+  reviewNotice?: ReviewNoticeKind;
   onConfirm: () => Promise<VerifyTaskResult>;
   onSuccess?: () => void;
   /** Called instead of showing an error when the result carries code "stale". */
@@ -61,8 +62,8 @@ export function VerifyTaskDialog({
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const effective = scope ?? loaded;
-  const [loadedNotice, setLoadedNotice] = useState<ReviewNoticeKind | null>();
-  const notice = reviewNotice === undefined ? loadedNotice : reviewNotice;
+  const loadedNotice = useReviewNotice("task", taskUuid, open && !reviewNotice);
+  const notice = reviewNotice ?? loadedNotice;
 
   useEffect(() => {
     if (!open) {
@@ -83,19 +84,6 @@ export function VerifyTaskDialog({
       cancelled = true;
     };
   }, [open, scope, taskUuid]);
-
-  const loadsNotice = open && reviewNotice === undefined;
-  useEffect(() => {
-    if (!loadsNotice) return;
-    let cancelled = false;
-    setLoadedNotice(undefined);
-    loadReviewNotice("task", taskUuid).then((result) => {
-      if (!cancelled) setLoadedNotice(result);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [loadsNotice, taskUuid]);
 
   const confirm = () => {
     setError(null);

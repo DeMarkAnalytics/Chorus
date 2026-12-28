@@ -24,16 +24,18 @@ export async function getTaskActivitiesAction(
       return { activities: [], total: 0 };
     }
 
-    const verifier = task.status === "done" ? await getTaskVerifier(auth.companyUuid, taskUuid) : null;
-    const list = await listActivitiesWithActorNames({
-      companyUuid: auth.companyUuid,
-      projectUuid: task.projectUuid,
-      targetType: "task",
-      targetUuid: taskUuid,
-      skip: 0,
-      take: 50,
-      viewer: auth,
-    });
+    const [verifier, list] = await Promise.all([
+      task.status === "done" ? getTaskVerifier(auth.companyUuid, taskUuid) : null,
+      listActivitiesWithActorNames({
+        companyUuid: auth.companyUuid,
+        projectUuid: task.projectUuid,
+        targetType: "task",
+        targetUuid: taskUuid,
+        skip: 0,
+        take: 50,
+        viewer: auth,
+      }),
+    ]);
     return { ...list, verifier };
   } catch (error) {
     logger.error({ err: error }, "Failed to get task activities");

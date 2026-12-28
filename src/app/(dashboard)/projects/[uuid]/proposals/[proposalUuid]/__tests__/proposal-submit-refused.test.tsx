@@ -2,9 +2,9 @@
 // A refused submit or approval shows its error and keeps the confirm dialog open. A review warning never blocks approval.
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-const mocks = vi.hoisted(() => ({ submit: vi.fn(), approve: vi.fn(), refresh: vi.fn(), toastError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ submit: vi.fn(), approve: vi.fn(), refresh: vi.fn(), toastError: vi.fn(), notice: vi.fn(async (): Promise<string | null> => null) }));
 
 vi.mock("sonner", () => ({ toast: { error: mocks.toastError, success: vi.fn() } }));
 vi.mock("next-intl", () => ({ useTranslations: () => (k: string) => k }));
@@ -22,6 +22,8 @@ vi.mock("../actions", () => ({
   approveProposalAction: mocks.approve, rejectProposalAction: vi.fn(), closeProposalAction: vi.fn(),
   revokeProposalAction: vi.fn(), deleteProposalAction: vi.fn(),
 }));
+
+vi.mock("@/lib/review-notice", () => ({ loadReviewNotice: mocks.notice }));
 
 import { ProposalActions } from "../proposal-actions";
 
@@ -76,21 +78,49 @@ describe("ProposalActions — review warning", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(cleanup);
 
-  const openApprove = async (reviewNotice: React.ComponentProps<typeof ProposalActions>["reviewNotice"]) => {
-    render(<ProposalActions proposalUuid="pr" projectUuid="p" status="pending" reviewNotice={reviewNotice} />);
+  const scope = { documents: [], tasks: [], updatedAt: "2026-01-01T00:00:00.000Z" };
+  const openApprove = async () => {
+    render(<ProposalActions proposalUuid="pr" projectUuid="p" status="pending" approvalScope={scope} />);
+    expect(mocks.notice).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("common.approve"));
     return within(await screen.findByRole("dialog"));
   };
 
   it.each(["selfReview", "noPass", "unknownAuthor", "loadFailed"] as const)("shows %s and still approves", async (kind) => {
     mocks.approve.mockResolvedValue({ success: true });
-    const dialog = await openApprove(kind);
-    expect(dialog.getByTestId("review-notice").textContent).toBe(kind === "loadFailed" ? kind : `${kind}.title${kind}.proposal`);
+    mocks.notice.mockResolvedValue(kind);
+    const dialog = await openApprove();
+    expect((await dialog.findByTestId("review-notice")).textContent).toBe(kind === "loadFailed" ? kind : `${kind}.title${kind}.proposal`);
     fireEvent.click(dialog.getByText("common.approve"));
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
   });
 
   it("shows nothing without a warning", async () => {
-    expect((await openApprove(null)).queryByTestId("review-notice")).toBeNull();
+    mocks.notice.mockResolvedValue(null);
+    const dialog = await openApprove();
+    expect(await dialog.findByTestId("approval-scope")).toBeTruthy();
+    expect(dialog.queryByTestId("review-notice")).toBeNull();
+  });
+
+  it("shows the summary together with the warning, and asks again each time it opens", async () => {
+    const first = Promise.withResolvers<string | null>();
+    const second = Promise.withResolvers<string | null>();
+    mocks.notice.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const dialog = await openApprove();
+    expect(mocks.notice).toHaveBeenCalledWith("proposal", "pr");
+    expect(dialog.queryByTestId("approval-scope")).toBeNull();
+    await act(async () => first.resolve("noPass"));
+    expect(dialog.getByTestId("approval-scope")).toBeTruthy();
+    expect(dialog.getByTestId("review-notice")).toBeTruthy();
+
+    fireEvent.click(dialog.getByText("common.cancel"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByText("common.approve"));
+    const again = within(await screen.findByRole("dialog"));
+    expect(again.queryByTestId("review-notice")).toBeNull();
+    expect(again.queryByTestId("approval-scope")).toBeNull();
+    await act(async () => second.resolve(null));
+    expect(again.getByTestId("approval-scope")).toBeTruthy();
+    expect(again.queryByTestId("review-notice")).toBeNull();
   });
 });

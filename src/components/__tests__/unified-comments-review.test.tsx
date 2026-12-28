@@ -48,9 +48,12 @@ async function show(author: CommentWithOwner["author"], review: Partial<Review> 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  globalThis.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof IntersectionObserver;
+  vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("the author line of a review verdict", () => {
   it("names a self-review's sub-agent Reviewer, started by the author", async () => {

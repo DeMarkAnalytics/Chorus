@@ -3,7 +3,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { DragStart, DropResult } from "@hello-pangea/dnd";
+import type { DragStart, DragUpdate, DropResult } from "@hello-pangea/dnd";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../../../../../messages/en.json";
 
@@ -13,14 +13,17 @@ const mocks = vi.hoisted(() => ({
   notice: vi.fn(),
   fetchBoard: vi.fn(),
   start: null as null | ((s: DragStart) => void),
+  update: null as null | ((u: DragUpdate) => void),
   end: null as null | ((r: DropResult) => Promise<void>),
 }));
 
 vi.mock("@hello-pangea/dnd", () => ({
-  DragDropContext: ({ children, onDragStart, onDragEnd }: {
-    children: React.ReactNode; onDragStart: (s: DragStart) => void; onDragEnd: (r: DropResult) => Promise<void>;
+  DragDropContext: ({ children, onDragStart, onDragUpdate, onDragEnd }: {
+    children: React.ReactNode; onDragStart: (s: DragStart) => void; onDragUpdate: (u: DragUpdate) => void;
+    onDragEnd: (r: DropResult) => Promise<void>;
   }) => {
     mocks.start = onDragStart;
+    mocks.update = onDragUpdate;
     mocks.end = onDragEnd;
     return <div>{children}</div>;
   },
@@ -55,6 +58,7 @@ function renderBoard() {
   );
 }
 const pickUp = () => act(async () => mocks.start!({ draggableId: "t1", source: from } as DragStart));
+const hover = (column: string) => act(async () => mocks.update!({ draggableId: "t1", source: from, destination: { droppableId: column, index: 0 } } as DragUpdate));
 const drop = (to = "done") => act(async () => {
   await mocks.end!({ draggableId: "t1", source: from, destination: { droppableId: to, index: 0 } } as DropResult);
 });
@@ -68,10 +72,13 @@ describe("KanbanBoard — dropping a card on Done", () => {
   });
   afterEach(cleanup);
 
-  it("moves the card at once when no warning applies, with the status loaded during the drag", async () => {
+  it("moves the card at once when no warning applies, with the status loaded while it is over Done", async () => {
     mocks.notice.mockResolvedValue(null);
     renderBoard();
     await pickUp();
+    await hover("in_progress");
+    expect(mocks.notice).not.toHaveBeenCalled();
+    await hover("done");
     expect(mocks.notice).toHaveBeenCalledWith("task", "t1");
     await drop();
     expect(mocks.notice).toHaveBeenCalledTimes(1);
@@ -121,10 +128,24 @@ describe("KanbanBoard — dropping a card on Done", () => {
     expect(cardIn("to_verify")).toBe(true);
   });
 
+  it("asks again on the next drag", async () => {
+    mocks.notice.mockResolvedValueOnce("noPass").mockResolvedValueOnce(null);
+    renderBoard();
+    await pickUp();
+    await hover("done");
+    await drop();
+    fireEvent.click(screen.getByText(en.pending.dialog.cancel));
+    await waitFor(() => expect(screen.queryByTestId("verify-task-dialog")).toBeNull());
+    await pickUp();
+    await drop();
+    expect(cardIn("done")).toBe(true);
+  });
+
   it("does not wait for the review status on a move to another column", async () => {
     mocks.notice.mockReturnValue(new Promise(() => {}));
     renderBoard();
     await pickUp();
+    await hover("done");
     await drop("in_progress");
     expect(mocks.move).toHaveBeenCalledWith("t1", "in_progress", "p");
     expect(cardIn("in_progress")).toBe(true);

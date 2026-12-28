@@ -26,7 +26,7 @@ import { Label } from "@/components/ui/label";
 import { ApprovalScope, AcceptanceScope } from "@/components/approval-scope";
 import { ReviewNotice } from "@/components/review-notice";
 import { VerifyTaskDialog } from "@/components/verify-task-dialog";
-import { loadReviewNotice, type ReviewNoticeKind } from "@/lib/review-notice";
+import { useReviewNotice } from "@/hooks/use-review-notice";
 import { ApprovalAnswerDialog, ApprovalRequestCard, WRAP_ANYWHERE } from "@/components/approval-request-card";
 import { AgentErrorText, StopActions, WakeNotices, useResetTime, type StopActionKind } from "./pending-stop-parts";
 import { BlockerList } from "@/app/(dashboard)/projects/[uuid]/tasks/blocker-list";
@@ -761,9 +761,7 @@ export function PendingActionDialog({
   const [approvalScope, setApprovalScope] = useState<ApprovalScopeData | null>(null);
   const [acceptanceScope, setAcceptanceScope] = useState<AcceptanceScopeData | null>(null);
   const [scopeError, setScopeError] = useState(false);
-  const [reviewNotice, setReviewNotice] = useState<ReviewNoticeKind | null | undefined>(
-    kind === "approve_proposal" ? undefined : null,
-  );
+  const reviewNotice = useReviewNotice("proposal", item.entity.uuid, kind === "approve_proposal");
   const isProposal = kind === "approve_proposal" || kind === "reject_proposal";
   const noteRequired = kind === "reject_proposal";
 
@@ -781,13 +779,10 @@ export function PendingActionDialog({
           else setScopeError(true);
         });
     load.catch(() => !cancelled && setScopeError(true));
-    if (kind === "approve_proposal") {
-      loadReviewNotice("proposal", item.entity.uuid).then((notice) => !cancelled && setReviewNotice(notice));
-    }
     return () => {
       cancelled = true;
     };
-  }, [isProposal, item.entity.uuid, kind]);
+  }, [isProposal, item.entity.uuid]);
 
   const run = () => {
     setError(null);

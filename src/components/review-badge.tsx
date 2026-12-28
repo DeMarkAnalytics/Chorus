@@ -2,29 +2,31 @@
 
 import { useTranslations } from "next-intl";
 import { ClipboardCheck, User, Users } from "lucide-react";
-import type { CommentResponse } from "@/services/comment.service";
-
-type Relation = NonNullable<CommentResponse["review"]>["relation"];
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import type { ReviewRelation } from "@/services/review-verdict.service";
 
 /** Says whether a verdict came from the author of the work. No badge when Chorus can't tell. */
-export function ReviewBadge({ relation }: { relation: Relation }) {
+export function ReviewBadge({ relation }: { relation: ReviewRelation }) {
   const t = useTranslations("comments");
   if (relation === "unknown") return null;
 
   const self = relation === "self";
   const Icon = self ? User : Users;
   return (
-    <span
+    <Badge
+      variant="outline"
       data-testid="review-badge"
-      className={`inline-flex h-[18px] items-center gap-1 whitespace-nowrap rounded-full border px-1.5 text-[10px] font-medium ${
+      className={cn(
+        "h-[18px] px-1.5 text-[10px] [&>svg]:size-[11px]",
         self
           ? "border-[#BDB6AC] text-[#57534E] dark:border-[#5A534D] dark:text-[#D6CFC7]"
-          : "border-transparent bg-[#C5DDF7] font-semibold text-[#0B4A94] dark:bg-[#27507D] dark:text-[#B5D8FA]"
-      }`}
+          : "border-transparent bg-[#C5DDF7] font-semibold text-[#0B4A94] dark:bg-[#27507D] dark:text-[#B5D8FA]",
+      )}
     >
-      <Icon className="size-[11px] shrink-0" aria-hidden />
+      <Icon aria-hidden />
       {t(self ? "selfReview" : "independent")}
-    </span>
+    </Badge>
   );
 }
 

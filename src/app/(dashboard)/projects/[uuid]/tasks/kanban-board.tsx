@@ -7,7 +7,7 @@ import {
   DragDropContext,
   Droppable,
   Draggable,
-  DragStart,
+  DragUpdate,
   DropResult,
 } from "@hello-pangea/dnd";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
@@ -136,7 +136,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   const [gateDialogCriteria, setGateDialogCriteria] = useState<Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [verifyDrop, setVerifyDrop] = useState<{ task: Task; reviewNotice: ReviewNoticeKind } | null>(null);
-  // Loaded when a drag starts, so that the drop rarely has to wait for it.
+  // Loaded once a card is over Done, so that the drop rarely has to wait for it.
   const dragReview = useRef<{ taskUuid: string; notice: Promise<ReviewNoticeKind | null> } | null>(null);
 
   // Discard superseded responses when a task event or scope change starts a newer read.
@@ -262,11 +262,20 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   };
 
 
-  const handleDragStart = ({ draggableId, source }: DragStart) => {
+  const handleDragStart = () => {
     setIsDragging(true);
-    dragReview.current = source.droppableId === "to_verify"
-      ? { taskUuid: draggableId, notice: loadReviewNotice("task", draggableId) }
-      : null;
+    dragReview.current = null;
+  };
+
+  const reviewOfDragged = (taskUuid: string) => {
+    if (dragReview.current?.taskUuid !== taskUuid) {
+      dragReview.current = { taskUuid, notice: loadReviewNotice("task", taskUuid) };
+    }
+    return dragReview.current.notice;
+  };
+
+  const handleDragUpdate = ({ draggableId, source, destination }: DragUpdate) => {
+    if (source.droppableId === "to_verify" && destination?.droppableId === "done") void reviewOfDragged(draggableId);
   };
 
   const handleDragEnd = async (result: DropResult) => {
@@ -308,8 +317,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     }
 
     if (newStatus === "done") {
-      const started = dragReview.current;
-      const reviewNotice = await (started?.taskUuid === taskUuid ? started.notice : loadReviewNotice("task", taskUuid));
+      const reviewNotice = await reviewOfDragged(taskUuid);
       if (reviewNotice) {
         if (mounted.current && currentRefetch.current === refetchTasks) setVerifyDrop({ task, reviewNotice });
         return;
@@ -373,7 +381,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         {t(scopeLoadFailed ? "common.genericError" : "tasks.loadingTasks")}
       </p>
     ) : (
-    <DragDropContext onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+    <DragDropContext onDragStart={handleDragStart} onDragUpdate={handleDragUpdate} onDragEnd={handleDragEnd}>
       <LayoutGroup>
       <div className="flex flex-1 gap-4 overflow-x-auto pb-4">
         {columnConfigs.map((column) => {
