@@ -355,25 +355,38 @@ async function openRequestsFor(companyUuid: string, viewer: string, projectSet: 
     where: { companyUuid, uuid: viewer, ...ACTIVE_APPROVAL_ADMIN },
     select: { uuid: true },
   });
-  const requests = await prisma.approvalRequest.findMany({
+  const candidates = await prisma.approvalRequest.findMany({
     where: {
       companyUuid, status: "open",
       ...(!admin && { addressees: { array_contains: [{ type: "user", uuid: viewer }] } }),
     },
-    select: {
-      uuid: true, targetType: true, targetUuid: true, question: true, details: true, options: true,
-      recommendedOptionId: true, links: true, createdByUuid: true, createdAt: true, updatedAt: true, addressees: true,
-    },
+    select: { uuid: true, targetType: true, targetUuid: true, addressees: true },
   });
-  const targets = await loadApprovalTargets(companyUuid, requests);
-  const available = requests.flatMap((request) => {
+  const targets = await loadApprovalTargets(companyUuid, candidates);
+  const available = candidates.flatMap((request) => {
     const target = targets.get(approvalTargetKey(request));
     return target && !target.unavailable && projectSet.has(target.projectUuid) ? [{ request, target }] : [];
   });
   const recipients = await loadApprovalRecipients(companyUuid, available.map(({ request, target }) => ({
     uuid: request.uuid, addressees: request.addressees, projectUuid: target.projectUuid,
   })));
-  return available.filter(({ request }) => recipients.get(request.uuid)?.some((recipient) => recipient.uuid === viewer));
+  const visibleUuids = available
+    .filter(({ request }) => recipients.get(request.uuid)?.some((recipient) => recipient.uuid === viewer))
+    .map(({ request }) => request.uuid);
+  if (!visibleUuids.length) return [];
+
+  // Load the question text and links only for approvals that will appear in this inbox.
+  const requests = await prisma.approvalRequest.findMany({
+    where: { companyUuid, status: "open", uuid: { in: visibleUuids } },
+    select: {
+      uuid: true, targetType: true, targetUuid: true, question: true, details: true, options: true,
+      recommendedOptionId: true, links: true, createdByUuid: true, createdAt: true, updatedAt: true,
+    },
+  });
+  return requests.flatMap((request) => {
+    const target = targets.get(approvalTargetKey(request));
+    return target ? [{ request, target }] : [];
+  });
 }
 
 type PendingList = { items: PendingItem[]; stops: Map<string, PendingStop> };
