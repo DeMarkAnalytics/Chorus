@@ -17,7 +17,7 @@ Named exports from `cli/codex-app-server-client.mjs`:
 ```js
 const client = new CodexAppServerClient(child, { limits, onDiagnostic });
 const unsubscribe = client.subscribe(message => adapter.accept(message));
-const result = await client.request(method, params, { timeoutMs, signal });
+const result = await client.request(method, params, { timeoutMs, signal, fatalTimeout });
 await client.notify(method, params); // params may be omitted
 await client.respond(serverRequestId, { result }); // or { error: { code, message } }
 const error = await client.failure; // resolves on failure OR explicit close; never rejects
@@ -79,6 +79,10 @@ No request is retried. An already-written request may have executed: T2 must not
 resend `turn/start` to recover an uncertain response. Promise-returning operations
 must be awaited/caught; the client's own background handlers consume their errors.
 
+`fatalTimeout: false` is the one exception for a timeout: it rejects only that
+request with `RESPONSE_TIMEOUT`, keeps the connection and ignores a late answer.
+Only the capability report uses it. `signal` always closes the connection.
+
 After settlement only payload-blind late-error guards remain on still-open
 streams/processes; each removes itself on that emitter's `close`. They protect
 against write callbacks scheduling a later `EPIPE` error event and retain no
@@ -139,6 +143,23 @@ missing counter as unknown/null rather than inserting that default.
 snapshot, not a whole tool-using turn. No trusted pre-turn token total field
 exists in the inspected thread setup result. T3 should use a trusted same-thread
 persisted baseline, or seed/omit usage on a resumed thread without one.
+
+## Capability report
+
+Verified with 0.157.1, 0.159.0, 0.172.0 and 0.179.0 on 2026-12-28. All methods work with
+`experimentalApi: false`.
+
+| Method | Parameters |
+| --- | --- |
+| `plugin/installed`, `hooks/list`, `skills/list` | `{cwds:[cwd]}` |
+| `mcpServerStatus/list` | `{threadId,detail:"toolsAndAuthOnly",serverName}`, once per server |
+
+`mcpServerStatus/list` **without** `serverName` starts a second copy of each server
+that is not connected at that moment, also with `threadId`. With both, Codex reads
+the thread's own server in every state. `serverName` is new in 0.159; older versions
+ignore it, so their MCP servers are not listed. The names come from the
+`mcpServer/startupStatus/updated` notifications: a new process announces all servers
+it starts for a thread as `starting` before the first one is `ready`.
 
 ## Headless server requests
 

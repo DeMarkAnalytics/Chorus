@@ -158,10 +158,10 @@ export function buildDaemon(creds, deps = {}) {
   const lineage =
     deps.lineage ??
     new LineageResolver({ url: creds.url, apiKey: creds.apiKey, logger, fetchImpl: deps.fetchImpl });
-  // Inject the spawner for the resolved backend. claude-code → ClaudeSpawner
-  // shares this agent's MCP client for inventory reports. Codex has no init source.
+  // Inject the spawner for the resolved backend. Claude Code and Codex share this
+  // agent's MCP client for capability reports; other backends don't report.
   const spawner = deps.spawner ?? selectSpawner(agentType, {
-    capabilityClient: agentType === "claude-code" ? mcpClient : undefined,
+    capabilityClient: ["claude-code", "codex"].includes(agentType) ? mcpClient : undefined,
     ...deps.spawnerOptions,
     cliConfig: deps.cliConfig,
     env: deps.env,

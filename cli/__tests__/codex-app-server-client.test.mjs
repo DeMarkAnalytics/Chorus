@@ -181,6 +181,38 @@ describe("Codex App Server client", () => {
     expect((await client.failure).code).toBe("RESPONSE_TIMEOUT");
   });
 
+  it.each([
+    ["a late answer", { result: { data: [] } }], ["a late error", { error: { code: -32603, message: "late" } }], ["no late answer", null],
+  ])("fatalTimeout: false gives up one request and keeps the connection, with %s", async (_, late) => {
+    vi.useFakeTimers();
+    const onDiagnostic = vi.fn();
+    const { client, writes, send } = setup({ onDiagnostic });
+    const turn = client.request("turn/start", {});
+    const listing = client.request("mcpServerStatus/list", {}, { timeoutMs: 7, fatalTimeout: false }).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(7);
+    expect(await listing).toMatchObject({ name: "CodexAppServerError", code: "RESPONSE_TIMEOUT" });
+    expect(client.closed).toBe(false);
+    expect(client.pendingCount).toBe(1);
+    if (late) send({ id: writes[1].id, ...late });
+    send({ id: writes[0].id, result: { turn: { id: "turn-1" } } });
+    expect(await turn).toEqual({ turn: { id: "turn-1" } });
+    const next = client.request("other", {});
+    await flush();
+    send({ id: writes[2].id, result: "ok" });
+    expect(await next).toBe("ok");
+    expect(vi.getTimerCount()).toBe(0);
+    expect(onDiagnostic).not.toHaveBeenCalled();
+  });
+
+  it("fatalTimeout: false still rejects when the connection closes first", async () => {
+    vi.useFakeTimers();
+    const { client } = setup();
+    const listing = client.request("skills/list", {}, { timeoutMs: 7, fatalTimeout: false }).catch((e) => e);
+    client.close();
+    expect((await listing).code).toBe("CLOSED");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("discards an already queued turn on fatal reverse request before flushing the negative reply", async () => {
     vi.useFakeTimers();
     const { client, child, writes, callbacks, send } = setup({ blocked: true });

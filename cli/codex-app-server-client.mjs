@@ -161,7 +161,8 @@ export class CodexAppServerClient {
     return () => this.#subscribers.delete(listener);
   }
 
-  request(method, params, { timeoutMs = this.#timeout(method), signal } = {}) {
+  /** `fatalTimeout: false` rejects only this request on timeout and ignores a late answer. */
+  request(method, params, { timeoutMs = this.#timeout(method), signal, fatalTimeout = true } = {}) {
     if (this.closed) return Promise.reject(this.#error);
     if (this.#fatalReply) return Promise.reject(fault("HEADLESS_REQUEST_UNSUPPORTED"));
     if (!positive(timeoutMs) || typeof method !== "string" || !method
@@ -181,7 +182,13 @@ export class CodexAppServerClient {
     const id = `chorus-${this.#nextId++}`;
     return new Promise((resolve, reject) => {
       const abort = () => this.#stop(fault("CANCELLED"));
-      const timer = setTimeout(() => this.#stop(fault("RESPONSE_TIMEOUT")), timeoutMs);
+      const timer = setTimeout(() => {
+        const error = fault("RESPONSE_TIMEOUT");
+        if (fatalTimeout) { this.#stop(error); return; }
+        this.#pending.delete(id);
+        cleanup();
+        reject(error);
+      }, timeoutMs);
       const cleanup = () => {
         clearTimeout(timer);
         signal?.removeEventListener("abort", abort);

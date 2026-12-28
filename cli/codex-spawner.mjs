@@ -15,6 +15,7 @@ import { registerProcessStopHook } from "./process-stop-hooks.mjs";
 import { killProcessTree } from "./process-killer.mjs";
 import { awaitChildSettled } from "./child-exit.mjs";
 import { createWakeErrorCollector } from "./wake-error.mjs";
+import { collectCodexCapabilities, createCodexMcpStartups } from "./capability-report.mjs";
 import { familySessionMap } from "./codex-session-map.mjs";
 import { backendSessionKey } from "./backend-session-identity.mjs";
 import {
@@ -124,6 +125,8 @@ export function resolveSpawnCommand(codexPath, args, platform = process.platform
  * @property {(anchor: string, threadId: string) => object|null} [getUsageSnapshotFn]
  * @property {(anchor: string, threadId: string, usage: object) => void} [setUsageSnapshotFn]
  * @property {() => boolean} [hasChorusMcpServerFn] Injectable config probe.
+ * @property {{ callTool(name: string, report: object): Promise<unknown> }} [capabilityClient]
+ *   Receives the capability report. Without it no listing request is sent.
  */
 
 export class CodexSpawner {
@@ -137,6 +140,7 @@ export class CodexSpawner {
     this.codexPath = opts.codexPath ?? null;
     this.spawnImpl = opts.spawnImpl ?? spawn;
     this.logger = opts.logger ?? NOOP_LOGGER;
+    this.capabilityClient = opts.capabilityClient;
     this.permissionMode = opts.permissionMode ?? "chorus";
     this.creds = opts.creds ?? null;
     this.platform = opts.platform ?? process.platform;
@@ -165,6 +169,18 @@ export class CodexSpawner {
     // thread locked for ~60 s, so wait it out instead of failing the queued turn.
     this.writerConflictRetryMs = opts.writerConflictRetryMs ?? 120_000;
     this.writerConflictIntervalMs = opts.writerConflictIntervalMs ?? 2_000;
+  }
+
+  /** Best effort: never awaited by the wake, never rejects. */
+  async #reportCapabilities(source, log) {
+    let report;
+    try { report = await collectCodexCapabilities(source); } catch { /* Keep the last report. */ }
+    if (!report) {
+      log("info", `[Chorus] ${this.profile.displayName} capability report skipped`);
+      return;
+    }
+    try { await this.capabilityClient.callTool("chorus_report_capabilities", report); }
+    catch { log("warn", "[Chorus] Capability report failed"); }
   }
 
   /** One real stdio child and one authoritative turn per wake. */
@@ -219,6 +235,7 @@ export class CodexSpawner {
       let threadModel = null;
       // Created before setup: limit updates can arrive before the event adapter exists.
       const rateLimits = createCodexRateLimitTracker({ now: this.now });
+      const mcpStartups = createCodexMcpStartups();
       const captureThread = (id) => {
         activeSetup.observedId = id;
         isNew = activeSetup.method === "thread/start";
@@ -315,6 +332,7 @@ export class CodexSpawner {
             && (!activeSetup.observedId || id === activeSetup.observedId)) captureThread(id);
         }
         rateLimits.accept(message);
+        mcpStartups.accept(message);
         adapter?.accept(message);
       });
       unregister = registerProcessStopHook(child, ({ deadline, protocolDeadline = deadline, reason, beforeClose }) => {
@@ -347,7 +365,7 @@ export class CodexSpawner {
       });
       try { onChild?.(child); } catch { log("warn", `[Chorus] ${name} onChild callback failed`); }
       ensureRunning();
-      await client.request("initialize", {
+      const initialized = await client.request("initialize", {
         clientInfo: { name: "chorus", version: CLIENT_VERSION }, capabilities: { experimentalApi: false },
       });
       ensureRunning();
@@ -417,11 +435,16 @@ export class CodexSpawner {
         adapter.notice(notice);
       }
       ensureRunning();
-      const started = await client.request("turn/start", {
+      const turnStart = client.request("turn/start", {
         threadId, cwd, approvalPolicy: "never",
         sandboxPolicy: fullAccess ? { type: "dangerFullAccess" } : { type: "readOnly", networkAccess: false },
         input: [{ type: "text", text: prompt, text_elements: [] }],
       });
+      // After turn/start, so the turn is first in the write queue.
+      if (this.capabilityClient) {
+        void this.#reportCapabilities({ client, threadId, cwd, userAgent: initialized?.userAgent, mcpStartups }, log);
+      }
+      const started = await turnStart;
       adapter.confirmTurn(started?.turn?.id);
       await Promise.race([
         adapter.completion,

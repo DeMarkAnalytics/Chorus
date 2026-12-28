@@ -143,3 +143,160 @@ export async function collectCapabilities(init, cwd, env) {
   }
   return { claude_code_version: version, items: [...items.values()] };
 }
+
+const CODEX_LIST_TIMEOUT_MS = 60_000;
+const CODEX_MCP_QUIET_MS = 2_000;
+const CODEX_SKILL_SOURCES = { system: "builtin", repo: "project.skills" };
+// Codex reserves this name for the MCP server that it adds by itself.
+const CODEX_BUILTIN_MCP_SERVER = "codex_apps";
+
+const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+const malformed = () => new Error("Malformed Codex capability list");
+const rows = (value, ...fields) => {
+  if (!Array.isArray(value) || !value.every(row => object(row) && fields.every(f => typeof row[f] === "string"))) throw malformed();
+  return value;
+};
+// Codex skill names may have single spaces. "." keeps the secret check as strict as for a space.
+// The server refuses a whole report with "Bearer " in it.
+const safeSkill = name => typeof name === "string" && !/^ | $| {2}|\bBearer /i.test(name) && safe(name.replaceAll(" ", "."));
+
+function unsupported(error, method) {
+  return error?.code === "RPC_ERROR" && (error.rpcCode === -32601
+    || (error.rpcCode === -32600 && String(error.rpcMessage).includes("unknown variant `" + method + "`")));
+}
+
+/**
+ * Collects the MCP servers that Codex announces while it starts them for a thread.
+ * Feed it every message from before the thread setup on.
+ */
+export function createCodexMcpStartups() {
+  const servers = new Map();
+  let changed = () => {};
+  return {
+    accept(message) {
+      if (message?.method !== "mcpServer/startupStatus/updated") return;
+      const { threadId, name, environmentId, status } = message.params ?? {};
+      if (typeof name !== "string") return;
+      servers.set(JSON.stringify([threadId, environmentId, name]), { threadId, name, starting: status === "starting" });
+      changed();
+    },
+    /** Resolves to the server names once none is starting, or to [] when none was announced. */
+    async settled(threadId, { quietMs, timeoutMs, stopped }) {
+      const own = () => [...servers.values()].filter(s => s.threadId === threadId || s.threadId == null);
+      let timer, quiet;
+      try {
+        return await new Promise((done, fail) => {
+          changed = () => {
+            const announced = own();
+            if (announced.length && !announced.some(s => s.starting)) done([...new Set(announced.map(s => s.name))]);
+          };
+          timer = setTimeout(() => fail(new Error("Codex MCP servers did not start in time")), timeoutMs);
+          quiet = setTimeout(() => { if (!own().length) done([]); }, quietMs);
+          stopped.then(fail);
+          changed();
+        });
+      } finally {
+        clearTimeout(timer);
+        clearTimeout(quiet);
+        changed = () => {};
+      }
+    },
+  };
+}
+
+/**
+ * Lists the skills, plugins, hooks and MCP servers of a running Codex app server.
+ * Returns null when there is nothing to send. Rejects when a list is incomplete,
+ * because a report replaces the previous one.
+ */
+export async function collectCodexCapabilities({
+  client, threadId, cwd, userAgent, mcpStartups, timeoutMs = CODEX_LIST_TIMEOUT_MS, quietMs = CODEX_MCP_QUIET_MS,
+}) {
+  // Not thread.cliVersion: that is the version which created the thread.
+  const version = /^[^/]*\/(\d+\.\d+\.\d+[\w.+-]*)(?:\s|$)/.exec(typeof userAgent === "string" ? userAgent : "")?.[1];
+  if (!version || version.length > 58) return null; // "codex-" plus 58 is the limit of 64.
+  const deadline = Date.now() + timeoutMs;
+  // Resolves to null when this Codex version does not have the method.
+  async function request(method, params) {
+    try {
+      const answer = await client.request(method, params, {
+        timeoutMs: Math.max(1, deadline - Date.now()), fatalTimeout: false,
+      });
+      if (!object(answer)) throw malformed();
+      return answer;
+    } catch (error) {
+      if (unsupported(error, method)) return null;
+      throw error;
+    }
+  }
+  async function mcpPages(selection) {
+    const servers = [];
+    const cursors = new Set();
+    for (let cursor = null; ;) {
+      const page = await request("mcpServerStatus/list", {
+        threadId, detail: "toolsAndAuthOnly", ...selection, ...(cursor === null ? {} : { cursor }),
+      });
+      if (!page) return null;
+      servers.push(...rows(page.data, "name"));
+      cursor = page.nextCursor ?? null;
+      if (cursor === null) return servers;
+      if (typeof cursor !== "string" || !cursor || cursors.has(cursor) || cursors.size >= 1000) throw malformed();
+      cursors.add(cursor);
+    }
+  }
+  async function mcpServers() {
+    // Only a request by name reuses the thread's server in every state. Without serverName
+    // (new in 0.159) Codex starts a second copy of each server that is not connected.
+    const [major, minor] = version.split(".").map(Number);
+    if (major === 0 && minor < 159) return null;
+    const names = await mcpStartups.settled(threadId, {
+      quietMs, timeoutMs: Math.max(1, deadline - Date.now()), stopped: client.failure,
+    });
+    // No server was started, so the full list has nothing to start either.
+    if (!names.length) return mcpPages({});
+    const pages = await Promise.all(names.map(serverName => mcpPages({ serverName })));
+    return pages.includes(null) ? null : pages.flat();
+  }
+  const cwds = [resolve(cwd)];
+  const [plugins, servers, hooks, skills] = await Promise.all([
+    request("plugin/installed", { cwds })
+      .then(answer => answer && rows(answer.marketplaces).flatMap(m => rows(m.plugins, "id", "name"))),
+    mcpServers(),
+    request("hooks/list", { cwds })
+      .then(answer => answer && rows(answer.data).flatMap(entry => rows(entry.hooks, "eventName", "source"))),
+    request("skills/list", { cwds })
+      .then(answer => answer && rows(answer.data).flatMap(entry => rows(entry.skills, "name", "scope"))),
+  ]);
+  if (!plugins && !servers && !hooks && !skills) return null;
+
+  const items = new Map();
+  const names = new Map(list(plugins).map(p => [p.id, p.name]));
+  function add(type, name, source) {
+    if (items.size >= 1000 || !(type === "skill" ? safeSkill : safe)(name) || !safe(source)) return false;
+    items.set(JSON.stringify([type, name, source]), { type, name, source });
+    return true;
+  }
+  // Keep the reserved source distinct from a plugin whose literal name is "builtin".
+  const addPlugin = name => add("plugin", name, name === "builtin" ? "plugin:builtin" : name);
+  function addOwned(type, name, source, id) {
+    if (typeof id !== "string" || !id) { add(type, name, source); return; }
+    const at = id.lastIndexOf("@");
+    const plugin = names.get(id) ?? (at > 0 ? id.slice(0, at) : id);
+    // plugin/installed leaves out plugins of a marketplace that Codex can't read.
+    if (add(type, name, plugin === "builtin" ? "plugin:builtin" : plugin)) addPlugin(plugin);
+  }
+  for (const p of list(plugins)) if (p.installed === true && p.enabled !== false) addPlugin(p.name);
+  for (const s of list(servers)) {
+    if (s.runtimeStatus === "disabled") continue;
+    addOwned("mcp_server", s.name, s.name === CODEX_BUILTIN_MCP_SERVER ? "builtin" : "codex.config", s.pluginId);
+  }
+  for (const h of list(hooks)) {
+    if (h.enabled === false || h.trustStatus === "untrusted" || h.trustStatus === "modified") continue;
+    addOwned("hook", h.eventName.charAt(0).toUpperCase() + h.eventName.slice(1), h.source, h.pluginId);
+  }
+  for (const s of list(skills)) {
+    if (s.enabled === false) continue;
+    addOwned("skill", s.name, CODEX_SKILL_SOURCES[s.scope] ?? s.scope + ".skills", s.pluginId);
+  }
+  return { claude_code_version: "codex-" + version, items: [...items.values()] };
+}

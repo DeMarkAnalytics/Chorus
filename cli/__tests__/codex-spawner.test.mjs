@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CodexSpawner, buildCodexArgs, resolveCodexPath, hasChorusMcpServer } from "../codex-spawner.mjs";
 import { killProcessTree } from "../process-killer.mjs";
+import { buildDaemon } from "../daemon.mjs";
 import { CHORUS_MCP_APPROVAL_CONFIG, CODEX_FAMILY } from "../codex-family.mjs";
 import { backendSessionKey } from "../backend-session-identity.mjs";
 import { getProcessStopHook } from "../process-stop-hooks.mjs";
@@ -855,8 +856,154 @@ describe("bounded stop and cleanup failures", () => {
   });
 });
 
-it("leaves capabilities unreported for a Codex wake without an inventory source", async () => {
-  const callTool = vi.fn();
-  expect((await wake(makeSpawner(undefined, { capabilityClient: { callTool } }))).exitCode).toBe(0);
-  expect(callTool).not.toHaveBeenCalled();
+describe("capability report", () => {
+  const LISTS = ["plugin/installed", "hooks/list", "skills/list", "mcpServerStatus/list"];
+  const listed = (child) => methods(child).filter((m) => LISTS.includes(m));
+  const startup = (threadId, name, status) => ({ method: "mcpServer/startupStatus/updated", params: { threadId, name, environmentId: null, status } });
+  /** A Codex that lists one item per type. `skip` methods never answer; the turn ends on `finish()`. */
+  function codex({ skip = [], userAgent = "chorus/0.172.0 (Linux)", threadId = TID, handler, starting = [] } = {}) {
+    const child = appServerChild({ threadId, autoComplete: false, handler(req, c) {
+      if (handler?.(req, c) === true) return true;
+      if (skip.includes(req.method)) return true;
+      if (req.method === "initialize") { c.reply(req, { userAgent }); return true; }
+      if (req.method === "thread/start" || req.method === "thread/resume") {
+        // Codex can announce its MCP servers before it answers the setup request.
+        for (const status of ["starting", "ready"]) c.send(startup(threadId, "docs", status));
+        for (const name of starting) c.send(startup(threadId, name, "starting"));
+        c.reply(req, { thread: { id: threadId, cliVersion: "0.157.1" } });
+        return true;
+      }
+      const answer = {
+        "plugin/installed": { marketplaces: [], marketplaceLoadErrors: [] },
+        "hooks/list": { data: [] },
+        "skills/list": { data: [{ skills: [{ name: "ship", scope: "repo", enabled: true }], errors: [] }] },
+        "mcpServerStatus/list": { data: [{ name: "docs", runtimeStatus: "connected" }], nextCursor: null },
+      }[req.method];
+      if (answer) { c.reply(req, answer); return true; }
+    } });
+    return child;
+  }
+  const REPORT = { claude_code_version: "codex-0.172.0", items: [
+    { type: "mcp_server", name: "docs", source: "codex.config" }, { type: "skill", name: "ship", source: "project.skills" },
+  ] };
+  const setup = (child, opts) => {
+    const callTool = vi.fn(async () => ({}));
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    return { callTool, logger, running: wake(makeSpawner(child, { capabilityClient: { callTool }, logger, ...opts })) };
+  };
+
+  it.each(["fresh", "resumed", "fallback"])("is sent once for a %s thread, with the running version", async (mode) => {
+    const child = codex({ handler(req, c) {
+      if (mode !== "fallback" || req.method !== "thread/resume") return;
+      c.send({ id: req.id, error: { code: -32600, message: "no rollout found for thread id old-thread" } });
+      return true;
+    } });
+    const { callTool, running } = setup(child, { getThreadIdFn: () => ({ resumed: TID, fallback: "old-thread" })[mode] ?? null });
+    await until(() => callTool.mock.calls.length);
+    child.terminal();
+    expect((await running).exitCode).toBe(0);
+    expect(callTool).toHaveBeenCalledExactlyOnceWith("chorus_report_capabilities", REPORT);
+    expect(listed(child).sort()).toEqual([...LISTS].sort());
+    expect(child.requests.find((r) => r.method === "mcpServerStatus/list").params)
+      .toEqual({ threadId: TID, detail: "toolsAndAuthOnly", serverName: "docs" });
+  });
+
+  it.each([
+    ["the MCP server list never answers", { skip: ["mcpServerStatus/list"] }],
+    ["an MCP server never finishes starting", { starting: ["slow"] }],
+    ["no list ever answers", { skip: LISTS }],
+  ])("never holds up or fails a wake when %s", async (_, options) => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const child = codex(options);
+      const { callTool, logger, running } = setup(child);
+      await until(() => methods(child).includes("turn/start"));
+      // The turn is on the wire first and is answered while the lists are open.
+      expect(methods(child).findIndex((m) => LISTS.includes(m))).not.toBeLessThan(methods(child).indexOf("turn/start"));
+      child.terminal();
+      expect(await running).toMatchObject({ exitCode: 0 });
+      await new Promise((done) => setTimeout(done, 20));
+      expect(callTool).not.toHaveBeenCalled();
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.info).toHaveBeenCalledWith("[Chorus] Codex capability report skipped");
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally { process.off("unhandledRejection", unhandled); }
+  });
+
+  it("a timed-out list ends only the report, not the running turn", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const child = codex({ skip: ["mcpServerStatus/list"] });
+      const { callTool, logger, running } = setup(child);
+      const turns = async () => { for (let i = 0; i < 50; i++) await new Promise(setImmediate); };
+      await turns();
+      expect(methods(child)).toContain("mcpServerStatus/list");
+      await vi.advanceTimersByTimeAsync(60_000);
+      await turns();
+      expect(logger.info).toHaveBeenCalledWith("[Chorus] Codex capability report skipped");
+      const list = child.requests.find((r) => r.method === "mcpServerStatus/list");
+      child.reply(list, { data: [], nextCursor: null }); // Late answer.
+      child.terminal();
+      await turns();
+      await vi.advanceTimersByTimeAsync(1_000);
+      vi.useRealTimers();
+      expect((await running).exitCode).toBe(0);
+      expect(callTool).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("logs one fixed warning when sending fails", async () => {
+    const child = codex();
+    const callTool = vi.fn().mockRejectedValue(new Error("PRIVATE"));
+    const { logger, running } = setup(child, { capabilityClient: { callTool } });
+    await until(() => logger.warn.mock.calls.length);
+    child.terminal();
+    expect((await running).exitCode).toBe(0);
+    expect(logger.warn.mock.calls).toEqual([["[Chorus] Capability report failed"]]);
+    expect(callTool).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing when Codex does not name its version", async () => {
+    const child = codex({ userAgent: "test" });
+    const { callTool, running } = setup(child);
+    await until(() => methods(child).includes("turn/start"));
+    child.terminal();
+    expect((await running).exitCode).toBe(0);
+    expect(callTool).not.toHaveBeenCalled();
+    expect(listed(child)).toEqual([]);
+  });
+
+  it("is off without a capability client", async () => {
+    const child = codex();
+    const running = wake(makeSpawner(child));
+    await until(() => methods(child).includes("turn/start"));
+    child.terminal();
+    expect((await running).exitCode).toBe(0);
+    expect(listed(child)).toEqual([]);
+  });
+});
+
+describe("capability report wiring in the daemon", () => {
+  it.each([["codex", true], ["trae", false]])("%s reports: %s", async (agentType, reports) => {
+    const child = appServerChild({ autoComplete: false, handler(req, c) {
+      if (req.method !== "initialize") return;
+      c.reply(req, { userAgent: "chorus/0.172.0" });
+      return true;
+    } });
+    const callTool = vi.fn(async () => ({}));
+    const daemon = buildDaemon({ url: "http://chorus.test", apiKey: "cho_x" }, {
+      agentType, env: { PATH: "/bin" }, logger: silent, browseRoots: ["/work"], mcpClient: { callTool }, lineage: {}, sseListener: {},
+      spawnerOptions: { codexPath: "/fake/cli", spawnImpl: () => child, getThreadIdFn: () => null, setThreadIdFn() {}, getUsageSnapshotFn: () => null,
+        setUsageSnapshotFn() {}, hasChorusMcpServerFn: () => true, cleanupTimeoutMs: 40, stdioGraceMs: 5 },
+    });
+    const running = wake(daemon.spawner);
+    await until(() => methods(child).includes("turn/start"));
+    await new Promise((done) => setTimeout(done, 20));
+    child.terminal();
+    expect((await running).exitCode).toBe(0);
+    expect(methods(child).some((m) => /list|installed/.test(m))).toBe(reports);
+  });
 });
