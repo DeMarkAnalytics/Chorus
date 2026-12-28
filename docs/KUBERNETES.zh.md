@@ -8,7 +8,8 @@
 
 使用 Helm 3 或 4，以及 Kubernetes 1.35–1.37。让 `kubectl` 指向目标集群。
 默认安装运行一个 Chorus 实例和 PostgreSQL 17。使用内置数据库或持久化应用数据时，
-集群还需要存储卷供应器和 StorageClass。集群必须允许容器以 root 身份运行。
+集群还需要存储卷供应器和 StorageClass。从 Chart 0.3.0 起，所有组成部分都以普通用户身份运行，
+不带额外权限，因此 Chart 也能安装到安全规则严格的集群。参见[不以 root 权限运行](#不以-root-权限运行)。
 
 <!-- Chart 安装的对象发生变化时，请更新此图。 -->
 ```mermaid
@@ -106,7 +107,7 @@ Redis 在各实例之间传递实时更新，并保存所有实例共用的登�
 
 ```sh
 CHART=oci://ghcr.io/demarkanalytics/charts/chorus
-CHART_VERSION=0.2.0
+CHART_VERSION=0.3.0
 NAMESPACE=chorus
 set -o pipefail
 umask 077
@@ -355,6 +356,104 @@ kubectl -n "$NAMESPACE" port-forward "pod/$POD_B" 8638:http
 在一个窗口中创建一个想法，它应当无需刷新就出现在另一个窗口中。再从另一个方向重复一次。
 实例启动后的几秒内，其他实例可能收不到它发出的实时更新，因此请先重试，再排查故障。
 
+### 不以 root 权限运行
+
+从 Chart 0.3.0 起，Chorus、内置 PostgreSQL 和内置 Redis 都以普通用户身份运行，不带任何额外权限。
+每个容器的文件系统都是只读的，只有数据目录和几个临时目录可写。无需为此做任何配置。
+
+默认安装符合 Kubernetes 的
+["restricted" 级别](https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted)。
+如果要使用强制执行此级别的命名空间，请在安装前创建命名空间并打上标签：
+
+```sh
+kubectl create namespace "$NAMESPACE"
+kubectl label namespace "$NAMESPACE" pod-security.kubernetes.io/enforce=restricted
+```
+
+每个组成部分都有自己的配置。下例是默认值。
+
+| 组成部分 | 配置 | 默认用户和用户组 |
+| --- | --- | --- |
+| Chorus 及其 Redis 启动检查 | `nonRoot` | 1000 和 1000 |
+| PostgreSQL | `postgresql.nonRoot` | `auto` |
+| Redis | `redis.nonRoot` | 999 和 1000 |
+
+```yaml
+nonRoot:
+  enabled: true
+  user: 1000
+  group: 1000
+  readOnlyFilesystem: true
+postgresql:
+  nonRoot:
+    enabled: true
+    user: auto
+    group: auto
+    readOnlyFilesystem: true
+```
+
+- **`enabled: false`** 关闭该部分的保护。此时 Chart 不为它设置任何安全配置，由镜像决定运行用户，
+  与 0.3.0 之前的 Chart 相同。自己的镜像需要 root 时使用此项。之后可以再次开启或关闭保护，数据不会丢失。
+  强制执行 "restricted" 的命名空间会拒绝未受保护的部分。
+- **`user` 和 `group`** 是数字。Kubernetes 还会把该部分的存储卷交给这个用户组。
+  因此属于 root 的存储卷仍然可用，例如新的云盘或旧版安装留下的存储卷。
+  只有在集群自行分配编号时才留空，例如 OpenShift。此情形未经测试。
+  在其他集群上，没有用户编号的 Pod 无法启动；没有用户组编号时，存储卷不会交给任何用户组。
+- **`auto`** 仅适用于 PostgreSQL。镜像名称包含 `alpine` 时为 70，否则为 999。
+  这是官方 `postgres` 镜像两种版本各自的用户。
+- **`readOnlyFilesystem: false`** 允许该部分写入整个文件系统。
+
+文件系统只读时，Chorus 可以写入 `/app/data`、`/tmp` 和 `/app/.next/cache`，
+PostgreSQL 可以写入数据目录、`/tmp` 和 `/var/run/postgresql`，Redis 不写入任何文件。
+替换 Pod 后，只保留数据库，以及启用 `persistence.enabled` 时的 `/app/data`。
+
+#### 数据库用户与数据绑定
+
+PostgreSQL 只有在其运行用户拥有现有数据时才会启动。在新的空存储卷上，几乎任何编号都可以。
+首次启动后，编号必须保持不变。因此请在首次安装前确定 `postgresql.nonRoot.user`。
+
+如果把 Alpine 版 `postgres` 镜像复制到名称中不含 `alpine` 的地址，需要设置 `user: 70` 和
+`group: 70`，否则 `auto` 会选择 999。
+
+之后更改编号，或修复错误的编号：
+
+1. 设置 `postgresql.nonRoot.enabled: false` 并升级。镜像的启动脚本会以 root 身份运行，
+   并把全部数据交给镜像自带的用户：Alpine 为 70，Debian 为 999。
+   强制执行 "restricted" 的命名空间会拒绝此 Pod，请暂时移除该规则：
+   `kubectl label namespace "$NAMESPACE" pod-security.kubernetes.io/enforce-`
+2. 等待数据库就绪。
+3. 重新设置 `enabled: true`，使用 `auto` 或镜像自带的用户，然后升级。之后恢复标签。
+
+如果数据已经属于用户 70 或 999，只需设置该编号。如果要改用自己的编号，需要在存储侧移交数据。
+
+编号错误后，Kubernetes 不一定会自动替换出错的数据库 Pod（参见
+[强制回滚](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#forced-rollback)）。
+更正配置并升级。如果旧 Pod 仍在，请删除它。数据保留在存储卷上。
+
+```sh
+kubectl -n "$NAMESPACE" delete pod chorus-postgresql-0
+```
+
+#### 某个部分无法启动
+
+| 现象 | 处理方法 |
+| --- | --- |
+| 没有任何 Pod，但 Helm 显示 "deployed" | 命名空间拒绝了 Pod。事件中有原因：`kubectl -n "$NAMESPACE" get events --field-selector reason=FailedCreate`。在强制执行 "restricted" 的命名空间中关闭保护时会出现这种情况。 |
+| 更改编号、镜像或镜像名称后，数据库日志中出现 `wrong ownership` 或 `Permission denied` | 运行用户不拥有现有数据。按[数据库用户与数据绑定](#数据库用户与数据绑定)处理。 |
+| 全新安装时出现 `Permission denied` | 存储忽略了 Kubernetes 设置的用户组，部分网络存储会这样。请在存储侧把目录交给该用户，或关闭该部分的保护。 |
+
+#### 从以 root 运行的版本升级之前
+
+0.3.0 之前的 Chart 由镜像决定运行用户，因此 Chorus 以 root 身份运行。普通的 `helm upgrade`
+即可完成切换，并保留数据库、密码和登录会话。升级前请检查：
+
+- **自己的镜像需要 root：** 关闭该部分的保护。
+- **Alpine 版 `postgres` 镜像被复制到名称中不含 `alpine` 的地址：** 将
+  `postgresql.nonRoot.user` 和 `postgresql.nonRoot.group` 设为 70。
+- **数据库很大：** 首次启动耗时更长，因为 Kubernetes 要更改一次每个文件的用户组。
+- **不要使用 `--reuse-values`。** 它会忽略新的默认配置，Chart 会在更改任何内容之前停止并给出提示。
+  请用 `-f` 传入配置文件，或使用 `--reset-then-reuse-values`。
+
 ### 镜像和资源
 
 需要使用其他镜像时，请明确指定镜像标签。下例使用 Chart 自带的 Chorus 版本。
@@ -382,13 +481,16 @@ resources:
 保留原有的 release 名称、命名空间和邮箱域名。将下例的版本号替换为要安装的已发布版本。
 
 ```sh
-NEW_VERSION=0.2.0
+NEW_VERSION=0.3.0
 helm upgrade chorus "$CHART" --version "$NEW_VERSION" -n "$NAMESPACE" -f chorus-values.yaml --wait --timeout 10m
 helm history chorus -n "$NAMESPACE"
 ```
 
 保留备份对应的 `CHART_VERSION` 和全部备份文件，以便恢复。
 升级后打开 Chorus，确认可以登录并看到原有项目。
+
+Chart 0.3.0 不再以 root 身份运行 Chorus。从旧版本升级到它之前，请先阅读
+[从以 root 运行的版本升级之前](#从以-root-运行的版本升级之前)。
 
 ## 回滚
 
@@ -452,6 +554,10 @@ kubectl create namespace "$RESTORE_NAMESPACE"
 如果备份的配置引用了其他 Secret，请先在恢复命名空间中用原名称重建。
 例如，重建已配置的镜像拉取凭据和超级管理员 Secret。
 
+如果原安装使用自己的 Redis（`externalRedis.existingSecret`），请为恢复的实例准备单独的 Redis：
+在恢复命名空间的同名 Secret 中填写另一个 Redis 的地址。如果共用同一个 Redis，两个安装会互相收到实时更新。
+如果恢复的实例访问不到该 Redis（例如被网络策略阻止），它会一直等待 Redis，无法启动。
+
 ```sh
 jq '{apiVersion:"v1", kind:"Secret", metadata:{name:"chorus-restored-auth"}, type, data}' "$BACKUP_DIR/auth.json" | kubectl -n "$RESTORE_NAMESPACE" create -f -
 helm install chorus "$CHART" --version "$CHART_VERSION" -n "$RESTORE_NAMESPACE" -f "$BACKUP_DIR/chorus-values.yaml" \
@@ -473,6 +579,8 @@ kubectl -n "$RESTORE_NAMESPACE" exec -i statefulset/chorus-postgresql -- pg_rest
 
 如果备份了应用数据，请在 Chorus 停止时用临时 Pod 将文件写入恢复后的 PVC。
 新建的 PVC 中可能有首次启动留下的文件。命令会先清空此 PVC，再解包备份。
+此 Pod 使用 Chorus 的用户和用户组运行，默认均为 1000。如果更改过 `nonRoot.user` 或
+`nonRoot.group`，这里也要使用相同的编号。
 
 ```sh
 kubectl -n "$RESTORE_NAMESPACE" create -f - <<'YAML'
@@ -482,11 +590,20 @@ metadata:
   name: chorus-restore-files
 spec:
   restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
   containers:
     - name: restore
       image: postgres:17-alpine
       securityContext:
-        runAsUser: 0
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
       command: [sleep, "3600"]
       volumeMounts:
         - name: app-data
@@ -587,7 +704,7 @@ helm install chorus chorus-custom -n chorus-copy --create-namespace -f chorus-va
 | 升级后丢失配置 | 每次升级都用 `-f` 传入同一个配置文件。检查新版是否更改了配置项名称。 |
 | 安装时提示找不到密码 Secret | 检查 Secret 名称、命名空间和必需键。如果数据库 PVC 已存在，先恢复其原有数据库密码，再启动 Chorus。 |
 | Argo CD 反复生成新凭据 | 创建包含当前配置所需键的 Opaque Secret，并设置 `auth.existingSecret`。Argo CD 渲染模板时无法读取已生成的 Secret。 |
-| 集群拒绝容器 | 在命名空间事件中查看是哪条策略拒绝了 Pod。此版本的 Chart 需要允许容器以 root 身份运行的策略。 |
+| 集群拒绝容器，或更改用户配置后某个部分无法启动 | 参见[某个部分无法启动](#某个部分无法启动)。使用默认配置时，Chart 符合 Kubernetes 的 "restricted" 级别。 |
 
 ```sh
 helm registry logout ghcr.io

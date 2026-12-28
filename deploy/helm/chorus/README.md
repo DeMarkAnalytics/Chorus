@@ -114,6 +114,8 @@ Back up the database and the auth Secret, including its Helm labels and annotati
 Keep PostgreSQL on major version 17. The database size and StorageClass in the StatefulSet are fixed at installation. Editing the Secret does not rotate the password in an initialized database. Keep the original database password and session secret when switching to your own Secret. After restoring or editing credentials, replace the pods that read them so their environment reflects the Secret.
 The optional app data volume also keeps its original StorageClass. It can grow only if its StorageClass supports volume expansion.
 
+Chart version 0.3.0 no longer runs Chorus as root. Before you upgrade to it from an older version, read [Before you upgrade from a version that ran as root](#before-you-upgrade-from-a-version-that-ran-as-root).
+
 ## Bring your own Secret
 
 Create an Opaque Secret in the release namespace with the keys your settings require.
@@ -264,6 +266,83 @@ on the other. For a few seconds after a copy starts, the other copies can miss
 live updates from it, so try again before you look for a fault. The health
 endpoint checks the database and does not show this problem.
 
+## Run without root rights
+
+Chorus, the bundled PostgreSQL and the bundled Redis run as a normal user with no extra rights. The file system of each container is read-only, except for the data and a few temporary folders. You do not have to set anything for this.
+
+The default install meets the ["restricted" level](https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted) of Kubernetes. To use a namespace that enforces this level, create and label the namespace before you install:
+
+```sh
+kubectl create namespace chorus
+kubectl label namespace chorus pod-security.kubernetes.io/enforce=restricted
+```
+
+Each part has its own settings. The example shows the defaults.
+
+| Part | Settings | User and group by default |
+| --- | --- | --- |
+| Chorus and its Redis startup check | `nonRoot` | 1000 and 1000 |
+| PostgreSQL | `postgresql.nonRoot` | `auto` |
+| Redis | `redis.nonRoot` | 999 and 1000 |
+
+```yaml
+nonRoot:
+  enabled: true
+  user: 1000
+  group: 1000
+  readOnlyFilesystem: true
+postgresql:
+  nonRoot:
+    enabled: true
+    user: auto
+    group: auto
+    readOnlyFilesystem: true
+```
+
+- **`enabled: false`** turns the protection off for that part. The chart then sets no security settings for it, and the image decides the user, as in chart versions before 0.3.0. Use it for an image of your own that needs root. You can turn the protection off and on again later, and the data stays. A namespace that enforces "restricted" refuses a part without protection.
+- **`user` and `group`** are numbers. Kubernetes also hands the volumes of the part to the group. That is why volumes that belong to root keep working, such as a new cloud disk or the volume of an older install. Leave a number empty only when the cluster assigns it, as OpenShift does. This is not tested. On other clusters, a Pod without a user number does not start, and without a group number no group gets the volumes.
+- **`auto`** exists only for PostgreSQL. It means 70 when the image name contains `alpine`, and 999 otherwise. These are the users of the two kinds of the official `postgres` image.
+- **`readOnlyFilesystem: false`** lets the part write to its whole file system.
+
+With the read-only file system, Chorus can write to `/app/data`, `/tmp` and `/app/.next/cache`. PostgreSQL can write to its data, `/tmp` and `/var/run/postgresql`. Redis writes nothing. Only the database and, with `persistence.enabled`, `/app/data` are kept when a Pod is replaced.
+
+### The database user belongs to the data
+
+PostgreSQL starts only when its user owns the existing data. On a new, empty volume, almost any number works. After the first start, the number must stay the same. So choose `postgresql.nonRoot.user` before the first install.
+
+A copy of the Alpine `postgres` image under a name without `alpine` needs `user: 70` and `group: 70`, because `auto` picks 999 for it.
+
+To change the number later, or to repair a wrong one:
+
+1. Set `postgresql.nonRoot.enabled: false` and upgrade. The start script of the image then runs as root and gives all data to the user of the image: 70 for Alpine, 999 for Debian. A namespace that enforces "restricted" refuses this Pod, so remove the rule for this time: `kubectl label namespace chorus pod-security.kubernetes.io/enforce-`
+2. Wait until the database is ready.
+3. Set `enabled: true` again, with `auto` or with the user of the image, and upgrade. Then put the label back.
+
+If the data already belongs to user 70 or 999, setting that number is enough. To move to a number of your own, hand the data over on the storage side.
+
+After a wrong number, Kubernetes does not always replace the broken database Pod by itself (see [forced rollback](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#forced-rollback)). Correct the setting and upgrade. If the old Pod is still there, delete it. The data stays on the volume.
+
+```sh
+kubectl -n chorus delete pod chorus-postgresql-0
+```
+
+### A part does not start
+
+| What you see | What to do |
+| --- | --- |
+| No Pod at all, but Helm says "deployed" | The namespace refuses the Pod. The events show the reason: `kubectl -n chorus get events --field-selector reason=FailedCreate`. This happens when the protection is off in a namespace that enforces "restricted". |
+| `wrong ownership` or `Permission denied` in the database log, after a change of the number, the image or the image name | The user does not own the existing data. Follow [The database user belongs to the data](#the-database-user-belongs-to-the-data). |
+| `Permission denied` on a new install | The storage ignores the group that Kubernetes sets, as some network storage does. Hand the folder to the user on the storage side, or turn the protection off for that part. |
+
+### Before you upgrade from a version that ran as root
+
+Chart versions before 0.3.0 let the images decide the user, so Chorus ran as root. A normal `helm upgrade` switches the install and keeps the database, the passwords and the sign-ins. Check these points first:
+
+- **An image of your own that needs root:** turn the protection off for that part.
+- **A copy of the Alpine `postgres` image under a name without `alpine`:** set `postgresql.nonRoot.user` and `postgresql.nonRoot.group` to 70.
+- **A large database:** the first start takes longer, because Kubernetes changes the group of every file once.
+- **Do not use `--reuse-values`.** It ignores the new default settings, and the chart stops with a message before anything changes. Pass your settings file with `-f`, or use `--reset-then-reuse-values`.
+
 ## Uninstall or delete the data
 
 ```sh
@@ -291,6 +370,10 @@ With another release name, replace `chorus` in those object names with the name 
 | `image.tag` | Chart app version | Override the Chorus version. |
 | `image.pullPolicy` | `IfNotPresent` | Chorus image pull policy. |
 | `imagePullSecrets` | `[]` | Registry Secret references for Chorus, for example `[{name: registry-credentials}]`. |
+| `nonRoot.enabled` | `true` | Run Chorus and its Redis startup check as a normal user with no extra rights. See [Run without root rights](#run-without-root-rights). |
+| `nonRoot.user` | `1000` | User number of Chorus. Empty when the cluster assigns it. |
+| `nonRoot.group` | `1000` | Group number of Chorus. Kubernetes also hands the `/app/data` volume to this group. Empty when the cluster assigns it. |
+| `nonRoot.readOnlyFilesystem` | `true` | Chorus can write only to `/app/data` and its temporary folders. |
 | `publicUrl` | Ingress address or `http://localhost:8637` | Public URL used by Chorus. |
 | `allowShortenedName` | `false` | With an existing auth Secret, allow the chart to shorten generated resource names after you confirm that the old names hold no data. |
 | `cookieSecure` | Follow the URL | Explicit `true` or `false` overrides the URL. |
@@ -308,11 +391,19 @@ With another release name, replace `chorus` in those object names with the name 
 | `postgresql.persistence.size` | `8Gi` | Initial size of the database volume. |
 | `postgresql.persistence.storageClass` | Cluster default | StorageClass of the database volume. |
 | `postgresql.resources` | `{}` | PostgreSQL requests and limits. |
+| `postgresql.nonRoot.enabled` | `true` | Run PostgreSQL as a normal user with no extra rights. |
+| `postgresql.nonRoot.user` | `auto` | User number of PostgreSQL. `auto` is 70 when the image name contains `alpine`, otherwise 999. Existing data belongs to this user. |
+| `postgresql.nonRoot.group` | `auto` | Group number of PostgreSQL. Kubernetes also hands the database volume to this group. |
+| `postgresql.nonRoot.readOnlyFilesystem` | `true` | PostgreSQL can write only to its data and its temporary folders. |
 | `externalDatabase.existingSecret` | Empty | Secret holding the external PostgreSQL connection address. |
 | `externalDatabase.key` | `database-url` | Secret key for the PostgreSQL connection address. |
 | `redis.enabled` | `false` | Install bundled Redis. |
 | `redis.image` | `redis:7-alpine` | Image for bundled Redis. |
 | `redis.resources` | `{}` | Redis requests and limits. |
+| `redis.nonRoot.enabled` | `true` | Run bundled Redis as a normal user with no extra rights. |
+| `redis.nonRoot.user` | `999` | User number of bundled Redis. |
+| `redis.nonRoot.group` | `1000` | Group number of bundled Redis. |
+| `redis.nonRoot.readOnlyFilesystem` | `true` | Bundled Redis cannot write to its file system. |
 | `externalRedis.existingSecret` | Empty | Secret holding the external Redis connection address. |
 | `externalRedis.key` | `redis-url` | Secret key for the Redis connection address. |
 | `caCertificates.existingSecret` | Empty | Secret containing a private CA certificate bundle. |
@@ -330,7 +421,7 @@ With another release name, replace `chorus` in those object names with the name 
 | `affinity` | `{}` | Chorus pod affinity rules. |
 | `extraEnv` | `[]` | Additional Chorus environment entries. Use distinct names outside the chart's reserved variables. |
 
-The chart requires a cluster policy that permits running as root. The default `/app/data` volume is cleared when the Chorus pod is replaced.
+The default `/app/data` volume is cleared when the Chorus pod is replaced.
 
 ## Chart tests
 
@@ -347,11 +438,25 @@ also be run from the Actions tab. Other workflows can call it.
   replacement. It also turns on Redis for that installation, switches it to an
   external database and back, and checks that the original data is still there.
 - **external** checks PostgreSQL and Redis over TLS with a private CA, health,
-  sign-in, and live updates across two Chorus Pods.
+  sign-in, and live updates across two Chorus Pods. It also checks that the
+  migration step and the running app refuse a database certificate for another
+  server name.
+- **root-volumes** uses volumes that belong to root, like a new cloud disk. The
+  normal storage of kind lets everybody write, so a missing storage group is
+  never noticed there. It checks a new install with own user numbers, the
+  switch from root to non-root, back and to non-root again, and the same switch
+  with the Debian `postgres` image. It creates folders on the kind node with
+  `docker exec`, so it runs on kind only. It stops itself after 30 minutes.
 - **scale** goes from one copy to two and back. It checks shared sign-in and
   live updates, also after a Redis outage, health calls during an upgrade from
   the previous Chorus version, and that the daily digest arrives once. It stops
   itself after 30 minutes.
+
+**install**, **scale** and **external** run in a namespace that enforces the
+"restricted" level of Kubernetes from the start. **upgrade** turns it on after
+the old chart is installed. A Pod that becomes ready there meets the level.
+The tests also read every process of every container: none may be user 0 or
+have extra rights, and only the data and the temporary folders may be writable.
 
 One more test runs only by hand, because it needs a Chorus image with recurring
 tasks. **recurring** starts two copies and two schedules that run every minute.
@@ -365,7 +470,7 @@ HELM=helm4 deploy/helm/test/cluster.sh recurring --image chorus-local:test
 ```
 
 From a fresh clone checked out on the branch you want to test, install Bash,
-Helm 3.22.2 and 4.3.3, kubeconform 0.7.0, jq, Python 3.9 or later with PyYAML 6.0.3, Node.js 22, OpenSSL, and kubectl.
+Helm 3.22.2 and 4.3.3, kubeconform 0.7.0, jq, Python 3.9 or later with PyYAML 6.0.3, Node.js 22, OpenSSL, kubectl, and Docker.
 Make both Helm binaries available to the commands below and start a disposable
 kind cluster (GitHub uses kind 0.33.0 with Kubernetes 1.37.0). Point
 `KUBECONFIG` at that cluster. Each live test creates and removes its own
@@ -377,6 +482,7 @@ HELM=helm4 deploy/helm/test/static.sh
 HELM=helm4 deploy/helm/test/cluster.sh install
 HELM=helm4 deploy/helm/test/cluster.sh external
 HELM=helm4 deploy/helm/test/cluster.sh scale
+HELM=helm4 deploy/helm/test/cluster.sh root-volumes
 
 baseline=$(mktemp -d)
 git fetch origin HEAD
