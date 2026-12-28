@@ -470,6 +470,8 @@ class ClusterTest:
                                     "seccompProfile": {"type": "RuntimeDefault"}},
                 "containers": [{
                     "name": "chorus", "image": image, "command": ["node", "server.js"], "env": env,
+                    # Ready means that the app listens. A request before that ends the port forward for good.
+                    "readinessProbe": {"tcpSocket": {"port": 8637}, "periodSeconds": 2},
                     "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}},
                     "volumeMounts": [{"name": "trusted-ca", "mountPath": "/etc/chorus-ca", "readOnly": True}],
                 }],
