@@ -184,6 +184,7 @@ class RootVolumesTest:
         self.root_file(switch, 2, "switch: Chorus runs as root again and writes a second file that only root can read")
 
         self.step("7. To non-root once more")
+        switch.restrict()
         self.apply(switch, "upgrade", "switch: turn the protection on again")
         self.ready("ready without root again", switch)
         self.require_api(switch.verify_state("switch, without root again", *states[switch]))

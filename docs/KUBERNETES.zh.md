@@ -582,6 +582,11 @@ kubectl -n "$RESTORE_NAMESPACE" exec -i statefulset/chorus-postgresql -- pg_rest
 此 Pod 使用 Chorus 的用户和用户组运行，默认均为 1000。如果更改过 `nonRoot.user` 或
 `nonRoot.group`，这里也要使用相同的编号。
 
+如果命令报告 `Permission denied`，说明 PVC 中有 root 写入的文件，而存储忽略了用户组。
+0.3.0 之前的 Chart 版本可能出现这种情况。此时请以 root 运行此 Pod：删除
+`runAsNonRoot: true`，并把 `runAsUser`、`runAsGroup` 和 `fsGroup` 设为 0。
+强制执行 "restricted" 的命名空间会拒绝这样的 Pod。
+
 ```sh
 kubectl -n "$RESTORE_NAMESPACE" create -f - <<'YAML'
 apiVersion: v1

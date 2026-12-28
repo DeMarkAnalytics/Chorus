@@ -651,6 +651,12 @@ from the first start. The command clears that claim before unpacking the
 backup. The Pod runs with the user and group of Chorus, 1000 by default. If you
 changed `nonRoot.user` or `nonRoot.group`, use your numbers here too.
 
+If the command reports `Permission denied`, the claim holds files that root
+wrote, and the storage ignores the group. This can happen with a chart version
+before 0.3.0. Then run this Pod as root: remove `runAsNonRoot: true`, and set
+`runAsUser`, `runAsGroup` and `fsGroup` to 0. A namespace that enforces
+"restricted" refuses such a Pod.
+
 ```sh
 kubectl -n "$RESTORE_NAMESPACE" create -f - <<'YAML'
 apiVersion: v1

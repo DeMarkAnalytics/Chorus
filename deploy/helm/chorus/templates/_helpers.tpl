@@ -149,7 +149,8 @@ Pass "value", its "name" for messages, and for PostgreSQL the "image" that `auto
 {{- else if $text -}}
   {{- /* int64, because Helm reads a number from a file as a decimal number and would print 1.00066e+09. */ -}}
   {{- $number := int64 .value -}}
-  {{- if or (and (kindIs "string" .value) (not (regexMatch "^[0-9]+$" .value)))
+  {{- /* No leading zero: int64 would read the text 0100 as the octal number 64. */ -}}
+  {{- if or (and (kindIs "string" .value) (not (regexMatch "^(0|[1-9][0-9]*)$" .value)))
             (and (not (kindIs "string" .value)) (or (lt $number 0) (ne (float64 $number) (float64 .value)))) -}}
     {{- fail (printf "%s must be a whole number, or empty to let the cluster assign it." .name) -}}
   {{- end -}}
