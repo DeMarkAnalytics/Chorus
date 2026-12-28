@@ -794,6 +794,27 @@ describe("a press that is not the scene's", () => {
     expect(onAgentsSelect.mock.calls).toEqual([[["a"]]]);
   });
 
+  it("selects the agent that a mouse press on the empty space above the room is released over, where the scene cannot move", () => {
+    const onAgentsSelect = vi.fn();
+    mount({ onAgentsSelect });
+    const whole = viewFor(null, box);
+    // A low room centred in its box: the canvas begins 130 px below the box's top edge.
+    const top = 130;
+    vi.spyOn(canvas(), "getBoundingClientRect").mockReturnValue({ left: 0, top, x: 0, y: top, width: whole.width, height: whole.height, right: whole.width, bottom: top + whole.height, toJSON: () => ({}) });
+    const at = onAgent(whole);
+    // Nothing can move, so no drag starts and the place of the release decides, as for a press on the room. The
+    // browser sends that click to the box, the nearest element that holds both places.
+    mouse("pointerDown", sceneBox(), 450, 40);
+    mouse("pointerUp", canvas(), at.x, at.y + top);
+    fireEvent.click(sceneBox(), { clientX: at.x, clientY: at.y + top });
+    expect(onAgentsSelect.mock.calls).toEqual([[["a"]]]);
+    // Released on the empty space, it selects nobody.
+    mouse("pointerDown", sceneBox(), 450, 40);
+    mouse("pointerUp", sceneBox(), 460, 60);
+    fireEvent.click(sceneBox(), { clientX: 460, clientY: 60 });
+    expect(onAgentsSelect).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves a finger's tap on the scene alone while the mouse is pressed on a button", () => {
     const onAgentsSelect = vi.fn();
     mount({ onAgentsSelect });

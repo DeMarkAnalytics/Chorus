@@ -1,5 +1,5 @@
 // Zoom and position of the iso scene: a state on top of the camera that fits the whole scene, and the pure functions
-// every kind of input calls (wheel, dragging, buttons, keys, and touch later). All positions are CSS px measured from
+// every kind of input calls (wheel, dragging, buttons, keys and touch). All positions are CSS px measured from
 // the top left of the scene box, which is taller than the canvas while the whole scene shows.
 
 import type { ScreenRect } from "@/lib/iso/hit";
