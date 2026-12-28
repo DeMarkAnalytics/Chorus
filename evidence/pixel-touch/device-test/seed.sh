@@ -1,7 +1,12 @@
--- 20 invented agents for the device test of the Pixel View (task 840c4a4e). For a throwaway database only: it removes
--- every agent and agent session first. Sign in once before running it: the first sign-in creates the user it uses.
--- Run it again whenever all agents sit in the lounge or have gone from the view: a reported activity counts for
--- 15 minutes, and a session without news for an hour counts as inactive.
+#!/bin/sh
+# 20 invented agents for the device test of the Pixel View (task 840c4a4e). For the throwaway database of that test only:
+# it removes every agent and agent session first. Sign in once before running it: the first sign-in creates the user it uses.
+#   curl -fsSL <address of this file> | docker exec -i chorus-touch-test-db sh
+# A reported activity counts for 15 minutes and a session without news for an hour counts as inactive, so the script
+# also leaves a small loop in the container that renews the times every 5 minutes, for 3 hours. Run it again for a new start.
+set -e
+if [ -f /tmp/keep-agents.pid ]; then kill "$(cat /tmp/keep-agents.pid)" 2>/dev/null || true; fi
+psql -U postgres -q -v ON_ERROR_STOP=1 <<'SQL'
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM "User") THEN
     RAISE EXCEPTION 'No user yet: sign in once in the browser, then run this again.';
@@ -23,3 +28,14 @@ a AS (INSERT INTO "Agent"(uuid, "companyUuid", name, roles, "ownerUuid", "lastAc
 INSERT INTO "AgentSession"(uuid, "companyUuid", "agentUuid", name, status, "lastActiveAt", "reportedActivity", "reportedWaitingOn", "reportedActivityReason", "reportedActivityAt", "updatedAt")
 SELECT gen_random_uuid(), a."companyUuid", a.uuid, 'main', 'active', now(), n.act, n.won, n.reason, now(), now() FROM a JOIN n USING (name);
 SELECT count(*) AS agents_in_the_view FROM "AgentSession" WHERE status = 'active';
+SQL
+(
+  i=0
+  while [ "$i" -lt 36 ]; do
+    sleep 300
+    psql -U postgres -q -c 'UPDATE "AgentSession" SET "lastActiveAt" = now(), "reportedActivityAt" = now(), "updatedAt" = now() WHERE status = $$active$$' || true
+    i=$((i + 1))
+  done
+) </dev/null >/dev/null 2>&1 &
+echo $! > /tmp/keep-agents.pid
+echo "Done. The agents keep their places for 3 hours; run this again for a new start."

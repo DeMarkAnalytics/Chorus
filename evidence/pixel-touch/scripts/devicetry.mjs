@@ -1,0 +1,36 @@
+// Tries the steps of the device test as a phone would: WebKit with an iPhone profile, plain http to an address that is
+// not localhost, sign-in through the form, then the Pixel View. usage: node devicetry.mjs <base url> <email> <password file>
+import { webkit, devices } from "/home/dev/worktrees/pixel-touch/node_modules/.pnpm/playwright@1.66.0/node_modules/playwright/index.mjs";
+import { readFileSync } from "node:fs";
+const [, , base, email, pwFile] = process.argv;
+const password = readFileSync(pwFile, "utf8").trim();
+const browser = await webkit.launch();
+const ctx = await browser.newContext({ ...devices["iPhone 14"] });
+const page = await ctx.newPage();
+const say = (name, ok, detail = "") => console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`);
+await page.goto(`${base}/login`, { waitUntil: "networkidle" });
+await page.locator("#email").fill(email);
+await page.locator('button[type="submit"]').click();
+await page.locator("#password").fill(password);
+await page.locator('button[type="submit"]').click();
+await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 20000 }).catch(() => {});
+say("the sign-in form leads away from the sign-in page", !new URL(page.url()).pathname.startsWith("/login"), page.url());
+const cookies = await ctx.cookies();
+const session = cookies.find((c) => /session/.test(c.name));
+say("the session cookie is not marked Secure, so a phone sends it over http", Boolean(session) && session.secure === false, session ? `${session.name} secure=${session.secure}` : "no cookie");
+const api = await page.evaluate(() => fetch("/api/projects").then((r) => r.status));
+say("a signed-in request is accepted", api === 200, String(api));
+await page.goto(`${base}/projects`, { waitUntil: "networkidle" });
+const pill = page.locator('button[aria-label*="open details"]').first();
+say("the Online agents button is there", await pill.isVisible().catch(() => false), (await pill.textContent().catch(() => "")) ?? "");
+await pill.tap();
+await page.locator('[data-pixel-open], button:has-text("pixel workspace")').first().tap();
+const canvas = page.locator('[data-slot="dialog-content"] [data-testid="pixel-canvas"]');
+await canvas.waitFor({ timeout: 20000 });
+await page.waitForTimeout(3000);
+const buttons = await page.evaluate(() => [...document.querySelectorAll('[data-testid="pixel-zoom-buttons"] button')].map((b) => { const r = b.getBoundingClientRect(); return [b.getAttribute("aria-label"), Math.round(r.width), Math.round(r.height)]; }));
+say("the Pixel View opens with three zoom buttons of 44 px", buttons.length === 3 && buttons.every((b) => b[1] === 44 && b[2] === 44), JSON.stringify(buttons));
+const count = await page.locator('[data-slot="dialog-content"] [data-slot="pixel-scene"] span').first().textContent().catch(() => "");
+say("the scene says how many agents it shows", /\d/.test(count ?? ""), count ?? "");
+await page.screenshot({ path: "out/devicetry.png" });
+await browser.close();
