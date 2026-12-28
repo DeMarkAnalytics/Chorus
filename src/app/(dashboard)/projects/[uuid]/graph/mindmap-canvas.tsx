@@ -624,9 +624,9 @@ export function MindMapCanvas({
     const el = containerRef.current;
     if (!el) return;
     const apply = (w: number, h: number) => {
-      if (w <= 0 || h <= 0) return;
       const width = Math.floor(w);
       const height = Math.floor(h);
+      if (width < 1 || height < 1) return;
       setDims((previous) => previous?.width === width && previous.height === height
         ? previous
         : { width, height });
@@ -637,7 +637,7 @@ export function MindMapCanvas({
       if (r) apply(r.width, r.height);
     });
     ro.observe(el);
-    apply(el.clientWidth || DEFAULT_DIMS.width, el.clientHeight || DEFAULT_DIMS.height);
+    apply(el.clientWidth, el.clientHeight);
     return () => ro.disconnect();
   }, []);
 

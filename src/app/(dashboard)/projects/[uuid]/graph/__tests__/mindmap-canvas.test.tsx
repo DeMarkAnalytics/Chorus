@@ -115,6 +115,8 @@ beforeEach(() => {
   paintedDashes.length = 0;
   presenceEntries.clear();
   vi.restoreAllMocks();
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
   agentPresence.value = null;
 
   // ResizeObserver shim.

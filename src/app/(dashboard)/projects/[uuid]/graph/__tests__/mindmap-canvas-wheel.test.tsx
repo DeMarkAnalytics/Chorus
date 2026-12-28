@@ -296,3 +296,23 @@ it("does not zoom in when Zoom out is used after the visible layout shrinks", ()
   });
   expect(setTransformScales.at(-1)!).toBeCloseTo(fitScale);
 });
+
+it("uses the first nonzero viewport measurement to fit the graph", () => {
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(0);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(0);
+  let reportSize: (width: number, height: number) => void = () => {};
+  class DeferredResizeObserver extends StubResizeObserver {
+    constructor(callback: ResizeObserverCallback) {
+      super();
+      reportSize = (width, height) => {
+        callback([{ contentRect: { width, height } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      };
+    }
+  }
+  window.ResizeObserver = DeferredResizeObserver as unknown as typeof ResizeObserver;
+  render(<MindMapCanvas nodes={buildNodes()} links={[]} selectedId={null} onNodeClick={vi.fn()} />);
+  act(() => { vi.advanceTimersByTime(50); });
+  act(() => { reportSize(300, 200); });
+  act(() => { vi.advanceTimersByTime(50); });
+  expect(setTransformScales.at(-1)).toBeCloseTo(1);
+});
