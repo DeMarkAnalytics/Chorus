@@ -795,23 +795,38 @@ describe("a press that is not the scene's", () => {
   });
 
   it("selects the agent that a mouse press on the empty space above the room is released over, where the scene cannot move", () => {
+    // A window of phone size: the room is much lower than the box, with empty space above and below it.
+    size = PHONE;
+    const tall = boxOf(0, 0, PHONE);
     const onAgentsSelect = vi.fn();
-    mount({ onAgentsSelect });
-    const whole = viewFor(null, box);
-    // A low room centred in its box: the canvas begins 130 px below the box's top edge.
-    const top = 130;
+    const view = mount({ onAgentsSelect });
+    const whole = viewFor(null, tall);
+    const top = viewTop(whole, tall);
+    expect(top).toBeGreaterThan(100);
+    expect(limits(null, tall)).toMatchObject({ whole: true, canPanX: false, canPanY: false });
     vi.spyOn(canvas(), "getBoundingClientRect").mockReturnValue({ left: 0, top, x: 0, y: top, width: whole.width, height: whole.height, right: whole.width, bottom: top + whole.height, toJSON: () => ({}) });
     const at = onAgent(whole);
-    // Nothing can move, so no drag starts and the place of the release decides, as for a press on the room. The
-    // browser sends that click to the box, the nearest element that holds both places.
-    mouse("pointerDown", sceneBox(), 450, 40);
-    mouse("pointerUp", canvas(), at.x, at.y + top);
-    fireEvent.click(sceneBox(), { clientX: at.x, clientY: at.y + top });
+    // A press on the box itself, above the canvas, that moves far more than the 4 px of a drag before it is released.
+    // The browser sends its click to the box, the nearest element that holds both places.
+    const press = (x: number, y: number, on: Element) => {
+      mouse("pointerDown", sceneBox(), 178, 40);
+      for (const part of [0.5, 1]) {
+        fireEvent.pointerMove(sceneBox(), { pointerId: 9, pointerType: "mouse", button: -1, buttons: 1, clientX: 178 + (x - 178) * part, clientY: 40 + (y - 40) * part });
+      }
+      mouse("pointerUp", on, x, y);
+      fireEvent.click(sceneBox(), { clientX: x, clientY: y });
+    };
+    // Nothing can move, so no drag starts and the place of the release decides, as for a press on the room.
+    press(at.x, at.y + top, canvas());
     expect(onAgentsSelect.mock.calls).toEqual([[["a"]]]);
+    expect(lastView().camera).toEqual(whole.camera);
     // Released on the empty space, it selects nobody.
-    mouse("pointerDown", sceneBox(), 450, 40);
-    mouse("pointerUp", sceneBox(), 460, 60);
-    fireEvent.click(sceneBox(), { clientX: 460, clientY: 60 });
+    press(188, 70, sceneBox());
+    expect(onAgentsSelect).toHaveBeenCalledTimes(1);
+    // A panel along the bottom gives the whole scene room to move: the same press is a drag now, and selects nobody.
+    view.update({ onAgentsSelect, covered: { right: 0, bottom: 330 } });
+    expect(limits(null, boxOf(0, 330, PHONE))).toMatchObject({ whole: true, canPanY: true });
+    press(at.x, at.y + top, canvas());
     expect(onAgentsSelect).toHaveBeenCalledTimes(1);
   });
 
@@ -996,6 +1011,8 @@ describe("the buttons under a finger", () => {
     const column = () => screen.getByTestId("pixel-zoom-buttons");
     expect(column().style.bottom).toBe("8px");
     expect(column().className.split(/\s+/)).toEqual(expect.arrayContaining(["left-2", "gap-1.5"]));
+    // The scene box sets the cursor of the scene. The gaps between the buttons are not the scene: they keep the arrow.
+    expect(column().className.split(/\s+/)).toContain("cursor-default");
     view.update({ largeButtons: true, covered: { right: 0, bottom: 180 } });
     expect(column().style.bottom).toBe("188px");
     view.update({ largeButtons: true, covered: { right: 0, bottom: 231.5 } });

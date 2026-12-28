@@ -107,7 +107,8 @@ function ZoomButton({ icon: Icon, label, keyName, shortcut, enabled, large, onPr
 export function SceneZoomButtons({ labels, limits, large = false, coveredBottom = 0, onZoomIn, onZoomOut, onWholeScene }: SceneZoomButtonsProps) {
   return (
     <TooltipProvider>
-      <div className="absolute left-2 flex flex-col gap-1.5" style={{ bottom: EDGE_PX + Math.max(0, coveredBottom) }} data-testid="pixel-zoom-buttons">
+      {/* The scene box sets the cursor of the scene, and its children inherit it: the gaps between the buttons keep the arrow. */}
+      <div className="absolute left-2 flex cursor-default flex-col gap-1.5" style={{ bottom: EDGE_PX + Math.max(0, coveredBottom) }} data-testid="pixel-zoom-buttons">
         <ZoomButton icon={Plus} label={labels.zoomIn} keyName="+" shortcut="+" enabled={limits.canZoomIn} large={large} onPress={onZoomIn} />
         <ZoomButton icon={Minus} label={labels.zoomOut} keyName="−" shortcut="-" enabled={limits.canZoomOut} large={large} onPress={onZoomOut} />
         <ZoomButton icon={Fullscreen} label={labels.wholeScene} keyName="0" shortcut="0" enabled={!limits.whole} large={large} onPress={onWholeScene} />
