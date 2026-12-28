@@ -31,8 +31,11 @@ export function TaskStatusProgress({ taskUuid, currentStatus }: TaskStatusProgre
 
   const handleStatusChange = (newStatus: string) => {
     startTransition(async () => {
-      const result = await updateTaskStatusAction(taskUuid, newStatus);
+      const result = await updateTaskStatusAction(taskUuid, newStatus, currentStatus);
       if (result.success) {
+        router.refresh();
+      } else if (result.reason === "statusChanged") {
+        toast.error(t("tasks.statusChanged"));
         router.refresh();
       } else {
         toast.error("openRoundNumber" in result && result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber }) : result.error);

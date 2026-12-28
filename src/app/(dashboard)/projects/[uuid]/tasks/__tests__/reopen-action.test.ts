@@ -2,7 +2,7 @@
 import { ApiError } from "@/lib/api-handler";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ update: vi.fn(), createActivity: vi.fn(), status: "done",
+const mocks = vi.hoisted(() => ({ update: vi.fn(), force: vi.fn(), createActivity: vi.fn(), status: "done",
   taskUuid: "11111111-1111-4111-8111-111111111111", projectUuid: "22222222-2222-4222-8222-222222222222" }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -18,10 +18,12 @@ vi.mock("@/services/task.service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/task.service")>()),
   getTaskByUuid: vi.fn(async () => ({ uuid: mocks.taskUuid, projectUuid: mocks.projectUuid, status: mocks.status })),
   updateTask: mocks.update,
+  forceUpdateTask: mocks.force,
 }));
 
 import { DESIGN_TASK_STAYS_FINISHED_MESSAGE, DESIGN_TASK_UNAPPROVED_MESSAGE } from "@/services/task.service";
-import { moveTaskToColumnAction } from "../actions";
+import { forceMoveTaskToColumnAction, moveTaskToColumnAction } from "../actions";
+import { updateTaskStatusAction, verifyTaskAction } from "../[taskUuid]/actions";
 
 const actor = { actorType: "user", actorUuid: "u", auth: { type: "user", companyUuid: "c", actorUuid: "u" } };
 
@@ -32,8 +34,8 @@ describe("moving a finished task to To Do", () => {
     mocks.update.mockResolvedValue({});
   });
 
-  it.each([["drag", undefined], ["Reopen", "done"]])("%s opens the task and leaves the activity to updateTask", async (_label, expected) => {
-    expect(await moveTaskToColumnAction(mocks.taskUuid, "todo", mocks.projectUuid, expected)).toEqual({ success: true });
+  it("opens a task shown as Done and leaves the activity to updateTask", async () => {
+    expect(await moveTaskToColumnAction(mocks.taskUuid, "todo", mocks.projectUuid, "done")).toEqual({ success: true });
     expect(mocks.update).toHaveBeenCalledExactlyOnceWith(mocks.taskUuid, { status: "open" }, actor, "done", { moveToTodo: true });
     expect(mocks.createActivity).not.toHaveBeenCalled();
   });
@@ -62,5 +64,43 @@ describe("moving a finished task to To Do", () => {
     mocks.status = status;
     expect(await moveTaskToColumnAction(mocks.taskUuid, "todo", mocks.projectUuid, "done")).toMatchObject({ success: false, reason: "statusChanged" });
     expect(mocks.update).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("status changes from a stale board or panel", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.status = "done";
+  });
+
+  it.each(["todo", "in_progress", "to_verify", "done"])("refuses to move a finished task shown as in progress to %s", async (column) => {
+    const result = await moveTaskToColumnAction(mocks.taskUuid, column, mocks.projectUuid, "in_progress");
+    expect(result).toMatchObject({ success: false, reason: "statusChanged" });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Start Work", () => updateTaskStatusAction(mocks.taskUuid, "in_progress", "assigned")],
+    ["Submit", () => updateTaskStatusAction(mocks.taskUuid, "to_verify", "in_progress")],
+    ["Verify", () => verifyTaskAction(mocks.taskUuid, "to_verify")],
+    ["Start Anyway", () => forceMoveTaskToColumnAction(mocks.taskUuid, "in_progress", "assigned")],
+  ] as const)("refuses %s on a task that has since finished", async (_label, run) => {
+    expect(await run()).toMatchObject({ success: false, reason: "statusChanged" });
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.force).not.toHaveBeenCalled();
+    expect(mocks.createActivity).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["panel", () => updateTaskStatusAction(mocks.taskUuid, "in_progress", "assigned"), mocks.update],
+    ["force", () => forceMoveTaskToColumnAction(mocks.taskUuid, "in_progress", "assigned"), mocks.force],
+  ] as const)("reports a status change between read and write (%s)", async (_label, run, write) => {
+    mocks.status = "assigned";
+    write.mockRejectedValueOnce(new ApiError("CONFLICT", "Task status changed", 409));
+
+    expect(await run()).toMatchObject({ success: false, reason: "statusChanged" });
+    expect(write).toHaveBeenCalledExactlyOnceWith(mocks.taskUuid, { status: "in_progress" }, actor, "assigned");
+    expect(mocks.createActivity).not.toHaveBeenCalled();
   });
 });

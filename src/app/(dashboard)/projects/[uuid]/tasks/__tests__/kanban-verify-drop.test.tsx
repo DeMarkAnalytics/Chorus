@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   move: vi.fn(),
   verify: vi.fn(),
   notice: vi.fn(),
+  reviewStatus: vi.fn(),
   fetchBoard: vi.fn(),
   toast: vi.fn(),
   start: null as null | ((s: DragStart) => void),
@@ -38,6 +39,7 @@ vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: () =
 vi.mock("@/components/ui/presence-indicator", () => ({ PresenceIndicator: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("@/contexts/project-access-context", () => ({ useCanEditProject: () => true }));
 vi.mock("@/app/(dashboard)/projects/review-notice", () => ({ loadReviewNotice: mocks.notice }));
+vi.mock("@/app/(dashboard)/projects/review-status-actions", () => ({ getReviewStatusAction: mocks.reviewStatus }));
 vi.mock("@/app/(dashboard)/pending/actions", () => ({ getTaskAcceptanceScopeAction: vi.fn() }));
 vi.mock("../actions", () => ({ moveTaskToColumnAction: mocks.move, forceMoveTaskToColumnAction: vi.fn(), fetchBoardTasksAction: mocks.fetchBoard }));
 vi.mock("../[taskUuid]/actions", () => ({ verifyTaskAction: mocks.verify }));
@@ -102,10 +104,37 @@ describe("KanbanBoard — dropping a card on Done", () => {
 
     fireEvent.click(dialog.getByTestId("verify-task-confirm"));
     await waitFor(() => expect(cardIn("done")).toBe(true));
-    expect(mocks.verify).toHaveBeenCalledWith("t1");
+    expect(mocks.verify).toHaveBeenCalledWith("t1", "to_verify");
     expect(mocks.move).not.toHaveBeenCalled();
     expect(mocks.fetchBoard).toHaveBeenCalled();
     expect(screen.queryByTestId("verify-task-dialog")).toBeNull();
+  });
+
+  it("unlocks a dropped card and shows the review error and summary after the deadline", async () => {
+    const { loadReviewNotice, REVIEW_NOTICE_TIMEOUT_MS } =
+      await vi.importActual<typeof import("@/app/(dashboard)/projects/review-notice")>("@/app/(dashboard)/projects/review-notice");
+    mocks.notice.mockImplementation(loadReviewNotice);
+    mocks.reviewStatus.mockReturnValue(new Promise(() => {}));
+    vi.useFakeTimers();
+    try {
+      renderBoard();
+      let dropped!: Promise<void>;
+      await act(async () => { dropped = end("t1"); });
+      expect(screen.getByTestId("card").dataset.dragDisabled).toBe("true");
+      expect(screen.queryByTestId("verify-task-dialog")).toBeNull();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(REVIEW_NOTICE_TIMEOUT_MS);
+        await dropped;
+      });
+
+      expect(screen.getByTestId("card").dataset.dragDisabled).toBe("false");
+      const dialog = within(screen.getByTestId("verify-task-dialog"));
+      expect(dialog.getByText("Could not load the review status.")).toBeTruthy();
+      expect(dialog.getByText("1/1 acceptance criteria passed")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("leaves the card where it is on Cancel", async () => {
@@ -188,7 +217,7 @@ describe("KanbanBoard — dropping a card on Done", () => {
 
     fireEvent.click(screen.getByTestId("verify-task-confirm"));
     await waitFor(() => expect(dialog()).toContain("Second"));
-    expect(mocks.verify.mock.calls).toEqual([["t1"], ["t1"]]);
+    expect(mocks.verify.mock.calls).toEqual([["t1", "to_verify"], ["t1", "to_verify"]]);
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(screen.getByText(en.pending.dialog.cancel));
     await waitFor(() => expect(screen.queryByTestId("verify-task-dialog")).toBeNull());
@@ -222,7 +251,7 @@ describe("KanbanBoard — dropping a card on Done", () => {
     await pickUp();
     await hover("done");
     await drop("in_progress");
-    expect(mocks.move).toHaveBeenCalledWith("t1", "in_progress", "p", undefined);
+    expect(mocks.move).toHaveBeenCalledWith("t1", "in_progress", "p", "to_verify");
     expect(cardIn("in_progress")).toBe(true);
   });
 });
