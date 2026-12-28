@@ -239,6 +239,32 @@ describe.skipIf(!databaseUrl)("an idea move while something else happens", { tim
       expect(await places()).toEqual([undefined, undefined, undefined]);
     });
 
+    it.each(["new", "old"] as const)("the %s one, between the end of the move and its answer", async (which) => {
+      const gone = which === "new" ? target : source;
+      // The move has ended once its transaction is committed. The project is gone before the move does anything else.
+      let ended = false;
+      state.db = new Proxy(db, { get(client, key) {
+        const value = Reflect.get(client, key) as unknown;
+        if (key !== "$transaction" || ended) return typeof value === "function" ? value.bind(client) : value;
+        return async (...args: Parameters<PrismaClient["$transaction"]>) => {
+          const result = await client.$transaction(...args);
+          ended = true;
+          state.db = db;
+          expect(await remove(gone)()).toBe(true);
+          return result;
+        };
+      } });
+      expect(await move()()).toMatchObject({
+        uuid: ideaUuid, project: { uuid: target, name: "target" },
+        moved: { ideas: 1, proposals: 1, documents: 0, tasks: 1, activities: 0 },
+      });
+      expect(ended).toBe(true);
+      expect(await places()).toEqual(which === "new" ? [undefined, undefined, undefined] : [target, target, target]);
+      // The record of the move is in the new project and goes with it: no row names a project that no longer exists.
+      const records = await db.activity.findMany({ where: { companyUuid: w.companyUuid }, select: { projectUuid: true, action: true } });
+      expect(records).toEqual(which === "new" ? [] : [{ projectUuid: target, action: "moved" }]);
+    });
+
     it("the new one, before the move", async () => {
       const [deleted, moved] = await overlap(remove(target), { after: projectLock }, move());
       expect(deleted).toEqual(OK);

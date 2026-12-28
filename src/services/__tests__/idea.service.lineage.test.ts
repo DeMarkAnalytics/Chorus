@@ -14,6 +14,7 @@ const {
     idea: {
       create: vi.fn(),
       findFirst: vi.fn(),
+      findFirstOrThrow: vi.fn(),
       findUnique: vi.fn(),
       findMany: vi.fn(),
       groupBy: vi.fn(),
@@ -61,6 +62,8 @@ vi.mock("@/services/mention.service", () => ({
 }));
 vi.mock("@/services/activity.service", () => ({
   createActivity: mockCreateActivity,
+  // The record of a move is written inside its transaction.
+  createActivityInTx: vi.fn(async () => ({ activity: { uuid: "activity-moved" }, publish: vi.fn() })),
 }));
 // proposal.service is imported by idea.service for report aggregation in getIdea
 vi.mock("@/services/proposal.service", () => ({
@@ -664,9 +667,8 @@ describe("moveIdea lineage cascade", () => {
   it("moves the whole descendant subtree + detaches the root from a non-moving parent", async () => {
     // Root R has an outside parent P (not moving) and descendants C1, C2.
     const root = ideaRow({ uuid: "R", parentUuid: "P", project: { uuid: TARGET, name: "T" } });
-    mockPrisma.idea.findFirst
-      .mockResolvedValueOnce(root) // validate
-      .mockResolvedValueOnce(root); // post-move re-fetch
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(root); // validate
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(root); // the read for the answer, inside the transaction
     mockPrisma.project.findFirst.mockResolvedValue({ uuid: TARGET, name: "T" });
     // getDescendantUuids BFS: R -> [C1, C2]; then [] 
     mockPrisma.idea.findMany
@@ -702,7 +704,8 @@ describe("moveIdea lineage cascade", () => {
     // which has document DC1 and task TC1. Moving R must carry C1's proposal/
     // doc/task too — this is the load-bearing "descendants' own work cascades" AC.
     const root = ideaRow({ uuid: "R", parentUuid: null, project: { uuid: TARGET, name: "T" } });
-    mockPrisma.idea.findFirst.mockResolvedValueOnce(root).mockResolvedValueOnce(root);
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(root);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(root);
     mockPrisma.project.findFirst.mockResolvedValue({ uuid: TARGET, name: "T" });
     // getDescendantUuids BFS: R -> [C1]; then []
     mockPrisma.idea.findMany
@@ -750,7 +753,8 @@ describe("moveIdea lineage cascade", () => {
 
   it("does not detach when the moved root has no parent", async () => {
     const root = ideaRow({ uuid: "R", parentUuid: null, project: { uuid: TARGET, name: "T" } });
-    mockPrisma.idea.findFirst.mockResolvedValueOnce(root).mockResolvedValueOnce(root);
+    mockPrisma.idea.findFirst.mockResolvedValueOnce(root);
+    mockPrisma.idea.findFirstOrThrow.mockResolvedValueOnce(root);
     mockPrisma.project.findFirst.mockResolvedValue({ uuid: TARGET, name: "T" });
     mockPrisma.idea.findMany
       .mockResolvedValueOnce([]) // no descendants
