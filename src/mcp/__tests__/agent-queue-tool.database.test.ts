@@ -287,7 +287,7 @@ describe("chorus_get_my_queue", () => {
     expect(queue.nextUp[0]).toMatchObject({ ready: false, blockers: [{ uuid: rounds[0].uuid, kind: "questions" }] });
     expect(queue.waiting).toEqual([]);
     expect(queue.totals.waiting).toBe(0);
-    expect((await read({ ...restricted, projectUuids: [privateProject] })).waitingLeftOut).toBe(0);
+    expect((await read({ ...restricted, projectUuids: [privateProject] })).waitingLeftOut).toBe(1);
 
     const withDocumentRead = await read({ ...restricted, permissions: ["task:read", "document:read"] });
     expect(withDocumentRead.waiting).toMatchObject([{ uuid: rounds[1].uuid, kind: "questions" }]);
@@ -353,7 +353,9 @@ describe("chorus_get_my_queue", () => {
     const limited = await read({ ...worker, projectUuids: [openProject] });
     expect(limited.nextUp).toEqual(queue.nextUp.filter((entry) => entry.projectUuid === openProject));
     expect(limited.waiting).toEqual(queue.waiting.slice(0, 2));
-    expect(limited).toMatchObject({ totals: { waiting: 2 }, waitingLeftOut: 1 });
+    // The excluded task is outside the connection’s groups, so its agent-authored
+    // question and the document approval both count as waits outside the filter.
+    expect(limited).toMatchObject({ totals: { waiting: 2 }, waitingLeftOut: 2 });
 
     const reader = await newAgent("Outside PM", otherOwner, "pm_agent");
     const outside = await read(reader, { agentUuid: worker.actorUuid });

@@ -228,7 +228,7 @@ export async function getAgentQueue(
     visibleProjectsRead.then((visible) => getDependencyBlockers(viewer, shown.nextUp, visible)),
     visibleProjectsRead.then((visible) => getManualBlockers(companyUuid, shownTasks, visible)),
     visibleProjectsRead.then((visibleProjects) =>
-      getHumanGates(companyUuid, agent.uuid, all, { visibleProjects, visibleItemTypes, projectUuids }),
+      getHumanGates(companyUuid, agent.uuid, inScope, { visibleProjects, visibleItemTypes, projectUuids }),
     ),
     // A separate lookup is only needed when the visible gates cannot supply readiness.
     visibleProjectsRead.then((visible) => heldTaskUuids(companyUuid, uuidsOf(
