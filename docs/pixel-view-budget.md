@@ -325,4 +325,4 @@ Memory of the kept bitmaps at 4 bytes per pixel, counted as in the section above
 - **At rest at the zoom limit** the pieces take 18.0 MiB on the phone, 20.0 MiB on the tablet at ratio 2 and 45.0 MiB at ratio 3.
 - **An agent's area is as large on a phone as on a tablet at the same ratio,** because at the zoom limit an agent is drawn at the art's own size on both. The tablet's view held up to 8 agents in these runs, the phone's up to 5.
 
-See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/4bd4e9d0a3522506c14619c32d9167941ce06f3b/evidence/pixel-touch), which has the scripts (`fps.mjs`, `sharp.mjs`, `memdrag.mjs`, and `checks.mjs` and `webkit.mjs` for the checks of the gestures in the built app) and the raw results.
+See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/cd67a6e953a72f738d9cb324120a749da8d223db/evidence/pixel-touch), which has the scripts (`fps.mjs`, `sharp.mjs`, `memdrag.mjs`, and `checks.mjs` and `webkit.mjs` for the checks of the gestures in the built app) and the raw results.
