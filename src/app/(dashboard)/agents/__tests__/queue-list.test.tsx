@@ -87,7 +87,7 @@ describe("QueueList", () => {
   });
 
   it("marks a Next up task by `ready` alone, and marks nothing in the other groups", () => {
-    const blockers: QueueBlocker[] = [{ kind: "dependency", task: { hidden: true } }];
+    const blockers: QueueBlocker[] = [{ kind: "dependency", task: { hidden: true } }, { kind: "manual_block" }];
     mount(queueOf({
       now: [active("a", { blockers })],
       inProgress: [idle("b", [], { blockers })],

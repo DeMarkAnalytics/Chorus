@@ -16,6 +16,8 @@ export interface BlockingTask {
   projectUuid: string;
   title: string;
   state: BlockerState;
+  /** Set when the task has the blocked flag. `state` looks at dependencies only. */
+  blocked?: true;
   /** Null when nobody has the task. */
   assignee: { type: string; uuid: string; name: string; avatarSeed?: string | null } | null;
 }
@@ -48,10 +50,8 @@ export function blockerState(graph: DependencyGraph, taskUuid: string): BlockerS
 }
 
 /**
- * The tasks to clear before a waiting task can move: on each path along its dependencies, the first task
- * that is not waiting itself. Depth first, in the order of the dependencies, each task once, and one hidden
- * link when any path ends at a hidden task. Empty for a task that is not waiting, and for a loop with no
- * way out.
+ * The tasks to clear before a waiting task can move: depth first, the first task on each path that is not
+ * waiting itself, each once, and one hidden link for all hidden ends. Empty for a loop with no way out.
  */
 export function tasksToClearFirst(graph: DependencyGraph, taskUuid: string): GraphLink[] {
   if (blockerState(graph, taskUuid) !== "waiting") return [];
@@ -81,6 +81,7 @@ const STORED_TASK_SELECT = {
   status: true,
   assigneeType: true,
   assigneeUuid: true,
+  blockedAt: true,
 } satisfies Prisma.TaskSelect;
 
 type StoredTask = Prisma.TaskGetPayload<{ select: typeof STORED_TASK_SELECT }>;
@@ -96,10 +97,8 @@ const unfinishedDependenciesOf = (companyUuid: string, taskUuids: string[]) => (
 }) satisfies Prisma.TaskDependencyWhereInput;
 
 /**
- * Loads the unfinished dependencies below `taskUuids`, one query per level. Only tasks that the viewer can
- * see and that haven't started are followed: a hidden task ends the chain, and a task in progress or in
- * review can already move. A task of another company is hidden too. Chorus refuses such a dependency, so
- * only damaged data has one. The set of tasks that were read keeps a loop finite.
+ * Loads the unfinished dependencies below `taskUuids`, one query per level. A chain ends at a task that has
+ * started or that the viewer can't see. A task of another company, which only damaged data has, is hidden too.
  */
 async function loadGraph(companyUuid: string, taskUuids: string[], visibleProjects: ReadonlySet<string>) {
   const tasks = new Map<string, StoredTask>();
@@ -132,9 +131,8 @@ async function loadGraph(companyUuid: string, taskUuids: string[], visibleProjec
 }
 
 /**
- * The unfinished dependencies of each task, as `viewer` may see them. A task without any is not in the map.
- * `visibleProjects` holds the projects whose tasks the viewer can see. A task outside them gets one hidden
- * blocker at most, and nothing about the tasks it waits for.
+ * The unfinished dependencies of each task as `viewer` may see them. A task without any is not in the map.
+ * A task outside `visibleProjects` gets one hidden blocker at most, and nothing about the tasks it waits for.
  */
 export async function getDependencyBlockers(
   viewer: AuthContext,
@@ -182,6 +180,7 @@ export async function getDependencyBlockers(
       projectUuid: task.projectUuid,
       title: task.title,
       state: blockerState(graph, task.uuid),
+      ...(task.blockedAt && { blocked: true as const }),
       assignee: owner ? assigneeForViewer(owner, instances) : null,
     };
   };

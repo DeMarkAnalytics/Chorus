@@ -718,7 +718,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
     "chorus_get_my_queue",
     collectionToolConfig({
       description:
-        "Get your work queue: the tasks you work on now, those in progress but not active, and what comes next, in the intended order. A `nextUp` task that is not `ready` names the unfinished tasks it waits for in `blockers`. When a long group is cut, `totals` still has the full counts.",
+        "Get your work queue: the tasks you work on now, those in progress but not active, and what comes next, in the intended order. A `nextUp` task that is not `ready` says what it waits for in `blockers`. If `blockers` is empty, you may not change tasks in its project. When a long group is cut, `totals` still has the full counts.",
       inputSchema: z.object({
         agentUuid: z.string().uuid().optional()
           .describe("Another agent's UUID; only agents with the PM or admin preset may name one. Omit for your own queue."),
