@@ -39,7 +39,7 @@ import { usePanelUrl } from "@/hooks/use-panel-url";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { isImeComposing } from "@/lib/ime";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
-import { buildResourceGraphChains } from "@/lib/resource-graph-chains";
+import { buildResourceGraphChains, type ResourceGraphChains } from "@/lib/resource-graph-chains";
 import { computeVisibleSet } from "@/lib/resource-graph-visible-set";
 import {
   computeSearchMatches,
@@ -100,6 +100,7 @@ interface ResourceGraphProps {
 }
 
 type VisibleTypes = Record<NodeType, boolean>;
+type ClosedHubs = { ideas: Set<string>; proposals: Set<string> };
 
 const ALL_VISIBLE: VisibleTypes = {
   idea: true,
@@ -196,12 +197,12 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   const [selectedDoc, setSelectedDoc] = useState<DocumentForPanel | null>(null);
   const [selectedDocUuid, setSelectedDocUuid] = useState<string | null>(null);
 
-  const [closed, setClosed] = useState(() => ({
+  const [closed, setClosed] = useState<ClosedHubs>(() => ({
     ideas: new Set<string>(),
     proposals: new Set<string>(),
   }));
   const [fitRequest, setFitRequest] = useState(0);
-  const [clickedNode, setClickedNode] = useState<{ id: string; panelUuid?: string; panelTab?: string } | null>(null);
+  const [clickedNode, setClickedNode] = useState<{ id: string; panelUuid?: string } | null>(null);
   const [chainRootId, setChainRootId] = useState<string | null>(null);
   const [actionSource, setActionSource] = useState<"selection" | "search">("selection");
   const chainBarRef = useRef<HTMLDivElement>(null);
@@ -383,21 +384,31 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   const activeChainId = chainRoot?.uuid;
   const chains = useMemo(() => {
     if (!graph || !fullChains || !activeChainId) return fullChains;
-    return buildResourceGraphChains(graph, fullChains.chainOf(activeChainId));
+    return buildResourceGraphChains(graph, fullChains.chainOf(activeChainId), activeChainId);
   }, [activeChainId, fullChains, graph]);
 
   const leaveChain = useCallback(() => {
+    // Reveal matches outside the old scope before fitting the full layout.
+    if (fullChains && searchQuery.trim()) {
+      const matches = computeSearchMatches(
+        fullChains.nodes.filter(({ uuid, type }) =>
+          visible[type] && (!activeChainId || !chains?.byId.has(uuid))),
+        searchQuery,
+      );
+      if (matches?.size) setClosed((previous) => revealMatches(fullChains, matches, previous));
+    }
     setChainRootId(null);
     requestFit();
-  }, [requestFit]);
+  }, [activeChainId, chains, fullChains, requestFit, searchQuery, visible]);
 
   useEffect(() => {
     if (graph && chainRootId && !chainRoot) leaveChain();
   }, [chainRoot, chainRootId, graph, leaveChain]);
 
-  const anyClosed = !!chains?.nodes.some(({ uuid }) =>
-    closed.ideas.has(uuid) || closed.proposals.has(uuid),
-  );
+  const anyClosed = useMemo(() => {
+    if (!activeChainId) return closed.ideas.size > 0 || closed.proposals.size > 0;
+    return !!chains?.nodes.some(({ uuid }) => closed.ideas.has(uuid) || closed.proposals.has(uuid));
+  }, [activeChainId, chains, closed]);
 
   const toggleAll = useCallback(() => {
     if (!chains) return;
@@ -484,16 +495,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     if (lastSearchReveal.current?.query === query && lastSearchReveal.current.visible === visible) return;
     lastSearchReveal.current = { query, visible };
     if (!matchIds?.size) return;
-    setClosed((previous) => {
-      const { ideaUuids, proposalUuids } = expandAncestorsForMatches(
-        chains, matchIds, previous.ideas, previous.proposals,
-      );
-      if (!ideaUuids.size && !proposalUuids.size) return previous;
-      return {
-        ideas: new Set([...previous.ideas].filter((id) => !ideaUuids.has(id))),
-        proposals: new Set([...previous.proposals].filter((id) => !proposalUuids.has(id))),
-      };
-    });
+    setClosed((previous) => revealMatches(chains, matchIds, previous));
   }, [chains, matchIds, searchQuery, visible]);
 
   // Sticky expand on search-clear (Q3=a, D6). Search auto-expansion is add-only
@@ -521,12 +523,20 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     setCurrentMatchIndex(0);
   }, [searchQuery]);
 
-  // Debounce the latest current match. An explicit toolbar fit takes precedence.
+  // Keep the full graph's automatic centering when a result becomes current.
+  // In chain view, a changing result list leaves the camera where it is.
+  const searchCameraMatchId = chainRoot ? null : currentMatchId;
+  useEffect(() => {
+    if (activeChainId) setCenterNodeId((id) => id === currentMatchId ? id : null);
+  }, [activeChainId, currentMatchId]);
+
+  // Debounce query edits and type-filter changes so auto-expansion can settle.
+  // Explicit fits cancel pending moves.
   useEffect(() => {
     const explicitFit = lastSearchFit.current !== fitRequest;
     lastSearchFit.current = fitRequest;
     if (!isSearching || explicitFit) return;
-    setCenterNodeId((id) => id === currentMatchId ? id : null);
+    setCenterNodeId((id) => id === searchCameraMatchId ? id : null);
     const handle = setTimeout(() => {
       searchCenterTimer.current = null;
       const list = orderedMatchIdsRef.current;
@@ -544,7 +554,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
       clearTimeout(handle);
       searchCenterTimer.current = null;
     };
-  }, [searchQuery, isSearching, visible, currentMatchId, fitRequest]);
+  }, [searchQuery, isSearching, visible, searchCameraMatchId, fitRequest]);
 
   // Step the current-match cursor by ±1 with wrap-around, and signal the
   // renderers to bring the new current match into view. Reads latest via refs.
@@ -705,7 +715,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
             router.push(`/projects/${projectUuid}/proposals/${id}`);
             return;
           }
-          setClickedNode({ id, panelUuid: ideaUuid, panelTab: "proposal" });
+          setClickedNode({ id, panelUuid: ideaUuid });
           openPanel(ideaUuid, "proposal");
           return;
         }
@@ -733,12 +743,9 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // clicked card selected after closing the panel, but honor a new deep link.
   useEffect(() => {
     if (!urlPanelUuid) return;
-    setClickedNode((previous) =>
-      previous?.panelUuid === urlPanelUuid &&
-      (!previous.panelTab || previous.panelTab === urlPanelTab) ? previous : null,
-    );
+    setClickedNode((previous) => previous?.panelUuid === urlPanelUuid ? previous : null);
     setActionSource("selection");
-  }, [urlPanelUuid, urlPanelTab]);
+  }, [urlPanelUuid]);
 
   const clickedId = clickedNode?.id;
   const selectedNodeId = clickedId && fullChains?.byId.has(clickedId) ? clickedId : urlPanelUuid;
@@ -1124,6 +1131,21 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
 }
 
 // --- Helpers ---------------------------------------------------------------
+
+function revealMatches(
+  chains: ResourceGraphChains,
+  matches: ReadonlySet<string>,
+  closed: ClosedHubs,
+): ClosedHubs {
+  const { ideaUuids, proposalUuids } = expandAncestorsForMatches(
+    chains, matches, closed.ideas, closed.proposals,
+  );
+  if (!ideaUuids.size && !proposalUuids.size) return closed;
+  return {
+    ideas: new Set([...closed.ideas].filter((id) => !ideaUuids.has(id))),
+    proposals: new Set([...closed.proposals].filter((id) => !proposalUuids.has(id))),
+  };
+}
 
 function nodeTypeStyle(type: NodeType): CSSProperties {
   const { color, darkColor } = FILTER_SWATCH[type];

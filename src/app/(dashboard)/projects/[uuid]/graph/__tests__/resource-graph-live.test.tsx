@@ -55,6 +55,8 @@ function MockForceGraphCanvas({
   onBackgroundClick,
   selectedId,
   chainOf,
+  currentMatchId,
+  centerNodeId,
 }: {
   nodes: { id: string; type: string; status?: string; hasAffordance?: boolean }[];
   fitRequest: number;
@@ -62,6 +64,8 @@ function MockForceGraphCanvas({
   dimSelection?: boolean;
   onBackgroundClick?: () => void;
   chainOf?: (id: string) => Set<string>;
+  currentMatchId?: string | null;
+  centerNodeId?: string | null;
   links: unknown[];
   selectedId: string | null;
   onNodeClick: (id: string, type: string, onAffordance: boolean) => void;
@@ -71,6 +75,8 @@ function MockForceGraphCanvas({
       data-testid="force-canvas"
       data-node-count={nodes.length}
       data-fit-request={fitRequest}
+      data-current-match={currentMatchId ?? ""}
+      data-center-node={centerNodeId ?? ""}
       data-fit-above-bar={Boolean(fitBarRef)}
       data-dim-selection={dimSelection}
       data-selected-chain={selectedId ? [...(chainOf?.(selectedId) ?? [])].sort().join(",") : ""}
@@ -184,6 +190,7 @@ const PAYLOAD_AFTER = {
 
 beforeEach(() => {
   realtimeCallbacks.clear();
+  push.mockClear();
   vi.restoreAllMocks();
 
   // jsdom doesn't ship matchMedia — the component uses it for the wide-screen
@@ -457,7 +464,16 @@ describe("ResourceGraph — open by default and refit", () => {
     expect(canvas.getAttribute("data-selected-chain")).toBe("idea-1,idea-2,survey");
     expect(canvas.getAttribute("data-dim-selection")).toBe("true");
 
-    fireEvent.click(view.getByTestId("close-idea-panel"));
+    const previous = location.pathname + location.search;
+    try {
+      act(() => {
+        history.replaceState(null, "", "?panel=idea-1&tab=overview");
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+      fireEvent.click(view.getByTestId("close-idea-panel"));
+    } finally {
+      history.replaceState(null, "", previous);
+    }
     expect(canvas.getAttribute("data-selected-id")).toBe("survey");
     expect(canvas.getAttribute("data-selected-chain")).toBe("idea-1,idea-2,survey");
     expect(canvas.getAttribute("data-dim-selection")).toBe("false");
@@ -498,6 +514,23 @@ describe("ResourceGraph — open by default and refit", () => {
     const view = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
     fireEvent.click(await view.findByTestId("card-orphan"));
     expect(push).toHaveBeenCalledWith(`/projects/${PROJECT}/proposals/orphan`);
+  });
+
+  it("can follow a proposal without a source idea from search", async () => {
+    vi.stubGlobal("fetch", mockFetchSequence([{
+      ...initial,
+      nodes: [
+        ...initial.nodes,
+        { uuid: "orphan", type: "proposal", title: "Camp survey" },
+        { uuid: "camp-map", type: "document", title: "Camp map", proposalUuid: "orphan" },
+      ],
+    }]));
+    const view = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
+    fireEvent.change(await view.findByTestId("graph-search-input"), { target: { value: "Camp survey" } });
+    fireEvent.click(view.getByRole("button", { name: "graph.chain.showOnly" }));
+    expect(view.getByTestId("card-camp-map")).toBeTruthy();
+    expect(view.queryByTestId("card-survey")).toBeNull();
+    expect(push).not.toHaveBeenCalled();
   });
 });
 
@@ -578,6 +611,64 @@ describe("ResourceGraph — chain view", () => {
     expect(view.queryByRole("button", { name: "graph.chain.showAll" })).toBeNull();
     expect(canvas.getAttribute("data-fit-request")).toBe("2");
     expect(canvas.getAttribute("data-fit-above-bar")).toBe("false");
+  });
+
+  it("reveals outside matches under closed hubs before fitting on Show all", async () => {
+    const payload = {
+      ...initial,
+      nodes: [
+        ...initial.nodes,
+        { uuid: "camp", type: "idea", title: "Campsite idea" },
+        { uuid: "record", type: "task", title: "Replace lanterns", ideaUuid: "camp" },
+      ],
+    };
+    vi.stubGlobal("fetch", mockFetchSequence([payload]));
+    const view = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
+    fireEvent.click(await view.findByTestId("expand-camp"));
+    fireEvent.click(view.getByTestId("card-survey"));
+    fireEvent.click(view.getByTestId("close-idea-panel"));
+    fireEvent.click(view.getByRole("button", { name: "graph.chain.showOnly" }));
+    fireEvent.change(view.getByTestId("graph-search-input"), { target: { value: "Replace lanterns" } });
+    expect(view.getByTestId("graph-search-no-matches")).toBeTruthy();
+
+    fireEvent.click(view.getByRole("button", { name: "graph.chain.showAll" }));
+    expect(view.getByTestId("card-record")).toBeTruthy();
+    const canvas = view.getByTestId("force-canvas");
+    expect(canvas.getAttribute("data-current-match")).toBe("record");
+    expect(canvas.getAttribute("data-fit-request")).toBe("2");
+    expect(canvas.getAttribute("data-center-node")).toBe("");
+  });
+
+  it("does not move the camera when a live update changes the match in a chain", async () => {
+    const second = { uuid: "map", type: "document", title: "Survey map", proposalUuid: "survey" };
+    vi.stubGlobal("fetch", mockFetchSequence([
+      { ...initial, nodes: [...initial.nodes, second] },
+      { ...initial, nodes: [...initial.nodes.filter(({ uuid }) => uuid !== "brief"), second] },
+    ]));
+    const view = render(<ResourceGraph projectUuid={PROJECT} currentUserUuid={USER} />);
+    fireEvent.click(await view.findByTestId("card-survey"));
+    fireEvent.click(view.getByTestId("close-idea-panel"));
+    fireEvent.click(view.getByRole("button", { name: "graph.chain.showOnly" }));
+    const canvas = view.getByTestId("force-canvas");
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(view.getByTestId("graph-search-input"), { target: { value: "Survey " } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+      expect(canvas.getAttribute("data-center-node")).toBe("survey");
+
+      // Step to the first document so deleting it changes the navigation cursor.
+      fireEvent.keyDown(view.getByTestId("graph-search-input"), { key: "Enter" });
+      expect(canvas.getAttribute("data-center-node")).toBe("brief");
+      await act(async () => { realtimeCallbacks.get("document")?.(); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+
+      expect(canvas.getAttribute("data-current-match")).toBe("map");
+      expect(canvas.getAttribute("data-center-node")).toBe("");
+      expect(canvas.getAttribute("data-fit-request")).toBe("1");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("opens the next project's full graph and clears the selection on a project switch", async () => {

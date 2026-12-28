@@ -136,6 +136,23 @@ describe("show only this chain", () => {
     expect(new Set(result.edges)).toEqual(new Set(edges));
   });
 
+  it("places the proposal under the selected open source when the first source is its ancestor", () => {
+    const related = {
+      ...project,
+      nodes: project.nodes.map((item) => item.uuid === "south"
+        ? { ...item, parentIdeaUuid: "north" }
+        : item),
+    };
+    const members = buildResourceGraphChains(related).chainOf("south");
+    const scoped = buildResourceGraphChains(related, members, "south");
+    const expanded = computeVisibleSet(scoped, open, open);
+
+    expect(expanded.parentById.get("survey")).toBe("south");
+    expect(expanded.edges).toEqual(expect.arrayContaining([northSurvey, southSurvey]));
+    const collapsed = computeVisibleSet(scoped, new Set(["south"]), open);
+    expect(collapsed.parentById.get("survey")).toBe("north");
+  });
+
   it("can close the second source and its proposal even when the first source is open outside the chain", () => {
     const secondSource = scopedChains("south");
     const ideaClosed = computeVisibleSet(secondSource, new Set(["south"]), open);
