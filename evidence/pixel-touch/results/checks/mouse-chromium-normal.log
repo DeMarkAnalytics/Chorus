@@ -20,10 +20,10 @@ PASS [chromium normal drag] dragging with the right button moves the scene with 
 PASS [chromium normal drag] the cursor is "grabbing" during the right drag and "grab" after it — grabbing → grab
 PASS [chromium normal drag] a drag goes on when the pointer leaves the scene, and ends when the button comes up there — moved -403.00 for -403
 PASS [chromium normal drag] nothing is selected by the drags
-PASS [chromium normal drag] an agent is in view for the click checks — 3 of 8
+PASS [chromium normal drag] an agent is in view for the click checks — 3 of 9
 PASS [chromium normal drag] a left drag that starts on an agent moves the scene and selects nobody — []
 PASS [chromium normal drag] a right press that moves less than 4 px does nothing
-PASS [chromium normal drag] a left press that moves less than 4 px is a click and selects the agent — ["Orion"] rings 1
+PASS [chromium normal drag] a left press that moves less than 4 px is a click and selects the agent — ["Hazel"] rings 1
 PASS [chromium normal drag] no console errors or warnings — []
 PASS [chromium normal whole] with the whole scene showing, a right press that moves 47 px moves nothing and shows no "grabbing" cursor — cursor ; camera [1,0,0] from [1,0,0]
 PASS [chromium normal whole] and the browser's menu stays closed: every menu event is cancelled, and nobody is selected — [{"type":"contextmenu","prevented":true,"ctrl":false,"target":"Workspace scene"}]
@@ -39,6 +39,16 @@ PASS [chromium normal press] the next click on that agent selects it — ["Wren"
 PASS [chromium normal press] the browser sends the click of a press on the scene that is released over a button to the scene box — ["pixel-scene"]
 PASS [chromium normal press] that click changes neither the selection nor the zoom — selected ["Wren"] → ["Wren"]; scale 1 → 1
 PASS [chromium normal press] no console errors or warnings — []
+PASS [chromium normal afterbutton] a mouse click on Zoom in zooms — 1 → 1.5
+PASS [chromium normal afterbutton] a mouse click on Show whole scene shows the whole scene again — 1
+PASS [chromium normal afterbutton] nobody is selected by the two clicks
+PASS [chromium normal afterbutton] an agent that stands still is in view — 19
+PASS [chromium normal afterbutton] the first click on an agent after the button clicks selects it — ["Wren"]
+PASS [chromium normal afterbutton] no console errors or warnings — []
+PASS [chromium normal gapcursor] zoomed in, the room next to the buttons shows the grab hand — ["pixel-canvas","grab"]
+PASS [chromium normal gapcursor] the gap between Zoom in and Zoom out shows the arrow, not the scene's cursor — ["pixel-zoom-buttons","default"]
+PASS [chromium normal gapcursor] a button that can be used shows the pointing hand — ["BUTTON","pointer"]
+PASS [chromium normal gapcursor] no console errors or warnings — []
 PASS [chromium normal chord] an agent is in view for the presses — 10
 PASS [chromium normal chord] a left drag moved the scene before the second button — 40.00,20.00
 PASS [chromium normal chord] left drag, right button down, left button up over an agent: nobody is selected — []
@@ -86,7 +96,7 @@ PASS [chromium normal keep] and back — {"a":3.5832,"bx":-1393.03,"by":-934.29,
 PASS [chromium normal keep] a refresh of the agents keeps zoom and position — {"a":3.5832,"bx":-1393.03,"by":-934.29,"hit":5,"of":5,"labels":true} and {"a":3.5832,"bx":-1393.03,"by":-934.29,"hit":5,"of":5,"labels":true}
 PASS [chromium normal keep] switching the scope shows the whole scene — {"Zoom in":"false","Zoom out":"true","Show whole scene":"true"} then back on all projects {"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true}
 PASS [chromium normal keep] opening the view again shows the whole scene — {"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true}
-PASS [chromium normal pick] most agents can be told apart by a click with the whole scene showing — 20: Wren, Rook, Vesper, Marlow, Juniper, Fig, Piper, Sable, Quill, Clover, Basil, Lumen, Tamsin, Atlas, Indigo, Nova, Onyx, Orion, Hazel, Ember
+PASS [chromium normal pick] most agents can be told apart by a click with the whole scene showing — 20: Wren, Rook, Vesper, Marlow, Juniper, Fig, Piper, Sable, Quill, Clover, Basil, Indigo, Lumen, Tamsin, Atlas, Nova, Onyx, Orion, Hazel, Ember
 PASS [chromium normal pick] picking an agent outside the view in the list (Clover) brings it into view at the same zoom — camera {"a":3.5832,"bx":-310.03,"by":-764.29,"hit":5,"of":5,"labels":true} → {"a":3.5832,"bx":-2386.03,"by":-764.29,"hit":5,"of":5,"labels":true}; ring [1187.95,446.55,41.53,"#ffd54a"]; panel 0
 PASS [chromium normal pick] the scene moved just enough: the agent is near the edge it came in from — ring at x 1187.95 of 1230
 PASS [chromium normal pick] picking it again while it is in view moves nothing — {"a":3.5832,"bx":-2386.03,"by":-764.29,"hit":5,"of":5,"labels":true} and {"a":3.5832,"bx":-2386.03,"by":-764.29,"hit":5,"of":5,"labels":true}
@@ -100,24 +110,24 @@ PASS [chromium normal pick] a click on an agent half outside the view (Fig) sele
 PASS [chromium normal pick] no console errors or warnings — []
 PASS [chromium normal click] every agent can be told apart by a click on its body with the whole scene showing — 20 of 20 drawn: Wren, Rook, Vesper, Marlow, Juniper, Fig, Piper, Sable, Quill, Clover, Basil, Lumen, Tamsin, Atlas, Indigo, Nova, Onyx, Orion, Hazel, Ember
 PASS [chromium normal click] after zooming and moving, a click on an agent's body selects that agent — 22 of 22 clicks at four positions
-PASS [chromium normal click] and a click on a name tag selects the agent below it — 10 of 10 selected the agent whose name is on the tag; the ring was below the tag in 10
-PASS [chromium normal slide] Zoom in slides for at most 200 ms — {"n":13,"ms":199.5,"fromInput":241.6,"longestFrame":17}
-PASS [chromium normal slide] the + key slides for at most 200 ms — {"n":13,"ms":199.8,"fromInput":208.2,"longestFrame":100.1}
-PASS [chromium normal slide] the - key slides for at most 200 ms — {"n":13,"ms":200,"fromInput":209.8,"longestFrame":18.6}
-PASS [chromium normal slide] Zoom out slides for at most 200 ms — {"n":13,"ms":200.1,"fromInput":248,"longestFrame":17.1}
-PASS [chromium normal slide] an arrow key moves at once — {"n":1,"ms":0,"fromInput":15.3,"longestFrame":99.9}
-PASS [chromium normal slide] the wheel moves at once — {"n":1,"ms":0,"fromInput":25.9,"longestFrame":34.6}
-PASS [chromium normal slide] picking an agent outside the view (Onyx) slides for at most 200 ms — {"n":12,"ms":183.3,"fromInput":507.2,"longestFrame":20.2}
-PASS [chromium normal slide] the 0 key (whole scene) slides for at most 200 ms — {"n":13,"ms":199.7,"fromInput":212.4,"longestFrame":20.3}
-PASS [chromium normal slide] Show whole scene slides for at most 200 ms — {"n":13,"ms":199.8,"fromInput":253.8,"longestFrame":67}
-PASS [chromium normal slide] Zoom in moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":42.2,"longestFrame":4732.1}
-PASS [chromium normal slide] the + key moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":12,"longestFrame":639.7}
-PASS [chromium normal slide] the - key moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":3.5,"longestFrame":678.7}
-PASS [chromium normal slide] Zoom out moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":45.7,"longestFrame":730.4}
-PASS [chromium normal slide] an arrow key moves at once — {"n":1,"ms":0,"fromInput":2.1,"longestFrame":528.3}
-PASS [chromium normal slide] the wheel moves at once — {"n":1,"ms":0,"fromInput":30.9,"longestFrame":700.7}
-PASS [chromium normal slide] picking an agent outside the view (Onyx) moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":320,"longestFrame":1533.4}
-PASS [chromium normal slide] the 0 key (whole scene) moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":3.6,"longestFrame":2116.7}
-PASS [chromium normal slide] Show whole scene moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":49.4,"longestFrame":589.2}
+PASS [chromium normal click] and a click on a name tag selects the agent below it — 8 of 8 selected the agent whose name is on the tag; the ring was below the tag in 8
+PASS [chromium normal slide] Zoom in slides for at most 200 ms — {"n":13,"ms":199.8,"fromInput":252,"longestFrame":33.6}
+PASS [chromium normal slide] the + key slides for at most 200 ms — {"n":13,"ms":202.4,"fromInput":216,"longestFrame":66.4}
+PASS [chromium normal slide] the - key slides for at most 200 ms — {"n":13,"ms":199.7,"fromInput":211.7,"longestFrame":100}
+PASS [chromium normal slide] Zoom out slides for at most 200 ms — {"n":13,"ms":200.3,"fromInput":245.7,"longestFrame":33.3}
+PASS [chromium normal slide] an arrow key moves at once — {"n":1,"ms":0,"fromInput":9.7,"longestFrame":33.2}
+PASS [chromium normal slide] the wheel moves at once — {"n":1,"ms":0,"fromInput":28.1,"longestFrame":51.4}
+PASS [chromium normal slide] picking an agent outside the view (Onyx) slides for at most 200 ms — {"n":12,"ms":183.5,"fromInput":518.8,"longestFrame":22.8}
+PASS [chromium normal slide] the 0 key (whole scene) slides for at most 200 ms — {"n":13,"ms":199.8,"fromInput":205.4,"longestFrame":66.9}
+PASS [chromium normal slide] Show whole scene slides for at most 200 ms — {"n":13,"ms":199.8,"fromInput":253.2,"longestFrame":47.2}
+PASS [chromium normal slide] Zoom in moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":50.1,"longestFrame":4670.8}
+PASS [chromium normal slide] the + key moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":7.3,"longestFrame":645.8}
+PASS [chromium normal slide] the - key moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":13.8,"longestFrame":671.1}
+PASS [chromium normal slide] Zoom out moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":49.6,"longestFrame":712.3}
+PASS [chromium normal slide] an arrow key moves at once — {"n":1,"ms":0,"fromInput":13.2,"longestFrame":569.1}
+PASS [chromium normal slide] the wheel moves at once — {"n":1,"ms":0,"fromInput":30.1,"longestFrame":685.2}
+PASS [chromium normal slide] picking an agent outside the view (Onyx) moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":327.4,"longestFrame":1543}
+PASS [chromium normal slide] the 0 key (whole scene) moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":18.7,"longestFrame":2190.9}
+PASS [chromium normal slide] Show whole scene moves at once with "reduce motion" on — {"n":1,"ms":0,"fromInput":46.9,"longestFrame":608.9}
 
-121 of 121 passed (chromium, normal)
+131 of 131 passed (chromium, normal)

@@ -341,6 +341,29 @@ await run("afterbutton", async () => {
   check("no console errors or warnings", log.length === 0, j(log.slice(0, 3)));
 });
 
+// The cursor in the 6 px gaps between the zoom buttons (review loop on #315): the scene box sets the scene's cursor,
+// and the buttons' container must not inherit it.
+await run("gapcursor", async () => {
+  const { page, ref, log } = await open({ reducedMotion: "reduce" });
+  const under = (x, y) => page.evaluate(([px, py]) => { const el = document.elementFromPoint(px, py); return [el?.getAttribute("data-testid") ?? el?.tagName, el ? getComputedStyle(el).cursor : ""]; }, [x, y]);
+  const gap = async () => { const b = (await state(page)).buttons; const zin = b.find((q) => q.name === "Zoom in").box, zout = b.find((q) => q.name === "Zoom out").box; return [zin.x + zin.w / 2, (zin.y + zin.h + zout.y) / 2]; };
+  await moveTo(page, ref.box.w / 2, ref.box.h / 2);
+  await wheel(page, 4);
+  await page.waitForTimeout(600);
+  const g = await gap();
+  // From the room, where the cursor is the grab hand, straight into the gap.
+  await page.mouse.move(g[0] + 120, g[1]);
+  const room = await under(g[0] + 120, g[1]);
+  await page.mouse.move(g[0], g[1], { steps: 8 });
+  const inGap = await under(g[0], g[1]);
+  check("zoomed in, the room next to the buttons shows the grab hand", room[0] === "pixel-canvas" && room[1] === "grab", j(room));
+  check("the gap between Zoom in and Zoom out shows the arrow, not the scene's cursor", inGap[0] === "pixel-zoom-buttons" && inGap[1] === "default", j(inGap));
+  await page.mouse.move(g[0], g[1] - 30);
+  const onButton = await under(g[0], g[1] - 30);
+  check("a button that can be used shows the pointing hand", onButton[1] === "pointer", j(onButton));
+  check("no console errors or warnings", log.length === 0, j(log.slice(0, 3)));
+});
+
 // Two buttons at once. The browser sends no pointerup until the last button comes up: the release of the first arrives
 // as a move, followed by its click.
 await run("chord", async () => {

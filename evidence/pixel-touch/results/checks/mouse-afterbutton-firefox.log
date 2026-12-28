@@ -1,8 +1,0 @@
-PASS [firefox normal afterbutton] a mouse click on Zoom in zooms — 1 → 1.5
-PASS [firefox normal afterbutton] a mouse click on Show whole scene shows the whole scene again — 1
-PASS [firefox normal afterbutton] nobody is selected by the two clicks
-PASS [firefox normal afterbutton] an agent that stands still is in view — 19
-PASS [firefox normal afterbutton] the first click on an agent after the button clicks selects it — ["Wren"]
-PASS [firefox normal afterbutton] no console errors or warnings — []
-
-6 of 6 passed (firefox, normal)

@@ -36,6 +36,7 @@ M=[
  ('G pinch around where the fingers are now', G, 'return { kind: "pinch", factor, x, y, dx, dy };', 'return { kind: "pinch", factor, x: this.midX.at, y: this.midY.at, dx, dy };'),
  ('S a mouse release over a button selects behind it', S, '        if (column && at.sx >= column.x && at.sx <= column.x + column.w && at.sy >= column.y && at.sy <= column.y + column.h) return;\n', ''),
  ('S a mouse press on the empty space keeps its click from selecting', S, '    // A drag that ended outside the scene may have had no click to skip: no later press inherits it.\n    skipClickRef.current = false;\n', '    // A drag that ended outside the scene may have had no click to skip: no later press inherits it.\n    skipClickRef.current = event.pointerType !== "touch" && event.target !== canvasRef.current;\n'),
+ ('B the gaps between the buttons take the cursor of the scene', B, 'className="absolute left-2 flex cursor-default flex-col gap-1.5"', 'className="absolute left-2 flex flex-col gap-1.5"'),
  ('G pinch factor upside down', G, '? after / before : 1', '? before / after : 1'),
  ('G fingers on one spot divide by zero', G, 'before >= MIN_SPAN_PX && after >= MIN_SPAN_PX ? after / before : 1', 'after / before'),
  ('G finger left of a pinch drags from the old spot', G, '    this.anchor = { ...left };\n    this.starting = true;', '    this.anchor = this.origin;\n    this.starting = true;'),

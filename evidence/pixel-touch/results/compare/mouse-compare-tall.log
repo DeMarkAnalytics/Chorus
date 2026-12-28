@@ -1,0 +1,130 @@
+base base 28de22446 (port 8765) against head head 2d6376d8f (port 8764), window tall
+cursor whole: 3748 of 3908 points the same (3908 and 3908 points)
+  pixel-zoom-buttons|auto -> pixel-zoom-buttons|default: 160 points, x 8..38, y 806..912
+cursor details: 2342 of 3908 points the same (3908 and 3908 points)
+  box|auto -> box|grab: 1406 points, x 0..624, y 16..920
+  pixel-zoom-buttons|auto -> pixel-zoom-buttons|default: 160 points, x 8..38, y 806..912
+cursor zoomed: 3748 of 3908 points the same (3908 and 3908 points)
+  pixel-zoom-buttons|auto -> pixel-zoom-buttons|default: 160 points, x 8..38, y 806..912
+cursor zoomedDetails: 3748 of 3908 points the same (3908 and 3908 points)
+  pixel-zoom-buttons|auto -> pixel-zoom-buttons|default: 160 points, x 8..38, y 806..912
+press whole: places base [agent agent2 floor above below button gap count outside] head [agent agent2 floor above below button gap count outside]
+  agent>agent: same result, click target pixel-canvas -> pixel-scene
+  agent>agent2: same result, click target pixel-canvas -> pixel-scene
+  agent>floor: same result, click target pixel-canvas -> pixel-scene
+  agent>above: same result, click target pixel-canvas -> pixel-scene
+  agent>below: same result, click target pixel-canvas -> pixel-scene
+  agent>button: same result, click target pixel-canvas -> pixel-scene
+  agent>gap: same result, click target pixel-canvas -> pixel-scene
+  agent>count: same result, click target pixel-canvas -> pixel-scene
+  agent>outside: same result, click target pixel-canvas -> pixel-scene
+  agent2>agent: same result, click target pixel-canvas -> pixel-scene
+  agent2>agent2: same result, click target pixel-canvas -> pixel-scene
+  agent2>floor: same result, click target pixel-canvas -> pixel-scene
+  agent2>above: same result, click target pixel-canvas -> pixel-scene
+  agent2>below: same result, click target pixel-canvas -> pixel-scene
+  agent2>button: same result, click target pixel-canvas -> pixel-scene
+  agent2>gap: same result, click target pixel-canvas -> pixel-scene
+  agent2>count: same result, click target pixel-canvas -> pixel-scene
+  agent2>outside: same result, click target pixel-canvas -> pixel-scene
+  floor>agent: same result, click target pixel-canvas -> pixel-scene
+  floor>agent2: same result, click target pixel-canvas -> pixel-scene
+  floor>floor: same result, click target pixel-canvas -> pixel-scene
+  floor>above: same result, click target pixel-canvas -> pixel-scene
+  floor>below: same result, click target pixel-canvas -> pixel-scene
+  floor>button: same result, click target pixel-canvas -> pixel-scene
+  floor>gap: same result, click target pixel-canvas -> pixel-scene
+  floor>count: same result, click target pixel-canvas -> pixel-scene
+  floor>outside: same result, click target pixel-canvas -> pixel-scene
+  above>agent: DIFFERENT base {"selected":"same","moved":false,"zoomed":false,"clicks":"pixel-scene"} head {"selected":"new:1","moved":false,"zoomed":false,"clicks":"pixel-scene"}
+  above>agent2: DIFFERENT base {"selected":"same","moved":false,"zoomed":false,"clicks":""} head {"selected":"new:1","moved":true,"zoomed":false,"clicks":"pixel-scene"}
+  above>floor: same result, click target - -> pixel-scene
+  below>outside: same result, click target DIV -> pixel-scene
+  count>agent: DIFFERENT base {"selected":"same","moved":false,"zoomed":false,"clicks":"pixel-scene"} head {"selected":"new:1","moved":false,"zoomed":false,"clicks":"pixel-scene"}
+  count>agent2: DIFFERENT base {"selected":"same","moved":false,"zoomed":false,"clicks":""} head {"selected":"new:1","moved":true,"zoomed":false,"clicks":"pixel-scene"}
+  count>floor: same result, click target - -> pixel-scene
+  count>outside: same result, click target DIV -> pixel-scene
+  outside>agent: same result, click target - -> DIV
+  77 of 81 pairs with the same result
+press details: places base [agent agent2 floor above below button gap count outside panel] head [agent agent2 floor above below button gap count outside panel]
+  agent>agent: same result, click target pixel-canvas -> pixel-scene
+  agent>agent2: same result, click target pixel-canvas -> pixel-scene
+  agent>floor: same result, click target pixel-canvas -> pixel-scene
+  agent>above: same result, click target pixel-canvas -> pixel-scene
+  agent>below: same result, click target pixel-canvas -> pixel-scene
+  agent>button: same result, click target pixel-canvas -> pixel-scene
+  agent>gap: same result, click target pixel-canvas -> pixel-scene
+  agent>count: same result, click target pixel-canvas -> pixel-scene
+  agent>outside: same result, click target pixel-canvas -> pixel-scene
+  agent>panel: same result, click target pixel-canvas -> pixel-scene
+  agent2>agent: same result, click target pixel-canvas -> pixel-scene
+  agent2>agent2: same result, click target pixel-canvas -> pixel-scene
+  agent2>floor: same result, click target pixel-canvas -> pixel-scene
+  agent2>above: same result, click target pixel-canvas -> pixel-scene
+  agent2>below: same result, click target pixel-canvas -> pixel-scene
+  agent2>button: same result, click target pixel-canvas -> pixel-scene
+  agent2>gap: same result, click target pixel-canvas -> pixel-scene
+  agent2>count: same result, click target pixel-canvas -> pixel-scene
+  agent2>outside: same result, click target pixel-canvas -> pixel-scene
+  agent2>panel: same result, click target pixel-canvas -> pixel-scene
+  floor>agent: same result, click target pixel-canvas -> pixel-scene
+  floor>agent2: same result, click target pixel-canvas -> pixel-scene
+  floor>floor: same result, click target pixel-canvas -> pixel-scene
+  floor>above: same result, click target pixel-canvas -> pixel-scene
+  floor>below: same result, click target pixel-canvas -> pixel-scene
+  floor>button: same result, click target pixel-canvas -> pixel-scene
+  floor>gap: same result, click target pixel-canvas -> pixel-scene
+  floor>count: same result, click target pixel-canvas -> pixel-scene
+  floor>outside: same result, click target pixel-canvas -> pixel-scene
+  floor>panel: same result, click target pixel-canvas -> pixel-scene
+  above>agent: DIFFERENT base {"selected":"same","moved":false,"zoomed":false,"clicks":"pixel-scene"} head {"selected":"same","moved":true,"zoomed":false,"clicks":"pixel-scene"}
+  above>agent2: same result, click target - -> pixel-scene
+  above>floor: same result, click target - -> pixel-scene
+  above>button: DIFFERENT base {"selected":"same","moved":false,"zoomed":false,"clicks":""} head {"selected":"same","moved":true,"zoomed":false,"clicks":""}
+  above>gap: DIFFERENT base {"selected":"same","moved":false,"zoomed":false,"clicks":""} head {"selected":"same","moved":true,"zoomed":false,"clicks":"pixel-scene"}
+  above>count: DIFFERENT base {"selected":"same","moved":false,"zoomed":false,"clicks":""} head {"selected":"same","moved":true,"zoomed":false,"clicks":"pixel-scene"}
+  above>outside: same result, click target - -> pixel-scene
+  below>agent: DIFFERENT base {"selected":"same","moved":false,"zoomed":false,"clicks":""} head {"selected":"same","moved":true,"zoomed":false,"clicks":"pixel-scene"}
+  below>agent2: same result, click target - -> pixel-scene
+  below>floor: same result, click target - -> pixel-scene
+  below>above: same result, click target - -> pixel-scene
+  below>button: DIFFERENT base {"selected":"same","moved":false,"zoomed":false,"clicks":"pixel-scene"} head {"selected":"same","moved":true,"zoomed":false,"clicks":"pixel-scene"}
+  below>gap: DIFFERENT base {"selected":"same","moved":false,"zoomed":false,"clicks":"pixel-scene"} head {"selected":"same","moved":true,"zoomed":false,"clicks":"pixel-scene"}
+  below>count: DIFFERENT base {"selected":"same","moved":false,"zoomed":false,"clicks":"pixel-scene"} head {"selected":"same","moved":true,"zoomed":false,"clicks":"pixel-scene"}
+  below>outside: same result, click target DIV -> pixel-scene
+  below>panel: same result, click target pixel-scene-area -> pixel-scene
+  count>button: DIFFERENT base {"selected":"same","moved":false,"zoomed":false,"clicks":""} head {"selected":"same","moved":true,"zoomed":false,"clicks":""}
+  count>gap: DIFFERENT base {"selected":"same","moved":false,"zoomed":false,"clicks":""} head {"selected":"same","moved":true,"zoomed":false,"clicks":"pixel-scene"}
+  count>outside: same result, click target DIV -> pixel-scene
+  outside>agent: same result, click target - -> DIV
+  90 of 100 pairs with the same result
+press zoomed: places base [agent agent2 floor button gap count outside] head [agent agent2 floor button gap count outside]
+  agent>agent: same result, click target pixel-canvas -> pixel-scene
+  agent>agent2: same result, click target pixel-canvas -> pixel-scene
+  agent>floor: same result, click target pixel-canvas -> pixel-scene
+  agent>button: same result, click target pixel-canvas -> pixel-scene
+  agent>gap: same result, click target pixel-canvas -> pixel-scene
+  agent>count: same result, click target pixel-canvas -> pixel-scene
+  agent>outside: same result, click target pixel-canvas -> pixel-scene
+  agent2>agent: same result, click target pixel-canvas -> pixel-scene
+  agent2>agent2: same result, click target pixel-canvas -> pixel-scene
+  agent2>floor: same result, click target pixel-canvas -> pixel-scene
+  agent2>button: same result, click target pixel-canvas -> pixel-scene
+  agent2>gap: same result, click target pixel-canvas -> pixel-scene
+  agent2>count: same result, click target pixel-canvas -> pixel-scene
+  agent2>outside: same result, click target pixel-canvas -> pixel-scene
+  floor>agent: same result, click target pixel-canvas -> pixel-scene
+  floor>agent2: same result, click target pixel-canvas -> pixel-scene
+  floor>floor: same result, click target pixel-canvas -> pixel-scene
+  floor>button: same result, click target pixel-canvas -> pixel-scene
+  floor>gap: same result, click target pixel-canvas -> pixel-scene
+  floor>count: same result, click target pixel-canvas -> pixel-scene
+  floor>outside: same result, click target pixel-canvas -> pixel-scene
+  count>agent: same result, click target pixel-canvas -> pixel-scene
+  count>agent2: same result, click target pixel-canvas -> pixel-scene
+  count>floor: same result, click target pixel-canvas -> pixel-scene
+  count>button: same result, click target pixel-canvas -> pixel-scene
+  count>gap: same result, click target pixel-canvas -> pixel-scene
+  count>count: same result, click target pixel-canvas -> pixel-scene
+  count>outside: same result, click target pixel-canvas -> pixel-scene
+  49 of 49 pairs with the same result

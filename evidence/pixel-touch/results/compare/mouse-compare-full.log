@@ -1,0 +1,103 @@
+base base 28de22446 (port 8765) against head head 2d6376d8f (port 8764), window full
+cursor whole: 4769 of 4928 points the same (4928 and 4928 points)
+  pixel-zoom-buttons|auto -> pixel-zoom-buttons|default: 159 points, x 8..38, y 886..992
+cursor details: 4769 of 4928 points the same (4928 and 4928 points)
+  pixel-zoom-buttons|auto -> pixel-zoom-buttons|default: 159 points, x 8..38, y 886..992
+cursor zoomed: 4769 of 4928 points the same (4928 and 4928 points)
+  pixel-zoom-buttons|auto -> pixel-zoom-buttons|default: 159 points, x 8..38, y 886..992
+cursor zoomedDetails: 4769 of 4928 points the same (4928 and 4928 points)
+  pixel-zoom-buttons|auto -> pixel-zoom-buttons|default: 159 points, x 8..38, y 886..992
+press whole: places base [agent agent2 floor button gap count outside] head [agent agent2 floor button gap count outside]
+  agent>agent: same result, click target pixel-canvas -> pixel-scene
+  agent>agent2: same result, click target pixel-canvas -> pixel-scene
+  agent>floor: same result, click target pixel-canvas -> pixel-scene
+  agent>button: same result, click target pixel-canvas -> pixel-scene
+  agent>gap: same result, click target pixel-canvas -> pixel-scene
+  agent>count: same result, click target pixel-canvas -> pixel-scene
+  agent>outside: same result, click target pixel-canvas -> pixel-scene
+  agent2>agent: same result, click target pixel-canvas -> pixel-scene
+  agent2>agent2: same result, click target pixel-canvas -> pixel-scene
+  agent2>floor: same result, click target pixel-canvas -> pixel-scene
+  agent2>button: same result, click target pixel-canvas -> pixel-scene
+  agent2>gap: same result, click target pixel-canvas -> pixel-scene
+  agent2>count: same result, click target pixel-canvas -> pixel-scene
+  agent2>outside: same result, click target pixel-canvas -> pixel-scene
+  floor>agent: same result, click target pixel-canvas -> pixel-scene
+  floor>agent2: same result, click target pixel-canvas -> pixel-scene
+  floor>floor: same result, click target pixel-canvas -> pixel-scene
+  floor>button: same result, click target pixel-canvas -> pixel-scene
+  floor>gap: same result, click target pixel-canvas -> pixel-scene
+  floor>count: same result, click target pixel-canvas -> pixel-scene
+  floor>outside: same result, click target pixel-canvas -> pixel-scene
+  count>agent: same result, click target pixel-canvas -> pixel-scene
+  count>agent2: same result, click target pixel-canvas -> pixel-scene
+  count>floor: same result, click target pixel-canvas -> pixel-scene
+  count>button: same result, click target pixel-canvas -> pixel-scene
+  count>gap: same result, click target pixel-canvas -> pixel-scene
+  count>count: same result, click target pixel-canvas -> pixel-scene
+  count>outside: same result, click target pixel-canvas -> pixel-scene
+  49 of 49 pairs with the same result
+press details: places base [agent agent2 floor button gap count outside panel] head [agent agent2 floor button gap count outside panel]
+  agent>agent: same result, click target pixel-canvas -> pixel-scene
+  agent>agent2: same result, click target pixel-canvas -> pixel-scene
+  agent>floor: same result, click target pixel-canvas -> pixel-scene
+  agent>button: same result, click target pixel-canvas -> pixel-scene
+  agent>gap: same result, click target pixel-canvas -> pixel-scene
+  agent>count: same result, click target pixel-canvas -> pixel-scene
+  agent>outside: same result, click target pixel-canvas -> pixel-scene
+  agent>panel: same result, click target pixel-canvas -> pixel-scene
+  agent2>agent: same result, click target pixel-canvas -> pixel-scene
+  agent2>agent2: same result, click target pixel-canvas -> pixel-scene
+  agent2>floor: same result, click target pixel-canvas -> pixel-scene
+  agent2>button: same result, click target pixel-canvas -> pixel-scene
+  agent2>gap: same result, click target pixel-canvas -> pixel-scene
+  agent2>count: same result, click target pixel-canvas -> pixel-scene
+  agent2>outside: same result, click target pixel-canvas -> pixel-scene
+  agent2>panel: same result, click target pixel-canvas -> pixel-scene
+  floor>agent: same result, click target pixel-canvas -> pixel-scene
+  floor>agent2: same result, click target pixel-canvas -> pixel-scene
+  floor>floor: same result, click target pixel-canvas -> pixel-scene
+  floor>button: same result, click target pixel-canvas -> pixel-scene
+  floor>gap: same result, click target pixel-canvas -> pixel-scene
+  floor>count: same result, click target pixel-canvas -> pixel-scene
+  floor>outside: same result, click target pixel-canvas -> pixel-scene
+  floor>panel: same result, click target pixel-canvas -> pixel-scene
+  count>agent: same result, click target pixel-canvas -> pixel-scene
+  count>agent2: same result, click target pixel-canvas -> pixel-scene
+  count>floor: same result, click target pixel-canvas -> pixel-scene
+  count>button: same result, click target pixel-canvas -> pixel-scene
+  count>gap: same result, click target pixel-canvas -> pixel-scene
+  count>count: same result, click target pixel-canvas -> pixel-scene
+  count>outside: same result, click target pixel-canvas -> pixel-scene
+  count>panel: same result, click target pixel-canvas -> pixel-scene
+  64 of 64 pairs with the same result
+press zoomed: places base [agent agent2 floor button gap count outside] head [agent agent2 floor button gap count outside]
+  agent>agent: same result, click target pixel-canvas -> pixel-scene
+  agent>agent2: same result, click target pixel-canvas -> pixel-scene
+  agent>floor: same result, click target pixel-canvas -> pixel-scene
+  agent>button: same result, click target pixel-canvas -> pixel-scene
+  agent>gap: same result, click target pixel-canvas -> pixel-scene
+  agent>count: same result, click target pixel-canvas -> pixel-scene
+  agent>outside: same result, click target pixel-canvas -> pixel-scene
+  agent2>agent: same result, click target pixel-canvas -> pixel-scene
+  agent2>agent2: same result, click target pixel-canvas -> pixel-scene
+  agent2>floor: same result, click target pixel-canvas -> pixel-scene
+  agent2>button: same result, click target pixel-canvas -> pixel-scene
+  agent2>gap: same result, click target pixel-canvas -> pixel-scene
+  agent2>count: same result, click target pixel-canvas -> pixel-scene
+  agent2>outside: same result, click target pixel-canvas -> pixel-scene
+  floor>agent: same result, click target pixel-canvas -> pixel-scene
+  floor>agent2: same result, click target pixel-canvas -> pixel-scene
+  floor>floor: same result, click target pixel-canvas -> pixel-scene
+  floor>button: same result, click target pixel-canvas -> pixel-scene
+  floor>gap: same result, click target pixel-canvas -> pixel-scene
+  floor>count: same result, click target pixel-canvas -> pixel-scene
+  floor>outside: same result, click target pixel-canvas -> pixel-scene
+  count>agent: same result, click target pixel-canvas -> pixel-scene
+  count>agent2: same result, click target pixel-canvas -> pixel-scene
+  count>floor: same result, click target pixel-canvas -> pixel-scene
+  count>button: same result, click target pixel-canvas -> pixel-scene
+  count>gap: same result, click target pixel-canvas -> pixel-scene
+  count>count: same result, click target pixel-canvas -> pixel-scene
+  count>outside: same result, click target pixel-canvas -> pixel-scene
+  49 of 49 pairs with the same result

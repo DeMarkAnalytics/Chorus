@@ -9,7 +9,7 @@ PASS tablet, full size: a pinch on the empty space below the room zooms the scen
 PASS tablet, full size: starts with the whole scene {"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true}
 PASS tablet, full size: the point between the fingers stays in place {"from":{"a":5,"bx":-1729.23,"by":-2202.25,"hit":5,"of":5,"labels":true},"to":{"a":8.3342,"bx":-3092.04,"by":-3979.92,"hit":5,"of":5,"labels":true},"point":{"x":314.40000000000003,"y":462.84},"lands":{"x":314.3642291999995,"y":462.3586156000001}}
 PASS tablet, full size: both fingers moving together move the scene {"from":{"a":8.3342,"bx":-3092.04,"by":-3979.92,"hit":5,"of":5,"labels":true},"to":{"a":8.3342,"bx":-3132.04,"by":-3949.92,"hit":5,"of":5,"labels":true}}
-PASS tablet, full size: pinching in stops at the limit of the mouse build {"scale":8.5187,"tallestAgentPx":343.1,"zoomIn":"true"}
+PASS tablet, full size: pinching in stops at the limit of the mouse build {"scale":8.5187,"tallestAgentPx":354,"zoomIn":"true"}
 PASS tablet, full size: pinching out stops at the whole scene in its normal position {"cam":{"a":1,"bx":0,"by":0,"hit":5,"of":5,"labels":true},"canvas":{"x":17,"y":386,"w":786,"h":451},"was":{"x":17,"y":386,"w":786,"h":451}}
 PASS tablet, full size: a room lower than its space stays centred from top to bottom {"cam":{"a":2,"bx":-392.79,"by":-549.99,"hit":5,"of":5,"labels":true},"middleOfRoomAt":552.01,"middleOfBox":551}
 PASS tablet, full size: one finger moves the zoomed scene with it {"from":{"a":6,"bx":-2161.37,"by":-2832.99,"hit":5,"of":5,"labels":true},"to":{"a":6,"bx":-2231.37,"by":-2782.99,"hit":5,"of":5,"labels":true}}

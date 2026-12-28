@@ -25,6 +25,7 @@ CAUGHT: G pinch does not move with the fingers -> 18 failing: does not divide by
 CAUGHT: G pinch around where the fingers are now -> 15 failing: counts from where the fingers are after a rebase, and drops what they ; does not divide by a distance of zero: fingers on the same spot only m; ignores a third finger
 CAUGHT: S a mouse release over a button selects behind it -> 1 failing: selects nobody behind a zoom button when a mouse press on the scene is
 CAUGHT: S a mouse press on the empty space keeps its click from selecting -> 1 failing: selects the agent that a mouse press on the empty space above the room
+CAUGHT: B the gaps between the buttons take the cursor of the scene -> 1 failing: sit 8 px from the bottom edge, and 8 px above a panel along the bottom
 CAUGHT: G pinch factor upside down -> 23 failing: asks for no sharper furniture while it only passes through a closer zo; counts from where the fingers are after a rebase, and drops what they ; follows the fingers as far as they got when one comes up before the ne
 CAUGHT: G fingers on one spot divide by zero -> 1 failing: does not divide by a distance of zero: fingers on the same spot only m
 CAUGHT: G finger left of a pinch drags from the old spot -> 4 failing: ends a finger whose pointer the box loses, and takes its last word aft; follows the fingers as far as they got when one comes up before the ne; goes on as a drag with the finger that is left, without a jump
