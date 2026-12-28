@@ -428,16 +428,16 @@ Lifecycle handoffs (proposal submitted / approved, task submitted for verificati
 
 **Review recommendation order:**
 1. Unmanaged Ideas return `manual` with reason `unmanaged`; paused Ideas return `paused` with their current state reason. These paths are unchanged.
-2. Keep eligible review members, then online members. Nobody is excluded: the developer, proposal author and orchestrator can be recommended.
-3. No eligible online member (empty role, all ineligible or all offline) → `recommended`, `agentUuid` = current orchestrator, `candidates: []`, reason **`review_orchestrator_subagent_fallback`**. This differs deliberately from product/development: the orchestrator runs the matching reviewer sub-agent in the same turn, with no roster eligibility/liveness requirement for this fallback.
-4. Find the target's latest valid **agent-authored** comment with a line matching `/^VERDICT: (PASS WITH NOTES|PASS|FAIL)\b/m`. Human comments and mid-line forwarded verdicts do not count. If its author is an eligible online review member, recommend that agent with **`rereview_affinity`**; if the author is the current orchestrator outside the online roster, recommend the orchestrator with the same reason (its sub-agent reviewed previously).
+2. Take the candidates that `chorus_request_review` without a `reviewerUuid` uses, from the managing Team: eligible review members who can reach the project, without the authors of the target and the calling agent, without offline members, and without members at their plan-limit stop. The task developer, the proposal author and an orchestrator that asks for itself are never recommended from the roster.
+3. No candidate → `recommended`, `agentUuid` = current orchestrator, `candidates: []`, reason **`review_orchestrator_subagent_fallback`**. This differs deliberately from product/development: the orchestrator runs the matching reviewer sub-agent in the same turn, with no roster eligibility/liveness requirement for this fallback. It stays when the orchestrator did the work itself: it means "run your own sub-agent", not "this agent is the reviewer".
+4. Find the reviewer of the previous round: the reviewer of the target's last delivered review request, or without a request the agent behind the target's last recorded **agent-authored** verdict, a comment line matching `/^VERDICT: (PASS WITH NOTES|PASS|FAIL)\b/m` (see `chorus_add_comment`). Human verdicts and mid-line forwarded verdicts do not count. If that agent is a candidate, recommend it with **`rereview_affinity`**; if it is the current orchestrator, recommend the orchestrator with the same reason (its sub-agent reviewed previously).
 5. Otherwise choose minimum `activeCount`: a unique candidate returns `recommended` with `minimum_load`; a tie returns `lead_decision` with `equal_candidates`, for the current orchestrator to resolve among `candidates`.
 
 Product and development recommendations require eligible, online candidates. Product ties at minimum load return `lead_decision`. After reopen affinity, minimum load and dependency affinity, development ties use distinct custom capability names in the task title and description. A unique best match returns `recommended` with reason `capability_match`. Equal best matches return `lead_decision`. Matching candidates include `matchedCapabilities`. Without a match the original tie remains. The recommendation never assigns or wakes an agent.
 
 Product and development empty/ineligible and offline cases retain manual handling (`role_empty_or_ineligible`, `role_offline`) or their eligible-online orchestrator fallback; do not apply the review fallback to those roles.
 
-**Dispatch protocol:** self → fresh matching reviewer sub-agent now; another agent → one review-request comment on the target mentioning the reviewer, then end the turn. Requests/forwarded findings never start a line with `VERDICT:`. For VERDICT mention recipients, current-round approval/verification gates, last-task aggregate review, stable finding IDs, the 3-round cap and no acknowledgement-only mentions, see [Team review routing](../public/chorus-plugin/skills/orchestrate/SKILL.md#team-review-routing).
+**Dispatch protocol:** `chorus_request_review` without a `reviewerUuid` picks the reviewer and sends the request in one call, and never returns a tie. With a recommendation: self → fresh matching reviewer sub-agent now; another agent → one review-request comment on the target mentioning the reviewer, then end the turn. Requests/forwarded findings never start a line with `VERDICT:`. For VERDICT mention recipients, current-round approval/verification gates, last-task aggregate review, stable finding IDs, the 3-round cap and no acknowledgement-only mentions, see [Team review routing](../public/chorus-plugin/skills/orchestrate/SKILL.md#team-review-routing).
 
 #### chorus_delegate_team_product
 **Input**: `{ ideaUuid, agentUuid }`. The current orchestrator (or the Team owner) delegates elaboration and proposal authoring to an eligible product member and @mentions it. The delegate may start elaboration and create/submit the Idea's proposal; it cannot claim/release/reassign the Idea, resolve elaboration, approve or verify. Reassigning the Idea revokes the delegation.
@@ -1249,26 +1249,54 @@ activity timestamp as a fallback.
 
 ### chorus_request_review
 
-**Description**: Request a Team review from one reviewer agent. The server checks the request, then posts a `Team review request — <kind>, round N` comment on the target. The comment lists the target, the reviewer protocol, one reviewer @mention, and who receives the result on PASS and on FAIL. Only that reviewer is woken, in an isolated review session (`review:<type>:<uuid>`); a re-review of the same target resumes that session. This is the only way to open a review session: plain comments never do, whatever their text. A `review_requested` activity is logged. Uses the same permission gate as `chorus_add_comment`.
+**Description**: Ask for a review of a task, a proposal or a whole Idea. Leave `reviewerUuid` out and Chorus picks the reviewer, or answers that the caller reviews with its own sub-agent. With `reviewerUuid` the request goes to that agent.
+
+For a request, the server posts a `Team review request — <kind>, round N` comment on the target. The comment lists the target, the request ID, the reviewer protocol, one reviewer @mention, and who receives the result on PASS and on FAIL. Only that reviewer is woken, in an isolated review session (`review:<type>:<uuid>`); a re-review of the same target resumes that session. This is the only way to open a review session: plain comments never do, whatever their text. A `review_requested` activity is logged, with the round and the version of the work that the review covers. Uses the same permission gate as `chorus_add_comment`.
 
 **Input**:
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | targetType | enum | Yes | `task`, `proposal`, or `idea` (whole-Idea code review) |
-| targetUuid | string | Yes | Target UUID (it must belong to an Idea) |
-| reviewerUuid | string | Yes | Reviewer agent UUID; must have project access and differ from the caller |
-| round | integer | Yes | Current review round, 1–3 |
+| targetUuid | string | Yes | Target UUID |
+| reviewerUuid | string | No | Leave out to let Chorus pick. A named reviewer must have project access, differ from the caller, and not be an author of the target |
+| round | integer | Yes | Current review round, 1–3. A higher round is refused |
 | note | string | No | Extra instructions appended to the request |
 
-Recipients come from the current assignments:
-- **PASS:** goes to the Idea's agent orchestrator.
+**Output**: one of
+- `{ decision: "requested", reviewRequestUuid, commentUuid, targetType, targetUuid, reviewerUuid, round, sessionId, turnUuid }`. The reviewer is woken: end the turn and wait for its verdict.
+- `{ decision: "self_review", reason }`, only without `reviewerUuid`. Nobody else can review now: start your own reviewer sub-agent. Nothing is posted, except for `not_delivered`.
+
+An invalid request returns an `isError` result, and no comment is posted.
+
+**How Chorus picks** (without `reviewerUuid`):
+1. The Team is the one that manages the target's Idea. For an Idea that no Team manages, it is the Team that the owner of the author has in the project. The review warnings look at the same Team.
+2. The candidates are the eligible members of its review role who can reach the project, without the authors of the target and the caller, without offline agents, and without agents at their plan-limit stop.
+3. Among them: the reviewer of the previous round, then the lowest load, then the reviewer whose last delivered request is oldest, then the lowest UUID. There is never a tie. A request counts as delivered once its reviewer has a wake turn.
+
+`chorus_recommend_team_agent` with `role: "review"` uses the same candidates.
+
+| `reason` | Meaning |
+|----------|---------|
+| `no_idea` | The target belongs to no Idea. With `reviewerUuid`, such a target is refused with an error |
+| `no_reviewer` | No Team applies, or its review role has no eligible member with access to the project |
+| `only_author` | The only reviewers are authors of the target, or the caller |
+| `offline` | No remaining reviewer is online |
+| `plan_limit` | Every remaining reviewer is at its plan-limit stop |
+| `not_delivered` | The request was posted, but the picked reviewer could not be woken |
+
+The answer names no Team member other than the picked reviewer, because a Team's member list is private to its owner.
+
+**Recipients** come from the current assignments:
+- **PASS:** goes to the agent the Idea is assigned to (the orchestrator).
 - **FAIL on a task:** goes to the task's agent developer.
 - **FAIL on a proposal:** goes to the current product delegate, or the orchestrator if there is none.
-- **Missing assignee:** if a required assignee is missing, the request is rejected; no recipient is invented.
+- **Missing assignee:** when Chorus picks the reviewer, the caller receives that result. A call with `reviewerUuid` is rejected; no recipient is invented.
 
-The named reviewer is notified even if they have muted casual @mention notifications. Success means a pending wake turn has been queued on the reviewer's `review:<type>:<uuid>` session, and the result includes its `turnUuid`. If the notification can't be created, or no review turn is queued, the call returns an error and never reports success. A review turn can fail to be queued because the reviewer is offline or notify-only, or because creating the wake failed. Retry when the reviewer is online.
+**Asking again.** A request is open while it is delivered, not replaced, and not answered by a verdict. A second call for the same target, round and version returns the open request, and posts nothing, while its reviewer is still available: still a candidate, or for a named reviewer the same agent and online. Otherwise the open request is ended and Chorus picks again, so nobody waits for a reviewer that has gone. A request that was sent is marked `replaced`; one that never got a wake turn is marked `delivered: false`. Naming another reviewer replaces the open request too. A verdict for a replaced request still counts for the version that request asked for. A whole-Idea target has no version, so for it the round alone decides whether the work is the same. The caller is never a candidate: when the reviewer of the open request itself asks without `reviewerUuid`, that request is ended, and Chorus picks another reviewer or answers `self_review`. Two calls at the same moment create one request: the second one returns the request of the first. To do so it waits until the first call has woken its reviewer, at most 10 seconds. A request that has no wake turn after that time was never sent: the next call ends it with `delivered: false`, and a wake that still arrives for it is refused.
 
-**Output**: `{ reviewRequestUuid, commentUuid, targetType, targetUuid, reviewerUuid, round, sessionId, turnUuid }`. The comment also lists the request ID. An invalid request returns an `isError` result, and no comment is posted.
+**Failed wake.** The reviewer is notified even if they have muted casual @mention notifications. `requested` means a pending wake turn has been queued on the reviewer's `review:<type>:<uuid>` session, and the result includes its `turnUuid`. If the notification can't be created, or no review turn is queued, the `review_requested` activity gets `delivered: false`. That request is never open and can't be answered with `reviewRequestUuid`. Without `reviewerUuid` the answer is `self_review` with `not_delivered`. With `reviewerUuid` the call returns an error and never reports success: retry when the reviewer is online. If a later step fails after the wake turn was queued, the call returns that error but the request stays open, and asking again returns it.
+
+**Round limit.** After three rounds without a PASS a person decides. A `round` above 3 is refused with that message in both forms, and never answers `self_review`.
 
 ### chorus_get_comments
 
