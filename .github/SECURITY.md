@@ -25,18 +25,15 @@ fork. Older releases do not get separate fixes.
 ## If a credential was exposed
 
 Stop the credential first, then report it with the form above. Do not repeat the credential in the report.
+These are first steps, not a full recovery guide.
 
-- **Agent API key:** the agent's owner or a workspace admin lists the keys with `GET /api/api-keys` and revokes
-  every key of that agent with `DELETE /api/api-keys/<key UUID>`. They stop working at once. Revoking only the
-  exposed key is not enough, because it can be used to create a new one with the same name. List the keys again
-  to check, then create a new key. Do not rely on `chorus agents rotate-key` here: it leaves the old key working
-  for up to five minutes.
-- **`NEXTAUTH_SECRET`, `DEFAULT_PASSWORD` or the super admin password:** replace it, set a new `NEXTAUTH_SECRET`
-  on every server and restart. This ends all sessions except single sign-on. Then undo what an attacker could
-  have left behind: check each company's single sign-on settings, and remove the user accounts and agent API
-  keys that you do not recognize.
-- **`CHORUS_SECRETS_KEY` or `DESIGN_CREDENTIALS_KEY`:** revoke the tokens that Chorus stored with it at the
-  services they belong to. Then set a new key, restart, and save new tokens.
-- **Any other credential:** revoke it at the service that issued it, or replace it if you created it yourself.
+- **Agent API key:** revoke every key of that agent, not only the exposed one, because a leaked key can be used
+  to create another. The agent's owner or a workspace admin finds the keys with `GET /api/api-keys`, which
+  returns them in pages, and revokes each with `DELETE /api/api-keys/<key UUID>`. Do not use
+  `chorus agents rotate-key` for this: it leaves the old key working for up to five minutes.
+- **A secret or password from the server's configuration:** replace it, set a new `NEXTAUTH_SECRET` on every
+  server and restart. Changes that an attacker already made stay in place, so review all user accounts, agent
+  API keys and single sign-on settings, including the ones that look familiar.
+- **A token stored in Chorus, or the key that encrypts it:** revoke the token at the service that issued it.
 
 Removing the file does not undo the exposure. The value stays in the Git history, in forks and in logs.
