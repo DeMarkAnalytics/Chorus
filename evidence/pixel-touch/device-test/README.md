@@ -1,5 +1,7 @@
 # Device test: build and open the branch on your own computer
 
+> **Not used in the end.** The pull request was merged on 2026-12-28 (`da488db7f`) before the device test, and the test took place in the deployed app instead. Its result: it works. These steps stay here as a tried way to run a branch for such a test.
+
 For the test of the Pixel View on a real phone and tablet (acceptance criterion 7). You need Docker (Docker Desktop on macOS or Windows) and `curl`. No pnpm, no Node, no clone.
 
 Everything here has a name of its own, `chorus-touch-test`, and port 8790. No command stops, removes or prunes anything else, and none uses Docker Compose. If a name or the port is already taken, Docker refuses with an error and changes nothing.
