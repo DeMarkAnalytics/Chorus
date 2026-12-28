@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../../generated/prisma/client";
 import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
@@ -440,16 +441,22 @@ describe("stored review verdicts", () => {
       const item = await proposal();
       const comment = await post(item, reviewer);
       await db.reviewVerdict.update({ where: { commentUuid: comment.uuid }, data: { relation: "unknown" } });
-      const query = new URLSearchParams({ targetType: "proposal", targetUuid: item.targetUuid });
-      const read = () => readReviewStatusRoute(
-        new NextRequest(`http://chorus.test/api/review-status?${query}`),
-        { params: Promise.resolve({}) },
-      );
+      const read = (targetUuid = item.targetUuid) => {
+        const query = new URLSearchParams({ targetType: "proposal", targetUuid });
+        return readReviewStatusRoute(
+          new NextRequest(`http://chorus.test/api/review-status?${query}`),
+          { params: Promise.resolve({}) },
+        );
+      };
 
       state.auth = null;
       expect((await read()).status).toBe(401);
       state.auth = world.outsider;
-      expect((await read()).status).toBe(404);
+      const hidden = await read();
+      const missing = await read(randomUUID());
+      expect(hidden.status).toBe(404);
+      expect(missing.status).toBe(404);
+      expect(await hidden.json()).toEqual(await missing.json());
       state.auth = { ...reviewer, permissions: ["task:read"] };
       expect((await read()).status).toBe(403);
       state.auth = world.person;

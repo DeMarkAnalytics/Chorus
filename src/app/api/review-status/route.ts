@@ -3,6 +3,7 @@ import { areIds } from "@/lib/action-args";
 import { withErrorHandler } from "@/lib/api-handler";
 import { errors, success } from "@/lib/api-response";
 import { checkAgentPermission, getAuthContext } from "@/lib/auth";
+import { ProjectNotFoundError } from "@/services/project-access.service";
 import { getReviewStatusForDialog } from "@/services/review-status.service";
 
 export const GET = withErrorHandler(async (request) => {
@@ -19,9 +20,14 @@ export const GET = withErrorHandler(async (request) => {
   if (denied) return denied;
 
   // This read checks access to the target's project in the same transaction.
-  const { status, warningCode } = await getReviewStatusForDialog(auth, { targetType, targetUuid });
-  if (!warningCode) return success<ReviewNoticeKind | null>(null);
-  if (warningCode === "self_pass_only") return success<ReviewNoticeKind>("selfReview");
-  // The generic warning also covers a PASS whose author of the work is unknown.
-  return success<ReviewNoticeKind>(status.state === "self_pass_only" ? "unknownAuthor" : "noPass");
+  try {
+    const { status, warningCode } = await getReviewStatusForDialog(auth, { targetType, targetUuid });
+    if (!warningCode) return success<ReviewNoticeKind | null>(null);
+    if (warningCode === "self_pass_only") return success<ReviewNoticeKind>("selfReview");
+    // The generic warning also covers a PASS whose author of the work is unknown.
+    return success<ReviewNoticeKind>(status.state === "self_pass_only" ? "unknownAuthor" : "noPass");
+  } catch (error) {
+    if (error instanceof ProjectNotFoundError) return errors.notFound("Review target");
+    throw error;
+  }
 });
