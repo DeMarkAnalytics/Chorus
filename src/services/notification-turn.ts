@@ -1117,7 +1117,7 @@ export async function createTurnAndResolveTarget(
     // read inside a transaction would end it, and with it the wake. A caller may hold a transaction of its own already
     // (storeNotificationInTx); this read is not part of it. It never throws; without a value the agent reads `delivery` from the task.
     const delivery = await wakeDelivery(ctx.companyUuid, ctx.recipientUuid, {
-      action: ctx.action, entityType: ctx.entityType, entityUuid: ctx.entityUuid, projectUuid: ctx.projectUuid, sessionId,
+      action: ctx.action, entityType: ctx.entityType, entityUuid: ctx.entityUuid, projectUuid: ctx.projectUuid ?? null, sessionId,
     });
 
     const writeWake = async (

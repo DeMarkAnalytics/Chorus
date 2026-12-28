@@ -143,7 +143,7 @@ export interface WakeRef {
   entityType: string;
   entityUuid: string;
   /** The authorized project of a stored notification, which may predate an entity move. */
-  projectUuid?: string;
+  projectUuid: string | null;
   /** The session the wake starts in, where it is known. A review session is told nothing: a reviewer never pushes. */
   sessionId?: string | null;
 }
@@ -220,7 +220,7 @@ export async function wakeDeliveries(companyUuid: string, agentUuid: string, wak
   for (const wake of asked) {
     if (wake.entityType === "idea" && !IDEA_DELIVERY_ACTIONS.has(wake.action)) continue;
     const found = deliveries.get(`${wake.entityType}:${wake.entityUuid}`);
-    if (found && (wake.projectUuid === undefined || wake.projectUuid === found.projectUuid)) {
+    if (found?.projectUuid === wake.projectUuid) {
       result.set(wake.key, found.delivery);
     }
   }

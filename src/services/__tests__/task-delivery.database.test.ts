@@ -395,34 +395,27 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
       expect(listed.notifications.find(({ uuid }) => uuid === mention.notification.uuid)?.delivery).toEqual(await delivery());
     });
 
-    it("backfills pre-upgrade offline review mentions from their recorded requests", async () => {
+    it("treats pre-upgrade structured review envelopes as read-only without a request or turn", async () => {
       const params = {
         companyUuid: w.companyUuid, projectUuid: w.projectUuid, projectName: "project",
         recipientType: "agent", recipientUuid: homer.actorUuid, entityType: "task", entityUuid: taskUuid,
         entityTitle: "Task", action: "mentioned", actorType: "agent", actorUuid: riker.actorUuid, actorName: "Riker",
       };
-      const activity = {
-        companyUuid: w.companyUuid, projectUuid: w.projectUuid, targetType: "task", targetUuid: taskUuid,
-        actorType: "agent", actorUuid: riker.actorUuid, action: "review_requested",
-        value: { kind: "task", round: 1, reviewerUuid: homer.actorUuid, delivered: false },
-      };
-      await db.activity.create({ data: activity });
       const review = await db.notification.create({
         data: { ...params, message: `Riker mentioned you: "Team review request — task, round 1\nTarget: task ${taskUuid} (Task)\nReview request ID: …"` },
       });
-      const otherSender = await db.notification.create({
-        data: { ...params, actorUuid: (await w.newAgent("Other", ["developer_agent"])).actorUuid, message: review.message },
+      const ordinary = await db.notification.create({
+        data: { ...params, message: review.message.replace('mentioned you: "', 'mentioned you: "Quoting an earlier request:\n') },
       });
-      const ordinary = await db.notification.create({ data: { ...params, message: 'Riker mentioned you: "Please check your task"' } });
-      const laterQuote = await db.notification.create({ data: { ...params, message: review.message } });
+      const retry = await db.notification.create({ data: { ...params, message: review.message } });
 
       const migration = await readFile("prisma/migrations/20261228223000_notification_review_request/migration.sql", "utf8");
-      await db.$executeRawUnsafe(migration.slice(migration.indexOf('UPDATE "Notification"')));
+      await db.$executeRawUnsafe(migration.slice(migration.indexOf('WITH legacy_mentions')));
       const listed = await notifications.list({ companyUuid: w.companyUuid, recipientType: "agent", recipientUuid: homer.actorUuid });
-      expect(listed.notifications.find(({ uuid }) => uuid === review.uuid)).not.toHaveProperty("delivery");
-      for (const mention of [ordinary, otherSender, laterQuote]) {
-        expect(listed.notifications.find(({ uuid }) => uuid === mention.uuid)?.delivery).toEqual(await delivery());
+      for (const mention of [review, retry]) {
+        expect(listed.notifications.find(({ uuid }) => uuid === mention.uuid)).not.toHaveProperty("delivery");
       }
+      expect(listed.notifications.find(({ uuid }) => uuid === ordinary.uuid)?.delivery).toEqual(await delivery());
     });
 
     it("uses the same number of queries to list one or ten deliveries through proposals and inherited settings", async () => {

@@ -1,28 +1,20 @@
 ALTER TABLE "Notification" ADD COLUMN "isReviewRequest" BOOLEAN NOT NULL DEFAULT false;
 
--- Match the first notification carrying each recorded request's envelope. Early offline
--- requests without an activity or a linked turn have no durable notification identity.
+-- Old offline reviews have no durable link to a turn or request. Treat the canonical
+-- review envelope as read-only even when it might be a manually copied review.
+WITH legacy_mentions AS (
+  SELECT uuid, "entityUuid",
+    substr(message, char_length("actorName" || ' mentioned you: "') + 1) AS snippet
+  FROM "Notification"
+  WHERE "recipientType" = 'agent'
+    AND "actorType" = 'agent'
+    AND "entityType" = 'task'
+    AND action = 'mentioned'
+    AND starts_with(message, "actorName" || ' mentioned you: "Team review request — task, round ')
+)
 UPDATE "Notification" AS n
 SET "isReviewRequest" = true
-FROM (
-  SELECT DISTINCT ON (a.uuid) candidate.uuid
-  FROM "Activity" AS a
-  JOIN "Notification" AS candidate
-    ON candidate."companyUuid" = a."companyUuid"
-    AND candidate."entityType" = a."targetType"
-    AND candidate."entityUuid" = a."targetUuid"
-    AND candidate."actorType" = a."actorType"
-    AND candidate."actorUuid" = a."actorUuid"
-    AND candidate."recipientUuid" = a.value->>'reviewerUuid'
-    AND candidate."createdAt" >= a."createdAt"
-  WHERE a.action = 'review_requested'
-    AND a."targetType" = 'task'
-    AND a.value->>'delivered' = 'false'
-    AND candidate."recipientType" = 'agent'
-    AND candidate.action = 'mentioned'
-    AND starts_with(candidate.message,
-      candidate."actorName" || ' mentioned you: "Team review request — task, round ' ||
-      (a.value->>'round') || E'\nTarget: task ' || a."targetUuid" || ' (')
-  ORDER BY a.uuid, candidate."createdAt", candidate.id
-) AS matched
-WHERE n.uuid = matched.uuid;
+FROM legacy_mentions AS mention
+WHERE n.uuid = mention.uuid
+  AND split_part(mention.snippet, E'\n', 1) ~ '^Team review request — task, round [0-9]+$'
+  AND starts_with(split_part(mention.snippet, E'\n', 2), 'Target: task ' || mention."entityUuid" || ' (');
