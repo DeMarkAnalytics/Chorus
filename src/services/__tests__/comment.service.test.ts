@@ -143,6 +143,14 @@ describe("createComment", () => {
     ).rejects.toThrow("Target task with UUID nonexistent not found");
   });
 
+  it("returns not found if the target disappears before the insert", async () => {
+    mockPrisma.$queryRaw.mockResolvedValueOnce([]);
+
+    await expect(createComment({
+      companyUuid, targetType: "task", targetUuid, content: "Hello", authorType: "user", authorUuid,
+    })).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
+  });
+
   it("should use 'Unknown' when author name is null", async () => {
     mockGetActorName.mockResolvedValue(null);
     mockPrisma.comment.create.mockResolvedValue(makeCommentRecord());

@@ -1,4 +1,17 @@
 <!-- agy-continued-from: SKILL.md (chorus); the first part of this skill is SKILL.md -->
+### Comments
+
+| Tool | Purpose |
+|------|---------|
+| `chorus_add_comment` | Add a comment to an idea/proposal/task/document |
+| `chorus_request_review` | Request a Team review from one reviewer (the only way to open an isolated review session) |
+| `chorus_get_comments` | Get the comment list for a target (paginated) |
+
+**Parameters for `chorus_add_comment`:**
+- `targetType`: `"idea"` / `"proposal"` / `"task"` / `"document"`
+- `targetUuid`: Target UUID
+- `content`: Comment content (Markdown)
+
 ### Elaboration
 
 | Tool | Purpose |

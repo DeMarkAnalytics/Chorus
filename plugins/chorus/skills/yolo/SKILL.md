@@ -424,8 +424,8 @@ loop:
     break  # All complete
 
   if no unblocked tasks and some tasks not done:
-    # Stuck -- tasks failed review and can't proceed
-    break with escalation report
+    # Open questions and approval requests can leave this list empty. Check for pending answers before escalating.
+    pause for human waits, otherwise break with escalation report
 
   # 2. For each unblocked task, spawn a worker
   for each task in unblocked:

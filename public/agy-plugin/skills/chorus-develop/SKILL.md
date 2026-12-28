@@ -109,7 +109,7 @@ chorus_get_my_queue()
 It returns the tasks you work on now (`now`), those in progress but not active (`inProgress`), and what comes next (`nextUp`). This is the intended order. You may still be woken for tasks in a different one.
 
 - **To choose a task yourself**, take the first `nextUp` entry with `ready: true`, `queued: false`, and `pinnedTo` either `null` or your own machine and folder. A queued task starts by itself, and a task pinned elsewhere belongs to that place. If there is no such entry, say so and do not start a task.
-- **To report what is next or what you wait on**, use the queue. `ready: false` means that a task it depends on is not finished.
+- **To report what is next or what you wait on**, use the queue. An unfinished dependency, a blocked flag, an open question or approval request, or lack of edit access can make `ready` false. A mention alone leaves readiness unchanged. `blockers` lists visible reasons on the task. When access alone prevents a start, it is empty. `waiting` lists human waits outside the task groups.
 - **If a group is shorter than its count in `totals`**, its end was cut. `leftOut` counts tasks outside the projects your connection is limited to.
 
 If you were asked to claim unassigned work, list a project's claimable tasks:
@@ -337,25 +337,6 @@ chorus_report_work({
 > 3. **Repeat Step 7.** Leaving `to_verify` clears the developer *and* admin acceptance marks and
 >    their evidence, so restore the self-check evidence and confirm the required criteria pass again.
 > 4. Submit through Step 8.
-
-### Step 7: Self-Check Acceptance Criteria
-
-Before submitting, check structured acceptance criteria:
-
-```
-task = chorus_get_task({ taskUuid: "<task-uuid>" })
-
-# If task.acceptanceCriteriaItems is non-empty:
-chorus_report_criteria_self_check({
-  taskUuid: "<task-uuid>",
-  criteria: [
-    { uuid: "<criterion-uuid>", devStatus: "passed", devEvidence: "Unit tests cover this" },
-    { uuid: "<criterion-uuid>", devStatus: "passed", devEvidence: "Verified manually" }
-  ]
-})
-```
-
-> For **required** criteria, keep working until you can self-check as `passed`. Only use `failed` for **optional** criteria that are out of scope.
 
 
 <!-- agy-continued -->

@@ -676,7 +676,7 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
 
 ### chorus_get_my_queue
 
-**Description**: Get an agent's work queue: what it works on now, what it has in progress, and what comes next. Read-only. `GET /api/agents/[uuid]/queue` returns the same groups in the same order.
+**Description**: Read an agent's current work, tasks in progress, pickup order, and human waits. `GET /api/agents/[uuid]/queue` returns the same groups in the same order.
 
 **Access**: Every agent can read its own queue. Only agents with the PM or admin preset can name another agent, and then any agent in the company, whoever owns it. For all others another agent's UUID returns `Forbidden`, also with custom permissions. An unknown agent, one in another company, or a built-in agent returns `Agent not found`.
 
@@ -709,7 +709,9 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
       "ready": true
     }
   ],
-  "totals": { "now": 0, "inProgress": 0, "nextUp": 1 },
+  "waiting": [],
+  "waitingLeftOut": 0,
+  "totals": { "now": 0, "inProgress": 0, "nextUp": 1, "waiting": 0 },
   "leftOut": 0
 }
 ```
@@ -718,9 +720,10 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
 - **Order**: tasks with a queued run first (`queued`), then priority, then the task assigned first. This is the intended order. An agent may still be woken for tasks in a different one.
 - **Hidden values**: `title`, `projectName`, `ideaUuid` and `ideaTitle` are `null` for a task in a project the calling agent can't see; the task keeps its place and its other fields. The idea is also `null` when the task has none or only the idea's project is hidden. `pinnedTo` (`{ host, cwd }`) is the task's own pin, not one from its idea or project. It is `null` when the task has none or the caller may not see the agent's connections.
 - **Project filtering**: with `X-Chorus-Project` or `X-Chorus-Project-Group`, tasks outside those projects are left out and counted in `leftOut`.
-- **Size**: task titles, idea titles and project names are shortened to 256 characters. Each group has at most 100 entries. A result over 65,536 bytes is cut from the end, first `nextUp`, then `inProgress`, then `now`. `totals` always has the full counts.
-- **Blockers**: `blockers` says what a task waits for. There are two kinds so far, `dependency` and `manual_block`. Entries of the kind `dependency` come first.
-- **`ready`**: a `nextUp` task is `ready` when it has no blocker and the agent may change tasks in its project. `ready: false` with empty `blockers` means that the agent may not change tasks in that project, for example because the agent's owner was removed from a private project or can only view it. The task stays assigned to the agent, and its start is refused. A task with blockers can be in such a project too; nothing in the answer says so then.
+- **Standalone waits** appear in `waiting`, oldest first. A wait attached to a queue task stays with that task even if the task is left out of the response. Standalone waits outside the connection's default projects are counted in `waitingLeftOut`. The defaults do not filter blockers on included tasks.
+- **Size limits** cap each group, including `waiting`, at 100 entries. `totals` has the full in-scope counts, including entries cut from the response. The MCP tool shortens titles and project names to 256 code points and people’s names, agent names and manual block reasons to 64 code points. To fit 65,536 bytes, it trims `waiting` from the end first. It then shortens `blockers`, `clearFirst` and `waitingFor` as needed, reporting omitted entries in `blockersLeftOut`, `clearFirstLeftOut` and `waitingForLeftOut` respectively. If it still needs room, it drops entries from the ends of `nextUp`, `inProgress` and `now`, in that order.
+- **Blockers** in `blockers` list unfinished dependencies first, then the manual flag and human waits.
+- **`ready`** is true for a `nextUp` task when the agent may edit its project and the task has no unfinished dependency, manual block, open question or approval request. A mention alone leaves it ready. A task that the agent cannot edit or that has a human wait concealed from the reader can have `ready: false` with empty `blockers`. Open questions and approval requests keep the task in its queue position and still allow an explicit start.
 - **Kind `dependency`**: an unfinished task (not `done` or `closed`) that the task depends on directly. Only `nextUp` tasks have this kind: one entry for each such task, in the order the dependencies were added.
 
   ```json
@@ -746,7 +749,7 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
   - A blocking task in a project the caller can't see is returned as `{ "kind": "dependency", "task": { "hidden": true } }`, without `clearFirst`. Several of them count as one entry. A chain stops at such a task: `clearFirst` then holds one `{ "hidden": true }`.
   - A queue task in a project the caller can't see has exactly one hidden entry of this kind when unfinished tasks block it, also when those tasks are in visible projects.
   - Blocker titles are shortened to 256 characters, like the other titles.
-- **Kind `manual_block`**: the task is marked as blocked (see `chorus_set_task_block`). A task in any of the three groups can have this entry, and one at most. `block` has the fields that `chorus_get_task` returns: `reason`, `waitingOn`, `since`, `until` and `setBy`. The reason is not shortened. A `nextUp` task with this entry is not `ready`. When the flag is cleared or its end time is reached, the entry goes, and the task is `ready` again if nothing else holds it. A task in `now` or `inProgress` keeps its group: work in progress can continue.
+- **Kind `manual_block`**: the task is marked as blocked (see `chorus_set_task_block`). A task in any of the three groups can have this entry, and one at most. `block` has the fields that `chorus_get_task` returns: `reason`, `waitingOn`, `since`, `until` and `setBy`. Read the full reason with `chorus_get_task`. A `nextUp` task with this entry is not `ready`. When the flag is cleared or its end time is reached, the entry goes, and the task is `ready` again if nothing else holds it. A task in `now` or `inProgress` keeps its group: work in progress can continue.
 
   ```json
   {
@@ -762,6 +765,22 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
   ```
 
   - A queue task in a project the caller can't see is returned as `{ "kind": "manual_block" }`, without `block`.
+
+- **Human waits** have kind `questions`, `approval_request`, `proposal_approval`, `verification` or `mention`. Questions, approval requests and mentions can appear under a task's `blockers` in any group. Standalone waits use the same shape under `waiting`. Only waits in projects the reader can open appear in either place.
+
+  ```json
+  {
+    "uuid": "...",
+    "kind": "questions",
+    "item": { "type": "task", "uuid": "...", "projectUuid": "...", "title": "..." },
+    "waitingFor": [{ "type": "user", "uuid": "...", "name": "..." }],
+    "since": "2026-03-01T10:00:00.000Z",
+    "holdsStart": true
+  }
+  ```
+
+  - `item` points to the task, idea, proposal or document. `since` is when the wait began. `waitingFor` names the users or agents expected to act and may be empty when nobody can be found.
+  - `holdsStart` is true for an open question or approval request on an unstarted task. It affects readiness in the queue and the list from `chorus_get_unblocked_tasks`.
 
 ### chorus_get_available_ideas
 
@@ -788,23 +807,17 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
 
 ### chorus_get_unblocked_tasks
 
-**Description**: Get unblocked tasks — tasks with status open/assigned where all dependencies are resolved (done/closed). Used to discover which tasks are ready to start. Note: `to_verify` is NOT considered resolved — only `done` and `closed` unblock dependents.
+**Description**: List tasks ready to start. Includes open or assigned tasks whose dependencies are all `done` or `closed`. A manual block, open question or open approval request excludes the task from every page and from `total`. A mention alone leaves it eligible.
 
 **Input**:
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | projectUuid | string | Yes | Project UUID |
 | proposalUuids | string[] | No | Filter tasks by proposal UUIDs |
+| page | number | No | Page number (default 1) |
+| pageSize | number | No | Items per page (default 20, maximum 100) |
 
-**Output**:
-```json
-{
-  "tasks": [...],
-  "total": 3
-}
-```
-
-Each task in the response includes the full TaskResponse format (with dependsOn, dependedBy, assignee, etc.).
+**Output** includes `tasks`, `returned`, `page`, `pageSize`, and the full matching `total`. Use `chorus_get_task` for full task details.
 
 ---
 

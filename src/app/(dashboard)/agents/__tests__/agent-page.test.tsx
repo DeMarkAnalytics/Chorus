@@ -68,7 +68,9 @@ const queue = {
     projectName: "Example project", ideaUuid: null, ideaTitle: null, assignedAt: null, pinnedTo: null, queued: false,
     blockers: [], ready: true,
   }],
-  totals: { now: 0, inProgress: 0, nextUp: 1 },
+  waiting: [],
+  waitingLeftOut: 0,
+  totals: { now: 0, inProgress: 0, nextUp: 1, waiting: 0 },
   leftOut: 0,
 };
 

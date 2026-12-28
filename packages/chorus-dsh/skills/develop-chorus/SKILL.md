@@ -130,7 +130,7 @@ chorus_get_my_queue()
 It returns the tasks you work on now (`now`), those in progress but not active (`inProgress`), and what comes next (`nextUp`). This is the intended order. You may still be woken for tasks in a different one.
 
 - **To choose a task yourself**, take the first `nextUp` entry with `ready: true`, `queued: false`, and `pinnedTo` either `null` or your own machine and folder. A queued task starts by itself, and a task pinned elsewhere belongs to that place. If there is no such entry, say so and do not start a task.
-- **To report what is next or what you wait on**, use the queue. `ready: false` means that a task it depends on is not finished.
+- **To report what is next or what you wait on**, use the queue. An unfinished dependency, a blocked flag, an open question or approval request, or lack of edit access can make `ready` false. A mention alone leaves readiness unchanged. `blockers` lists visible reasons on the task. When access alone prevents a start, it is empty. `waiting` lists human waits outside the task groups.
 - **If a group is shorter than its count in `totals`**, its end was cut. `leftOut` counts tasks outside the projects your connection is limited to.
 
 If you were asked to claim unassigned work, list a project's claimable tasks:
@@ -501,7 +501,8 @@ loop:
     break  # All complete
 
   if no unblocked tasks but some remain (not done):
-    break with escalation note  # stuck — likely a failed review blocking the DAG
+    # Open questions and approval requests can leave this list empty. Check for pending answers before escalating.
+    pause for human waits, otherwise break with escalation note
 
   # 2. Work each unblocked task yourself, in order:
   for each task in unblocked:

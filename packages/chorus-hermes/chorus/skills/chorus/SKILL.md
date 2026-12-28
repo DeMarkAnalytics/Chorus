@@ -231,7 +231,7 @@ Chorus renders the link as a compact citation: hover or keyboard focus reveals t
 | `chorus_list_tasks` | List project Tasks (filterable by status/priority/proposalUuids, paginated) |
 | `chorus_get_task` | Get a single Task's details and context |
 | `chorus_get_available_tasks` | Get claimable Tasks (status=open, optional proposalUuids filter) |
-| `chorus_get_unblocked_tasks` | Get tasks ready to start — all dependencies resolved (done/closed). `to_verify` is NOT considered resolved. |
+| `chorus_get_unblocked_tasks` | Get tasks ready to start. Dependencies must be `done` or `closed`. Leaves out tasks with an open question or approval request. |
 | `chorus_set_task_block` | Flag a task as blocked by something outside Chorus (`block: { reason, waitingOn?, until? }`), or clear the flag (`block: null`). Needs `task:write`. When to use it: see the develop skill |
 
 **Proposal filtering** — `chorus_list_tasks`, `chorus_get_available_tasks`, and `chorus_get_unblocked_tasks` all accept an optional `proposalUuids` parameter (array of proposal UUID strings).
@@ -243,7 +243,7 @@ Chorus renders the link as a compact citation: hover or keyboard focus reveals t
 | Tool | Purpose |
 |------|---------|
 | `chorus_get_my_assignments` | Get all Ideas and Tasks claimed by you |
-| `chorus_get_my_queue` | Get your work queue in its intended order: now, in progress, next up. Report what is next from it. With the PM or admin preset, `agentUuid` reads another agent's queue |
+| `chorus_get_my_queue` | Get your work queue in its intended order, with task blockers and standalone human waits. With the PM or admin preset, `agentUuid` reads another agent's queue |
 
 ### Comments
 

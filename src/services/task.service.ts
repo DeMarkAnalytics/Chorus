@@ -18,6 +18,7 @@ import { fixIdeaFeatureBranches, inputUuidsOf, lockIdeasToFix } from "@/services
 import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { assertText } from "./text-field-guard";
 import { hasPermission, isAgent } from "@/lib/auth";
+import { heldTaskUuids } from "./human-gates.service";
 import { assertNoOpenRound } from "@/services/question-round-gate";
 import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInstanceOwner, tryLockLiveAgent, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
@@ -2342,7 +2343,7 @@ export async function getTaskDependencies(
   return (await linkFormatter(viewer, [task]))(task);
 }
 
-// Get unblocked tasks (all dependencies are resolved)
+// Get tasks ready to start, excluding open human holds before pagination.
 export async function getUnblockedTasks({
   companyUuid,
   projectUuid,
@@ -2358,7 +2359,9 @@ export async function getUnblockedTasks({
   skip?: number;
   take?: number;
 }): Promise<{ tasks: TaskResponse[]; total: number }> {
+  const held = await heldTaskUuids(companyUuid, undefined, { projectUuid });
   const where = {
+    ...(held.size > 0 && { uuid: { notIn: [...held] } }),
     projectUuid,
     companyUuid,
     status: { in: ["open", "assigned"] },

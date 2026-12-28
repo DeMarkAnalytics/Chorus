@@ -12,6 +12,7 @@ import { createActivity } from "../activity.service";
 import { answerRequest, createRequest, withdrawRequest } from "../approval-request.service";
 import { migrationSql } from "../design-plugins/__tests__/design-database-kit";
 import { getHumanGates, heldTaskUuids, type HumanGate } from "../human-gates.service";
+import { buildPendingItems } from "../pending-actions.service";
 import { approveProposal } from "../proposal.service";
 import { answerRound, openRound, withdrawRound } from "../question-round.service";
 import { handoffTask } from "../task-handoff.service";
@@ -129,6 +130,42 @@ describe("human gates on an isolated database", () => {
     await answerRequest({ auth: { type: "user", companyUuid: w.companyUuid, actorUuid: w.person.uuid }, requestUuid: request.uuid, optionId: "b" });
     expect((await w.get([t])).byTask.get(t.uuid) ?? []).toEqual([]);
     expect(await heldTaskUuids(w.companyUuid)).toEqual(new Set());
+  });
+
+  it("names the active workspace admins who see an unattended approval in Pending", async () => {
+    const w = await world("private");
+    const task = await w.task({ status: "assigned" });
+    const localAdmin = (name: string, status: string) => db.user.create({ data: {
+      companyUuid: w.companyUuid, name, oidcSub: randomUUID(), authType: "local", workspaceAdmin: true, status,
+    } });
+    const [visible, outside, disabledAdmin] = await Promise.all([
+      localAdmin("Visible admin", "active"), localAdmin("Outside admin", "active"), localAdmin("Disabled admin", "disabled"),
+    ]);
+    await db.projectMember.createMany({ data: [visible, disabledAdmin].map(({ uuid }) => ({
+      companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: uuid, role: "viewer",
+    })) });
+    await db.projectMember.create({ data: {
+      companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: w.person.uuid, role: "admin",
+    } });
+    const deleted = await w.user("Deleted addressee");
+    const request = await w.request("task", task.uuid, {
+      addressees: [w.recipient, { type: "user", uuid: deleted.uuid }],
+    });
+    const gate = async () => (await w.get([task])).byTask.get(task.uuid)?.[0];
+    expect(await gate()).toMatchObject({ uuid: request.uuid, waitingFor: expect.arrayContaining([w.recipient]) });
+
+    await db.user.update({ where: { uuid: deleted.uuid }, data: { status: "deleted", deletedAt: LATER } });
+    await db.user.update({ where: { uuid: w.person.uuid }, data: { status: "disabled" } });
+    const pendingFor = (uuid: string) => buildPendingItems({ type: "user", companyUuid: w.companyUuid, actorUuid: uuid }, {
+      types: ["approval_requested"],
+    });
+    expect((await pendingFor(visible.uuid)).map((item) => item.key)).toEqual([`approval_requested:${request.uuid}`]);
+    expect(await pendingFor(outside.uuid)).toEqual([]);
+    expect(await pendingFor(disabledAdmin.uuid)).toEqual([]);
+    expect(await gate()).toMatchObject({
+      uuid: request.uuid, holdsStart: true,
+      waitingFor: [{ type: "user", uuid: visible.uuid, name: "Visible admin" }],
+    });
   });
 
   it("reports a document question for another agent and a running task's approval without a start hold", async () => {

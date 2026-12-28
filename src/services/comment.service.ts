@@ -285,7 +285,7 @@ async function insertOrdinaryComment(params: StoredCommentParams): Promise<RawCo
     ) AS source
     RETURNING "uuid", "targetType", "targetUuid", "content", "authorType", "authorUuid", "createdAt", "updatedAt"
   `;
-  if (!row) throw new Error(`Target ${targetType} with UUID ${targetUuid} not found`);
+  if (!row) throw new ApiError("NOT_FOUND", `Target ${targetType} with UUID ${targetUuid} not found`, 404);
   return row;
 }
 
@@ -363,6 +363,8 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
         if (!levelAtLeast(level, "editor")) throw new ApiError("FORBIDDEN", "Editor access required to post a review verdict", 403);
       }
     }
+    // User review comments reach this path with the task or idea locked by lockReviewTarget.
+    // The separate revision read and insert therefore see the same description.
     const revision = authorType === "user" ? await visibleDescriptionRevision(tx, companyUuid, targetType, targetUuid) : undefined;
     const row = await insertComment(tx, params, { createdAt: verdict ? new Date() : undefined, revision });
     const reviewVerdict = target && verdict

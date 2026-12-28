@@ -32,7 +32,7 @@ function queueOf(groups: Partial<Pick<AgentQueue, "now" | "inProgress" | "nextUp
   const { now = [], inProgress = [], nextUp = [] } = groups;
   return {
     generatedAt: "2026-12-27T12:00:00.000Z", agent: { uuid: "agent", name: "Atlas" }, now, inProgress, nextUp,
-    totals: { now: now.length, inProgress: inProgress.length, nextUp: nextUp.length }, leftOut: 0, ...groups,
+    totals: { now: now.length, inProgress: inProgress.length, nextUp: nextUp.length, waiting: 0 }, waiting: [], waitingLeftOut: 0, leftOut: 0, ...groups,
   };
 }
 
@@ -135,7 +135,7 @@ describe("QueueList", () => {
   });
 
   it("says so when the queue returned only the first 100 tasks", async () => {
-    mount(queueOf({ now: [active("a")], nextUp: nextUpTo(100), totals: { now: 1, inProgress: 0, nextUp: 1250 } }));
+    mount(queueOf({ now: [active("a")], nextUp: nextUpTo(100), totals: { now: 1, inProgress: 0, nextUp: 1250, waiting: 0 } }));
     expect(group("Next up")).toHaveTextContent("1,250 waiting");
     expect(screen.getByRole("button", { name: "+95 more" })).toBeVisible();
     expect(group("Next up")).toHaveTextContent(/Only the first 100 of 1,250 tasks are listed\.$/);
@@ -168,7 +168,7 @@ describe("QueueList", () => {
       now: [active("a")],
       inProgress: [idle("b", ["Juno"])],
       nextUp: nextUpTo(6, () => ({ ready: false, queued: true })),
-      totals: { now: 1, inProgress: 1, nextUp: 120 },
+      totals: { now: 1, inProgress: 1, nextUp: 120, waiting: 0 },
     });
     for (const queue of [full, queueOf({ inProgress: [idle("b")] }), queueOf({}), null]) {
       const { container, unmount } = mount(queue, locale, messages as unknown as typeof en);
