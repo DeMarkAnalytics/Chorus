@@ -4,7 +4,7 @@ description: Chorus Development workflow — claim tasks, report work, manage se
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.6"
+  version: "0.25.0-demark.7"
   category: project-management
   mcp_server: chorus
 ---
@@ -47,6 +47,7 @@ For multi-agent parallel execution, the main agent spawns agy subagents with `in
 | `chorus_release_task` | Release a claimed task (assigned -> open) |
 | `chorus_update_task` | Update task status (in_progress / to_verify) |
 | `chorus_submit_for_verify` | Submit task for admin verification with summary |
+| `chorus_set_task_block` | Flag a task as blocked by something outside Chorus, change the flag, or clear it |
 
 **Work Reporting:**
 
@@ -243,6 +244,8 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress" })
 ```
 
 > **Dependency enforcement**: If this task has unresolved dependencies (dependsOn tasks not in `done` or `closed`), the call will be rejected with detailed blocker info. Use `chorus_get_unblocked_tasks` to find tasks you can start now.
+>
+> **Blocked flag**: The call is also rejected when the task is flagged as blocked, with the reason. Leave the task alone: you are woken when someone else clears the flag or its end time is reached. See "Blocked by Something Outside Chorus".
 
 ### Step 5.1: Record Your Branch and Pull Request
 
