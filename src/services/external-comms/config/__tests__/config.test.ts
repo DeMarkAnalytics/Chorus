@@ -348,7 +348,7 @@ describe("hot reload", () => {
     let connects = 0;
     let lifecycle!: { connected(): void; error(e: unknown): void };
     const connection = { connect: async (l: typeof lifecycle) => { connects++; lifecycle = l; l.connected(); }, disconnect: async () => {} };
-    const watchdog = new SocketWatchdog(connection as never, () => {}, () => {}, "starting", () => slackSettings().watchdog);
+    const watchdog = new SocketWatchdog(connection as never, () => {}, () => {}, undefined, () => slackSettings().watchdog);
     await watchdog.tick(Date.now());
     expect(connects).toBe(1);
 

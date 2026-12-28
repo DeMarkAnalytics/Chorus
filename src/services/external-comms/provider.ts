@@ -154,7 +154,7 @@ export type InboundReceiver = (message: ExternalMessage) => Promise<void>;
 export interface ProviderLifecycle {
   /** Inbound messages are processed only after this call. */
   connected(): void;
-  /** The connection was lost. Core tells the admins, reconnects and replays. Not for a `disconnect()` that core asked for. */
+  /** The connection was lost. Core reconnects and replays, and tells the admins when that takes minutes. Not for a `disconnect()` that core asked for. */
   disconnected(): void;
   /** A connection error. Many in a short time make core reconnect. */
   error(error: unknown): void;

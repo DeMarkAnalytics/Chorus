@@ -88,6 +88,18 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     return { id, queue: new InboundQueue(id) };
   }
 
+  async function start(provider: string) {
+    const client = dedicatedClient();
+    const lock = (await acquireExternalConnectionLock(provider, client))!;
+    const kill = async () => {
+      const { rows: [{ pid }] } = await client.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      await db.$queryRaw`SELECT pg_terminate_backend(${pid}::int)`;
+      await vi.waitFor(() => expect(lock.signal.aborted).toBe(true));
+      await lock.close();
+    };
+    return { lock, kill };
+  }
+
   function dedicatedClient() {
     return new pg.Client({ connectionString: databaseUrl });
   }
@@ -102,36 +114,157 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     try {
       expect(owners).toHaveLength(1);
       expect(await acquireExternalConnectionLock(id, dedicatedClient())).toBeUndefined();
-      await owners[0]!.publishHealth({ state: "healthy", connected: true, errorCount: 0, lastRebuildAt: undefined });
+      await owners[0]!.publishHealth({ state: "healthy", connected: true, errorCount: 0, lastRebuildAt: undefined, outage: undefined });
     } finally {
       await Promise.all(owners.map(lock => lock.close()));
     }
     const replacement = await acquireExternalConnectionLock(id, dedicatedClient());
-    expect(replacement?.initialHealth).toBe("starting");
+    expect(replacement?.outage).toBeUndefined();
     expect(await db.externalConnectionLock.findUnique({ where: { provider: id } }))
       .toMatchObject({ pendingHealthNotices: [] });
     await replacement?.close();
   });
 
-  it("recognizes a lost healthy owner on takeover", async () => {
-    const { id } = makeQueue();
-    const client = dedicatedClient();
-    const previous = (await acquireExternalConnectionLock(id, client))!;
-    try {
-      await previous.publishHealth({ state: "healthy", connected: true, errorCount: 0, lastRebuildAt: undefined });
-      const { rows: [{ pid }] } = await client.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
-      await db.$queryRaw`SELECT pg_terminate_backend(${pid}::int)`;
-      await vi.waitFor(() => expect(previous.signal.aborted).toBe(true));
-      const replacement = (await acquireExternalConnectionLock(id, dedicatedClient()))!;
+  describe("an outage across a restart", () => {
+    type Lock = NonNullable<Awaited<ReturnType<typeof acquireExternalConnectionLock>>>;
+    const healthy = { state: "healthy", connected: true, errorCount: 0, lastRebuildAt: undefined, outage: undefined } as const;
+    const row = (provider: string) => db.externalConnectionLock.findUniqueOrThrow({ where: { provider } });
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    const expectSince = (outage: { since: Date } | undefined, since: Date) => expect(Math.abs(+outage!.since - +since)).toBeLessThan(5_000);
+
+    /** Runs the connection for some seconds from now, as the loop that owns it does, and returns the queued notices. */
+    async function run(provider: string, lock: Lock, { seconds, works }: { seconds: number; works: boolean }) {
+      const startedAt = Date.now();
+      const notices: HealthNotice[] = [];
+      const watchdog = new SocketWatchdog({
+        connect: async lifecycle => {
+          if (!works) throw new Error("Unavailable");
+          lifecycle.connected();
+        },
+        disconnect: async () => {},
+      }, () => {}, notice => { notices.push(notice); }, lock.outage);
+      vi.useFakeTimers({ toFake: ["Date"], now: startedAt });
       try {
-        expect(await db.externalConnectionLock.findUnique({ where: { provider: id } }))
-          .toMatchObject({ inboundState: "unhealthy", inboundConnected: false, pendingHealthNotices: ["unhealthy"] });
+        for (let second = 0; second <= seconds; second++) {
+          vi.setSystemTime(startedAt + second * 1_000);
+          await watchdog.tick();
+        }
+        await lock.publishHealth(watchdog.snapshot(), notices);
       } finally {
-        await replacement.close();
+        vi.useRealTimers();
       }
-    } finally {
-      await previous.close();
+      return (await row(provider)).pendingHealthNotices;
     }
+
+    it("is quiet when a new process takes over from a healthy one, and starts at its last report", async () => {
+      const { id } = makeQueue();
+      const first = await start(id);
+      await first.lock.publishHealth(healthy);
+      await first.kill();
+      const lastReport = minutesAgo(1);
+      await db.externalConnectionLock.update({ where: { provider: id }, data: { inboundUpdatedAt: lastReport } });
+
+      const { lock } = await start(id);
+      try {
+        expect(lock.outage).toEqual({ since: lastReport, reported: false });
+        // The health tool shows the outage at once.
+        expect(await row(id)).toMatchObject({
+          inboundState: "unhealthy", inboundConnected: false, pendingHealthNotices: [], unhealthySince: lastReport, unhealthyReported: false,
+        });
+        expect(await run(id, lock, { seconds: 31, works: true })).toEqual([]);
+        expect(await row(id)).toMatchObject({ inboundState: "healthy", unhealthySince: null, unhealthyReported: false });
+      } finally {
+        await lock.close();
+      }
+    });
+
+    it("is reported once, and its end once, over several restarts", async () => {
+      const { id } = makeQueue();
+      const first = await start(id);
+      expect(await run(id, first.lock, { seconds: 120, works: false })).toEqual([]);
+      const since = (await row(id)).unhealthySince!;
+      await first.kill();
+
+      const second = await start(id);
+      expect(second.lock.outage).toEqual({ since, reported: false });
+      expect((await run(id, second.lock, { seconds: 200, works: false }))).toEqual([]);
+      await second.kill();
+
+      // The second process ran in simulated time, so move the start back by what has passed.
+      await db.externalConnectionLock.update({ where: { provider: id }, data: { unhealthySince: minutesAgo(4.5) } });
+      const third = await start(id);
+      expect(await run(id, third.lock, { seconds: 32, works: false })).toEqual(["unhealthy"]);
+      await third.kill();
+
+      const fourth = await start(id);
+      expect(fourth.lock.outage).toMatchObject({ reported: true });
+      expect(await run(id, fourth.lock, { seconds: 60, works: false })).toEqual(["unhealthy", "rebuild_failed"]);
+      await fourth.kill();
+
+      const fifth = await start(id);
+      try {
+        expect(await run(id, fifth.lock, { seconds: 31, works: true })).toEqual(["unhealthy", "rebuild_failed", "recovered"]);
+      } finally {
+        await fifth.lock.close();
+      }
+    });
+
+    it("is reported after a restart that took longer than five minutes", async () => {
+      const { id } = makeQueue();
+      const first = await start(id);
+      await first.lock.publishHealth(healthy);
+      await first.kill();
+      await db.externalConnectionLock.update({ where: { provider: id }, data: { inboundUpdatedAt: minutesAgo(6) } });
+      const { lock } = await start(id);
+      try {
+        expect(await run(id, lock, { seconds: 31, works: true })).toEqual(["unhealthy", "recovered"]);
+      } finally {
+        await lock.close();
+      }
+    });
+
+    it("that an older version reported still gets its end", async () => {
+      const { id } = makeQueue();
+      const lastReport = minutesAgo(1);
+      await db.externalConnectionLock.create({ data: { provider: id, inboundState: "unhealthy", inboundUpdatedAt: lastReport } });
+      const { lock } = await start(id);
+      try {
+        expect(lock.outage).toEqual({ since: lastReport, reported: true });
+        expect(await run(id, lock, { seconds: 31, works: true })).toEqual(["recovered"]);
+      } finally {
+        await lock.close();
+      }
+    });
+
+    it("ends without a notice when the provider is switched off, but not when its settings change", async () => {
+      for (const switchedOff of [true, false]) {
+        const { id } = makeQueue();
+        const first = await start(id);
+        await run(id, first.lock, { seconds: 10, works: false });
+        const { unhealthySince } = await row(id);
+        await first.lock.close({ switchedOff });
+        const { lock } = await start(id);
+        try {
+          if (switchedOff) expect(lock.outage).toBeUndefined();
+          else expectSince(lock.outage, unhealthySince!);
+        } finally {
+          await lock.close();
+        }
+      }
+    });
+
+    it("that was reported keeps its end when the provider is switched off", async () => {
+      const { id } = makeQueue();
+      const first = await start(id);
+      await first.lock.publishHealth({ ...healthy, state: "unhealthy", connected: false, outage: { since: minutesAgo(10), reported: true } }, ["unhealthy"]);
+      await first.lock.close({ switchedOff: true });
+      const { lock } = await start(id);
+      try {
+        expect(await run(id, lock, { seconds: 31, works: true })).toEqual(["unhealthy", "recovered"]);
+      } finally {
+        await lock.close();
+      }
+    });
   });
 
   it("reports shared health through MCP and notifies both workspace admins on the ops entity", async () => {
@@ -148,20 +281,18 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     const member = await db.user.create({ data: { companyUuid: company.uuid, oidcSub: "member" } });
     await db.user.create({ data: { companyUuid: otherCompany.uuid, oidcSub: "other", workspaceAdmin: true } });
 
-    const client = dedicatedClient();
-    let lock = (await acquireExternalConnectionLock("slack", client))!;
+    const first = await start("slack");
+    let { lock } = first;
     vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
     vi.stubEnv("EXTERNAL_COMMS_SLACK_OPS_ENTITY", `idea:${ops.uuid}`);
     vi.stubEnv("EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", `idea:${dm.uuid}`);
     try {
       const now = new Date();
       await lock.publishHealth({
-        state: "healthy", connected: true, errorCount: 20, lastInboundAt: now, lastRebuildAt: now,
+        state: "healthy", connected: true, errorCount: 20, lastInboundAt: now, lastRebuildAt: now, outage: undefined,
       });
-      const { rows: [{ pid }] } = await client.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
-      await db.$queryRaw`SELECT pg_terminate_backend(${pid}::int)`;
-      await vi.waitFor(() => expect(lock.signal.aborted).toBe(true));
-      await lock.close();
+      await first.kill();
+      await db.externalConnectionLock.update({ where: { provider: "slack" }, data: { inboundUpdatedAt: new Date(+now - 6 * 60_000) } });
       lock = (await acquireExternalConnectionLock("slack", dedicatedClient()))!;
       await recordOutbound("slack", { at: now, ok: true });
       await recordOutbound("slack", { at: new Date(+now - 1), ok: false });
@@ -188,7 +319,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       const watchdog = new SocketWatchdog({
         connect: async lifecycle => { lifecycle.connected(); },
         disconnect: async () => {},
-      }, () => {}, notice => { recovery.push(notice); }, lock.initialHealth);
+      }, () => {}, notice => { recovery.push(notice); }, lock.outage);
       const startedAt = Date.now();
       await watchdog.tick(startedAt);
       expect(watchdog.snapshot().state).toBe("unhealthy");
@@ -305,7 +436,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       expect(await health()).toMatchObject({ provider: "slack", inbound: { state: "starting" }, outbound: { state: "unknown" } });
 
       const notices: HealthNotice[] = ["unhealthy", "recovered", "rebuild_failed"];
-      await lock.publishHealth({ state: "healthy", connected: true, errorCount: 0, lastRebuildAt: undefined }, notices);
+      await lock.publishHealth({ state: "healthy", connected: true, errorCount: 0, lastRebuildAt: undefined, outage: undefined }, notices);
       for (const _ of notices) await flushHealthNotice("slack", () => true);
       const sent = await db.notification.findMany({
         where: { companyUuid }, orderBy: { id: "asc" },

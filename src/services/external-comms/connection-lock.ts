@@ -1,5 +1,5 @@
 import { createDedicatedDatabaseClient } from "@/lib/prisma";
-import type { HealthNotice, SocketWatchdog } from "./watchdog";
+import type { HealthNotice, Outage, SocketWatchdog } from "./watchdog";
 
 type InboundSnapshot = ReturnType<SocketWatchdog["snapshot"]> & { lastInboundAt?: Date };
 
@@ -28,20 +28,24 @@ export async function acquireExternalConnectionLock(
       return undefined;
     }
 
-    // An old healthy snapshot can only survive an unclean release of the previous owner.
-    const takeover = await client.query<{ inboundState: "starting" | "unhealthy" }>(`
+    // An old healthy snapshot can only survive an unclean release of the previous owner, so the outage started after it.
+    // An unhealthy one without a start is from a version that reported every outage at once.
+    const { rows: [{ since, reported }] } = await client.query<{ since: Date | null; reported: boolean }>(`
       UPDATE "ExternalConnectionLock"
       SET "inboundState" = CASE WHEN "inboundState" IN ('healthy', 'unhealthy') THEN 'unhealthy' ELSE 'starting' END,
           "inboundConnected" = false, "inboundUpdatedAt" = CURRENT_TIMESTAMP AT TIME ZONE 'UTC',
-          "pendingHealthNotices" = CASE WHEN "inboundState" = 'healthy'
-            THEN array_append("pendingHealthNotices", 'unhealthy') ELSE "pendingHealthNotices" END
+          "unhealthySince" = CASE "inboundState" WHEN 'healthy' THEN "inboundUpdatedAt"
+            WHEN 'unhealthy' THEN COALESCE("unhealthySince", "inboundUpdatedAt") END,
+          "unhealthyReported" = CASE "inboundState"
+            WHEN 'unhealthy' THEN "unhealthySince" IS NULL OR "unhealthyReported" ELSE false END
       WHERE "provider" = $1
-      RETURNING "inboundState"
+      RETURNING "unhealthySince" AT TIME ZONE 'UTC' AS since, "unhealthyReported" AS reported
     `, [provider]);
+    const outage: Outage | undefined = since ? { since, reported } : undefined;
 
     return {
       signal: ownership.signal,
-      initialHealth: takeover.rows[0].inboundState,
+      outage,
       async check() {
         try {
           await client.query("SELECT 1");
@@ -57,22 +61,26 @@ export async function acquireExternalConnectionLock(
              SET "inboundState" = $2, "inboundConnected" = $3, "inboundUpdatedAt" = CURRENT_TIMESTAMP AT TIME ZONE 'UTC',
                  "lastInboundAt" = COALESCE($4, "lastInboundAt"), "socketErrorCount" = $5,
                  "lastRebuildAt" = COALESCE($6, "lastRebuildAt"),
-                 "pendingHealthNotices" = "pendingHealthNotices" || $7::text[]
+                 "pendingHealthNotices" = "pendingHealthNotices" || $7::text[],
+                 "unhealthySince" = $8, "unhealthyReported" = $9
              WHERE "provider" = $1`,
-            [provider, health.state, health.connected, health.lastInboundAt?.toISOString(), health.errorCount, health.lastRebuildAt?.toISOString(), notices],
+            [provider, health.state, health.connected, health.lastInboundAt?.toISOString(), health.errorCount, health.lastRebuildAt?.toISOString(), notices,
+              health.outage?.since.toISOString(), health.outage?.reported ?? false],
           );
           if (!result.rowCount) loseOwnership();
         } catch {
           loseOwnership();
         }
       },
-      async close() {
+      /** `switchedOff`: the provider stays off until an admin turns it on again, which is not an outage. */
+      async close({ switchedOff = false } = {}) {
         try {
           if (!ownership.signal.aborted) await client.query(`
             UPDATE "ExternalConnectionLock"
-            SET "inboundState" = 'starting', "inboundConnected" = false, "inboundUpdatedAt" = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
-            WHERE "provider" = $1 AND "inboundState" = 'healthy'
-          `, [provider]);
+            SET "inboundState" = 'starting', "inboundConnected" = false, "inboundUpdatedAt" = CURRENT_TIMESTAMP AT TIME ZONE 'UTC',
+                "unhealthySince" = NULL
+            WHERE "provider" = $1 AND ("inboundState" = 'healthy' OR ($2 AND "inboundState" = 'unhealthy' AND NOT "unhealthyReported"))
+          `, [provider, switchedOff]);
         } finally {
           await client.end();
         }
