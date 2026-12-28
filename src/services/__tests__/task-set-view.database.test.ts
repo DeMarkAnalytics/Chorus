@@ -209,6 +209,22 @@ describe.each(backends)("the sets as the screens read them, on $name", { timeout
       expect(await getTaskSetOfTask(w.person, tasks[1])).toMatchObject({ hasStarted: true, waits: false, set: { waitingFor: { tasks: [{ title: "Build Library" }] } } });
     });
 
+    it("links to the idea in the idea's own project, and only for a viewer who can open it", async () => {
+      // The proposal and its tasks are in another project than the idea.
+      const elsewhere = await w.newProject("elsewhere");
+      await db.proposal.update({ where: { uuid: proposalUuid }, data: { projectUuid: elsewhere } });
+      await db.task.updateMany({ where: { proposalUuid }, data: { projectUuid: elsewhere } });
+      expect(await getTaskSetOfTask(w.person, tasks[1])).toMatchObject({ idea: { uuid: ideaUuid, projectUuid: w.projectUuid } });
+      await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: elsewhere, userUuid: w.outsider.actorUuid, role: "viewer" } });
+      expect(await getTaskSetOfTask(w.outsider, tasks[1])).toMatchObject({ idea: null, set: { title: "App" } });
+      await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: w.outsider.actorUuid, role: "viewer" } });
+      expect(await getTaskSetOfTask(w.outsider, tasks[1])).toMatchObject({ idea: { uuid: ideaUuid, projectUuid: w.projectUuid } });
+      // The idea's page gives no sets to a viewer who can't open the proposal's project, so there is no link to it either.
+      await db.projectMember.deleteMany({ where: { projectUuid: elsewhere, userUuid: w.outsider.actorUuid } });
+      await db.task.update({ where: { uuid: tasks[1] }, data: { projectUuid: w.projectUuid } });
+      expect(await getTaskSetOfTask(w.outsider, tasks[1])).toMatchObject({ idea: null, set: { title: "App" } });
+    });
+
     it("gives nothing for a task without a set, a task whose set was removed, and a task of another company", async () => {
       const quick = await newTask({ title: "Quick", proposalUuid: null });
       expect(await getTaskSetOfTask(w.person, quick)).toBeNull();

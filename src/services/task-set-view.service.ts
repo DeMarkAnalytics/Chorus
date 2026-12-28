@@ -9,7 +9,7 @@ import { branchViews, type BranchView } from "@/services/idea-branches/view.serv
 import { directIdeaUuidOfProposal } from "@/services/lineage.service";
 import { hasTaskStarted } from "@/services/research-eligibility.service";
 import { visibleLinkProjects } from "@/services/task-link-access.service";
-import { evaluateSetsForView, type SetState } from "@/services/task-set.service";
+import { evaluateSetsForView, taskWaits, type SetState } from "@/services/task-set.service";
 
 /** An unfinished task of an earlier set. */
 export interface AwaitedTaskView {
@@ -60,7 +60,7 @@ export interface IdeaTaskSets {
 }
 
 export interface TaskSetOfTask {
-  /** The idea whose page lists the sets, with its project; null when the viewer can't open that project. */
+  /** The idea whose page lists the sets, with its project; null when the viewer can't open that project or the proposal's. */
   idea: { uuid: string; projectUuid: string } | null;
   /** The task's own set. */
   set: TaskSetView;
@@ -133,7 +133,10 @@ export async function listIdeaTaskSets(auth: AuthContext, ideaUuid: string): Pro
   return { proposalUuid: proposal.uuid, sets: await viewsOf(auth, proposal.uuid, proposal.projectUuid) };
 }
 
-/** The set of a task with what it waits for, or null for a task without a set. The caller has checked access to the task. */
+/**
+ * The set of a task with what it waits for, or null for a task without a set. The caller has checked access to the task.
+ * Who can open the task sees its set, as the refusal to start it names the set too; what the set waits for is hidden per project.
+ */
 export async function getTaskSetOfTask(auth: AuthContext, taskUuid: string): Promise<TaskSetOfTask | null> {
   const { companyUuid } = auth;
   const task = await prisma.task.findFirst({
@@ -146,21 +149,23 @@ export async function getTaskSetOfTask(auth: AuthContext, taskUuid: string): Pro
   });
   if (!row) return null;
   const { proposal } = row;
-  const sets = await viewsOf(auth, proposal.uuid, task.projectUuid);
+  const ideaUuid = directIdeaUuidOfProposal(proposal);
+  const idea = ideaUuid ? await prisma.idea.findFirst({ where: { uuid: ideaUuid, companyUuid }, select: { uuid: true, projectUuid: true } }) : null;
+  const [sets, hasStarted, visible] = await Promise.all([
+    viewsOf(auth, proposal.uuid, task.projectUuid),
+    hasTaskStarted(prisma, task),
+    // The idea and the proposal can each be in another project than the task. The caller checked the task's project only.
+    visibleLinkProjects(auth, [task.projectUuid], idea ? [idea.projectUuid, proposal.projectUuid] : []),
+  ]);
   const set = sets.find(({ uuid }) => uuid === task.taskSetUuid);
   if (!set) return null;
-  const ideaUuid = directIdeaUuidOfProposal(proposal);
-  const [hasStarted, visible] = await Promise.all([
-    hasTaskStarted(prisma, task),
-    visibleLinkProjects(auth, [task.projectUuid], [proposal.projectUuid]),
-  ]);
-  const awaited = set.waitingFor.tasks.length + set.waitingFor.pullRequests.length > 0;
   return {
-    idea: ideaUuid && visible.has(proposal.projectUuid) ? { uuid: ideaUuid, projectUuid: proposal.projectUuid } : null,
+    // The idea's page lists the sets only for a viewer who can open the proposal's project too.
+    idea: idea && visible.has(idea.projectUuid) && visible.has(proposal.projectUuid) ? idea : null,
     set,
     sets: sets.map(({ uuid, position, title, isMerged }) => ({ uuid, position, title, isMerged })),
     hasStarted,
-    waits: awaited && !hasStarted,
+    waits: taskWaits(set, hasStarted),
   };
 }
 

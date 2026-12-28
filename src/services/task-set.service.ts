@@ -75,7 +75,11 @@ interface LoadedSet extends Omit<SetState, "state"> {
   openNotifiedAt: Date | null;
 }
 
-const isAwaited = ({ waitingFor }: Pick<SetState, "waitingFor">) => waitingFor.tasks.length + waitingFor.pullRequests.length > 0;
+const isAwaited = ({ waitingFor }: { waitingFor: { tasks: readonly unknown[]; pullRequests: readonly unknown[] } }) =>
+  waitingFor.tasks.length + waitingFor.pullRequests.length > 0;
+
+/** The rule for one task: it can't start while its set waits, unless work on it has started. `set` can be the set as a screen shows it. */
+export const taskWaits = (set: Parameters<typeof isAwaited>[0], hasStarted: boolean): boolean => !hasStarted && isAwaited(set);
 const isUnfinished = (task: { status: string }) => !FINISHED_TASK_STATUSES.includes(task.status);
 const isMerged = ({ isDone, records }: Pick<LoadedSet, "isDone" | "records">) => isDone && records.some(({ pullRequest }) => pullRequest.status === "merged");
 
