@@ -430,7 +430,8 @@ The Project Graph SHALL offer **Show only this chain** in a localized bottom
 bar for the current selection or search match, whichever was chosen most
 recently. The bar SHALL name the item and show the full draft counts for a
 proposal with drafts. With a search match, Tab from the search field SHALL
-focus the chain action. A proposal with no project-local source idea remains
+focus the chain action. The next forward Tab SHALL continue through the search
+controls. A proposal with no project-local source idea remains
 available for chain selection through search, since its card opens its standalone
 detail page on click.
 

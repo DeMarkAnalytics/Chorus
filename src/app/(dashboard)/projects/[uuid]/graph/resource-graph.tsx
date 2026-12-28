@@ -83,12 +83,12 @@ const ForceGraphCanvas = dynamic(
 // — same pattern as `.project-icon`); see the `.graph-swatch` rule in globals.css.
 const FILTER_SWATCH: Record<
   NodeType,
-  { color: string; darkColor: string; Icon: typeof Lightbulb }
+  { color: string; darkColor: string; textColor?: string; Icon: typeof Lightbulb }
 > = {
   idea: { color: "#7C4DFF", darkColor: "#9B82FF", Icon: Lightbulb },
   proposal: { color: "#2563EB", darkColor: "#5A8DEF", Icon: ClipboardList },
-  task: { color: "#E8833A", darkColor: "#F0964E", Icon: CheckSquare },
-  document: { color: "#00897B", darkColor: "#1CA695", Icon: FileText },
+  task: { color: "#E8833A", darkColor: "#F0964E", textColor: "#A74F13", Icon: CheckSquare },
+  document: { color: "#00897B", darkColor: "#1CA695", textColor: "#00766B", Icon: FileText },
 };
 
 // --- Component -------------------------------------------------------------
@@ -207,6 +207,8 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   const [actionSource, setActionSource] = useState<"selection" | "search">("selection");
   const chainBarRef = useRef<HTMLDivElement>(null);
   const chainActionRef = useRef<HTMLButtonElement>(null);
+  const searchClearRef = useRef<HTMLButtonElement>(null);
+  const chainShortcutTarget = useRef<HTMLButtonElement | null>(null);
 
   // --- Node search state (Tech Design D1/D3/D5/D6) --------------------------
   // The search state lives HERE (in the parent, not the canvas) for the same
@@ -588,6 +590,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
       if (isImeComposing(e)) return;
       if (e.key === "Tab" && !e.shiftKey && currentMatchId && chainActionRef.current) {
         e.preventDefault();
+        chainShortcutTarget.current = chainActionRef.current;
         chainActionRef.current.focus();
       } else if (e.key === "Enter") {
         e.preventDefault();
@@ -958,6 +961,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
                     />
                     {searchQuery !== "" && (
                       <Button
+                        ref={searchClearRef}
                         type="button"
                         variant="ghost"
                         size="icon-xs"
@@ -1096,7 +1100,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
                 <div className="text-xs text-muted-foreground">
                   {chainRoot
                     ? t("graph.chain.showingOnly")
-                    : <span className="font-semibold uppercase text-[var(--swatch)] dark:text-[var(--swatch-dark)]" style={nodeTypeStyle(actionTarget.type)}>
+                    : <span className="font-semibold uppercase text-[var(--swatch-text)] dark:text-[var(--swatch-dark)]" style={nodeTypeStyle(actionTarget.type)}>
                         {t(`graph.nodeType.${actionTarget.type}`)}
                       </span>}
                 </div>
@@ -1117,6 +1121,14 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
               size="sm"
               className="min-h-9 w-full md:min-h-8 md:w-auto"
               onClick={chainRoot ? leaveChain : () => enterChain(actionTarget.uuid)}
+              onBlur={() => { chainShortcutTarget.current = null; }}
+              onKeyDown={(event) => {
+                // Resume the normal forward order after jumping from search.
+                if (event.key !== "Tab" || event.shiftKey ||
+                    chainShortcutTarget.current !== event.currentTarget || !searchClearRef.current) return;
+                event.preventDefault();
+                searchClearRef.current.focus();
+              }}
               data-testid="graph-chain-action"
             >
               {chainRoot ? <Network aria-hidden="true" /> : <Waypoints aria-hidden="true" />}
@@ -1148,8 +1160,12 @@ function revealMatches(
 }
 
 function nodeTypeStyle(type: NodeType): CSSProperties {
-  const { color, darkColor } = FILTER_SWATCH[type];
-  return { "--swatch": color, "--swatch-dark": darkColor } as CSSProperties;
+  const { color, darkColor, textColor = color } = FILTER_SWATCH[type];
+  return {
+    "--swatch": color,
+    "--swatch-dark": darkColor,
+    "--swatch-text": textColor,
+  } as CSSProperties;
 }
 
 function ChainTypeIcon({ type }: { type: NodeType }) {

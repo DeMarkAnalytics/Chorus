@@ -612,7 +612,16 @@ it("reaches the current search match's chain action by Tab and activates it with
   await user.keyboard("{Enter}");
   expect(bar.getByText("Find me two")).toBeTruthy();
   await user.tab();
-  expect(document.activeElement).toBe(view.getByRole("button", { name: "graph.chain.showOnly" }));
+  const action = view.getByRole("button", { name: "graph.chain.showOnly" });
+  expect(document.activeElement).toBe(action);
+
+  await user.tab();
+  expect(document.activeElement).toBe(view.getByTestId("graph-search-clear"));
+  await user.tab();
+  expect(document.activeElement).toBe(view.getByTestId("graph-expand-toggle"));
+  search.focus();
+  await user.tab();
+  expect(document.activeElement).toBe(action);
 
   await user.keyboard("{Enter}");
   expect(visibleIds(view)).toEqual(["idea-1", "prop-1", "task-2"]);

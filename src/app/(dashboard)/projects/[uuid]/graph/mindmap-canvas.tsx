@@ -915,7 +915,7 @@ export function MindMapCanvas({
     if (fitDims.width <= 1 || fitDims.height <= 1) return;
     const pos = layout.positions.get(centerNodeId);
     if (!pos) return;
-    centeredNode.current = centerNodeId; // not laid out (yet) — a later center signal will catch it
+    centeredNode.current = centerNodeId;
     viewRef.current = centerTransformFor(
       pos,
       fitDims,
