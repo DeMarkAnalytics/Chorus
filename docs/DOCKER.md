@@ -180,7 +180,7 @@ If `DATABASE_URL` is not set, the entrypoint builds it from these individual var
 
 | Variable | Description |
 |---|---|
-| `REDIS_URL` | Full Redis connection string. Format: `redis://username:password@host:port`. Takes precedence over individual variables. |
+| `REDIS_URL` | Full Redis connection string. Format: `redis://username:password@host:port`. Takes precedence over individual variables. Percent-encode reserved characters in the user name and the password (for example `/` as `%2F`, `?` as `%3F`, `#` as `%23`, `@` as `%40`, `%` as `%25`). Chorus refuses an address it cannot read, logs one error without the address and runs without Redis. |
 | `REDIS_HOST` | Redis host (used if `REDIS_URL` is not set) |
 | `REDIS_PORT` | Redis port (default: `6379`) |
 | `REDIS_USERNAME` | Redis username (default: `default`) |
