@@ -85,6 +85,12 @@ export function escapeMentions(text: string): string {
 export const MENTION_MARKER_SOURCE =
   "@\\[([^\\]]+)\\]\\((user|agent):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\\?([^)]*))?\\)";
 
+/** Notification excerpt with mention names and a 120-character limit. */
+export function mentionContextSnippet(content: string): string {
+  const cleaned = content.replace(new RegExp(MENTION_MARKER_SOURCE, "gi"), "@$1");
+  return cleaned.length <= 120 ? cleaned : cleaned.slice(0, 117) + "...";
+}
+
 /**
  * Text to quote inside generated content that is then parsed for mentions: every marker becomes a plain
  * `@Name`, so it notifies nobody. Unlike `escapeMentions`, the result has no hidden characters.
