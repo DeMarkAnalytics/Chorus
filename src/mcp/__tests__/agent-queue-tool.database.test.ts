@@ -20,7 +20,7 @@ import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
 import { MAX_COLLECTION_JSON_BYTES } from "@/mcp/tools/collection-contract";
 import { createMcpServer } from "@/mcp/server";
-import type { AgentQueue } from "@/services/agent-queue.service";
+import { getAgentQueue, type AgentQueue } from "@/services/agent-queue.service";
 import { callRoute, startDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
 import { removeMember } from "@/services/project-member.service";
 
@@ -132,7 +132,7 @@ describe("chorus_get_my_queue", () => {
     for (const user of [owner, otherOwner]) {
       const queue = await read(await newAgent("Reader", user, role), { agentUuid: worker.actorUuid });
       expect(queue.agent.uuid).toBe(worker.actorUuid);
-      expect(queue.totals).toEqual({ now: 1, inProgress: 1, nextUp: 2 });
+      expect(queue.totals).toEqual({ now: 1, inProgress: 1, nextUp: 2, waiting: 0 });
     }
   });
 
@@ -231,7 +231,7 @@ describe("chorus_get_my_queue", () => {
     );
   });
 
-  it("returns the blocked flag the web API returns, with the whole reason, and only its kind for a hidden task", async () => {
+  it("shortens the blocked flag reason for MCP and returns only its kind for a hidden task", async () => {
     const reason = "界".repeat(500);
     const block = { blockedReason: reason, blockedAt: new Date("2026-03-01T10:00:00Z"), blockedByType: "user", blockedByUuid: owner.actorUuid };
     const waitsFor = { blockedWaitingType: "agent", blockedWaitingUuid: worker.actorUuid, blockedUntil: new Date("2026-04-05T06:07:08Z") };
@@ -243,7 +243,7 @@ describe("chorus_get_my_queue", () => {
     const flag = {
       kind: "manual_block",
       block: {
-        reason, waitingOn: null, since: "2026-03-01T10:00:00.000Z", until: null,
+        reason: `${"界".repeat(61)}...`, waitingOn: null, since: "2026-03-01T10:00:00.000Z", until: null,
         setBy: { type: "user", uuid: owner.actorUuid, name: "Owner", avatarSeed: expect.any(String) },
       },
     };
@@ -257,13 +257,192 @@ describe("chorus_get_my_queue", () => {
     expect(own.now.map((e) => [e.title, e.blockers])).toEqual([["working", [flag]]]);
     state.auth = owner;
     const { body: { data } } = await callRoute(getQueueRoute, { uuid: worker.actorUuid }, undefined, "GET");
-    expect({ ...own, generatedAt: null }).toEqual({ ...data, generatedAt: null });
+    expect(data.nextUp[0].blockers[0].block.reason).toBe(reason);
+    expect(JSON.stringify(own).replaceAll(flag.block.reason, reason)).toBe(
+      JSON.stringify({ ...data, generatedAt: own.generatedAt }),
+    );
 
     const outside = await read(await newAgent("Outside PM", otherOwner, "pm_agent"), { agentUuid: worker.actorUuid });
     expect(outside.nextUp.map((e) => [e.title, e.ready, e.blockers])).toStrictEqual([
-      ["flagged", false, [expect.objectContaining({ kind: "manual_block", block: expect.objectContaining({ reason }) })]],
+      ["flagged", false, [expect.objectContaining({ kind: "manual_block", block: expect.objectContaining({ reason: flag.block.reason }) })]],
       [null, false, [{ kind: "manual_block" }]],
     ]);
+  });
+
+  it("applies the agent key’s resource read permissions to human waits and their counts", async () => {
+    const taskUuid = await newTask("Held task");
+    const document = await db.document.create({ data: {
+      companyUuid, projectUuid: openProject, title: "Restricted document", type: "prd", createdByUuid: worker.actorUuid,
+    } });
+    const rounds = await Promise.all([
+      { targetType: "task", targetUuid: taskUuid },
+      { targetType: "document", targetUuid: document.uuid },
+    ].map((target) => db.questionRound.create({ data: {
+      ...target, companyUuid, roundNumber: 1, createdByType: "agent", createdByUuid: worker.actorUuid,
+      addressees: [{ type: "user", uuid: owner.actorUuid }],
+    } })));
+
+    const restricted: AgentAuthContext = { ...worker, roles: [], permissions: ["task:read"] };
+    const queue = await read(restricted);
+    expect(queue.nextUp[0]).toMatchObject({ ready: false, blockers: [{ uuid: rounds[0].uuid, kind: "questions" }] });
+    expect(queue.waiting).toEqual([]);
+    expect(queue.totals.waiting).toBe(0);
+    expect((await read({ ...restricted, projectUuids: [privateProject] })).waitingLeftOut).toBe(1);
+
+    const withDocumentRead = await read({ ...restricted, permissions: ["task:read", "document:read"] });
+    expect(withDocumentRead.waiting).toMatchObject([{ uuid: rounds[1].uuid, kind: "questions" }]);
+    const withoutTaskRead = await read({ ...restricted, permissions: ["document:read"] });
+    expect(withoutTaskRead.nextUp[0]).toMatchObject({ ready: false, blockers: [] });
+  });
+
+  it("returns every wait through the service, web route and MCP and skips held tasks on every page", async () => {
+    const now = await newTask("now", { status: "in_progress" });
+    await checkIn(now);
+    const working = await newTask("working", { status: "in_progress" });
+    const questionHeld = await newTask("question held", { priority: "high" });
+    const approvalHeld = await newTask("approval held");
+    const mentioned = await newTask("mention alone");
+    const ready = await newTask("ready", { priority: "low" });
+    const hidden = await newTask("hidden held", { projectUuid: privateProject, priority: "high" });
+    const verification = await newTask("verification", { status: "to_verify", updatedAt: new Date("2026-01-02") });
+    const addressees = [{ type: "user", uuid: owner.actorUuid }];
+    const questionOn = (targetUuid: string) => db.questionRound.create({ data: {
+      companyUuid, targetType: "task", targetUuid, roundNumber: 1,
+      createdByType: "agent", createdByUuid: worker.actorUuid, addressees,
+    } });
+    const approvalOn = (targetType: string, targetUuid: string) => db.approvalRequest.create({ data: {
+      companyUuid, targetType, targetUuid, addressees, question: "Which choice?",
+      options: [{ id: "a", label: "A" }, { id: "b", label: "B" }],
+      createdByUuid: worker.actorUuid, createdAt: new Date("2026-01-03"),
+    } });
+    const mentionOn = (targetUuid: string) => db.mention.create({ data: {
+      companyUuid, sourceType: "task", sourceUuid: targetUuid,
+      actorType: "agent", actorUuid: worker.actorUuid, mentionedType: "user", mentionedUuid: owner.actorUuid,
+    } });
+    const proposal = await db.proposal.create({ data: {
+      companyUuid, projectUuid: openProject, status: "pending", title: "Proposal", inputType: "idea", inputUuids: [],
+      createdByType: "agent", createdByUuid: worker.actorUuid, updatedAt: new Date("2026-01-01"),
+    } });
+    const document = await db.document.create({ data: {
+      companyUuid, projectUuid: privateProject, title: "Private document", type: "prd", createdByUuid: worker.actorUuid,
+    } });
+    const [nowGate, workingGate, heldQuestion, heldApproval, mention, hiddenQuestion, documentRequest] = await Promise.all([
+      questionOn(now), approvalOn("task", working), questionOn(questionHeld), approvalOn("task", approvalHeld),
+      mentionOn(mentioned), questionOn(hidden), approvalOn("document", document.uuid),
+    ]);
+
+    const queue = await read(worker);
+    const service = await getAgentQueue(worker, worker.actorUuid);
+    state.auth = owner;
+    const { body: { data } } = await callRoute(getQueueRoute, { uuid: worker.actorUuid }, undefined, "GET");
+    expect({ ...queue, generatedAt: null }).toEqual({ ...service, generatedAt: null });
+    expect({ ...queue, generatedAt: null }).toEqual({ ...data, generatedAt: null });
+    expect(queue.now[0].blockers).toEqual([expect.objectContaining({ uuid: nowGate.uuid, kind: "questions", holdsStart: false })]);
+    expect(queue.inProgress[0].blockers).toEqual([expect.objectContaining({ uuid: workingGate.uuid, kind: "approval_request", holdsStart: false })]);
+    const next = queue.nextUp.map((entry) => [entry.taskUuid, entry.ready, entry.blockers.map((blocker) => "uuid" in blocker ? blocker.uuid : blocker.kind)]);
+    expect(next).toEqual(expect.arrayContaining([
+      [questionHeld, false, [heldQuestion.uuid]], [approvalHeld, false, [heldApproval.uuid]],
+      [mentioned, true, [mention.uuid]], [hidden, false, [hiddenQuestion.uuid]], [ready, true, []],
+    ]));
+    expect(queue.nextUp[0].priority).toBe("high");
+    expect(queue.waiting.map(({ uuid, kind }) => [uuid, kind])).toEqual([
+      [proposal.uuid, "proposal_approval"], [verification, "verification"], [documentRequest.uuid, "approval_request"],
+    ]);
+    expect(queue).toMatchObject({ totals: { waiting: 3 }, waitingLeftOut: 0 });
+
+    const limited = await read({ ...worker, projectUuids: [openProject] });
+    expect(limited.nextUp).toEqual(queue.nextUp.filter((entry) => entry.projectUuid === openProject));
+    expect(limited.waiting).toEqual(queue.waiting.slice(0, 2));
+    // The excluded task is outside the connection’s groups, so its agent-authored
+    // question and the document approval both count as waits outside the filter.
+    expect(limited).toMatchObject({ totals: { waiting: 2 }, waitingLeftOut: 2 });
+
+    const reader = await newAgent("Outside PM", otherOwner, "pm_agent");
+    const outside = await read(reader, { agentUuid: worker.actorUuid });
+    expect(outside.nextUp.find((entry) => entry.taskUuid === hidden)).toMatchObject({ title: null, ready: false, blockers: [] });
+    expect(outside.waiting).toEqual(queue.waiting.slice(0, 2));
+    expect(outside.waitingLeftOut).toBe(0);
+
+    const readyUuids = queue.nextUp.filter((entry) => entry.ready).map((entry) => entry.taskUuid).sort();
+    const listed: string[] = [];
+    for (const page of [1, 2, 3]) {
+      const result = await call(worker, { projectUuid: openProject, page, pageSize: 1 }, "chorus_get_unblocked_tasks");
+      expect(result.isError, result.text).toBe(false);
+      const { tasks, total } = JSON.parse(result.text);
+      expect(total).toBe(2);
+      expect(tasks).toHaveLength(page <= 2 ? 1 : 0);
+      listed.push(...tasks.map((entry: { uuid: string }) => entry.uuid));
+    }
+    expect(listed.sort()).toEqual(readyUuids);
+
+    for (const taskUuid of [questionHeld, approvalHeld]) {
+      const start = await call(worker, { taskUuid, status: "in_progress" }, "chorus_update_task");
+      expect(start.isError, start.text).toBe(false);
+      expect((await db.task.findUniqueOrThrow({ where: { uuid: taskUuid } })).status).toBe("in_progress");
+    }
+  });
+
+  it("caps standalone waits and cuts them from the end before dropping tasks", async () => {
+    await fillQueue();
+    const proposals = Array.from({ length: 101 }, (_, i) => ({
+      uuid: randomUUID(), companyUuid, projectUuid: i % 2 ? openProject : privateProject,
+      status: "pending", title: "界".repeat(256), inputType: "idea", inputUuids: [],
+      createdByType: "agent", createdByUuid: worker.actorUuid, updatedAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
+    }));
+    await db.proposal.createMany({ data: proposals });
+    const service = await getAgentQueue(worker, worker.actorUuid);
+    expect(service?.waiting.map((gate) => gate.uuid)).toEqual(proposals.slice(0, 100).map((p) => p.uuid));
+    const { text } = await call(worker);
+    const queue: AgentQueue = JSON.parse(text);
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_COLLECTION_JSON_BYTES);
+    expect(titles(queue)).toEqual(FULL);
+    expect(queue.totals).toEqual({ now: 1, inProgress: 1, nextUp: 2, waiting: 101 });
+    expect(queue.waiting.length).toBeGreaterThan(0);
+    expect(queue.waiting.length).toBeLessThan(100);
+    expect(queue.waiting).toEqual(service?.waiting.slice(0, queue.waiting.length));
+  });
+
+  it("shortens a wide dependency graph before dropping any ready task", async () => {
+    const blocked = await newTask("blocked first", { priority: "high" });
+    const ready = await newTask("ready afterwards");
+    const branch = Array.from({ length: 11 }, () => randomUUID());
+    const roots = Array.from({ length: 11 }, () => randomUUID());
+    await db.task.createMany({ data: [...branch, ...roots].map((uuid) => ({
+      uuid, companyUuid, projectUuid: openProject, title: "界".repeat(256), status: "open", createdByUuid: owner.actorUuid,
+    })) });
+    await db.taskDependency.createMany({ data: branch.flatMap((uuid) => [
+      { taskUuid: blocked, dependsOnUuid: uuid }, ...roots.map((root) => ({ taskUuid: uuid, dependsOnUuid: root })),
+    ]) });
+    const { text } = await call(worker);
+    const queue = JSON.parse(text);
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_COLLECTION_JSON_BYTES);
+    expect(queue.nextUp.map((entry: AgentQueue["nextUp"][number]) => [entry.taskUuid, entry.ready])).toEqual([[blocked, false], [ready, true]]);
+    expect(queue.totals.nextUp).toBe(2);
+    const first = queue.nextUp[0];
+    expect(first.blockersLeftOut).toBeGreaterThan(0);
+    expect(first.blockers.length + first.blockersLeftOut).toBe(11);
+    expect(first.blockers[0].clearFirstLeftOut).toBeGreaterThan(0);
+    expect(first.blockers[0].clearFirst.length + first.blockers[0].clearFirstLeftOut).toBe(11);
+  });
+
+  it("keeps queue entries when agent and recipient names and many flag reasons are long", async () => {
+    const longName = "界".repeat(MAX_COLLECTION_JSON_BYTES);
+    await db.agent.update({ where: { uuid: worker.actorUuid }, data: { name: longName } });
+    await db.user.update({ where: { uuid: owner.actorUuid }, data: { name: longName } });
+    await db.task.createMany({ data: Array.from({ length: 100 }, (_, i) => ({
+      companyUuid, projectUuid: openProject, title: `Flagged ${i}`, status: "assigned", createdByUuid: owner.actorUuid,
+      assigneeType: "agent", assigneeUuid: worker.actorUuid,
+      blockedAt: new Date(), blockedByType: "user", blockedByUuid: owner.actorUuid, blockedReason: "界".repeat(500),
+    })) });
+    const { text } = await call(worker);
+    const queue: AgentQueue = JSON.parse(text);
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_COLLECTION_JSON_BYTES);
+    expect(queue.agent.name).toBe(`${"界".repeat(61)}...`);
+    expect(queue.totals.nextUp).toBe(100);
+    expect(queue.nextUp.length).toBeGreaterThan(9);
+    expect(queue.nextUp[0]).toMatchObject({ ready: false, blockers: [{
+      kind: "manual_block", block: { reason: queue.agent.name, setBy: { name: queue.agent.name } },
+    }] });
   });
 
   it("is not ready for a task the agent can no longer open, as the start of that task is refused", async () => {
@@ -291,6 +470,34 @@ describe("chorus_get_my_queue", () => {
     expect(await start(secret)).toMatchObject({ isError: false });
   });
 
+  it("retains newer waits when an older approval has many fallback recipients", async () => {
+    await db.user.createMany({ data: Array.from({ length: 250 }, () => ({
+      companyUuid, name: "界".repeat(64), oidcSub: randomUUID(),
+      authType: "local", workspaceAdmin: true, status: "active",
+    })) });
+    const document = await db.document.create({ data: {
+      companyUuid, projectUuid: openProject, title: "Document", type: "prd", createdByUuid: worker.actorUuid,
+    } });
+    const approval = await db.approvalRequest.create({ data: {
+      companyUuid, targetType: "document", targetUuid: document.uuid, addressees: [],
+      question: "Which choice?", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }],
+      createdByUuid: worker.actorUuid, createdAt: new Date("2025-01-01"),
+    } });
+    const round = await db.questionRound.create({ data: {
+      companyUuid, targetType: "document", targetUuid: document.uuid, roundNumber: 1,
+      createdByType: "agent", createdByUuid: worker.actorUuid,
+      addressees: [{ type: "user", uuid: owner.actorUuid }],
+    } });
+
+    const queue = await read(worker);
+    expect(queue.totals.waiting).toBe(2);
+    expect(queue.waiting.map((gate) => gate.uuid)).toEqual([approval.uuid, round.uuid]);
+    const older = queue.waiting[0];
+    expect(older).toHaveProperty("waitingForLeftOut", 250 - older.waitingFor.length);
+    expect(older.waitingFor.length).toBeGreaterThan(0);
+    expect(older.waitingFor.length).toBeLessThan(250);
+  });
+
   it("cuts a queue with blockers that is too large from the end and keeps the full counts", async () => {
     const title = (name: string, i: number) => `${name} ${String(i).padStart(2, "0")} ${"界".repeat(60)}`;
     const base = { companyUuid, projectUuid: openProject, createdByUuid: owner.actorUuid };
@@ -309,7 +516,7 @@ describe("chorus_get_my_queue", () => {
     const { text } = await call(worker);
     const queue: AgentQueue = JSON.parse(text);
     expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_COLLECTION_JSON_BYTES);
-    expect(queue.totals).toEqual({ now: 0, inProgress: 0, nextUp: 60 });
+    expect(queue.totals).toEqual({ now: 0, inProgress: 0, nextUp: 60, waiting: 0 });
     expect(queue.nextUp.length).toBeGreaterThan(0);
     expect(queue.nextUp.length).toBeLessThan(60);
     // The entries that are left are the first ones, each whole.
@@ -340,7 +547,7 @@ describe("chorus_get_my_queue", () => {
     const { text } = await call(worker);
     const queue: AgentQueue = JSON.parse(text);
     expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_COLLECTION_JSON_BYTES);
-    expect(queue.totals).toEqual({ now: 60, inProgress: 60, nextUp: 60 });
+    expect(queue.totals).toEqual({ now: 60, inProgress: 60, nextUp: 60, waiting: 0 });
     // Now fits whole, In progress in part, and Next up went first.
     expect(queue.now).toHaveLength(60);
     expect(queue.nextUp).toEqual([]);

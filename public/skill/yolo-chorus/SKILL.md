@@ -443,7 +443,8 @@ loop:
     break   # pipeline complete
 
   if no unblocked tasks and some tasks not done:
-    break with escalation report   # stuck: tasks failed review or are circularly blocked
+    # Open questions and approval requests can leave this list empty. Check for pending answers before escalating.
+    pause for human waits, otherwise break with escalation report
 
   # 2. Dispatch one worker per unblocked task (see worker dispatch below).
   # 3. Wait for workers to reach `to_verify`.

@@ -3,6 +3,7 @@ import { AGENT_OWNER_ACCESS, computeAgentPermissions } from "@/lib/authz/permiss
 import {
   isQuestionTargetType, isSelfOnlyQuestionAddressees, QUESTION_TARGET_TYPES, type Addressee, type QuestionTargetType,
 } from "@/types/question-round";
+import { loadApprovalRecipients } from "./approval-recipients";
 import { approvalTargetKey, loadApprovalTargets } from "./approval-request-target";
 import {
   ideaRequesterUuids, latestPendingIdeaRounds, proposalRequesterUuids, stringArray,
@@ -96,10 +97,14 @@ export async function getHumanGates(
   companyUuid: string,
   agentUuid: string,
   tasks: { uuid: string; status: string }[],
-  options: { visibleProjects: ReadonlySet<string>; projectUuids?: string[] },
+  options: {
+    visibleProjects: ReadonlySet<string>;
+    visibleItemTypes?: ReadonlySet<QuestionTargetType>;
+    projectUuids?: string[];
+  },
 ): Promise<{ byTask: Map<string, HumanGate[]>; waiting: HumanGate[]; waitingLeftOut: number }> {
   const byTask = new Map<string, HumanGate[]>();
-  if (options.visibleProjects.size === 0) return { byTask, waiting: [], waitingLeftOut: 0 };
+  if (options.visibleProjects.size === 0 || options.visibleItemTypes?.size === 0) return { byTask, waiting: [], waitingLeftOut: 0 };
 
   const taskUuids = [...new Set(tasks.map((task) => task.uuid))];
   const inVisibleProjects = { in: [...options.visibleProjects] };
@@ -259,7 +264,9 @@ export async function getHumanGates(
   }
   const openMentions = await unresolvedHumanMentions(companyUuid, mentions, targets, ideaByUuid);
 
-  const userUuids = new Set(drafts.flatMap((draft) => draft.recipients.filter((a) => a.type === "user").map((a) => a.uuid)));
+  const userUuids = new Set(drafts.flatMap((draft) => draft.kind === "approval_request"
+    ? []
+    : draft.recipients.filter((a) => a.type === "user").map((a) => a.uuid)));
   const agentUuids = new Set(drafts.flatMap((draft) => draft.recipients.filter((a) => a.type === "agent").map((a) => a.uuid)));
   for (const row of [...ideas, ...toVerify]) {
     userUuids.add(row.createdByUuid);
@@ -269,7 +276,7 @@ export async function getHumanGates(
   for (const mention of openMentions) userUuids.add(mention.mentionedUuid);
   if (agent?.ownerUuid) userUuids.add(agent.ownerUuid);
   for (const reviewer of reviewerForTask.values()) agentUuids.add(reviewer);
-  const [users, agents] = await Promise.all([
+  const [users, agents, approvalRecipients] = await Promise.all([
     prisma.user.findMany({
       where: { companyUuid, uuid: { in: [...userUuids] }, deletedAt: null },
       select: { uuid: true, name: true, email: true },
@@ -278,6 +285,9 @@ export async function getHumanGates(
       where: { companyUuid, uuid: { in: [...agentUuids] } },
       select: { uuid: true, name: true, roles: true, permissions: true, owner: AGENT_OWNER_ACCESS },
     }),
+    loadApprovalRecipients(companyUuid, drafts.flatMap((draft) => draft.kind === "approval_request"
+      ? [{ uuid: draft.uuid, projectUuid: draft.item.projectUuid, addressees: draft.recipients }]
+      : [])),
   ]);
   const userByUuid = new Map<string, Recipient>(users.map((u) => [u.uuid, { type: "user", uuid: u.uuid, name: u.name || u.email || "" }]));
   const agentByUuid = new Map<string, Recipient>(agents.map((a) => [a.uuid, { type: "agent", uuid: a.uuid, name: a.name }]));
@@ -316,11 +326,12 @@ export async function getHumanGates(
     const reviewer = draft.kind === "verification" ? reviewerForTask.get(draft.uuid) : undefined;
     const assignedReviewer = reviewer && editableProjects.get(reviewer)?.has(draft.item.projectUuid)
       ? agentByUuid.get(reviewer) : undefined;
-    const waitingFor = assignedReviewer ? [assignedReviewer] : [...new Map(recipients.flatMap((a) => {
-      const person = (a.type === "user" ? userByUuid : agentByUuid).get(a.uuid);
-      return person ? [[`${a.type}:${a.uuid}`, person] as const] : [];
-    })).values()];
-    if (!waitingFor.length && owner) waitingFor.push(owner);
+    const waitingFor = draft.kind === "approval_request" ? approvalRecipients.get(draft.uuid) ?? []
+      : assignedReviewer ? [assignedReviewer] : [...new Map(recipients.flatMap((a) => {
+        const person = (a.type === "user" ? userByUuid : agentByUuid).get(a.uuid);
+        return person ? [[`${a.type}:${a.uuid}`, person] as const] : [];
+      })).values()];
+    if (!waitingFor.length && owner && draft.kind !== "approval_request") waitingFor.push(owner);
     gates.push({ ...draft, waitingFor });
     const key = `${draft.item.type}:${draft.item.uuid}`;
     const usersForItem = occupied.get(key) ?? new Set<string>();
@@ -344,6 +355,7 @@ export async function getHumanGates(
   const waiting: HumanGate[] = [];
   let waitingLeftOut = 0;
   for (const gate of gates.sort((a, b) => a.since.localeCompare(b.since) || a.uuid.localeCompare(b.uuid))) {
+    if (options.visibleItemTypes && !options.visibleItemTypes.has(gate.item.type)) continue;
     if (gate.item.type === "task" && taskStatus.has(gate.item.uuid) && gate.kind !== "verification") {
       const list = byTask.get(gate.item.uuid) ?? [];
       list.push(gate);
@@ -358,10 +370,14 @@ export async function getHumanGates(
 }
 
 /** Unstarted tasks with an open question or approval request. */
-export async function heldTaskUuids(companyUuid: string, among?: string[]): Promise<Set<string>> {
+export async function heldTaskUuids(
+  companyUuid: string,
+  among?: string[],
+  scope: { projectUuid?: string } = {},
+): Promise<Set<string>> {
   if (among?.length === 0) return new Set();
   const tasks = await prisma.task.findMany({
-    where: { companyUuid, status: { in: NOT_STARTED }, ...(among && { uuid: { in: among } }) },
+    where: { companyUuid, ...scope, status: { in: NOT_STARTED }, ...(among && { uuid: { in: among } }) },
     select: { uuid: true, status: true, isDeploy: true, ...assigneeSelect },
   });
   if (!tasks.length) return new Set();

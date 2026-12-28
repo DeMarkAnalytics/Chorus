@@ -180,7 +180,7 @@ describe("getAgentQueue against an isolated database", () => {
     await run("task", await newTask("interrupted", { status }), { status: "interrupted" });
     await run("task", await newTask("dead queue"), { status: "queued", connectionUuid: await newConnection({ status: "offline" }) });
     const queue = await read();
-    expect(queue.totals).toEqual({ now: 0, inProgress: 7, nextUp: 1 });
+    expect(queue.totals).toEqual({ now: 0, inProgress: 7, nextUp: 1, waiting: 0 });
     expect(queue.nextUp[0].queued).toBe(false);
   });
 
@@ -640,8 +640,8 @@ describe("getAgentQueue against an isolated database", () => {
     const few = await count();
     await fillGroups(45, proposalUuid, connectionUuid);
     const many = await count();
-    expect(few.totals).toEqual({ now: 6, inProgress: 5, nextUp: 5 });
-    expect(many.totals).toEqual({ now: 51, inProgress: 50, nextUp: 50 });
+    expect(few.totals).toEqual({ now: 6, inProgress: 5, nextUp: 5, waiting: 0 });
+    expect(many.totals).toEqual({ now: 51, inProgress: 50, nextUp: 50, waiting: 0 });
     expect(few.queries).toBeGreaterThan(5);
     expect(many.queries).toBe(few.queries);
   });
@@ -650,7 +650,7 @@ describe("getAgentQueue against an isolated database", () => {
     await fillGroups(101, await newProposal("idea", [await newIdea("Idea")]), await newConnection());
     const queue = await read();
     expect([queue.now.length, queue.inProgress.length, queue.nextUp.length]).toEqual([100, 100, 100]);
-    expect(queue.totals).toEqual({ now: 101, inProgress: 101, nextUp: 101 });
+    expect(queue.totals).toEqual({ now: 101, inProgress: 101, nextUp: 101, waiting: 0 });
     // ago(100) was assigned first; the cut removes the end of the order.
     expect(queue.nextUp[0].title).toBe("assigned 100");
     expect(queue.nextUp.map((e) => e.title)).not.toContain("assigned 0");

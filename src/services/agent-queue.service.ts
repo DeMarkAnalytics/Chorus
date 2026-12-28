@@ -3,22 +3,25 @@
 
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { isAgent } from "@/lib/auth";
 import { parseSessionAnchor } from "@/lib/session-anchor";
 import { comparePickupOrder } from "@/lib/task-pickup-order";
 import { resolveTaskIdeas, taskIdeaUuids } from "@/services/agent-dashboard.service";
 import { assigneeWithInstance, loadAssigneeInstances } from "@/services/assignee-access.service";
 import { findLiveRuns } from "@/services/daemon-execution.service";
 import { getDependencyBlockers, type DependencyBlocker } from "@/services/dependency-blockers.service";
+import { getHumanGates, heldTaskUuids, type HumanGate } from "@/services/human-gates.service";
 import { getManualBlockers, type ManualBlocker } from "@/services/manual-blockers.service";
 import { accessibleProjectUuids, editableProjectsByAgent } from "@/services/project-access.service";
 import { freshSessionWhereClause } from "@/services/session.service";
 import { taskBlockSelect } from "@/services/task-block-fields";
 import type { AuthContext } from "@/types/auth";
+import { QUESTION_TARGET_TYPES } from "@/types/question-round";
 
 export const MAX_QUEUE_GROUP_ENTRIES = 100;
 
 /** What keeps a task waiting. Each kind of blocker comes from its own module and joins this union. */
-export type QueueBlocker = DependencyBlocker | ManualBlocker;
+export type QueueBlocker = DependencyBlocker | ManualBlocker | HumanGate;
 
 export interface QueueEntry {
   taskUuid: string;
@@ -34,7 +37,7 @@ export interface QueueEntry {
   /** The task's own pin. Null when it has none, or the reader may not see the agent's connections. */
   pinnedTo: { host: string; cwd: string | null } | null;
   queued: boolean;
-  /** Dependencies only under Next up. The blocked flag in every group. */
+  /** Dependencies only under Next up. Manual flags and human waits in every group. */
   blockers: QueueBlocker[];
 }
 
@@ -51,7 +54,7 @@ export interface InProgressEntry extends QueueEntry {
 }
 
 export interface NextUpEntry extends QueueEntry {
-  /** False when the task has a blocker, or the agent may not edit the task's project and so cannot start it. */
+  /** False when a blocker holds the start or the agent cannot edit the task’s project. */
   ready: boolean;
 }
 
@@ -61,8 +64,12 @@ export interface AgentQueue {
   now: NowEntry[];
   inProgress: InProgressEntry[];
   nextUp: NextUpEntry[];
-  /** Full counts, also when a group was cut. */
-  totals: { now: number; inProgress: number; nextUp: number };
+  /** Standalone human waits, oldest first. */
+  waiting: HumanGate[];
+  /** Standalone waits outside the connection’s default projects. */
+  waitingLeftOut: number;
+  /** Full counts within scope, also when a group was cut. */
+  totals: { now: number; inProgress: number; nextUp: number; waiting: number };
   /** Tasks outside `projectUuids`; 0 without that limit. */
   leftOut: number;
 }
@@ -199,9 +206,9 @@ export async function getAgentQueue(
     .map((task) => ({ ...task, queued: queued.has(task.uuid), sources: sourcesOf(task) }))
     .sort(comparePickupOrder);
   const active = sorted.filter((task) => task.sources.length > 0);
-  const waiting = sorted.filter((task) => task.sources.length === 0);
-  const inProgress = waiting.filter((task) => task.status === "in_progress");
-  const nextUp = waiting.filter((task) => task.status !== "in_progress");
+  const inactive = sorted.filter((task) => task.sources.length === 0);
+  const inProgress = inactive.filter((task) => task.status === "in_progress");
+  const nextUp = inactive.filter((task) => task.status !== "in_progress");
 
   const shown = {
     now: active.slice(0, MAX_QUEUE_GROUP_ENTRIES),
@@ -211,17 +218,27 @@ export async function getAgentQueue(
   const shownTasks = [...shown.now, ...shown.inProgress, ...shown.nextUp];
   const uuidsOf = (tasks: QueueTask[]) => tasks.map((task) => task.uuid);
   const visibleProjectsRead = accessibleProjectUuids(viewer).then((uuids) => new Set(uuids));
-  const [ideas, visibleProjects, instances, dependencyBlockers, manualBlockers, editable, workers] = await Promise.all([
+  const visibleItemTypes = isAgent(viewer)
+    ? new Set(QUESTION_TARGET_TYPES.filter((type) => viewer.permissions?.includes(`${type}:read`)))
+    : undefined;
+  const [ideas, visibleProjects, instances, dependencyBlockers, manualBlockers, humanGates, hiddenHolds, editable, workers] = await Promise.all([
     resolveTaskIdeas(companyUuid, shownTasks),
     visibleProjectsRead,
     loadAssigneeInstances(companyUuid, viewer, shownTasks),
     visibleProjectsRead.then((visible) => getDependencyBlockers(viewer, shown.nextUp, visible)),
     visibleProjectsRead.then((visible) => getManualBlockers(companyUuid, shownTasks, visible)),
+    visibleProjectsRead.then((visibleProjects) =>
+      getHumanGates(companyUuid, agent.uuid, inScope, { visibleProjects, visibleItemTypes, projectUuids }),
+    ),
+    // A separate lookup is only needed when the visible gates cannot supply readiness.
+    visibleProjectsRead.then((visible) => heldTaskUuids(companyUuid, uuidsOf(
+      shown.nextUp.filter((task) => visibleItemTypes?.has("task") === false || !visible.has(task.projectUuid)),
+    ))),
     editableProjectsByAgent(companyUuid, shown.nextUp.map((task) => ({ agentUuid: agent.uuid, projectUuid: task.projectUuid }))),
     findOtherWorkers(companyUuid, agent.uuid, uuidsOf(shown.inProgress), now),
   ]);
   // A new kind of blocker adds its read above and its map here.
-  const blockerSources: ReadonlyMap<string, QueueBlocker[]>[] = [dependencyBlockers, manualBlockers];
+  const blockerSources: ReadonlyMap<string, QueueBlocker[]>[] = [dependencyBlockers, manualBlockers, humanGates.byTask];
   const mayStart = editable.get(agent.uuid) ?? new Set<string>();
 
   const entryOf = (task: (typeof sorted)[number]): QueueEntry => {
@@ -261,9 +278,13 @@ export async function getAgentQueue(
     inProgress: shown.inProgress.map((task) => ({ ...entryOf(task), workedOnBy: workers.get(task.uuid) ?? [] })),
     nextUp: shown.nextUp.map((task) => {
       const entry = entryOf(task);
-      return { ...entry, ready: entry.blockers.length === 0 && mayStart.has(task.projectUuid) };
+      const held = hiddenHolds.has(task.uuid) || humanGates.byTask.get(task.uuid)?.some((gate) => gate.holdsStart);
+      return { ...entry, ready: !dependencyBlockers.has(task.uuid) && !manualBlockers.has(task.uuid) &&
+        !held && mayStart.has(task.projectUuid) };
     }),
-    totals: { now: active.length, inProgress: inProgress.length, nextUp: nextUp.length },
+    waiting: humanGates.waiting.slice(0, MAX_QUEUE_GROUP_ENTRIES),
+    waitingLeftOut: humanGates.waitingLeftOut,
+    totals: { now: active.length, inProgress: inProgress.length, nextUp: nextUp.length, waiting: humanGates.waiting.length },
     leftOut: all.length - inScope.length,
   };
 }
