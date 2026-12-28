@@ -21,7 +21,8 @@ It used to be one Pencil file, `docs/design.pen`, which is now a read-only archi
 Mobile screens are in the document of their area. A screen that has a Light and a Dark frame keeps both.
 
 Each area name links to its document on the Chorus OpenPencil server. `docs/design/documents.json` lists the same
-documents for the export, and `docs/design/<area>.fig` is the copy of each document from the last release.
+documents for the export, and `docs/design/<area>.fig` is the last copy made of each document (see "Copies in the
+repo").
 
 ## Who edits
 
@@ -65,8 +66,9 @@ made before this rule does. Delete the file and check it out again to get the re
 `rm docs/design.pen && git checkout -- docs/design.pen`.
 
 `scripts/design/frame-map.json` records which area each Pencil frame went to. For a frame that moved, `documentId` and
-`frameId` say where it is now: `<server>/documents/<documentId>#node=<frameId>`. Frames marked `archive` there were out
-of date and did not move, so the archive is the only place they exist.
+`frameId` record where the move put it: `<server>/documents/<documentId>#node=<frameId>`. The file is a record of the
+move, and nothing updates it when the design changes later. Frames marked `archive` there were out of date and did not
+move, so the archive is the only place they exist.
 
 ## Upstream merges
 
@@ -86,7 +88,8 @@ are behind upstream for those frames.
 
 At each Chorus release, the release steps copy every document whose design changed into this folder as a `.fig` file
 (`scripts/design/export.mjs`; the steps are in `.claude/skills/release/SKILL.md`). The copies are a backup, as recent
-as the last release. Nobody edits them, and nothing reads them back into OpenPencil.
+as the last release. The first ones were made on 2026-12-28, when the move from Pencil was signed off. Nobody edits
+them, and nothing reads them back into OpenPencil.
 
 `documents.json` is the list the export reads. `server` is the address of OpenPencil, and each document has an entry:
 

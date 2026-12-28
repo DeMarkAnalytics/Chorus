@@ -70,6 +70,9 @@ It needs the network, for icons and Google fonts. It stops when:
 `action` is `move` or `archive`. Archived frames are left out. Every top-level item needs an entry, notes and components
 included.
 
+Since the move, each moved frame also has `documentId` and `frameId`, which record where it went
+(`docs/design/README.md` gives the address format). The convert script does not read them.
+
 ## Upload
 
 ```sh
