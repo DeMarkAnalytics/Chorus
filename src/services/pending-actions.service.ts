@@ -12,7 +12,7 @@
 //                       (fork addition; an open round on a task or proposal
 //                       blocks its submission)
 //   approval_requested  an open ApprovalRequest names the viewer as an addressee, or
-//                       nobody who is still active and the viewer is a workspace admin;
+//                       nobody who is active with project access and the viewer is a workspace admin;
 //                       its item is not closed, deleted or a deployment
 //   exec_interrupted    DaemonExecution.status = interrupted, target not terminal
 //   exec_failed_turn    latest DaemonSessionTurn of a session carries wakeError,
@@ -45,6 +45,7 @@ import {
 import { isEffectivelyOnline } from "@/services/daemon-connection.service";
 import { loadIdeaTaskContexts } from "@/services/idea-task-context.service";
 import { computeIdeaDerivedStatus } from "@/services/idea.service";
+import { ACTIVE_APPROVAL_ADMIN, loadApprovalRecipients } from "./approval-recipients";
 import { approvalTargetKey, loadApprovalTargets } from "@/services/approval-request-target";
 import { decisionId, isHidden, loadDecisions, loadWakeFacts, type WakeFacts } from "@/services/pending-stop-decisions";
 import {
@@ -348,31 +349,31 @@ export async function findPendingStop(auth: AuthContext, itemKey: string, now = 
   return stops.get(itemKey) ?? null;
 }
 
-/** For a workspace admin: the open requests whose people are all disabled or deleted. Empty for anyone else. */
-async function unattendedRequestUuids(companyUuid: string, viewer: string): Promise<string[]> {
-  // The admin flag comes from the database, because the daily summaries build this list without a session.
-  const requests = await prisma.$queryRaw<{ uuid: string }[]>`
-    SELECT r."uuid" FROM "ApprovalRequest" r
-    WHERE r."companyUuid" = ${companyUuid} AND r."status" = 'open'
-      AND EXISTS (SELECT 1 FROM "User" a WHERE a."uuid" = ${viewer} AND a."companyUuid" = ${companyUuid}
-        AND a."authType" = 'local' AND a."workspaceAdmin" AND a."status" = 'active' AND a."deletedAt" IS NULL)
-      AND NOT EXISTS (SELECT 1 FROM "User" u WHERE u."companyUuid" = ${companyUuid} AND u."status" = 'active' AND u."deletedAt" IS NULL
-        AND r."addressees" @> jsonb_build_array(jsonb_build_object('type', 'user', 'uuid', u."uuid")))`;
-  return requests.map((request) => request.uuid);
-}
-
-async function openRequestsFor(companyUuid: string, viewer: string) {
-  const unattended = await unattendedRequestUuids(companyUuid, viewer);
-  return prisma.approvalRequest.findMany({
+async function openRequestsFor(companyUuid: string, viewer: string, projectSet: ReadonlySet<string>) {
+  // Read the admin flag from the database for daily summaries, which run without a session.
+  const admin = await prisma.user.findFirst({
+    where: { companyUuid, uuid: viewer, ...ACTIVE_APPROVAL_ADMIN },
+    select: { uuid: true },
+  });
+  const requests = await prisma.approvalRequest.findMany({
     where: {
       companyUuid, status: "open",
-      OR: [{ addressees: { array_contains: [{ type: "user", uuid: viewer }] } }, { uuid: { in: unattended } }],
+      ...(!admin && { addressees: { array_contains: [{ type: "user", uuid: viewer }] } }),
     },
     select: {
       uuid: true, targetType: true, targetUuid: true, question: true, details: true, options: true,
-      recommendedOptionId: true, links: true, createdByUuid: true, createdAt: true, updatedAt: true,
+      recommendedOptionId: true, links: true, createdByUuid: true, createdAt: true, updatedAt: true, addressees: true,
     },
   });
+  const targets = await loadApprovalTargets(companyUuid, requests);
+  const available = requests.flatMap((request) => {
+    const target = targets.get(approvalTargetKey(request));
+    return target && !target.unavailable && projectSet.has(target.projectUuid) ? [{ request, target }] : [];
+  });
+  const recipients = await loadApprovalRecipients(companyUuid, available.map(({ request, target }) => ({
+    uuid: request.uuid, addressees: request.addressees, projectUuid: target.projectUuid,
+  })));
+  return available.filter(({ request }) => recipients.get(request.uuid)?.some((recipient) => recipient.uuid === viewer));
 }
 
 type PendingList = { items: PendingItem[]; stops: Map<string, PendingStop> };
@@ -453,7 +454,7 @@ async function buildList(
         })
       : Promise.resolve([]),
     want.has("approval_requested")
-      ? openRequestsFor(companyUuid, viewer)
+      ? openRequestsFor(companyUuid, viewer, projectSet)
       : Promise.resolve([]),
   ]);
   // The DB filter already matched the viewer; re-check the JSON shape defensively.
@@ -469,7 +470,7 @@ async function buildList(
   const documentInputUuids = [...new Set(proposals.filter((p) => p.inputType === "document").flatMap((p) => stringArray(p.inputUuids)))];
 
   // ---- Phase 2: handler inputs + execution sources ----
-  const [taskProposals, allRounds, storedRuns, failedSessions, connections, instances, qTasks, qProposals, qDocuments, approvalTargets] = await Promise.all([
+  const [taskProposals, allRounds, storedRuns, failedSessions, connections, instances, qTasks, qProposals, qDocuments] = await Promise.all([
     taskProposalUuids.length > 0
       ? prisma.proposal.findMany({
           where: { companyUuid, uuid: { in: taskProposalUuids } },
@@ -546,7 +547,6 @@ async function buildList(
           select: { uuid: true, projectUuid: true, title: true },
         })
       : Promise.resolve([]),
-    loadApprovalTargets(companyUuid, approvalRequests),
   ]);
 
   // Offline agents: ≥1 connection on record and none effectively online.
@@ -737,7 +737,7 @@ async function buildList(
   for (const t of tasks) noteActor(t.assigneeType, t.assigneeUuid);
   for (const { latest } of latestPendingRounds) noteActor(latest.createdByType, latest.createdByUuid);
   for (const r of questionRounds) noteActor(r.createdByType, r.createdByUuid);
-  for (const r of approvalRequests) noteActor("agent", r.createdByUuid);
+  for (const { request } of approvalRequests) noteActor("agent", request.createdByUuid);
   for (const a of ownedAgents) actorAgentUuids.delete(a.uuid); // names already known
 
   // Stalled ideas need derived status ≠ done; so do the ideas execution items
@@ -947,9 +947,7 @@ async function buildList(
     });
   }
 
-  for (const r of approvalRequests) {
-    const target = approvalTargets.get(approvalTargetKey(r));
-    if (!target || target.unavailable || !projectSet.has(target.projectUuid)) continue;
+  for (const { request: r, target } of approvalRequests) {
     const type = r.targetType as ApprovalTargetType;
     const href = APPROVAL_TARGET_HREF[type](target.projectUuid, r.targetUuid);
     drafts.push({

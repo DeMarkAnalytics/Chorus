@@ -3,6 +3,7 @@ import { AGENT_OWNER_ACCESS, computeAgentPermissions } from "@/lib/authz/permiss
 import {
   isQuestionTargetType, isSelfOnlyQuestionAddressees, QUESTION_TARGET_TYPES, type Addressee, type QuestionTargetType,
 } from "@/types/question-round";
+import { loadApprovalRecipients } from "./approval-recipients";
 import { approvalTargetKey, loadApprovalTargets } from "./approval-request-target";
 import {
   ideaRequesterUuids, latestPendingIdeaRounds, proposalRequesterUuids, stringArray,
@@ -10,7 +11,7 @@ import {
 } from "./human-gate-rules";
 import { loadHumanMentions, unresolvedHumanMentions } from "./human-gate-mentions";
 import { directIdeaUuidOfProposal } from "./lineage.service";
-import { editableProjectsByAgent, privateProjectMembers } from "./project-access.service";
+import { editableProjectsByAgent } from "./project-access.service";
 
 export type HumanGateKind = "questions" | "approval_request" | "proposal_approval" | "verification" | "mention";
 
@@ -263,7 +264,9 @@ export async function getHumanGates(
   }
   const openMentions = await unresolvedHumanMentions(companyUuid, mentions, targets, ideaByUuid);
 
-  const userUuids = new Set(drafts.flatMap((draft) => draft.recipients.filter((a) => a.type === "user").map((a) => a.uuid)));
+  const userUuids = new Set(drafts.flatMap((draft) => draft.kind === "approval_request"
+    ? []
+    : draft.recipients.filter((a) => a.type === "user").map((a) => a.uuid)));
   const agentUuids = new Set(drafts.flatMap((draft) => draft.recipients.filter((a) => a.type === "agent").map((a) => a.uuid)));
   for (const row of [...ideas, ...toVerify]) {
     userUuids.add(row.createdByUuid);
@@ -273,23 +276,18 @@ export async function getHumanGates(
   for (const mention of openMentions) userUuids.add(mention.mentionedUuid);
   if (agent?.ownerUuid) userUuids.add(agent.ownerUuid);
   for (const reviewer of reviewerForTask.values()) agentUuids.add(reviewer);
-  const hasApproval = drafts.some((draft) => draft.kind === "approval_request");
-  const [users, agents] = await Promise.all([
+  const [users, agents, approvalRecipients] = await Promise.all([
     prisma.user.findMany({
-      where: {
-        companyUuid, deletedAt: null,
-        OR: [
-          { uuid: { in: [...userUuids] } },
-          ...(hasApproval ? [{ authType: "local", workspaceAdmin: true, status: "active" }] : []),
-        ],
-      },
-      select: { uuid: true, name: true, email: true, status: true, authType: true, workspaceAdmin: true },
-      orderBy: { uuid: "asc" },
+      where: { companyUuid, uuid: { in: [...userUuids] }, deletedAt: null },
+      select: { uuid: true, name: true, email: true },
     }),
     prisma.agent.findMany({
       where: { companyUuid, uuid: { in: [...agentUuids] } },
       select: { uuid: true, name: true, roles: true, permissions: true, owner: AGENT_OWNER_ACCESS },
     }),
+    loadApprovalRecipients(companyUuid, drafts.flatMap((draft) => draft.kind === "approval_request"
+      ? [{ uuid: draft.uuid, projectUuid: draft.item.projectUuid, addressees: draft.recipients }]
+      : [])),
   ]);
   const userByUuid = new Map<string, Recipient>(users.map((u) => [u.uuid, { type: "user", uuid: u.uuid, name: u.name || u.email || "" }]));
   const agentByUuid = new Map<string, Recipient>(agents.map((a) => [a.uuid, { type: "agent", uuid: a.uuid, name: a.name }]));
@@ -321,20 +319,6 @@ export async function getHumanGates(
   });
   const editableProjects = await editableProjectsByAgent(companyUuid, editorCandidates);
 
-  // Pending offers an unattended request to active local workspace admins who can open its project.
-  const activeUsers = new Set(users.filter((user) => user.status === "active").map((user) => user.uuid));
-  const workspaceAdmins = users.filter((user) => user.authType === "local" && user.workspaceAdmin && activeUsers.has(user.uuid));
-  const unattendedProjects = new Set(drafts.flatMap((draft) =>
-    draft.kind === "approval_request" && !draft.recipients.some((user) => activeUsers.has(user.uuid))
-      ? [draft.item.projectUuid] : [],
-  ));
-  const privateMembers = await privateProjectMembers(companyUuid, [...unattendedProjects]);
-  const adminsForProject = new Map([...unattendedProjects].map((projectUuid) => {
-    const members = privateMembers.get(projectUuid);
-    const allowed = members ? new Set(members) : null;
-    return [projectUuid, asUsers(workspaceAdmins.filter((user) => !allowed || allowed.has(user.uuid)).map((user) => user.uuid))];
-  }));
-
   const gates: HumanGate[] = [];
   const occupied = new Map<string, Set<string>>();
   const owner = agent?.ownerUuid ? userByUuid.get(agent.ownerUuid) : undefined;
@@ -342,16 +326,11 @@ export async function getHumanGates(
     const reviewer = draft.kind === "verification" ? reviewerForTask.get(draft.uuid) : undefined;
     const assignedReviewer = reviewer && editableProjects.get(reviewer)?.has(draft.item.projectUuid)
       ? agentByUuid.get(reviewer) : undefined;
-    const activeAddressees = draft.kind === "approval_request"
-      ? recipients.filter((user) => activeUsers.has(user.uuid))
-      : recipients;
-    const addressees = draft.kind === "approval_request" && activeAddressees.length === 0
-      ? adminsForProject.get(draft.item.projectUuid) ?? []
-      : activeAddressees;
-    const waitingFor = assignedReviewer ? [assignedReviewer] : [...new Map(addressees.flatMap((a) => {
-      const person = (a.type === "user" ? userByUuid : agentByUuid).get(a.uuid);
-      return person ? [[`${a.type}:${a.uuid}`, person] as const] : [];
-    })).values()];
+    const waitingFor = draft.kind === "approval_request" ? approvalRecipients.get(draft.uuid) ?? []
+      : assignedReviewer ? [assignedReviewer] : [...new Map(recipients.flatMap((a) => {
+        const person = (a.type === "user" ? userByUuid : agentByUuid).get(a.uuid);
+        return person ? [[`${a.type}:${a.uuid}`, person] as const] : [];
+      })).values()];
     if (!waitingFor.length && owner && draft.kind !== "approval_request") waitingFor.push(owner);
     gates.push({ ...draft, waitingFor });
     const key = `${draft.item.type}:${draft.item.uuid}`;

@@ -977,8 +977,8 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 
 An approval request asks a person for **one decision with fixed answers** on an Idea, Proposal,
 Task or Document. It waits in that person's Pending list. The answer wakes the agent that asked.
-When everyone it names is disabled or deleted, it waits in the Pending list of each workspace admin who
-can see the project.
+When nobody it names is active and can view the project, it waits in the Pending list of each workspace
+admin who can view the project. The agent queue uses the same eligible recipients.
 When an in-progress task is handed off (`chorus_pm_handoff_task`), the previous owner's open requests on
 it go to the new owner, which from then on is the agent that asked: the answer wakes it, a reply to
 the request's notice on a messaging service reaches it, and only it can withdraw the request. A release with a

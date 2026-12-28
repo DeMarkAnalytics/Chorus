@@ -95,6 +95,7 @@ const mockAccessible = vi.hoisted(() => vi.fn());
 const mockGetProjectAccess = vi.hoisted(() => vi.fn());
 vi.mock("@/services/project-access.service", () => ({
   accessibleProjectUuids: (...a: unknown[]) => mockAccessible(...a),
+  privateProjectMembers: async () => new Map(),
   getProjectAccess: (...a: unknown[]) => mockGetProjectAccess(...a),
   levelAtLeast: (level: string, min: string) => {
     const rank: Record<string, number> = { none: 0, viewer: 1, editor: 2, admin: 3 };
@@ -932,6 +933,7 @@ describe("scoping, filtering and ordering", () => {
     const big = (n: number) => {
       const ideas = Array.from({ length: n }, (_, i) => idea(`idea-${i}`));
       setDb({
+        user: [{ uuid: U, companyUuid: C, status: "active", deletedAt: null }],
         idea: ideas,
         proposal: ideas.map((_, i) => proposal(`prop-${i}`, { inputUuids: [`idea-${i}`] })),
         task: Array.from({ length: n }, (_, i) => task(`T${i}`, { proposalUuid: `prop-${i}` })),
