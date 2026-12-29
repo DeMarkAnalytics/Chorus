@@ -1009,6 +1009,24 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
       expect(await shown()).toEqual([[], [], []]);
     });
 
+    it("fetches approval bodies only after filtering the admin's Pending candidates", async () => {
+      const mine = (await raise({ ...address(admin), question: "For the admin?" })).request;
+      await raise({ ...address(viewer), question: "For someone else?" });
+      const bodyQueries: unknown[] = [];
+      state.db = db.$extends({ query: { approvalRequest: { findMany: async ({ args, query }) => {
+        if (!args.select || args.select.question || args.select.details || args.select.links) {
+          bodyQueries.push(args.where?.uuid);
+        }
+        return query(args);
+      } } } });
+      try {
+        expect((await pending(admin)).items.map((item) => item.key)).toEqual([`approval_requested:${mine.uuid}`]);
+        expect(bodyQueries).toEqual([{ in: [mine.uuid] }]);
+      } finally {
+        state.db = db;
+      }
+    });
+
     it("shows such a request to no one whose admin flag has no effect", async () => {
       const signedInByOidc = await person("Oda Oidc", "admin", { authType: "oidc", workspaceAdmin: true });
       await raise(address(viewer));

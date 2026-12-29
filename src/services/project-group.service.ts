@@ -1,3 +1,4 @@
+import { insertActivity } from "@/lib/activity-write";
 import { prisma } from "@/lib/prisma";
 import { QUESTION_ANSWER_RECORDED } from "@/types/question-round";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
@@ -414,7 +415,7 @@ export async function moveProjectPosition(
     if (locked.groupUuid !== groupUuid) throw new ApiError("CONFLICT", "Project group changed; reload and try again", 409);
     await requirePositionAnchor(actor, groupUuid, projectUuid, afterProjectUuid, tx);
     await placeProject(tx, companyUuid, groupUuid, projectUuid, afterProjectUuid);
-    await tx.activity.create({ data: {
+    await insertActivity(tx, { data: {
       companyUuid, projectUuid, targetType: "project", targetUuid: projectUuid,
       actorType: actor.type === "agent" ? "agent" : "user", actorUuid: actor.actorUuid,
       action: "project_reordered", value: { groupUuid },
@@ -487,7 +488,7 @@ export async function moveProjectToGroup(
         projectUuid, sourceGroupUuid: locked.groupUuid, groupUuid: targetGroupUuid, visibility: preview.visibility,
       });
     }
-    await tx.activity.create({ data: {
+    await insertActivity(tx, { data: {
       companyUuid, projectUuid, targetType: "project", targetUuid: projectUuid,
       actorType: actor.type === "agent" ? "agent" : "user", actorUuid: actor.actorUuid,
       action: "project_group_changed", value: { groupUuid: targetGroupUuid, visibility: preview.visibility },

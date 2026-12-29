@@ -116,6 +116,13 @@ try {
       if (response.status !== 200 || body.database !== 'connected') throw new Error();
       break;
     }
+    case 'database-refused': {
+      // Not request(): here the error status is the expected answer.
+      const response = await fetch(new URL('/api/health', base), { signal: AbortSignal.timeout(5000) });
+      const body = await response.json();
+      if (response.status !== 503 || body.database !== 'disconnected') throw new Error();
+      break;
+    }
     case 'login': {
       const { response, body } = await request(base, '/api/auth/default-login', {
         payload: { email, password },

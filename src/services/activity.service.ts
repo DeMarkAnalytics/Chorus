@@ -2,6 +2,8 @@
 // Activity Service Layer (ARCHITECTURE.md §3.1 Service Layer)
 // UUID-Based Architecture: All operations use UUIDs
 
+import type { ActivityAction } from "@/lib/activity-text";
+import { insertActivity, type ActivityInsertArgs } from "@/lib/activity-write";
 import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
@@ -30,7 +32,7 @@ export interface ActivityCreateParams {
   targetUuid: string;
   actorType: string;
   actorUuid: string;
-  action: string;
+  action: ActivityAction;
   /** Keys that hold an instance, host or folder must match `RUN_TARGET_KEY` in assignee-access.service. */
   value?: unknown;
   /** Revision observed by a transition that reports its activity after the write. */
@@ -116,7 +118,7 @@ export async function listActivitiesWithActorNames(
         targetUuid: activity.targetUuid,
         action: activity.action,
         actorType: activity.actorType,
-        actorName: actor?.name || "Unknown",
+        actorName: activity.actorType === "system" ? "System" : actor?.name || "Unknown",
         actorUuid: activity.actorUuid,
         ...(activity.actorType === "user" ? { actorAvatarSeed: actor?.avatarSeed ?? null } : {}),
         value: activity.value,
@@ -128,6 +130,31 @@ export async function listActivitiesWithActorNames(
   );
 
   return { activities, total };
+}
+
+/** Who verified a task. `ownerName` is set when an agent did, for its owner at that time. */
+export interface TaskVerifier {
+  name: string;
+  ownerName: string | null;
+}
+
+/** Null when no verification was recorded, or when the verifier no longer exists. */
+export async function getTaskVerifier(companyUuid: string, taskUuid: string): Promise<TaskVerifier | null> {
+  // A person's verification is recorded only as the change to done. An agent's `verified` activity follows that change.
+  const activity = await prisma.activity.findFirst({
+    where: {
+      companyUuid, targetType: "task", targetUuid: taskUuid,
+      OR: [{ action: "verified" }, { action: "execution_started", value: { path: ["to"], equals: "done" } }],
+    },
+    orderBy: { id: "desc" },
+    select: { actorType: true, actorUuid: true, value: true },
+  });
+  if (!activity) return null;
+  const { actorType: type, actorUuid: uuid } = activity;
+  const ownerUuid = ((activity.value ?? {}) as { onBehalfOf?: { uuid: string } }).onBehalfOf?.uuid;
+  const identities = await batchResolveActorIdentities(companyUuid, [{ type, uuid }, ...(ownerUuid ? [{ type: "user", uuid: ownerUuid }] : [])]);
+  const name = identities.get(`${type}:${uuid}`)?.name;
+  return name ? { name, ownerName: identities.get(`user:${ownerUuid}`)?.name ?? null } : null;
 }
 
 type ActivityDb = Omit<typeof prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">;
@@ -146,7 +173,7 @@ function buildActivityWrite({
   sessionUuid,
   sessionName,
   createdAt,
-}: ActivityCreateParams) {
+}: ActivityCreateParams): ActivityInsertArgs {
   return {
     data: {
       ...(uuid && { uuid }),
@@ -190,20 +217,19 @@ export async function createActivity(params: ActivityCreateParams) {
   const activity = params.action === "start_development"
     ? await prisma.$transaction(async (tx) => {
         await lockResearchProject(tx, params.companyUuid, params.projectUuid);
-        return tx.activity.create(write);
+        return insertActivity(tx, write);
       })
-    : await prisma.activity.create(write);
+    : await insertActivity(prisma, write);
 
   publishActivity(params, activity.uuid);
 
   return activity;
 }
 
-// Create an Activity inside the caller's transaction, so the audited change and
-// its audit row commit (or roll back) together. Call publish() AFTER the
-// transaction commits — listeners read through the global client.
+// Store the audit row in the caller's transaction. Call publish() after commit
+// so listeners see the row through the global client.
 export async function createActivityInTx(tx: ActivityDb, params: ActivityCreateParams) {
-  const activity = await tx.activity.create(buildActivityWrite(params));
+  const activity = await insertActivity(tx, buildActivityWrite(params));
   return { activity, publish: () => publishActivity(params, activity.uuid) };
 }
 
@@ -227,7 +253,7 @@ export async function createTaskAssignmentActivityInTx(
   const params: ActivityCreateParams = {
     ...actor, companyUuid, projectUuid, targetType: "task", targetUuid: uuid, action: "assigned",
   };
-  const activity = await tx.activity.create({
+  const activity = await insertActivity(tx, {
     data: {
       ...buildActivityWrite(params).data,
       assignmentDeliveries: { create: { assigneeType, assigneeUuid } },

@@ -48,7 +48,7 @@ const mockPrisma = vi.hoisted(() => {
       deleteMany: vi.fn(),
     },
     taskDependency: {
-      findMany: vi.fn(),
+      findMany: vi.fn(async (): Promise<unknown[]> => []),
       create: vi.fn(),
       deleteMany: vi.fn(),
     },
@@ -77,7 +77,7 @@ const mockPrisma = vi.hoisted(() => {
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
 const mockEventBus = vi.hoisted(() => ({
-  emitChange: vi.fn(),
+  emitChange: vi.fn(), emitDependencyChanged: vi.fn(),
 }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: mockEventBus }));
 
@@ -998,6 +998,19 @@ describe("deleteTask", () => {
     );
   });
 
+  it("still deletes and refreshes the others when a waiting task is deleted while it is looked up", async () => {
+    mockPrisma.task.delete.mockResolvedValue(rawTask());
+    const waiting = { uuid: "waiting", projectUuid: "other-project" };
+    const dependsOn = { projectUuid: PROJECT_UUID };
+    mockPrisma.taskDependency.findMany.mockResolvedValueOnce([{ task: null, dependsOn }, { task: waiting, dependsOn }]);
+
+    await deleteTask(TASK_UUID);
+
+    expect(mockEventBus.emitDependencyChanged).toHaveBeenCalledExactlyOnceWith(
+      { companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, waitingTasks: [waiting] },
+    );
+  });
+
   it("reads legacy execution after taking the project lock and anchors it before deleting", async () => {
     const task = rawTask({ status: "open", proposalUuid: "proposal" });
     mockPrisma.task.findUnique.mockResolvedValue(task);
@@ -1647,7 +1660,7 @@ describe("getTaskDependencies", () => {
 describe("getUnblockedTasks", () => {
   it("should return tasks without unresolved dependencies", async () => {
     const task1 = rawTask({ uuid: "t1", status: "open" });
-    mockPrisma.task.findMany.mockResolvedValue([task1]);
+    mockPrisma.task.findMany.mockResolvedValueOnce([]).mockResolvedValue([task1]);
     mockPrisma.task.groupBy.mockResolvedValue([{ taskSetUuid: null, _count: 1 }]);
     mockCommentService.batchCommentCounts.mockResolvedValue({});
     mockUuidResolver.batchGetActorNames.mockResolvedValue(new Map());
@@ -1666,7 +1679,7 @@ describe("getUnblockedTasks", () => {
   });
 
   it("should filter for open/assigned status", async () => {
-    mockPrisma.task.findMany.mockResolvedValue([]);
+    mockPrisma.task.findMany.mockResolvedValueOnce([]).mockResolvedValue([]);
     mockPrisma.task.groupBy.mockResolvedValue([]);
 
     await (await import("@/services/task.service")).getUnblockedTasks({
@@ -1675,12 +1688,12 @@ describe("getUnblockedTasks", () => {
       projectUuid: PROJECT_UUID,
     });
 
-    const whereArg = mockPrisma.task.findMany.mock.calls[0][0].where;
+    const whereArg = mockPrisma.task.findMany.mock.calls[1][0].where;
     expect(whereArg.status.in).toEqual(["open", "assigned"]);
   });
 
   it("should pass proposalUuids filter to where clause", async () => {
-    mockPrisma.task.findMany.mockResolvedValue([]);
+    mockPrisma.task.findMany.mockResolvedValueOnce([]).mockResolvedValue([]);
     mockPrisma.task.groupBy.mockResolvedValue([]);
 
     await (await import("@/services/task.service")).getUnblockedTasks({
@@ -1690,12 +1703,12 @@ describe("getUnblockedTasks", () => {
       proposalUuids: ["prop-1", "prop-2"],
     });
 
-    const whereArg = mockPrisma.task.findMany.mock.calls[0][0].where;
+    const whereArg = mockPrisma.task.findMany.mock.calls[1][0].where;
     expect(whereArg.proposalUuid).toEqual({ in: ["prop-1", "prop-2"] });
   });
 
   it("should not include proposalUuid filter when proposalUuids is not provided", async () => {
-    mockPrisma.task.findMany.mockResolvedValue([]);
+    mockPrisma.task.findMany.mockResolvedValueOnce([]).mockResolvedValue([]);
     mockPrisma.task.groupBy.mockResolvedValue([]);
 
     await (await import("@/services/task.service")).getUnblockedTasks({
@@ -1704,7 +1717,7 @@ describe("getUnblockedTasks", () => {
       projectUuid: PROJECT_UUID,
     });
 
-    const whereArg = mockPrisma.task.findMany.mock.calls[0][0].where;
+    const whereArg = mockPrisma.task.findMany.mock.calls[1][0].where;
     expect(whereArg).not.toHaveProperty("proposalUuid");
   });
 });
@@ -2495,6 +2508,6 @@ describe("TaskResponse / listTasks — ideaUuid", () => {
     mockPrisma.task.findMany.mockResolvedValue([]);
     mockPrisma.task.groupBy.mockResolvedValue([]);
     await getUnblockedTasks({ viewer, companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID });
-    expect(mockPrisma.task.findMany.mock.calls[0][0].select.ideaUuid).toBe(true);
+    expect(mockPrisma.task.findMany.mock.calls[1][0].select.ideaUuid).toBe(true);
   });
 });

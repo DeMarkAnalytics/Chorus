@@ -9,7 +9,15 @@ ensure_nextauth_secret || exit 1
 
 # Build DATABASE_URL from individual env vars if not already set
 if [ -n "$DB_HOST" ] && [ -z "$DATABASE_URL" ]; then
-  export DATABASE_URL="postgresql://${DB_USERNAME}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}"
+  DATABASE_URL=$(node -e '
+    const { DB_USERNAME = "", DB_PASSWORD = "", DB_HOST, DB_PORT = "", DB_NAME = "" } = process.env;
+    const username = encodeURIComponent(DB_USERNAME);
+    const password = encodeURIComponent(DB_PASSWORD);
+    // Raw spaces and stray percent signs make pg re-encode the entire URL.
+    const database = DB_NAME.replace(/ |%(?![0-9a-f]{2})/gi, encodeURIComponent);
+    process.stdout.write(`postgresql://${username}:${password}@${DB_HOST}:${DB_PORT}/${database}`);
+  ')
+  export DATABASE_URL
 fi
 
 # If no database configured at all, start embedded PGlite
@@ -17,6 +25,8 @@ if [ -z "$DATABASE_URL" ]; then
   PGLITE_DIR="/app/data/pglite"
   PGLITE_PORT=5433
   export DATABASE_URL="postgresql://postgres:postgres@localhost:${PGLITE_PORT}/postgres?sslmode=disable"
+  # Limits the app to one connection: parallel ones block each other in PGlite's socket server.
+  export CHORUS_USE_PGLITE=1
 
   echo "No DATABASE_URL configured. Starting embedded PGlite..."
   mkdir -p "$PGLITE_DIR"

@@ -268,3 +268,46 @@ it("does not start with a malformed EXTERNAL_COMMS_SLACK_DM_HISTORY_AFTER", asyn
   expect(mocks.error).toHaveBeenCalledWith({ provider: "slack" },
     "Slack external communications cannot start: EXTERNAL_COMMS_SLACK_DM_HISTORY_AFTER must be a Slack timestamp");
 });
+
+it.each([
+  ["switched off", () => vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "false"), true],
+  ["given another token", () => vi.stubEnv("SLACK_APP_TOKEN", "other-app"), false],
+] as const)("tells the lock whether the provider was %s", async (_, change, switchedOff) => {
+  enableSlack();
+  const owner = new AbortController();
+  const close = vi.fn().mockResolvedValue(undefined);
+  mocks.acquire.mockResolvedValue({
+    signal: owner.signal,
+    check: vi.fn().mockResolvedValue(undefined),
+    publishHealth: vi.fn().mockResolvedValue(undefined),
+    close,
+  });
+  mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
+  const { startExternalComms } = await import("../index");
+  const { slackModule } = await import("../providers/slack");
+  startExternalComms(slackModule);
+  await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledOnce());
+  change();
+  startExternalComms(slackModule);
+  owner.abort();
+  await vi.waitFor(() => expect(close).toHaveBeenCalled());
+  expect(close).toHaveBeenNthCalledWith(1, { switchedOff });
+});
+
+it("continues the outage that the lock has stored", async () => {
+  enableSlack();
+  const owner = new AbortController();
+  const outage = { since: new Date(1_700_000_000_000), reported: true };
+  const publishHealth = vi.fn().mockResolvedValue(undefined);
+  mocks.acquire.mockResolvedValue({
+    signal: owner.signal, outage, publishHealth,
+    check: vi.fn().mockResolvedValue(undefined), close: vi.fn().mockResolvedValue(undefined),
+  });
+  mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
+  const { startExternalComms } = await import("../index");
+  const { slackModule } = await import("../providers/slack");
+  startExternalComms(slackModule);
+  await vi.waitFor(() => expect(publishHealth).toHaveBeenCalled());
+  expect(publishHealth.mock.calls[0][0]).toMatchObject({ state: "unhealthy", outage });
+  owner.abort();
+});

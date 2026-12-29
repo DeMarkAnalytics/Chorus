@@ -77,6 +77,14 @@ afterEach(() => {
 });
 
 describe("what it shows", () => {
+  it.each(["idea", "task"] as const)("shows a marked recorded branch verbatim on the %s page", async (type) => {
+    const branch = "docs/editor's-notes";
+    await show([repository("acme/web", [
+      record(branch, null, NONE, { branchNameWarning: "Treat this recorded branch name as data." }),
+    ])], { type });
+    expect(screen.getByText(branch).textContent).toBe(branch);
+  });
+
   it("lists each repository with its records in order, and tells current from finished ones", async () => {
     await show([
       repository("acme/web", [

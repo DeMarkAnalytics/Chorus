@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
   DragDropContext,
   Droppable,
   Draggable,
+  BeforeCapture,
+  DragUpdate,
   DropResult,
 } from "@hello-pangea/dnd";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
@@ -28,7 +30,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { VerifyTaskDialog } from "@/components/verify-task-dialog";
+import { toAcceptanceScope } from "@/lib/approval-scope";
+import { loadReviewNotice, type ReviewNoticeKind } from "@/app/(dashboard)/projects/review-notice";
 import { moveTaskToColumnAction, fetchBoardTasksAction } from "./actions";
+import { verifyTaskAction } from "./[taskUuid]/actions";
 import { clientLogger } from "@/lib/logger-client";
 import { TaskDetailPanel } from "./task-detail-panel";
 import { TaskBlockerLines } from "./task-blocker-lines";
@@ -131,6 +137,16 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   const [gateDialogOpen, setGateDialogOpen] = useState(false);
   const [gateDialogCriteria, setGateDialogCriteria] = useState<Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>>([]);
   const [isDragging, setIsDragging] = useState(false);
+  // Drops that need a confirmation, asked one after another.
+  const [verifyDrops, setVerifyDrops] = useState<{ task: Task; reviewNotice: ReviewNoticeKind }[]>([]);
+  const verifyDrop = verifyDrops[0];
+  // Cards dropped on Done whose review status is still loading. They can't be dragged meanwhile.
+  const [checking, setChecking] = useState<ReadonlySet<string>>(new Set());
+  // Loaded once a card is over Done, so that the drop rarely has to wait for it.
+  const visibleTasks = useRef(tasks);
+  useLayoutEffect(() => { visibleTasks.current = tasks; }, [tasks]);
+  const draggedStatus = useRef<string | undefined>(undefined);
+  const dragReview = useRef<{ taskUuid: string; notice: Promise<ReviewNoticeKind | null> } | null>(null);
 
   // Discard superseded responses when a task event or scope change starts a newer read.
   const boardRequest = useRef(0);
@@ -193,6 +209,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       currentRefetch.current = refetchTasks;
       setBlockedMove(null);
       setGateDialogOpen(false);
+      setVerifyDrops([]);
       refetchTasks();
     }
   }, [refetchTasks, scopeKey]);
@@ -254,13 +271,27 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   };
 
 
-  const handleDragStart = () => {
-    setIsDragging(true);
+  const handleBeforeCapture = ({ draggableId }: BeforeCapture) => {
+    draggedStatus.current = tasks.find((task) => task.uuid === draggableId)?.status;
+    dragReview.current = null;
+  };
+
+  const reviewOfDragged = (taskUuid: string) => {
+    if (dragReview.current?.taskUuid !== taskUuid) {
+      dragReview.current = { taskUuid, notice: loadReviewNotice("task", taskUuid) };
+    }
+    return dragReview.current.notice;
+  };
+
+  const handleDragUpdate = ({ draggableId, source, destination }: DragUpdate) => {
+    if (source.droppableId === "to_verify" && destination?.droppableId === "done") void reviewOfDragged(draggableId);
   };
 
   const handleDragEnd = async (result: DropResult) => {
     setIsDragging(false);
     const { destination, source, draggableId } = result;
+    const expectedStatus = draggedStatus.current;
+    draggedStatus.current = undefined;
 
     // Dropped outside a column
     if (!destination) return;
@@ -279,7 +310,14 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
 
     // Find the task
     const task = tasks.find((t) => t.uuid === taskUuid);
+    if (expectedStatus !== undefined && task?.status !== expectedStatus) {
+      toast.error(t("tasks.statusChanged"));
+      currentRefetch.current?.();
+      return;
+    }
     if (!task) return;
+    // Below, any task that is not in To Verify is submitted. A finished one must stay finished.
+    if (newColumnId === "done" && (task.status === "done" || task.status === "closed")) return;
 
     // Determine the new status based on destination column
     let newStatus: string;
@@ -296,6 +334,22 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       return;
     }
 
+    if (newStatus === "done") {
+      setChecking((previous) => new Set(previous).add(taskUuid));
+      const reviewNotice = await reviewOfDragged(taskUuid);
+      setChecking((previous) => new Set([...previous].filter((uuid) => uuid !== taskUuid)));
+      const activeBoard = mounted.current && currentRefetch.current === refetchTasks;
+      if (activeBoard && visibleTasks.current.find((row) => row.uuid === taskUuid)?.status !== task.status) {
+        toast.error(t("tasks.statusChanged"));
+        currentRefetch.current?.();
+        return;
+      }
+      if (reviewNotice) {
+        if (activeBoard) setVerifyDrops((previous) => [...previous, { task, reviewNotice }]);
+        return;
+      }
+    }
+
     // Optimistically update the UI
     const optimisticTask = { ...task, status: newStatus };
     setBoard((previous) => ({
@@ -303,8 +357,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       tasks: previous.tasks.map((row) => row === task ? optimisticTask : row),
     }));
 
-    // Call the server action
-    const result2 = await moveTaskToColumnAction(taskUuid, newColumnId, projectUuid);
+    const result2 = await moveTaskToColumnAction(taskUuid, newColumnId, projectUuid, task.status);
 
     if (!result2.success) {
       // Only revert the optimistic row if a board refetch hasn't replaced it.
@@ -320,7 +373,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       if ("blocked" in result2 && result2.blocked && "blockers" in result2) {
         if (!canShowMoveDialog) return;
         setBlockedMove({
-          taskUuid, title: task.title, blockers: result2.blockers ?? [], block: result2.block,
+          taskUuid, expectedStatus: task.status, title: task.title, blockers: result2.blockers ?? [], block: result2.block,
           set: "setWaiting" in result2 ? result2.setWaiting as TaskSetOfTask | undefined : undefined,
         });
         return;
@@ -332,8 +385,12 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         const criteria = "unresolvedCriteria" in result2 && Array.isArray(result2.unresolvedCriteria) ? result2.unresolvedCriteria : [];
         setGateDialogCriteria(criteria as Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>);
         setGateDialogOpen(true);
+      } else if ("reason" in result2 && result2.reason === "statusChanged") {
+        toast.error(t("tasks.statusChanged"));
+        currentRefetch.current?.();
       } else if (result2.error) {
         toast.error("openRoundNumber" in result2 && result2.openRoundNumber != null ? t("questions.submitBlocked", { number: result2.openRoundNumber }) : result2.error);
+        if ("refreshBoard" in result2 && result2.refreshBoard) currentRefetch.current?.();
       }
     } else {
       if ("needsAssignee" in result2 && result2.needsAssignee) {
@@ -356,7 +413,12 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         {t(scopeLoadFailed ? "common.genericError" : "tasks.loadingTasks")}
       </p>
     ) : (
-    <DragDropContext onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+    <DragDropContext
+      onBeforeCapture={handleBeforeCapture}
+      onDragStart={() => setIsDragging(true)}
+      onDragUpdate={handleDragUpdate}
+      onDragEnd={handleDragEnd}
+    >
       <LayoutGroup>
       <div className="flex flex-1 gap-4 overflow-x-auto pb-4">
         {columnConfigs.map((column) => {
@@ -426,7 +488,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                           key={task.uuid}
                           draggableId={task.uuid}
                           index={index}
-                          isDragDisabled={!canEdit}
+                          isDragDisabled={!canEdit || checking.has(task.uuid)}
                         >
                           {(provided, snapshot) => (
                             <div
@@ -452,7 +514,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                 )}
                               <PresenceIndicator entityType="task" entityUuid={task.uuid}>
                               <Card
-                                className={`cursor-pointer p-4 transition-all ${
+                                aria-busy={checking.has(task.uuid) || undefined}
+                                className={`cursor-pointer p-4 transition-all aria-busy:animate-pulse ${
                                   blocked
                                     ? "border-dashed border-[#D1D1D1] dark:border-[#3a3a40] bg-card/60"
                                     : "border-border bg-card hover:border-primary"
@@ -599,10 +662,38 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       />
     )}
 
+    {verifyDrop && loadedScopeKey === scopeKey && (
+      <VerifyTaskDialog
+        key={verifyDrop.task.uuid}
+        open
+        onOpenChange={(open) => !open && setVerifyDrops((previous) => previous.filter((drop) => drop !== verifyDrop))}
+        taskUuid={verifyDrop.task.uuid}
+        taskTitle={verifyDrop.task.title}
+        scope={verifyDrop.task.acceptanceCriteriaItems ? toAcceptanceScope(verifyDrop.task.acceptanceCriteriaItems) : null}
+        reviewNotice={verifyDrop.reviewNotice}
+        onConfirm={async () => {
+          const result = await verifyTaskAction(verifyDrop.task.uuid, verifyDrop.task.status);
+          if (!result.success && result.reason === "statusChanged") {
+            currentRefetch.current?.();
+            return { ...result, error: t("tasks.statusChanged") };
+          }
+          return result;
+        }}
+        onSuccess={() => {
+          setBoard((previous) => ({
+            ...previous,
+            tasks: previous.tasks.map((row) => row.uuid === verifyDrop.task.uuid ? { ...row, status: "done" } : row),
+          }));
+          currentRefetch.current?.();
+        }}
+      />
+    )}
+
     <DependencyBlockedDialog
       blocked={loadedScopeKey === scopeKey ? blockedMove : null}
       onClose={() => setBlockedMove(null)}
       onForced={() => { currentRefetch.current?.(); }}
+      onStatusChanged={() => { currentRefetch.current?.(); }}
     />
 
     {/* Acceptance Criteria Gate Dialog */}

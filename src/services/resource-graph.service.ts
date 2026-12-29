@@ -94,6 +94,7 @@ export interface ResourceGraphNode {
   // ideas. Empty for document-input proposals (inputType !== "idea") or when
   // none of the source ideas live in this project.
   sourceIdeaUuids?: string[];
+  draftCounts?: { tasks: number; documents: number };
 }
 
 export interface ResourceGraphEdge {
@@ -125,9 +126,10 @@ export async function getProjectResourceGraph(
   // findMany is doubly scoped (companyUuid AND projectUuid) so neither a
   // mistuned companyUuid nor a leaked projectUuid alone can produce data
   // from outside the caller's intended scope.
-  const [ideas, proposals, tasks, documents, dependencies] = await Promise.all([
+  const [ideas, proposals, tasks, documents, dependencies, draftCounts] = await Promise.all([
     prisma.idea.findMany({
       where: { companyUuid, projectUuid },
+      orderBy: [{ createdAt: "asc" }, { uuid: "asc" }],
       // status + elaborationStatus feed `computeDerivedStatus` for the idea
       // node's `status` (derived badgeHint).
       select: {
@@ -140,6 +142,7 @@ export async function getProjectResourceGraph(
     }),
     prisma.proposal.findMany({
       where: { companyUuid, projectUuid },
+      orderBy: [{ createdAt: "asc" }, { uuid: "asc" }],
       // status feeds two things: (1) the proposal node's own raw `status`
       // (badge), (2) the per-idea pending/approved partition used to derive
       // each idea's badgeHint — same shape as `getIdeasWithDerivedStatus`.
@@ -154,12 +157,14 @@ export async function getProjectResourceGraph(
     }),
     prisma.task.findMany({
       where: { companyUuid, projectUuid },
+      orderBy: [{ createdAt: "asc" }, { uuid: "asc" }],
       // status feeds both the task node's badge AND each idea's badgeHint
       // (via the tasks-under-latest-approved-proposal grouping below).
       select: { uuid: true, title: true, proposalUuid: true, ideaUuid: true, status: true },
     }),
     prisma.document.findMany({
       where: { companyUuid, projectUuid },
+      orderBy: [{ createdAt: "asc" }, { uuid: "asc" }],
       // type stands in for status on documents (no lifecycle status).
       select: { uuid: true, title: true, proposalUuid: true, type: true },
     }),
@@ -170,9 +175,23 @@ export async function getProjectResourceGraph(
     // forbid it at the DB level).
     prisma.taskDependency.findMany({
       where: { task: { companyUuid, projectUuid } },
+      orderBy: [{ taskUuid: "asc" }, { dependsOnUuid: "asc" }],
       select: { taskUuid: true, dependsOnUuid: true },
     }),
+    prisma.$queryRaw<{ uuid: string; tasks: number; documents: number }[]>`
+      SELECT uuid,
+        CASE WHEN jsonb_typeof("taskDrafts") = 'array'
+          THEN jsonb_array_length("taskDrafts") ELSE 0 END AS tasks,
+        CASE WHEN jsonb_typeof("documentDrafts") = 'array'
+          THEN jsonb_array_length("documentDrafts") ELSE 0 END AS documents
+      FROM "Proposal"
+      WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ${projectUuid}
+        AND status IN ('draft', 'pending')
+    `,
   ]);
+  const draftCountsByProposal = new Map(draftCounts.map(({ uuid, tasks, documents }) =>
+    [uuid, { tasks, documents }],
+  ));
 
   // Build the node list. Ideas carry parentIdeaUuid, proposals carry
   // sourceIdeaUuids (project-local only — filtered below), and
@@ -275,6 +294,9 @@ export async function getProjectResourceGraph(
         title: p.title,
         status: p.status,
         sourceIdeaUuids,
+        ...(p.status === "draft" || p.status === "pending"
+          ? { draftCounts: draftCountsByProposal.get(p.uuid) ?? { tasks: 0, documents: 0 } }
+          : {}),
       };
     }),
     ...tasks.map<ResourceGraphNode>((t) => ({

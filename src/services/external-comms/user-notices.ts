@@ -126,7 +126,7 @@ async function deliverNotice(
       });
     }
     const receipt = sent!;
-    Object.assign(audit, receipt);
+    Object.assign(audit, { channel: receipt.channel, ts: receipt.ts });
     await prisma.$transaction(tx => recordNotice(tx, notice, receipt));
     ok = true;
   } finally {

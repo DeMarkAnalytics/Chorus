@@ -36,7 +36,7 @@ const taskSet: TaskSetOfTask = {
 };
 const blocker = { uuid: "b1", title: "Other blocker", status: "open", assignee: null, sessionCheckin: null };
 const block = { reason: "Waits for legal", waitingOn: null, until: null, since: "2026-12-24T08:00:00.000Z", setBy: null };
-const start = (over: Partial<BlockedStart> = {}): BlockedStart => ({ taskUuid: "t2", title: "Build App", blockers: [], set: taskSet, ...over });
+const start = (over: Partial<BlockedStart> = {}): BlockedStart => ({ taskUuid: "t2", expectedStatus: "assigned", title: "Build App", blockers: [], set: taskSet, ...over });
 const onClose = vi.fn();
 const onForced = vi.fn();
 /** The footer's Close. The dialog's own X has the same name. */
@@ -45,7 +45,7 @@ const closeButton = () => screen.getAllByRole("button", { name: "Close" }).find(
 function show(blocked: BlockedStart | null, locale = "en", messages: object = en) {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages as typeof en} timeZone="UTC" onError={(error) => { throw error; }}>
-      <DependencyBlockedDialog blocked={blocked} onClose={onClose} onForced={onForced} />
+      <DependencyBlockedDialog blocked={blocked} onClose={onClose} onForced={onForced} onStatusChanged={vi.fn()} />
     </NextIntlClientProvider>,
   );
 }

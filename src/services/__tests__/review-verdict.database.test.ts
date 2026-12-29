@@ -1,8 +1,9 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../../generated/prisma/client";
 import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
 import type { AgentAuthContext, UserAuthContext } from "@/types/auth";
+import { NextRequest } from "next/server";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
@@ -20,7 +21,7 @@ vi.mock("@/lib/event-bus", () => ({ eventBus: { emit: vi.fn(), emitChange: vi.fn
 
 import { prisma } from "@/lib/prisma";
 import { getReviewStatus } from "../review-status.service";
-import { getReviewStatusAction } from "@/app/(dashboard)/projects/review-status-actions";
+import { GET as readReviewStatusRoute } from "@/app/api/review-status/route";
 import { POST as approveProposalRoute } from "@/app/api/proposals/[uuid]/approve/route";
 import { PATCH as patchTaskRoute } from "@/app/api/tasks/[uuid]/route";
 import { registerAdminTools } from "@/mcp/tools/admin";
@@ -453,25 +454,62 @@ describe("stored review verdicts", () => {
       const verified = await db.activity.findMany({ where: { targetUuid: uuid, action: "verified" }, select: { value: true } });
       if (link) {
         expect(reply.body.data.reviewWarning).toMatchObject({ code: "no_current_pass" });
-        expect(verified).toEqual([{ value: { reviewWarning: "no_current_pass" } }]);
+        expect(verified).toMatchObject([{ value: { reviewWarning: "no_current_pass" } }]);
       } else {
         expect(reply.body.data).not.toHaveProperty("reviewWarning");
-        expect(verified).toEqual([]);
+        expect(verified).toEqual([{ value: { onBehalfOf: expect.anything() } }]);
       }
     });
 
-    it("uses generic warning copy for an unknown PASS and protects the dialog action", async () => {
+    it("maps the review states to the dialog notices", async () => {
+      const item = await proposal();
+      const query = new URLSearchParams({ targetType: "proposal", targetUuid: item.targetUuid });
+      const read = async () => {
+        const response = await readReviewStatusRoute(
+          new NextRequest(`http://chorus.test/api/review-status?${query}`),
+          { params: Promise.resolve({}) },
+        );
+        expect(response.status).toBe(200);
+        return response.json();
+      };
+
+      state.auth = world.person;
+      expect(await read()).toEqual({ success: true, data: null });
+      await team();
+      expect(await read()).toEqual({ success: true, data: "noPass" });
+      await post(item, author);
+      expect(await read()).toEqual({ success: true, data: "selfReview" });
+      await post(item, reviewer);
+      expect(await read()).toEqual({ success: true, data: null });
+    });
+
+    it("identifies an unknown PASS for the dialog and protects the review-status read", async () => {
       await team();
       const item = await proposal();
       const comment = await post(item, reviewer);
       await db.reviewVerdict.update({ where: { commentUuid: comment.uuid }, data: { relation: "unknown" } });
+      const read = (targetUuid = item.targetUuid) => {
+        const query = new URLSearchParams({ targetType: "proposal", targetUuid });
+        return readReviewStatusRoute(
+          new NextRequest(`http://chorus.test/api/review-status?${query}`),
+          { params: Promise.resolve({}) },
+        );
+      };
+
+      state.auth = null;
+      expect((await read()).status).toBe(401);
       state.auth = world.outsider;
-      expect(await getReviewStatusAction("proposal", item.targetUuid)).toEqual({ success: false });
+      const hidden = await read();
+      const missing = await read(randomUUID());
+      expect(hidden.status).toBe(404);
+      expect(missing.status).toBe(404);
+      expect(await hidden.json()).toEqual(await missing.json());
+      state.auth = { ...reviewer, permissions: ["task:read"] };
+      expect((await read()).status).toBe(403);
       state.auth = world.person;
-      expect(await getReviewStatusAction("proposal", item.targetUuid)).toEqual({
-        success: true, applies: true, state: "self_pass_only",
-        reviewWarning: { code: "no_current_pass", message: "No independent review covers the current version." },
-      });
+      const response = await read();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ success: true, data: "unknownAuthor" });
     });
 
     it.each(["proposal MCP", "proposal REST", "task MCP", "task REST"] as const)(

@@ -32,7 +32,7 @@ import { registerPublicTools } from "@/mcp/tools/public";
 import { suggestBranchName } from "@/services/idea-branches/branch-name";
 import { recordBranch } from "@/services/idea-branches/record.service";
 import { getPendingActions } from "@/services/pending-actions.service";
-import { getTaskDelivery, wakeDelivery } from "@/services/task-delivery.service";
+import { getTaskDelivery, wakeDeliveries, wakeDelivery } from "@/services/task-delivery.service";
 import { handoffTask, releaseInProgressTask } from "@/services/task-handoff.service";
 import { allowSetToStart, evaluateSets } from "@/services/task-set.service";
 import { forceUpdateTask, getUnblockedTasks, updateTask } from "@/services/task.service";
@@ -500,7 +500,8 @@ describe.each(backends)("sets of tasks on $name", { timeout: 30_000 }, ({ start,
       await db.task.updateMany({ where: { proposalUuid }, data: { taskSetUuid: null } });
       const without = await queries();
       expect(without).not.toContain("TaskSet");
-      expect(without.filter((model) => model === "Task")).toHaveLength(2);
+      // The tasks a person holds back, the count by set, and the page.
+      expect(without.filter((model) => model === "Task")).toHaveLength(3);
     });
 
     it("the count on the pending page leaves out dependents whose set waits", async () => {
@@ -548,8 +549,21 @@ describe.each(backends)("sets of tasks on $name", { timeout: 30_000 }, ({ start,
       const taskSet = { position: 2, title: "App", waiting: true };
       const { text } = await mcpTools((server) => registerPublicTools(server, homer)).call("chorus_get_task", { taskUuid: tasks[1] });
       expect(JSON.parse(text).delivery).toMatchObject({ branch: `${branch}-set-2`, taskSet });
-      const wake = { action: "task_assigned", entityType: "task", entityUuid: tasks[1] };
+      const wake = { action: "task_assigned", entityType: "task", entityUuid: tasks[1], projectUuid: w.projectUuid };
       expect(await wakeDelivery(w.companyUuid, homer.actorUuid, wake)).toMatchObject({ branch: `${branch}-set-2`, taskSet });
+    });
+
+    it("tells the tasks of two sets apart when their wakes are worked out together", async () => {
+      await record({ pullRequestUrl: PR(1), status: "merged" });
+      await record({ branch: `${branch}-set-2`, pullRequestUrl: PR(2), status: "open" }, { taskUuid: tasks[1] });
+      const wakes = [tasks[0], tasks[1], tasks[2]].map((entityUuid) => ({ key: entityUuid, action: "task_assigned", entityType: "task", entityUuid, projectUuid: w.projectUuid }));
+      const found = await wakeDeliveries(w.companyUuid, homer.actorUuid, wakes);
+      for (const uuid of [tasks[0], tasks[1], tasks[2]]) expect(found.get(uuid)).toEqual(await delivery(uuid));
+      expect(found.get(tasks[0])).toMatchObject({ branch, taskSet: { position: 1, waiting: false }, repositories: [{ target: "own_pr", pullRequestUrl: PR(1) }] });
+      expect(found.get(tasks[1])).toMatchObject({
+        branch: `${branch}-set-2`, taskSet: { position: 2, title: "App", waiting: true }, repositories: [{ target: "idea_branch", pullRequestUrl: PR(2), status: "open" }],
+      });
+      expect(found.get(tasks[2])).toMatchObject({ branch: `${branch}-set-3`, taskSet: { position: 3, waiting: true }, repositories: [{ target: "idea_branch", pullRequestUrl: null }] });
     });
 
     it("cuts the name of an idea's branch that is too long for the set's branch to be recorded", async () => {

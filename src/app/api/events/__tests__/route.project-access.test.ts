@@ -821,8 +821,47 @@ describe("GET /api/events — private project isolation", () => {
     ]);
   });
 
+  describe("a task that waits for a task in another project", () => {
+    const waiting = change(PUBLIC_P, { entityUuid: "waiting-task" });
+    const dependencyChanged = (extra: Record<string, unknown> = {}) => bus.emit("dependency_changed", {
+      companyUuid, projectUuid: PRIVATE_P, waitingTasks: [{ uuid: "waiting-task", projectUuid: PUBLIC_P }], ...extra,
+    });
+
+    it("is sent as an update of its own only to viewers who can see both projects", async () => {
+      const [member, agent, outsider, otherPage] = [
+        await connect(memberAuth), await connect(ownedAgentAuth), await connect(outsiderAuth),
+        await connect(memberAuth, `projectUuid=${PRIVATE_P}`),
+      ];
+      dependencyChanged();
+      dependencyChanged({ companyUuid: "company-2" });
+      await flush();
+      expect(member.dataEvents()).toEqual([waiting]);
+      expect(agent.dataEvents()).toEqual([waiting]);
+      expect(outsider.dataEvents()).toEqual([]);
+      expect(otherPage.dataEvents()).toEqual([]);
+
+      dependencyChanged({ projectUuid: PUBLIC_P, waitingTasks: [{ uuid: "private-task", projectUuid: PRIVATE_P }] });
+      await flush();
+      expect(outsider.dataEvents()).toEqual([]);
+      expect(otherPage.dataEvents()).toEqual([change(PRIVATE_P, { entityUuid: "private-task" })]);
+      for (const { ac } of [member, agent, outsider, otherPage]) ac.abort();
+    });
+
+    it("is not sent when access to the other project ends while the event is on its way", async () => {
+      const { ac, dataEvents } = await connect(memberAuth);
+      dependencyChanged();
+      privateMembers.get(PRIVATE_P)!.delete(memberUuid);
+      bus.emitProjectAccessChanged({ companyUuid, projectUuid: PRIVATE_P, userUuids: [memberUuid] });
+      dependencyChanged();
+      bus.emit("change", change(PUBLIC_P));
+      await vi.waitFor(() => expect(dataEvents()).toEqual([change(PUBLIC_P)]));
+      ac.abort();
+    });
+  });
+
   it("removes the project_access_changed listener (and change/presence) on close", async () => {
     const { ac } = await connect(memberAuth);
+    expect(bus.listenerCount("dependency_changed")).toBe(1);
     expect(bus.listenerCount("project_access_changed")).toBe(1);
     expect(bus.listenerCount("change")).toBe(1);
     expect(bus.listenerCount("presence")).toBe(1);
@@ -830,6 +869,7 @@ describe("GET /api/events — private project isolation", () => {
     await flush();
     expect(bus.listenerCount("project_access_changed")).toBe(0);
     expect(bus.listenerCount("change")).toBe(0);
+    expect(bus.listenerCount("dependency_changed")).toBe(0);
     expect(bus.listenerCount("presence")).toBe(0);
   });
 });

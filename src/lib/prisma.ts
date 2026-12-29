@@ -6,11 +6,18 @@ import logger from "./logger";
 
 export type TransactionClient = Prisma.TransactionClient;
 
+const username = process.env.DB_USERNAME ?? "";
+const databaseName = process.env.DB_NAME || "chorus";
+// A raw username or path used to trigger pg's whole-URL repair. Retain its path interpretation.
+const needsUrlRepair = / |%[0-9a-f]?[^0-9a-f]/i;
+const database = needsUrlRepair.test(`${username}:`) || needsUrlRepair.test(databaseName)
+  ? encodeURI(databaseName).replace(/%25(\d\d)/g, "%$1")
+  : databaseName;
 // Use DATABASE_URL if set, otherwise build from individual env vars (ECS Secrets Manager)
 const connectionString =
   process.env.DATABASE_URL ||
   (process.env.DB_HOST
-    ? `postgresql://${process.env.DB_USERNAME}:${encodeURIComponent(process.env.DB_PASSWORD || "")}@${process.env.DB_HOST}:${process.env.DB_PORT || "5432"}/${process.env.DB_NAME || "chorus"}`
+    ? `postgresql://${encodeURIComponent(username)}:${encodeURIComponent(process.env.DB_PASSWORD || "")}@${process.env.DB_HOST}:${process.env.DB_PORT || "5432"}/${database}`
     : undefined);
 
 const connectionSettings = {
@@ -32,12 +39,8 @@ const globalForPrisma = globalThis as unknown as {
   pool: pg.Pool | undefined;
 };
 
-// PGlite is single-threaded WASM. Multiple sockets sharing one PGlite instance
-// trigger a cross-handler response race in @electric-sql/pglite-socket's
-// QueryQueueManager — a query on socket A can return rows from socket B's
-// query, surfacing as "Missing data field" / P2023 errors. Pinning max=1
-// avoids the race entirely (and costs nothing, since PGlite executes serially
-// regardless). chorus.mjs sets CHORUS_USE_PGLITE=1 in PGlite mode.
+// PGlite's socket server mixes up the messages of parallel connections, so the whole process uses one.
+// Set by chorus.mjs, docker-entrypoint.sh and the local scripts.
 const usingPGlite = process.env.CHORUS_USE_PGLITE === "1";
 
 // Create connection pool (ssl required for Aurora PostgreSQL)
@@ -132,5 +135,6 @@ if (!globalForPrisma.prisma && typeof basePrisma.$on === "function") {
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = basePrisma;
-  globalForPrisma.pool = pool;
 }
+// A production build holds several copies of this module; with PGlite they must share the one connection.
+if (process.env.NODE_ENV !== "production" || usingPGlite) globalForPrisma.pool = pool;

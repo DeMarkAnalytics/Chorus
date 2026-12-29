@@ -7,10 +7,10 @@
 // each re-introduce the bug by forgetting `min-h-0`).
 //
 // Layout contract (the actual fix):
-//   - The DialogContent is a FLEX COLUMN capped to `max-h-[85svh]` — a DYNAMIC
-//     small-viewport unit that shrinks with the mobile soft keyboard / URL bar,
-//     unlike a static `vh` which tracks only the layout viewport (that static unit
-//     was the original bug). `overflow-hidden` confines all scrolling to the body.
+//   - The DialogContent is a flex column capped to 85% of the small viewport.
+//     This cap accounts for browser chrome. Use NoteDialogContent for dialogs
+//     that need to follow the visual viewport when the soft keyboard opens.
+//     `overflow-hidden` confines scrolling to the body.
 //   - Header and Footer are `shrink-0` siblings, so they NEVER compress and stay
 //     visible + tappable however tall the body content is.
 //   - The Body is the ONE scroll region: `min-h-0 flex-1 overflow-y-auto`. The

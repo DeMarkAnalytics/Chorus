@@ -1,6 +1,14 @@
+{{- include "chorus.requireNonRootSettings" . }}
 {{- if .Values.redis.enabled }}
 {{- $name := printf "%s-redis" (include "chorus.fullname" .) }}
 {{- $labels := dict "root" . "component" "redis" }}
+{{- /* The only volume of Redis is an empty folder, and the policy has no effect on those. */}}
+{{- $security := dict "nonRoot" .Values.redis.nonRoot "name" "redis.nonRoot" "fsGroupChangePolicy" "OnRootMismatch" }}
+{{- /*
+The redis image declares /data as a volume, so the container could write there even with a
+read-only file system. Redis keeps nothing: an empty folder takes its place, read-only with the file system.
+*/}}
+{{- $readOnly := and (include "chorus.nonRootOn" .Values.redis.nonRoot.enabled) (include "chorus.nonRootOn" .Values.redis.nonRoot.readOnlyFilesystem) }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -35,6 +43,9 @@ spec:
     spec:
       enableServiceLinks: false
       automountServiceAccountToken: false
+      {{- with include "chorus.podSecurity" $security }}
+      {{- . | nindent 6 }}
+      {{- end }}
       containers:
         - name: redis
           image: {{ .Values.redis.image | quote }}
@@ -62,12 +73,9 @@ spec:
           ports:
             - name: redis
               containerPort: 6379
-          securityContext:
-            runAsNonRoot: true
-            runAsUser: 999
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop: [ALL]
+          {{- with include "chorus.containerSecurity" $security }}
+          {{- . | nindent 10 }}
+          {{- end }}
           readinessProbe:
             tcpSocket:
               port: redis
@@ -75,4 +83,11 @@ spec:
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+              readOnly: {{ not (empty $readOnly) }}
+      volumes:
+        - name: data
+          emptyDir: {}
 {{- end }}

@@ -275,3 +275,44 @@ describe("MindMapCanvas — on-screen zoom / fit control cluster (Q4=a)", () => 
     expect(setTransformScales.at(-1)!).toBeCloseTo(scaleAfterFit, 5);
   });
 });
+
+it("does not zoom in when Zoom out is used after the visible layout shrinks", () => {
+  const manyIdeas: ForceNode[] = Array.from({ length: 60 }, (_, index) => ({
+    id: `idea-${index}`, type: "idea", title: "Trail",
+  }));
+  const onNodeClick = vi.fn();
+  const view = render(<MindMapCanvas nodes={manyIdeas} links={[]} selectedId={null} onNodeClick={onNodeClick} />);
+  act(() => { vi.advanceTimersByTime(350); });
+  const fitScale = setTransformScales.at(-1)!;
+  expect(fitScale).toBeLessThan(0.2);
+
+  view.rerender(<MindMapCanvas nodes={manyIdeas.slice(0, 1)} links={[]} selectedId={null} onNodeClick={onNodeClick} />);
+  act(() => { vi.advanceTimersByTime(350); });
+  expect(setTransformScales.at(-1)!).toBeCloseTo(fitScale);
+
+  act(() => {
+    fireEvent.click(view.getByTestId("graph-zoom-out"));
+    vi.advanceTimersByTime(50);
+  });
+  expect(setTransformScales.at(-1)!).toBeCloseTo(fitScale);
+});
+
+it("uses the first nonzero viewport measurement to fit the graph", () => {
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(0);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(0);
+  let reportSize: (width: number, height: number) => void = () => {};
+  class DeferredResizeObserver extends StubResizeObserver {
+    constructor(callback: ResizeObserverCallback) {
+      super();
+      reportSize = (width, height) => {
+        callback([{ contentRect: { width, height } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      };
+    }
+  }
+  window.ResizeObserver = DeferredResizeObserver as unknown as typeof ResizeObserver;
+  render(<MindMapCanvas nodes={buildNodes()} links={[]} selectedId={null} onNodeClick={vi.fn()} />);
+  act(() => { vi.advanceTimersByTime(50); });
+  act(() => { reportSize(300, 200); });
+  act(() => { vi.advanceTimersByTime(50); });
+  expect(setTransformScales.at(-1)).toBeCloseTo(1);
+});

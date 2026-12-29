@@ -312,7 +312,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
       expect(sent.get("thread_ts")).toBe(root);
       expect(JSON.parse(sent.get("metadata")!)).toEqual({
         event_type: "chorus_post",
-        event_payload: { agentUuid: auth.actorUuid, entityType: "task", entityUuid: taskUuid, relayUuid: expect.any(String) },
+        event_payload: { agentUuid: auth.actorUuid, entityType: "task", entityUuid: taskUuid, relayUuid: expect.any(String), textLength: "6" },
       });
       expect(await prisma.externalPost.findMany({ where: { agentUuid: auth.actorUuid } })).toMatchObject([
         { provider: "slack", channel, ts: sentTs, thread: root, companyUuid: auth.companyUuid, entityUuid: taskUuid },

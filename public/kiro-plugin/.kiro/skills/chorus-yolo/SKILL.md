@@ -4,7 +4,7 @@ description: Full-auto AI-DLC pipeline — from prompt to done. Automates the en
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.7"
+  version: "0.25.0-demark.9"
   category: project-management
   mcp_server: chorus
 ---
@@ -414,8 +414,8 @@ loop:
     break  # All complete
 
   if no unblocked tasks and some tasks not done:
-    # Stuck -- tasks failed review and can't proceed
-    break with escalation report
+    # Open questions and approval requests can leave this list empty. Check for pending answers before escalating.
+    pause for human waits, otherwise break with escalation report
 
   # 2. Spawn a subagent for each unblocked task (Kiro allows up to 4 concurrent).
   #    You have `subagent` in your tools. For each task, dispatch a developer

@@ -837,7 +837,7 @@ describe("dragging", () => {
       pointer("pointerMove", 430, 280, { button });
       tick();
       expectDrawn(panBy(v, box, 30, -20));
-      expect(canvas().style.cursor).toBe("grabbing");
+      expect(sceneBox().style.cursor).toBe("grabbing");
       // The scene stays under the pointer: back at the start, it is where it was.
       pointer("pointerMove", 400, 300, { button });
       tick();
@@ -857,7 +857,7 @@ describe("dragging", () => {
       const [x, y] = [feet.sx, feet.sy - 10];
       pointer("pointerDown", x, y, { button });
       pointer("pointerMove", x + 6, y + 3, { button });
-      const cursor = canvas().style.cursor;
+      const cursor = sceneBox().style.cursor;
       tick();
       pointer("pointerUp", x + 6, y + 3, { button });
       // A left button sends a click after its release; the right button sends none.
@@ -893,12 +893,12 @@ describe("dragging", () => {
     pointer("pointerMove", 451, 250);
     tick();
     expectDrawn(v);
-    expect(canvas().style.cursor).not.toBe("grabbing");
+    expect(sceneBox().style.cursor).not.toBe("grabbing");
     // 4 px or more from there is one, by that much and no more.
     pointer("pointerMove", 460, 250);
     tick();
     expectDrawn(panBy(v, box, 10, 0));
-    expect(canvas().style.cursor).toBe("grabbing");
+    expect(sceneBox().style.cursor).toBe("grabbing");
     pointer("pointerUp", 460, 250);
   });
 
@@ -912,7 +912,7 @@ describe("dragging", () => {
     const [x, y] = [feet.sx, feet.sy - 10];
     pointer("pointerDown", x, y);
     pointer("pointerMove", x, y + 10);
-    expect(canvas().style.cursor).toBe("grabbing");
+    expect(sceneBox().style.cursor).toBe("grabbing");
     pointer("pointerUp", x, y + 10);
     fireEvent.click(canvas(), { clientX: x, clientY: y + 10 });
     tick();
@@ -962,7 +962,7 @@ describe("dragging", () => {
     onAgentsSelect.mockClear();
     pointer("pointerDown", feet.sx, feet.sy - 10);
     pointer("pointerMove", feet.sx + 8, feet.sy - 10);
-    expect(canvas().style.cursor).toBe("grabbing");
+    expect(sceneBox().style.cursor).toBe("grabbing");
     pointer("pointerUp", feet.sx + 8, feet.sy - 10);
     fireEvent.click(canvas(), { clientX: feet.sx + 8, clientY: feet.sy - 10 });
     tick();
@@ -972,7 +972,7 @@ describe("dragging", () => {
 
   it("captures the pointer on the press, lets it go on the release, and ends when the capture is lost", () => {
     const captured: number[] = [];
-    const proto = HTMLCanvasElement.prototype as unknown as Record<string, unknown>;
+    const proto = HTMLDivElement.prototype as unknown as Record<string, unknown>;
     proto.setPointerCapture = function (id: number) {
       captured.push(id);
     };
@@ -984,7 +984,7 @@ describe("dragging", () => {
       mount();
       const v = zoomIn();
       pointer("pointerDown", 400, 300, { pointerId: 5 });
-      // The drag goes on when the pointer leaves the scene: its moves and its release still come to the canvas.
+      // The drag goes on when the pointer leaves the scene: its moves and its release still come to the scene box.
       expect(captured).toEqual([5]);
       pointer("pointerMove", 430, 280, { pointerId: 5 });
       pointer("pointerUp", 430, 280, { pointerId: 5 });
@@ -999,7 +999,7 @@ describe("dragging", () => {
       pointer("pointerMove", 500, 300, { pointerId: 6 });
       tick();
       expectDrawn(panBy(moved, box, 20, 0));
-      expect(canvas().style.cursor).not.toBe("grabbing");
+      expect(sceneBox().style.cursor).not.toBe("grabbing");
       // Chromium lets go of the capture when another button is clicked in the middle of a drag. The drag's own button
       // is still down: the drag takes the pointer again and goes on.
       const again = panBy(moved, box, 20, 0);
@@ -1011,7 +1011,7 @@ describe("dragging", () => {
       pointer("pointerMove", 450, 300, { pointerId: 7, button: 2 });
       tick();
       expectDrawn(panBy(again, box, 50, 0));
-      expect(canvas().style.cursor).toBe("grabbing");
+      expect(sceneBox().style.cursor).toBe("grabbing");
       // Where the pointer cannot be taken again, the drag is over.
       proto.setPointerCapture = () => {
         throw new DOMException("gone", "NotFoundError");
@@ -1020,7 +1020,7 @@ describe("dragging", () => {
       pointer("pointerMove", 500, 300, { pointerId: 7, button: 2 });
       tick();
       expectDrawn(panBy(again, box, 50, 0));
-      expect(canvas().style.cursor).not.toBe("grabbing");
+      expect(sceneBox().style.cursor).not.toBe("grabbing");
     } finally {
       delete proto.setPointerCapture;
       delete proto.hasPointerCapture;
@@ -1043,7 +1043,7 @@ describe("dragging", () => {
     const at = settledAt(layout, "workstation", 0);
     const feet = gridToScreen(at.gx, at.gy, 0, lastView().camera);
     pointer("pointerMove", 440, 300, { button: 0, buttons: 2 });
-    expect(canvas().style.cursor).not.toBe("grabbing");
+    expect(sceneBox().style.cursor).not.toBe("grabbing");
     fireEvent.click(canvas(), { clientX: feet.sx, clientY: feet.sy - 10 });
     expect(onAgentsSelect).not.toHaveBeenCalled();
     // The scene no longer follows the pointer, and the right button's release ends nothing more.
@@ -1071,7 +1071,7 @@ describe("dragging", () => {
     pointer("pointerMove", 430, 300, { button: 0, buttons: 2 });
     fireEvent.click(canvas(), { clientX: feet.sx, clientY: feet.sy - 10 });
     expect(onAgentsSelect).not.toHaveBeenCalled();
-    expect(canvas().style.cursor).toBe("grabbing");
+    expect(sceneBox().style.cursor).toBe("grabbing");
     // The drag is still on.
     pointer("pointerMove", 450, 300, { button: 2 });
     tick();
@@ -1090,7 +1090,7 @@ describe("dragging", () => {
     pointer("pointerMove", 430, 300, { button: 2, buttons: 3 });
     pointer("pointerMove", 430, 300, { button: 2, buttons: 1 });
     expect(fireEvent.contextMenu(canvas())).toBe(false);
-    expect(canvas().style.cursor).toBe("grabbing");
+    expect(sceneBox().style.cursor).toBe("grabbing");
     // The drag is still on.
     pointer("pointerMove", 450, 300);
     tick();
@@ -1117,7 +1117,7 @@ describe("dragging", () => {
     expectDrawn(dragged);
     // The right button comes up first: a move with the left button only. The drag is over.
     pointer("pointerMove", 470, 300, { button: 2, buttons: 1 });
-    expect(canvas().style.cursor).not.toBe("grabbing");
+    expect(sceneBox().style.cursor).not.toBe("grabbing");
     pointer("pointerMove", 600, 300, { button: -1, buttons: 1 });
     tick();
     expectDrawn(dragged);
@@ -1178,7 +1178,7 @@ describe("dragging", () => {
       pointer("pointerMove", 600, 300, { button, buttons: 0 });
       tick();
       expectDrawn(panBy(v, box, 30, 0));
-      expect(canvas().style.cursor).not.toBe("grabbing");
+      expect(sceneBox().style.cursor).not.toBe("grabbing");
       // A menu asked for elsewhere on the page opens.
       const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
       document.body.dispatchEvent(menu);
@@ -1264,12 +1264,9 @@ describe("dragging", () => {
     expect(onAgentsSelect).toHaveBeenLastCalledWith(["a"]);
   });
 
-  it("ignores touch pointers and other buttons", () => {
+  it("ignores other buttons", () => {
     mount();
     const v = zoomIn();
-    pointer("pointerDown", 400, 300, { pointerType: "touch" });
-    pointer("pointerMove", 300, 200, { pointerType: "touch" });
-    pointer("pointerUp", 300, 200, { pointerType: "touch" });
     pointer("pointerDown", 400, 300, { button: 1 });
     pointer("pointerMove", 300, 200, { button: 1 });
     pointer("pointerUp", 300, 200, { button: 1 });
@@ -1294,20 +1291,20 @@ describe("dragging", () => {
     pointer("pointerMove", 200, 300);
     tick();
     expectDrawn(panBy(v, box, -20, 0));
-    expect(canvas().style.cursor).not.toBe("grabbing");
+    expect(sceneBox().style.cursor).not.toBe("grabbing");
   });
 
   it("shows a hand that can grab where the scene can move, and a pointing hand over an agent", () => {
     mount({ onAgentsSelect: vi.fn() });
     fireEvent.mouseMove(canvas(), { clientX: 5, clientY: 5 });
-    expect(canvas().style.cursor).toBe("");
+    expect(sceneBox().style.cursor).toBe("");
     const v = zoomIn();
     fireEvent.mouseMove(canvas(), { clientX: 5, clientY: 5 });
-    expect(canvas().style.cursor).toBe("grab");
+    expect(sceneBox().style.cursor).toBe("grab");
     const at = settledAt(layout, "workstation", 0);
     const feet = gridToScreen(at.gx, at.gy, 0, viewFor(v, box).camera);
     fireEvent.mouseMove(canvas(), { clientX: feet.sx, clientY: feet.sy - 20 });
-    expect(canvas().style.cursor).toBe("pointer");
+    expect(sceneBox().style.cursor).toBe("pointer");
   });
 });
 

@@ -69,7 +69,7 @@ Idea ──> Proposal ──> [Document + Task DAG] ──> Execute ──> Veri
 2 つのコマンドだけです — データベースも Docker も設定ファイルも不要です。
 
 ```bash
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.8/chorus-aidlc-chorus-0.25.0-demark.8.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.9/chorus-aidlc-chorus-0.25.0-demark.9.tgz
 chorus
 ```
 

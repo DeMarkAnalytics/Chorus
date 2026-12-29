@@ -7,6 +7,7 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
 
 const mockPrisma = vi.hoisted(() => ({
+  $queryRaw: vi.fn(),
   idea: { findMany: vi.fn() },
   proposal: { findMany: vi.fn() },
   task: { findMany: vi.fn() },
@@ -23,6 +24,7 @@ const PROJECT_UUID = "00000000-0000-0000-0000-00000000bbbb";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockPrisma.$queryRaw.mockResolvedValue([]);
   // Default: everything empty unless a test overrides
   mockPrisma.idea.findMany.mockResolvedValue([]);
   mockPrisma.proposal.findMany.mockResolvedValue([]);
@@ -463,6 +465,7 @@ describe("getProjectResourceGraph — null badgeHint → sentinel (separately-mo
   it("writes the UNKNOWN sentinel string to the idea node when computeDerivedStatus returns null", async () => {
     vi.resetModules();
     const sharedPrisma = {
+      $queryRaw: vi.fn().mockResolvedValue([]),
       idea: { findMany: vi.fn().mockResolvedValue([
         { uuid: "i1", title: "I", parentUuid: null, status: "open", elaborationStatus: null },
       ]) },
@@ -539,4 +542,21 @@ describe("getProjectResourceGraph — directly linked Quick Tasks (Task.ideaUuid
     expect(byUuid.i1.status).toBe("verify_work");
     expect(byUuid.i2.status).toBe("building");
   });
+});
+
+it("loads project-scoped draft totals only for proposals accepting draft edits", async () => {
+  mockPrisma.proposal.findMany.mockResolvedValue(
+    ["draft", "pending", "approved", "closed"].map((status) => ({
+      uuid: status, title: status, status, inputType: "idea", inputUuids: [], createdAt: new Date(0),
+    })),
+  );
+  mockPrisma.$queryRaw.mockResolvedValue([
+    { uuid: "draft", tasks: 2, documents: 1 },
+    { uuid: "pending", tasks: 0, documents: 0 },
+  ]);
+  const { nodes } = await getProjectResourceGraph(COMPANY_UUID, PROJECT_UUID);
+  expect(nodes.map(({ draftCounts }) => draftCounts)).toEqual([
+    { tasks: 2, documents: 1 }, { tasks: 0, documents: 0 }, undefined, undefined,
+  ]);
+  expect(mockPrisma.$queryRaw.mock.calls[0].slice(1)).toEqual([COMPANY_UUID, PROJECT_UUID]);
 });

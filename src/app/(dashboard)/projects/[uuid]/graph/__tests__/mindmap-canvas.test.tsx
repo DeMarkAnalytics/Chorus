@@ -22,12 +22,14 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, fireEvent, act, waitFor, screen } from "@testing-library/react";
+import { buildResourceGraphChains } from "@/lib/resource-graph-chains";
+import { computeTreeLayout } from "@/lib/resource-graph-tree-layout";
+import type { PresenceEntry } from "@/hooks/use-presence";
 import type { AgentPresenceValue, ActiveIdeaSession } from "@/contexts/agent-presence-context";
 
-// usePresence: the canvas calls getPresence per node; stub to an empty array so
-// the presence ring branch is inert and the steady-repaint loop short-circuits.
+const presenceEntries = new Map<string, PresenceEntry[]>();
 vi.mock("@/hooks/use-presence", () => ({
-  usePresence: () => ({ getPresence: () => [] }),
+  usePresence: () => ({ getPresence: (_type: string, id: string) => presenceEntries.get(id) ?? [] }),
 }));
 
 const agentPresence = vi.hoisted(() => ({
@@ -57,22 +59,31 @@ class StubResizeObserver {
   disconnect() {}
 }
 
+const paintedAlpha = new Map<string, number>();
+const paintedText = new Map<string, { font: string; scale: number; x: number; y: number }>();
+const paintedCurves: number[][] = [];
+const paintedDashes: number[][] = [];
+
 function stubCanvas2D(): CanvasRenderingContext2D {
   // Every method the painter calls — record nothing, return reasonable values
   // for the few reads (measureText). We don't assert on context method calls
   // because the painter's exact paint order is not the contract under test.
+  const alphaStack: number[] = [];
+  let transform = { scale: 1, x: 0, y: 0 };
   const ctx = {
-    setTransform: () => {},
+    setTransform: (scale: number, _b: number, _c: number, _d: number, x: number, y: number) => {
+      transform = { scale, x, y };
+    },
     fillRect: () => {},
-    save: () => {},
-    restore: () => {},
+    save: () => { alphaStack.push(ctx.globalAlpha); },
+    restore: () => { ctx.globalAlpha = alphaStack.pop() ?? 1; },
     translate: () => {},
     scale: () => {},
     rotate: () => {},
     beginPath: () => {},
     moveTo: () => {},
     lineTo: () => {},
-    bezierCurveTo: () => {},
+    bezierCurveTo: (...points: number[]) => { paintedCurves.push(points); },
     quadraticCurveTo: () => {},
     arcTo: () => {},
     closePath: () => {},
@@ -81,9 +92,15 @@ function stubCanvas2D(): CanvasRenderingContext2D {
       void _args;
     },
     arc: () => {},
-    fillText: () => {},
+    fillText: (text: string, x: number, y: number) => {
+      paintedAlpha.set(text, ctx.globalAlpha);
+      paintedText.set(text, {
+        font: ctx.font, scale: transform.scale,
+        x: x * transform.scale + transform.x, y: y * transform.scale + transform.y,
+      });
+    },
     measureText: (text: string) => ({ width: text.length * 6 }) as TextMetrics,
-    setLineDash: () => {},
+    setLineDash: (pattern: number[]) => { paintedDashes.push(pattern); },
     clearRect: () => {},
     drawImage: () => {},
     fillStyle: "",
@@ -103,7 +120,14 @@ function stubCanvas2D(): CanvasRenderingContext2D {
 
 beforeEach(() => {
   tCalls.length = 0;
+  paintedAlpha.clear();
+  paintedText.clear();
+  paintedCurves.length = 0;
+  paintedDashes.length = 0;
+  presenceEntries.clear();
   vi.restoreAllMocks();
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
   agentPresence.value = null;
 
   // ResizeObserver shim.
@@ -138,6 +162,7 @@ beforeEach(() => {
 });
 
 import {
+  fitTransformFor,
   graphActiveIndicatorGeometry,
   MindMapCanvas,
   type ForceNode,
@@ -411,4 +436,152 @@ describe("MindMapCanvas — daemon activity indicator", () => {
       ).toBeNull();
     });
   });
+});
+
+it("lights both origins on hover and selection and dims the sibling proposal", async () => {
+  const graph = buildResourceGraphChains({
+    nodes: [
+      { uuid: "ridge", type: "idea", title: "Ridge", status: "open" },
+      { uuid: "lake", type: "idea", title: "Lake", status: "open" },
+      { uuid: "survey", type: "proposal", title: "Survey", status: "draft", sourceIdeaUuids: ["ridge", "lake"] },
+      { uuid: "notes", type: "proposal", title: "Notes", status: "draft", sourceIdeaUuids: ["ridge"] },
+    ],
+    edges: [],
+  });
+  const parents = graph.parentById(new Set());
+  const nodes = graph.nodes.map(({ uuid, title, type }) => ({
+    id: uuid, title, type, parentId: parents.get(uuid),
+  }));
+  const layout = computeTreeLayout(nodes);
+  const props = { nodes, layout, links: [], chainOf: graph.chainOf, onNodeClick: vi.fn() };
+  const view = render(<MindMapCanvas {...props} selectedId={null} />);
+  await waitFor(() => expect(paintedAlpha.get("Notes")).toBe(1));
+
+  const canvas = view.container.querySelector("canvas")!;
+  const position = layout.positions.get("survey")!;
+  const transform = fitTransformFor(layout, { width: 800, height: 600 })!;
+  fireEvent.pointerMove(canvas, {
+    pointerType: "mouse",
+    clientX: position.x * transform.scale + transform.tx,
+    clientY: position.y * transform.scale + transform.ty,
+  });
+  const expectChain = () => {
+    expect(paintedAlpha.get("Ridge")).toBe(1);
+    expect(paintedAlpha.get("Lake")).toBe(1);
+    expect(paintedAlpha.get("Survey")).toBe(1);
+    expect(paintedAlpha.get("Notes")).toBeLessThan(0.2);
+  };
+  await waitFor(expectChain);
+  fireEvent.pointerLeave(canvas);
+  view.rerender(<MindMapCanvas {...props} selectedId="survey" />);
+  await waitFor(expectChain);
+
+  view.rerender(<MindMapCanvas {...props} selectedId="survey" dimSelection={false} />);
+  await waitFor(() => expect(paintedAlpha.get("Notes")).toBe(1));
+});
+
+it("fits into the measured area above the chain bar", async () => {
+  const nodes: ForceNode[] = Array.from({ length: 8 }, (_, i) => ({
+    id: `ridge-${i}`, type: "idea", title: `Ridge ${i}`,
+  }));
+  const layout = computeTreeLayout(nodes);
+  const props = { nodes, layout, links: [], selectedId: null, onNodeClick: vi.fn() };
+  const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.dataset.testid === "chain-bar"
+        ? new DOMRect(160, 488, 480, 100)
+        : new DOMRect(0, 0, 800, 600);
+    });
+  const fitBarRef = { current: null as HTMLDivElement | null };
+  const renderView = (focused: boolean) => (
+    <>
+      <MindMapCanvas
+        {...props}
+        fitRequest={focused ? 1 : 0}
+        fitBarRef={focused ? fitBarRef : undefined}
+      />
+      <div ref={fitBarRef} data-testid="chain-bar" />
+    </>
+  );
+  const view = render(renderView(false));
+  const fullFit = fitTransformFor(layout, { width: 800, height: 600 })!;
+  await waitFor(() => expect(paintedText.get("Ridge 0")?.scale).toBeCloseTo(fullFit.scale));
+
+  const chainFit = fitTransformFor(layout, { width: 800, height: 488 })!;
+  view.rerender(renderView(true));
+  await waitFor(() => expect(paintedText.get("Ridge 0")?.scale).toBeCloseTo(chainFit.scale));
+
+  rect.mockImplementation(function (this: HTMLElement) {
+    return this.dataset.testid === "chain-bar"
+      ? new DOMRect(160, 538, 480, 50)
+      : new DOMRect(0, 0, 800, 600);
+  });
+  view.rerender(renderView(false));
+  fireEvent.click(screen.getByTestId("graph-zoom-fit"));
+  await waitFor(() => expect(paintedText.get("Ridge 0")?.scale).toBeCloseTo(fullFit.scale));
+});
+
+it("fits every card even when the view requires a scale below 20 percent", () => {
+  const nodes: ForceNode[] = Array.from({ length: 600 }, (_, index) => ({
+    id: String(index), type: "task", title: "Survey point",
+  }));
+  const layout = computeTreeLayout(nodes);
+  const dims = { width: 390, height: 600 };
+  const view = fitTransformFor(layout, dims)!;
+  expect(view.scale).toBeLessThan(0.2);
+  for (const { x, y } of layout.positions.values()) {
+    expect((x - 100) * view.scale + view.tx).toBeGreaterThanOrEqual(0);
+    expect((x + 100) * view.scale + view.tx).toBeLessThanOrEqual(dims.width);
+    expect((y - 23) * view.scale + view.ty).toBeGreaterThanOrEqual(0);
+    expect((y + 23) * view.scale + view.ty).toBeLessThanOrEqual(dims.height);
+  }
+});
+
+it("curves a secondary same-column source outside the cards", async () => {
+  const nodes: ForceNode[] = [
+    { id: "parent", type: "idea", title: "Trail" },
+    { id: "source", type: "idea", title: "Fork", parentId: "parent" },
+    { id: "target", type: "proposal", title: "Map", parentId: "parent" },
+  ];
+  const layout = computeTreeLayout(nodes);
+  const { x, y } = layout.positions.get("target")!;
+  render(<MindMapCanvas
+    nodes={nodes}
+    links={[{ source: "source", target: "target", kind: "derive" }]}
+    layout={layout}
+    selectedId={null}
+    onNodeClick={vi.fn()}
+  />);
+
+  await waitFor(() => {
+    const curve = paintedCurves.find((points) => points[5] === y);
+    expect(curve?.[4]).toBe(x + 100);
+    expect(curve?.[2]).toBeGreaterThan(x + 100);
+  });
+});
+
+it("keeps agent names and read dashes legible on plain blocks at low zoom", async () => {
+  presenceEntries.set("idea-0", [{
+    agentUuid: "worker-1", agentName: "River", action: "view", timestamp: Date.now(),
+  }]);
+  presenceEntries.set("idea-1", [{
+    agentUuid: "worker-2", agentName: "Dune", action: "mutate", timestamp: Date.now(),
+  }]);
+  const nodes: ForceNode[] = Array.from({ length: 60 }, (_, index) => ({
+    id: `idea-${index}`, type: "idea", title: `Trail ${index}`,
+  }));
+  const layout = computeTreeLayout(nodes);
+  const fit = fitTransformFor(layout, { width: 800, height: 600 })!;
+  expect(fit.scale).toBeLessThan(0.1);
+  render(<MindMapCanvas nodes={nodes} links={[]} layout={layout} selectedId={null} onNodeClick={vi.fn()} />);
+  await waitFor(() => expect(paintedText.has("River") && paintedText.has("Dune")).toBe(true));
+  const river = paintedText.get("River")!;
+  const dune = paintedText.get("Dune")!;
+  expect(Math.abs(river.y - dune.y) >= 15 || Math.abs(river.x - dune.x) >= 36).toBe(true);
+  const fontSize = Number(river.font.match(/([\d.]+)px/)?.[1]);
+  expect(fontSize * river.scale).toBeCloseTo(9);
+  expect(paintedDashes.some(([dash, gap, ...rest]) =>
+    rest.length === 0 && dash * fit.scale >= 4.99 && gap * fit.scale >= 3.99,
+  )).toBe(true);
+  expect(paintedAlpha.has("Trail 0")).toBe(false);
 });

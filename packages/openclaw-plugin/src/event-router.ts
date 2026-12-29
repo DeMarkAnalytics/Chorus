@@ -382,7 +382,11 @@ export class ChorusEventRouter {
     const oneTask = typeof delivery.taskBranch === "string" && delivery.taskBranch !== "";
     // A later set of the idea's tasks has a branch of its own. Its title is left out: it is free text.
     const set = oneTask && Number.isInteger(delivery.taskSet?.position) ? delivery.taskSet : null;
-    const pullRequests = (Array.isArray(delivery.repositories) ? delivery.repositories : []).flatMap((entry) => {
+    const repositories = Array.isArray(delivery.repositories) ? delivery.repositories : [];
+    if (repositories.length > 0 && repositories.every((entry) => entry?.target === "own_pr")) {
+      return "The idea's pull requests have merged in every recorded repository. Read delivery with chorus_get_task before pushing and use a PR of your own in those repositories.";
+    }
+    const pullRequests = repositories.flatMap((entry) => {
       const repository = codeText(entry?.repository);
       if (!repository) return [];
       if (entry.target === "own_pr") return [`\`${repository}\`: already merged, use a PR of your own there; the permission below does not cover it`];

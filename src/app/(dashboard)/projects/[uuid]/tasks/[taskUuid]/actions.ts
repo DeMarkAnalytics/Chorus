@@ -28,7 +28,7 @@ import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
 import type { TaskSetOfTask } from "@/services/task-set-view.service";
 import { setWaitingResult } from "../set-waiting-result";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
-import { EditConflictError } from "@/services/edit-conflict-error";
+import { EditConflictError, TaskStatusChangedError } from "@/services/edit-conflict-error";
 
 export async function claimTaskAction(taskUuid: string) {
   const auth = await getServerAuthContext();
@@ -336,27 +336,31 @@ export async function releaseInProgressTaskAction(taskUuid: string, reason: stri
   }
 }
 
-export async function updateTaskStatusAction(taskUuid: string, newStatus: string): Promise<TaskStatusChangeResult> {
-  if (newStatus === "done") return verifyTaskAction(taskUuid);
-  return changeTaskStatus(taskUuid, newStatus);
+export async function updateTaskStatusAction(taskUuid: string, newStatus: string, expectedStatus?: string): Promise<TaskStatusChangeResult> {
+  if (expectedStatus !== undefined && typeof expectedStatus !== "string") return INVALID_ARGS;
+  if (newStatus === "done") return verifyTaskAction(taskUuid, expectedStatus);
+  return changeTaskStatus(taskUuid, newStatus, { expectedStatus });
 }
 
 const STALE_PENDING_TASK = { success: false, code: "stale" } as const;
 
 export async function sendTaskBackFromPendingAction(taskUuid: string, expectedVersion: string) {
   if (typeof expectedVersion !== "string") return STALE_PENDING_TASK;
-  return changeTaskStatus(taskUuid, "in_progress", expectedVersion);
+  return changeTaskStatus(taskUuid, "in_progress", { pendingSendBackVersion: expectedVersion });
 }
 
 type TaskStatusChangeResult =
   | { success: true; needsAssignee?: true; openItemsPreserved?: true }
-  | { success: false; error: string; openRoundNumber?: number; blocked?: true; blockers?: TaskStartBlockedError["blockers"]; block?: NonNullable<TaskStartBlockedError["block"]>; setWaiting?: TaskSetOfTask };
+  | { success: false; error: string; openRoundNumber?: number; reason?: "statusChanged"; blocked?: true; blockers?: TaskStartBlockedError["blockers"]; block?: NonNullable<TaskStartBlockedError["block"]>; setWaiting?: TaskSetOfTask };
 
-function changeTaskStatus(taskUuid: string, newStatus: string): Promise<TaskStatusChangeResult>;
-function changeTaskStatus(taskUuid: string, newStatus: string, pendingSendBackVersion: string):
+function changeTaskStatus(taskUuid: string, newStatus: string, options: { expectedStatus?: string }): Promise<TaskStatusChangeResult>;
+function changeTaskStatus(taskUuid: string, newStatus: string, options: { pendingSendBackVersion: string }):
   Promise<TaskStatusChangeResult | typeof STALE_PENDING_TASK>;
-async function changeTaskStatus(taskUuid: string, newStatus: string, pendingSendBackVersion?: string):
-  Promise<TaskStatusChangeResult | typeof STALE_PENDING_TASK> {
+async function changeTaskStatus(
+  taskUuid: string,
+  newStatus: string,
+  { expectedStatus, pendingSendBackVersion }: { expectedStatus?: string; pendingSendBackVersion?: string },
+): Promise<TaskStatusChangeResult | typeof STALE_PENDING_TASK> {
   const auth = await getServerAuthContext();
   if (!auth) {
     return { success: false, error: "Unauthorized" };
@@ -372,6 +376,8 @@ async function changeTaskStatus(taskUuid: string, newStatus: string, pendingSend
     }
 
     const actor = { actorType: auth.type, actorUuid: auth.actorUuid, auth };
+    if (expectedStatus !== undefined && task.status !== expectedStatus) return TASK_STATUS_CHANGED;
+
     let edit;
     if (pendingSendBackVersion !== undefined) {
       edit = { pendingSendBackVersion };
@@ -405,7 +411,10 @@ async function changeTaskStatus(taskUuid: string, newStatus: string, pendingSend
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
     if (error instanceof ApiError && (error.code === "INVALID_STATUS_TRANSITION" || error.code === "CONFLICT")) {
-      if (pendingSendBackVersion !== undefined && error.code === "CONFLICT") return STALE_PENDING_TASK;
+      if (error.code === "CONFLICT") {
+        if (pendingSendBackVersion !== undefined) return STALE_PENDING_TASK;
+        if (expectedStatus !== undefined && error instanceof TaskStatusChangedError) return TASK_STATUS_CHANGED;
+      }
       return { success: false, error: error.message };
     }
     if (error instanceof TaskSetWaitingError) return setWaitingResult(auth, taskUuid, error);
@@ -417,8 +426,11 @@ async function changeTaskStatus(taskUuid: string, newStatus: string, pendingSend
   }
 }
 
+const TASK_STATUS_CHANGED = { success: false, error: "Task status changed", reason: "statusChanged" } as const;
+
 // Verify task (to_verify -> done) - Human only
-export async function verifyTaskAction(taskUuid: string): Promise<TaskStatusChangeResult> {
+export async function verifyTaskAction(taskUuid: string, expectedStatus?: string): Promise<TaskStatusChangeResult> {
+  if (expectedStatus !== undefined && typeof expectedStatus !== "string") return INVALID_ARGS;
   const auth = await getServerAuthContext();
   if (!auth || auth.type !== "user") {
     return { success: false, error: "Only humans can verify tasks" };
@@ -432,6 +444,7 @@ export async function verifyTaskAction(taskUuid: string): Promise<TaskStatusChan
       return { success: false, error: "Task not found" };
     }
 
+    if (expectedStatus !== undefined && task.status !== expectedStatus) return TASK_STATUS_CHANGED;
     if (task.status !== "to_verify") {
       return { success: false, error: "Task is not in to_verify status" };
     }
@@ -452,6 +465,7 @@ export async function verifyTaskAction(taskUuid: string): Promise<TaskStatusChan
     }
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
     if (error instanceof UnmetCriteriaError) return { success: false, error: error.message };
+    if (expectedStatus !== undefined && error instanceof TaskStatusChangedError) return TASK_STATUS_CHANGED;
     logger.error({ err: error }, "Failed to verify task");
     return { success: false, error: "Failed to verify task" };
   }

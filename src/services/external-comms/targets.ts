@@ -12,6 +12,8 @@ export type Target = {
   projectUuid: string;
   title: string;
   isDeploy: boolean;
+  /** Only a task has one. */
+  status?: string;
   assigneeUuid?: string | null;
   assigneeType?: string | null;
 };
@@ -26,7 +28,7 @@ export async function findTarget(db: Db, type: string, uuid: string, companyUuid
   const select = { uuid: true, title: true, companyUuid: true, projectUuid: true } as const;
   switch (type) {
     case "task": {
-      const row = await db.task.findFirst({ where, select: { ...select, isDeploy: true, assigneeUuid: true, assigneeType: true } });
+      const row = await db.task.findFirst({ where, select: { ...select, isDeploy: true, status: true, assigneeUuid: true, assigneeType: true } });
       return row && { ...row, type };
     }
     case "schedule": {

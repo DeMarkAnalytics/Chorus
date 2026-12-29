@@ -20,6 +20,7 @@ import urllib.parse
 
 import external_fixture
 from recurring_test import RecurringTest
+from root_volumes_test import RootVolumesTest
 from scale_test import ScaleTest
 
 
@@ -27,9 +28,37 @@ TEST_DIR = Path(__file__).resolve().parent
 AUTH_KEYS = {"postgres-password", "default-password", "nextauth-secret"}
 HELM = shlex.split(os.environ.get("HELM", "helm"))
 KUBECTL = shlex.split(os.environ.get("KUBECTL", "kubectl"))
+DOCKER = shlex.split(os.environ.get("DOCKER", "docker"))
 WAIT_SECONDS = 480
 COPIES_LIMIT_SECONDS = 30 * 60
 NAMESPACE_OWNER_LABEL = "chorus-test-owner"
+ENFORCE_LABEL = "pod-security.kubernetes.io/enforce"
+# These modes prove the "restricted" level: every pod of the release starts in a namespace that enforces it.
+RESTRICTED_FROM_START = {"install", "scale", "external"}
+TIME_LIMITED = {"scale", "recurring", "root-volumes"}
+# Every process of a container, and every folder that it can write to. With a read-only root file system
+# such a folder is always a mount of its own, also one that only the image declares.
+INSPECT = r'''for status in /proc/[0-9]*/status; do
+  grep -E "^(Uid|Gid|CapPrm|CapEff|CapBnd):" "$status" 2>/dev/null | tr "\n\t" "  " && echo
+done
+while read -r _ folder _; do
+  if [ -d "$folder" ] && touch "$folder/.chorus-test" 2>/dev/null; then
+    echo "writable $folder"
+    rm -f "$folder/.chorus-test"
+  fi
+done < /proc/mounts'''
+PROCESS_FIELD = re.compile(r"(Uid|Gid|CapPrm|CapEff|CapBnd):\s*([0-9a-f ]*?)\s*(?=(?:Uid|Gid|CapPrm|CapEff|CapBnd):|$)")
+# As the mount table names them: /var/run is a link to /run in the postgres images.
+WRITABLE = {
+    "chorus": {"/tmp", "/app/.next/cache", "/app/data"},
+    "postgresql": {"/tmp", "/run/postgresql", "/var/lib/postgresql/data"},
+    "redis": set(),
+}
+# Memory-backed folders that the container runtime gives to every container.
+RUNTIME_WRITABLE = {"/dev/shm", "/dev/mqueue"}
+# The Helm notes print this for an external database only, without asking the cluster.
+EARLIER_VOLUME_NOTE = ("If this release used the bundled database before, the volume of that database is kept.",
+                       "get pvc data-chorus-postgresql-0")
 
 
 class CheckFailed(Exception):
@@ -79,6 +108,7 @@ class ClusterTest:
         self.sensitive = set()
         self.has_secret_snapshot = False
         self.saved_logs = {}
+        self.created = False
 
     def k(self, *args, **kwargs):
         return command([*self.kube, *args], **kwargs)
@@ -130,6 +160,65 @@ class ClusterTest:
         if diagnostic:
             print(diagnostic, flush=True)
         raise CheckFailed()
+
+    def restrict(self, enforce=True):
+        """Kubernetes checks only new pods, so pods that already run stay."""
+        reply = self.k("label", "namespace", self.namespace, "--overwrite",
+                       f"{ENFORCE_LABEL}=restricted" if enforce else f"{ENFORCE_LABEL}-")
+        require(f"namespace {'enforces' if enforce else 'no longer enforces'} the restricted level",
+                reply.returncode == 0)
+        if enforce:
+            self.check_restricted()
+
+    def check_restricted(self):
+        """A misspelled label would enforce nothing, and every later check would prove nothing."""
+        pod = {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "no-security-settings"},
+               "spec": {"containers": [{"name": "probe", "image": "probe"}]}}
+        reply = self.k("create", "--dry-run=server", "-f", "-", payload=json.dumps(pod))
+        require("the namespace refuses a pod without security settings",
+                reply.returncode != 0 and 'violates PodSecurity "restricted' in reply.stderr)
+
+    def check_protection(self, stage, users=None):
+        """Init containers have ended, so their settings are read from the pod. Running containers show their processes."""
+        problems = []
+        pods = [pod for pod in self.pods() if not pod["metadata"].get("deletionTimestamp")]
+        for pod in pods:
+            name = pod["metadata"]["name"]
+            part = pod["metadata"]["labels"]["app.kubernetes.io/component"]
+            spec = pod["spec"]
+            context = spec.get("securityContext", {})
+            if context.get("runAsNonRoot") is not True or context.get("seccompProfile") != {"type": "RuntimeDefault"}:
+                problems.append(f"{name}: the pod may run as root or has no seccomp profile")
+            for container in spec.get("initContainers", []) + spec["containers"]:
+                settings = container.get("securityContext", {})
+                if (settings.get("allowPrivilegeEscalation") is not False
+                        or settings.get("capabilities", {}).get("drop") != ["ALL"]
+                        or settings.get("readOnlyRootFilesystem") is not True):
+                    problems.append(f"{name}/{container['name']}: settings allow extra rights or a writable file system")
+            for container in spec["containers"]:
+                where = f"{name}/{container['name']}"
+                reply = self.k("exec", name, "-c", container["name"], "--", "sh", "-c", INSPECT)
+                lines = reply.stdout.splitlines()
+                processes = [dict(re.findall(PROCESS_FIELD, line)) for line in lines if line.startswith("Uid:")]
+                if reply.returncode or not processes or any(len(process) != 5 for process in processes):
+                    problems.append(f"{where}: could not read its processes")
+                    continue
+                user, group = (users or {}).get(part, (None, None))
+                for process in processes:
+                    uids, gids = process["Uid"].split(), process["Gid"].split()
+                    if "0" in uids or (user is not None and set(uids) != {str(user)}):
+                        problems.append(f"{where}: a process runs as user {'/'.join(sorted(set(uids)))}")
+                    if group is not None and set(gids) != {str(group)}:
+                        problems.append(f"{where}: a process runs as group {'/'.join(sorted(set(gids)))}")
+                    if any(int(process[kind], 16) for kind in ("CapPrm", "CapEff", "CapBnd")):
+                        problems.append(f"{where}: a process has extra rights")
+                writable = {line.removeprefix("writable ") for line in lines if line.startswith("writable ")}
+                if writable - RUNTIME_WRITABLE != WRITABLE[part]:
+                    problems.append(f"{where}: writable folders are {sorted(writable)}")
+        for problem in sorted(set(problems)):
+            print(f"     {problem}", flush=True)
+        require(f"{stage}: no process is root or has extra rights, and only the temporary and data folders "
+                f"can be written ({len(pods)} pods)", pods and not problems)
 
     @staticmethod
     def hashes(values):
@@ -191,6 +280,8 @@ class ClusterTest:
                     all(hint in install.stdout for hint in
                         ("port-forward svc/chorus 8637:8637", "admin@example.com",
                          "get secret chorus-auth")))
+            require("with the bundled database, the Helm notes name no earlier database volume",
+                    not any(text in install.stdout for text in EARLIER_VOLUME_NOTE))
 
     @contextmanager
     def forward(self, target="svc/chorus"):
@@ -307,6 +398,7 @@ class ClusterTest:
         self.require_helm(label, reply)
         self.read_secret(release or self.release)
         self.check_private_helm_output(reply)
+        return reply
 
     def check_release_workloads(self, expected):
         reply = self.k("get", "deployment,statefulset,svc", "-l",
@@ -367,6 +459,59 @@ class ClusterTest:
             time.sleep(2)
         require("wrong-database: migration reports a result", False)
 
+    def check_app_database_rejection(self, image):
+        """The running app reads the address with another client than the migration step.
+
+        The start script would stop at the migration, so these pods start the app itself. The first one
+        uses the right name: it shows that such a pod works, and that only the name makes the difference.
+        """
+        def pod(name, secret):
+            env = [
+                {"name": "DATABASE_URL", "valueFrom": {"secretKeyRef": {"name": secret, "key": "database-url"}}},
+                {"name": "NEXTAUTH_SECRET", "valueFrom": {"secretKeyRef": {
+                    "name": "chorus-auth", "key": "nextauth-secret"}}},
+                {"name": "NODE_EXTRA_CA_CERTS", "value": "/etc/chorus-ca/ca.crt"},
+                {"name": "HOSTNAME", "value": "0.0.0.0"},
+                {"name": "PORT", "value": "8637"},
+            ]
+            return {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": name}, "spec": {
+                "restartPolicy": "Never", "automountServiceAccountToken": False, "enableServiceLinks": False,
+                "securityContext": {"runAsNonRoot": True, "runAsUser": 1000,
+                                    "seccompProfile": {"type": "RuntimeDefault"}},
+                "containers": [{
+                    "name": "chorus", "image": image, "command": ["node", "server.js"], "env": env,
+                    # Ready means that the app listens. A request before that ends the port forward for good.
+                    "readinessProbe": {"tcpSocket": {"port": 8637}, "periodSeconds": 2},
+                    "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}},
+                    "volumeMounts": [{"name": "trusted-ca", "mountPath": "/etc/chorus-ca", "readOnly": True}],
+                }],
+                "volumes": [{"name": "trusted-ca", "secret": {"secretName": external_fixture.CA_SECRET}}],
+            }}
+
+        right, wrong = "app-right-database-name", "app-wrong-database-name"
+        created = self.k("create", "-f", "-", payload=json.dumps({"apiVersion": "v1", "kind": "List", "items": [
+            pod(right, external_fixture.POSTGRES), pod(wrong, external_fixture.POSTGRES_WRONG_HOST_SECRET)]}))
+        started = self.k("wait", "--for=condition=Ready", f"pod/{right}", f"pod/{wrong}",
+                         "--timeout=120s", timeout=122)
+        require("start the app with the right and with a wrong database server name",
+                created.returncode == 0 and started.returncode == 0)
+        for name, action, label in (
+            (right, "health", "right-database-name: the app reaches the database"),
+            (wrong, "database-refused", "wrong-database-name: the health call reports that the database is not connected"),
+        ):
+            with self.forward(f"pod/{name}") as base:
+                deadline = time.monotonic() + 60
+                while self.request(action, base).returncode and time.monotonic() < deadline:
+                    time.sleep(2)
+                require_api(self.api(label, action, base))
+        output = self.k("logs", wrong, "--tail=-1").stdout
+        self.check_private_logs("wrong-database-name: app", output)
+        require("wrong-database-name: the running app refuses a certificate for another server name",
+                "Health check failed" in output and "altnames" in output)
+        require("the app with the right name logged no such refusal",
+                "altnames" not in self.k("logs", right, "--tail=-1").stdout)
+        require("remove the two app pods", self.k("delete", "pod", right, wrong, "--wait=false").returncode == 0)
+
     def check_private_logs(self, label, output):
         require(f"{label}: logs contain no test credentials or private keys",
                 not any(value in output for value in self.sensitive)
@@ -394,11 +539,14 @@ class ClusterTest:
             values = external_fixture.create(self)
         except ValueError as error:
             require(str(error), False)
-        self.apply_values("install", values, "install Chorus with TLS-only external services")
+        notes = self.apply_values("install", values, "install Chorus with TLS-only external services").stdout
+        require("on a new install with an external database, the Helm notes say how to find an earlier database volume",
+                all(text in notes for text in EARLIER_VOLUME_NOTE))
         self.check_release_workloads({"deployment.apps/chorus", "service/chorus"})
         require("external install does not generate a database password",
                 set(self.read_secret()) == AUTH_KEYS - {"postgres-password"})
         self.check_external_replicas()
+        self.check_protection("with external services")
         self.check_runtime_logs()
         for label, changes, *reasons in (
             ("missing-ca", {"caCertificates": {}},
@@ -412,6 +560,7 @@ class ClusterTest:
         self.check_database_rejection({
             **values, "replicaCount": 1,
             "externalDatabase": {"existingSecret": external_fixture.POSTGRES_WRONG_HOST_SECRET}})
+        self.check_app_database_rejection(self.expected_image(self.options.chart))
 
     def check_service_switch(self):
         self.install(self.options.previous, "install baseline before switching services")
@@ -426,18 +575,14 @@ class ClusterTest:
                 set(with_redis) == set(original) | {"redis-password"}
                 and all(with_redis[key] == value for key, value in original.items()))
         require_api(self.verify_state("with chart Redis", with_redis, login, cookie, uuid))
-        user = self.k("exec", "deployment/chorus-redis", "--", "id", "-u")
         redis = json.loads(self.k("get", "deployment", "chorus-redis", "-o", "json").stdout)
-        require("chart Redis runs without root or volumes",
-                user.returncode == 0 and user.stdout.strip() == "999"
-                and not redis["spec"]["template"]["spec"].get("volumes"))
+        require("chart Redis keeps no data: its only volume is an empty folder",
+                redis["spec"]["template"]["spec"].get("volumes") == [{"name": "data", "emptyDir": {}}])
         chorus = json.loads(self.k("get", "deployment", "chorus", "-o", "json").stdout)
-        init = next(container for container in chorus["spec"]["template"]["spec"]["initContainers"]
-                    if container["name"] == "wait-for-redis")
-        require("Redis init requires a non-root user and drops capabilities",
-                init["securityContext"]["runAsNonRoot"] is True
-                and init["securityContext"]["runAsUser"] > 0
-                and init["securityContext"]["capabilities"]["drop"] == ["ALL"])
+        require("Chorus waits for Redis in an init container",
+                [container["name"] for container in chorus["spec"]["template"]["spec"]["initContainers"]]
+                == ["wait-for-redis"])
+        self.check_protection("with chart Redis", {"redis": (999, 1000)})
         self.check_runtime_logs()
         try:
             values = external_fixture.create(self)
@@ -446,7 +591,9 @@ class ClusterTest:
         # Keep the same Redis and one copy while changing only the database.
         del values["externalRedis"]
         values.update(redis_values, replicaCount=1)
-        self.apply_values("upgrade", values, "switch the existing release to an external database")
+        notes = self.apply_values("upgrade", values, "switch the existing release to an external database").stdout
+        require("Helm notes say that the volume of the earlier bundled database is kept, and how to find it",
+                all(text in notes for text in EARLIER_VOLUME_NOTE))
         require("external switch preserves auth and the original database claim",
                 self.hashes(self.read_secret()) == with_redis and self.k("get", *claim).stdout == uid)
         self.check_release_workloads({"deployment.apps/chorus", "service/chorus",
@@ -454,7 +601,9 @@ class ClusterTest:
         with self.forward() as base:
             require_api(self.api("after external switch: health returns 200", "health", base))
             require_api(self.api("after external switch: original password signs in", "login", base, **login))
-        self.apply_values("upgrade", redis_values, "switch back to the original database")
+        notes = self.apply_values("upgrade", redis_values, "switch back to the original database").stdout
+        require("back on the bundled database, the Helm notes name no earlier database volume",
+                not any(text in notes for text in EARLIER_VOLUME_NOTE))
         require("return to bundled PostgreSQL reuses the original claim", self.k("get", *claim).stdout == uid)
         require_api(self.verify_state("back on bundled PostgreSQL", with_redis, login, cookie, uuid))
         self.check_runtime_logs()
@@ -472,13 +621,19 @@ class ClusterTest:
         if self.options.mode == "recurring":
             RecurringTest(self, require, require_api, WAIT_SECONDS).run()
             return
+        if self.options.mode == "root-volumes":
+            RootVolumesTest(self.parts, self.node, require, require_api, WAIT_SECONDS).run()
+            return
         upgrade = self.options.mode in {"upgrade", "retention"}
         first = self.options.previous if upgrade else self.options.chart
         self.install(first, "wait for initial install readiness", check_notes=self.options.mode != "upgrade")
         state = self.prepare(upgrade)
         if not upgrade:
+            self.check_protection("fresh install")
             return
 
+        # The chart that is installed first may still run as root. Its pods stay, and the new ones are checked.
+        self.restrict()
         image = self.expected_image(self.options.chart)
         upgrade_reply = self.helm("upgrade", self.release, self.options.chart, timeout=120)
         self.require_helm("apply Helm upgrade", upgrade_reply)
@@ -490,6 +645,7 @@ class ClusterTest:
         self.check_image(image)
         if not self.verify_state("after upgrade", *state):
             raise CheckFailed()
+        self.check_protection("after upgrade")
 
         self.replace_pods()
         if not self.verify_state("after pod replacement", *state):
@@ -592,22 +748,61 @@ class ClusterTest:
             print("Pod descriptions and logs omitted: credential snapshot unavailable", flush=True)
         for title, args in sections:
             diagnostic = self.k(*args, timeout=15)
-            print(f"--- {title} ---", flush=True)
+            print(f"--- {title} in {self.namespace} ---", flush=True)
             print(self.redact(diagnostic.stdout + diagnostic.stderr), flush=True)
+        # A refused pod does not exist, so only its ReplicaSet or StatefulSet says why.
+        # It tries again and again: show the newest reason of each once.
+        events = self.k("get", "events", "--field-selector", "reason=FailedCreate",
+                        "--sort-by=.metadata.creationTimestamp", "-o", "json", timeout=15)
+        try:
+            refused = {f"{event['involvedObject']['kind']} {event['involvedObject']['name']}": event["message"]
+                       for event in json.loads(events.stdout)["items"]}
+        except (KeyError, ValueError, TypeError):
+            refused = {"(could not read the events)": ""}
+        print(f"--- Pods that could not be created in {self.namespace} ---", flush=True)
+        for owner, message in refused.items() or {"none": ""}.items():
+            print(self.redact(f"{owner}: {message}" if message else owner), flush=True)
         if self.has_secret_snapshot:
             for name, log in self.saved_logs.items():
                 print(f"--- Saved log of deleted pod {name} ---\n{self.redact(log)}", flush=True)
 
+    def node(self, *args):
+        """Run a command on the kind node, which is a container."""
+        return command([*DOCKER, "exec", *args])
+
+    def create_namespace(self):
+        labels = {NAMESPACE_OWNER_LABEL: self.namespace_owner}
+        if self.options.mode in RESTRICTED_FROM_START:
+            labels[ENFORCE_LABEL] = "restricted"
+        manifest = {"apiVersion": "v1", "kind": "Namespace",
+                    "metadata": {"name": self.namespace, "labels": labels}}
+        self.created = self.k("create", "-f", "-", payload=json.dumps(manifest)).returncode == 0
+        require("create isolated test namespace", self.created)
+        if self.options.mode in RESTRICTED_FROM_START:
+            self.check_restricted()
+
+    def remove_namespace(self):
+        # The API server may have created the namespace even when the
+        # client timed out. Verify ownership before deleting it.
+        owner = self.k("get", "namespace", self.namespace, "--ignore-not-found",
+                       "-o", f"jsonpath={{.metadata.labels.{NAMESPACE_OWNER_LABEL}}}")
+        cleaned = owner.returncode == 0 and not owner.stdout and not self.created
+        if owner.returncode == 0 and owner.stdout == self.namespace_owner:
+            cleanup = self.k("delete", "namespace", self.namespace,
+                             "--timeout=120s", timeout=125)
+            cleaned = cleanup.returncode == 0
+        return result("remove isolated test namespace", cleaned)
+
     def run(self):
-        manifest = {"apiVersion": "v1", "kind": "Namespace", "metadata": {
-            "name": self.namespace, "labels": {NAMESPACE_OWNER_LABEL: self.namespace_owner},
-        }}
-        created = False
+        # root-volumes installs several releases at the same time, each in its own namespace.
+        self.parts = [self]
+        if self.options.mode == "root-volumes":
+            self.parts += [ClusterTest(self.options, self.context) for _ in RootVolumesTest.PARTS[1:]]
         passed = False
         try:
-            created = self.k("create", "-f", "-", payload=json.dumps(manifest)).returncode == 0
-            require("create isolated test namespace", created)
-            if self.options.mode in {"scale", "recurring"}:
+            for part in self.parts:
+                part.create_namespace()
+            if self.options.mode in TIME_LIMITED:
                 signal.alarm(COPIES_LIMIT_SECONDS)
             self.exercise()
             passed = True
@@ -619,26 +814,23 @@ class ClusterTest:
             result("cluster test driver", False)
         finally:
             signal.alarm(0)
+            cleaned = []
             try:
-                if created and not passed:
-                    self.diagnostics()
+                for part in self.parts:
+                    if part.created and not passed:
+                        part.diagnostics()
             finally:
-                # The API server may have created the namespace even when the
-                # client timed out. Verify ownership before deleting it.
-                owner = self.k("get", "namespace", self.namespace, "--ignore-not-found",
-                               "-o", f"jsonpath={{.metadata.labels.{NAMESPACE_OWNER_LABEL}}}")
-                cleaned = owner.returncode == 0 and not owner.stdout and not created
-                if owner.returncode == 0 and owner.stdout == self.namespace_owner:
-                    cleanup = self.k("delete", "namespace", self.namespace,
-                                     "--timeout=120s", timeout=125)
-                    cleaned = cleanup.returncode == 0
-                result("remove isolated test namespace", cleaned)
-        return passed and cleaned
+                cleaned = [part.remove_namespace() for part in self.parts]
+                if self.options.mode == "root-volumes":
+                    # After the namespaces: a claim that still exists keeps its volume.
+                    cleaned.append(RootVolumesTest.remove_volumes(self.parts, self.node))
+        return passed and all(cleaned)
 
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    modes = ("install", "upgrade", "retention", "external", "service-switch", "scale", "recurring")
+    modes = ("install", "upgrade", "retention", "external", "service-switch", "scale", "recurring",
+             "root-volumes")
     parser.add_argument("mode", choices=modes)
     parser.add_argument("--from", dest="previous", metavar="CHART")
     parser.add_argument("--chart", default=str(TEST_DIR.parent / "chorus"), metavar="CHART")

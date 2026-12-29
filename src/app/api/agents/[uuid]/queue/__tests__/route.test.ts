@@ -20,7 +20,9 @@ const queue = {
   generatedAt: "2026-01-01T00:00:00.000Z",
   agent: { uuid: "agent-1", name: "Agent" },
   now: [], inProgress: [], nextUp: [],
-  totals: { now: 0, inProgress: 0, nextUp: 0 },
+  waiting: [],
+  waitingLeftOut: 0,
+  totals: { now: 0, inProgress: 0, nextUp: 0, waiting: 0 },
   leftOut: 0,
 };
 

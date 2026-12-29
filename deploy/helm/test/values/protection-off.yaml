@@ -1,0 +1,8 @@
+nonRoot:
+  enabled: false
+postgresql:
+  nonRoot:
+    enabled: false
+redis:
+  nonRoot:
+    enabled: false

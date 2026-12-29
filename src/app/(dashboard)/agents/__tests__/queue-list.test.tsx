@@ -4,6 +4,8 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it } from "vitest";
+import type { BlockingTask } from "@/services/dependency-blockers.service";
+import type { HumanGate } from "@/services/human-gates.service";
 import type { AgentQueue, InProgressEntry, NextUpEntry, NowEntry, QueueBlocker, QueueEntry } from "@/services/agent-queue.service";
 import en from "../../../../../messages/en.json";
 import ja from "../../../../../messages/ja.json";
@@ -32,16 +34,25 @@ function queueOf(groups: Partial<Pick<AgentQueue, "now" | "inProgress" | "nextUp
   const { now = [], inProgress = [], nextUp = [] } = groups;
   return {
     generatedAt: "2026-12-27T12:00:00.000Z", agent: { uuid: "agent", name: "Atlas" }, now, inProgress, nextUp,
-    totals: { now: now.length, inProgress: inProgress.length, nextUp: nextUp.length }, leftOut: 0, ...groups,
+    totals: { now: now.length, inProgress: inProgress.length, nextUp: nextUp.length, waiting: 0 }, waiting: [], waitingLeftOut: 0, leftOut: 0, ...groups,
   };
 }
 
 function mount(queue: AgentQueue | null, locale = "en", messages: typeof en = en) {
-  return render(<NextIntlClientProvider locale={locale} timeZone="UTC" messages={messages}><QueueList queue={queue} /></NextIntlClientProvider>);
+  return render(<NextIntlClientProvider locale={locale} timeZone="UTC" messages={messages}><QueueList queue={queue} viewerUuid="viewer" /></NextIntlClientProvider>);
 }
 
 const group = (name: string) => screen.getByRole("region", { name });
 const rows = (name: string) => within(group(name)).getAllByRole("listitem");
+
+const blockerTask = (title: string, state: BlockingTask["state"], extra: Partial<BlockingTask> = {}): BlockingTask => ({
+  uuid: title, projectUuid: "prerequisites", title, state, assignee: null, ...extra,
+});
+const humanGate = (kind: HumanGate["kind"], extra: Partial<HumanGate> = {}): HumanGate => ({
+  kind, uuid: kind, item: { type: "task", uuid: "1", projectUuid: "project", title: "Task 1" },
+  waitingFor: [], since: "2027-01-01T00:00:00Z", holdsStart: kind !== "mention", questionCount: null, ...extra,
+});
+const person = (name: string, uuid = name) => ({ type: "user" as const, uuid, name });
 
 describe("QueueList", () => {
   it("shows the three groups with every task in the order received", () => {
@@ -86,16 +97,94 @@ describe("QueueList", () => {
     expect(none).not.toHaveTextContent("Worked on by");
   });
 
-  it("marks a Next up task by `ready` alone, and marks nothing in the other groups", () => {
-    const blockers: QueueBlocker[] = [{ kind: "dependency", task: { hidden: true } }];
+  it("marks Next up by readiness and the other groups by the manual flag", () => {
+    const blockers: QueueBlocker[] = [{ kind: "dependency", task: { hidden: true } }, { kind: "manual_block" }];
     mount(queueOf({
-      now: [active("a", { blockers })],
-      inProgress: [idle("b", [], { blockers })],
-      nextUp: [next("1", { ready: false }), next("2", { ready: false, blockers }), next("3", { blockers }), next("4")],
+      now: [active("a", { blockers: [blockers[0]] })],
+      inProgress: [idle("b", [], { blockers }), idle("c")],
+      nextUp: [next("1", { ready: false }), next("2", { ready: false, blockers }), next("3", { blockers: [humanGate("mention")] }), next("4")],
     }));
     expect(rows("Next up").map((row) => within(row).queryByText("Blocked") !== null)).toEqual([true, true, false, false]);
     expect(within(group("Now")).queryByText("Blocked")).toBeNull();
-    expect(within(group("In progress, not active")).queryByText("Blocked")).toBeNull();
+    const [blocked, unblocked] = rows("In progress, not active");
+    expect(within(blocked).getByText("Blocked")).toBeVisible();
+    expect(within(unblocked).queryByText("Blocked")).toBeNull();
+    expect(rows("Next up")[0]).toHaveTextContent("Task 1MediumBlockedStorefront");
+    const mentioned = rows("Next up")[2];
+    expect(mentioned).toHaveTextContent("A mention on this task waits for a reply.");
+    expect(within(mentioned).getByRole("link", { name: "Open task" })).toHaveAttribute("href", "/projects/project/tasks/3");
+  });
+
+  it("describes and links ready, in-progress, waiting, review and hidden dependencies", () => {
+    const reviewer = person("Rowan");
+    const owner = person("Mina", "viewer");
+    mount(queueOf({ nextUp: [next("1", { ready: false, blockers: [
+      { kind: "dependency", task: blockerTask("Inventory", "ready", { assignee: owner }), clearFirst: [] },
+      { kind: "dependency", task: blockerTask("API", "in_progress"), clearFirst: [] },
+      {
+        kind: "dependency", task: blockerTask("Pricing", "waiting"), clearFirst: [
+          blockerTask("Rates", "waits_for_review", { reviewers: [reviewer] }),
+          blockerTask("Tax", "ready", { assignee: owner }),
+          { hidden: true },
+        ],
+      },
+      { kind: "dependency", task: blockerTask("Loop", "waiting"), clearFirst: [] },
+      { kind: "dependency", task: blockerTask("Labels", "waits_for_review", { reviewers: [reviewer, owner] }), clearFirst: [] },
+      { kind: "dependency", task: blockerTask("Orphan", "waits_for_review", { reviewers: [] }), clearFirst: [] },
+      { kind: "dependency", task: { hidden: true } },
+      { kind: "future" } as unknown as QueueBlocker,
+    ] })] }));
+
+    expect(rows("Next up")[0].querySelectorAll("p")).toHaveLength(7);
+    const text = rows("Next up")[0];
+    for (const line of [
+      "Blocked by Inventory (owner Mina (you))", "Blocked by API (no owner). In progress",
+      "Blocked by Pricing (no owner). Clear first: Rates (review by Rowan), Tax (owner Mina (you)), a task in a project you can’t access",
+      "Blocked by Loop (no owner)", "Blocked by Labels (no owner). Waits for review by Rowan or Mina (you)",
+      "Blocked by Orphan (no owner). Waits for review", "Blocked by a task in a project you can’t access",
+    ]) expect(text).toHaveTextContent(line);
+    for (const title of ["Inventory", "API", "Pricing", "Rates", "Tax", "Loop", "Labels", "Orphan"]) {
+      expect(within(text).getByRole("link", { name: title })).toHaveAttribute("href", `/projects/prerequisites/tasks/${title}`);
+    }
+    expect(within(text).getAllByRole("link")).toHaveLength(9);
+  });
+
+  it("describes task questions, approval requests, mentions and manual blocks across the groups", () => {
+    const recipient = person("Mina", "viewer");
+    const setter = person("Rowan");
+    const block = { reason: "Sandbox account pending", since: "2027-01-01T00:00:00Z", setBy: setter, until: "2027-01-04T09:00:00Z", waitingOn: null };
+    mount(queueOf({
+      now: [active("a", { blockers: [
+        humanGate("questions", { questionCount: 2, waitingFor: [recipient, setter] }),
+        humanGate("approval_request", { waitingFor: [setter] }),
+      ] })],
+      inProgress: [idle("b", [], { blockers: [
+        humanGate("mention", { waitingFor: [recipient] }),
+        { kind: "manual_block", block },
+      ] })],
+      nextUp: [
+        next("1", { ready: false, blockers: [{ kind: "manual_block", block: { ...block, waitingOn: recipient, until: null, setBy: null } }] }),
+        next("2", { ...hidden, ready: false, blockers: [{ kind: "manual_block" }] }),
+      ],
+    }));
+    const [current] = rows("Now");
+    expect(current).toHaveTextContent("2 questions on this task wait for an answer from Mina (you) or Rowan.");
+    expect(current).toHaveTextContent("An approval request on this task waits for an answer from Rowan.");
+    expect(within(current).queryByText("Blocked")).toBeNull();
+    for (const action of ["Open questions", "Open request"]) {
+      expect(within(current).getByRole("link", { name: action })).toHaveAttribute("href", "/projects/project/tasks/a");
+    }
+    const [working] = rows("In progress, not active");
+    expect(working).toHaveTextContent("A mention on this task waits for a reply from Mina (you).");
+    expect(working).toHaveTextContent("Blocked: Sandbox account pending. Outside Chorus · Until Jan 4, 2027, 9:00 AM · Set by Rowan.");
+    const links = within(working).getAllByRole("link", { name: "Open task" });
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toHaveAttribute("href", "/projects/project/tasks/b");
+    const [waiting, privateTask] = rows("Next up");
+    expect(waiting).toHaveTextContent("Blocked: Sandbox account pending. Waiting for Mina (you).");
+    expect(within(waiting).getByRole("link", { name: "Open task" })).toHaveAttribute("href", "/projects/project/tasks/1");
+    expect(privateTask).toHaveTextContent("Private taskMediumBlocked");
+    expect(within(privateTask).queryByRole("link")).toBeNull();
   });
 
   it("counts blocked tasks that are not visible", () => {
@@ -135,7 +224,7 @@ describe("QueueList", () => {
   });
 
   it("says so when the queue returned only the first 100 tasks", async () => {
-    mount(queueOf({ now: [active("a")], nextUp: nextUpTo(100), totals: { now: 1, inProgress: 0, nextUp: 1250 } }));
+    mount(queueOf({ now: [active("a")], nextUp: nextUpTo(100), totals: { now: 1, inProgress: 0, nextUp: 1250, waiting: 0 } }));
     expect(group("Next up")).toHaveTextContent("1,250 waiting");
     expect(screen.getByRole("button", { name: "+95 more" })).toBeVisible();
     expect(group("Next up")).toHaveTextContent(/Only the first 100 of 1,250 tasks are listed\.$/);
@@ -164,15 +253,26 @@ describe("QueueList", () => {
   });
 
   it.each([["zh", zh], ["ja", ja], ["ko", ko]])("has every text in %s", (locale, messages) => {
+    const recipient = person("Mina", "viewer");
     const full = queueOf({
-      now: [active("a")],
-      inProgress: [idle("b", ["Juno"])],
-      nextUp: nextUpTo(6, () => ({ ready: false, queued: true })),
-      totals: { now: 1, inProgress: 1, nextUp: 120 },
+      now: [active("a", { blockers: [humanGate("questions", { questionCount: 2, waitingFor: [recipient] })] })],
+      inProgress: [idle("b", ["Juno"], { blockers: [humanGate("mention"), humanGate("approval_request")] })],
+      nextUp: nextUpTo(6, () => ({ ready: false, queued: true, blockers: [
+        { kind: "dependency", task: blockerTask("Inventory", "waiting"), clearFirst: [
+          blockerTask("Rates", "waits_for_review", { reviewers: [recipient] }), { hidden: true },
+        ] },
+        { kind: "manual_block", block: { reason: "API", waitingOn: null, setBy: recipient, since: "2027-01-01T00:00:00Z", until: null } },
+      ] })),
+      totals: { now: 1, inProgress: 1, nextUp: 120, waiting: 0 },
     });
     for (const queue of [full, queueOf({ inProgress: [idle("b")] }), queueOf({}), null]) {
       const { container, unmount } = mount(queue, locale, messages as unknown as typeof en);
       expect(container).not.toHaveTextContent(/agentQueue|Now|Next up|waiting|Blocked|Queued|Worked|tasks|\{|\}/);
+      if (queue === full) {
+        expect(within(container).getByRole("link", { name: messages.agentQueue.blockers.openQuestions })).toBeVisible();
+        expect(within(container).getAllByRole("link", { name: messages.agentQueue.blockers.openTask })[0]).toBeVisible();
+        expect(within(container).getByRole("link", { name: messages.agentQueue.blockers.openRequest })).toBeVisible();
+      }
       unmount();
     }
   });

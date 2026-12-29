@@ -19,6 +19,7 @@
 // literal — the spec's parity scenarios are the drift guard, not a magic
 // cross-layer registry.
 
+import type { ActivityAction } from "@/lib/activity-text";
 import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { activityService } from "@/services";
@@ -95,7 +96,7 @@ export interface TemporaryStageCwd {
 
 export interface StageAdvanceDefinition {
   // Activity action string, e.g. "elaboration_verified", "start_development".
-  action: string;
+  action: ActivityAction;
   // Per-stage precondition. Throw StageAdvanceError("PRECONDITION_FAILED", …,
   // reason) to reject; return an activity `value` payload to accept.
   precondition: (ctx: StageAdvanceContext) => Promise<Record<string, unknown>>;

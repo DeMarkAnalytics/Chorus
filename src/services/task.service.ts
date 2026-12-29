@@ -2,6 +2,7 @@
 // Task Service Layer (ARCHITECTURE.md §3.1 Service Layer)
 // UUID-Based Architecture: All operations use UUIDs
 
+import { insertActivities, insertActivity } from "@/lib/activity-write";
 import { confirmDescriptionVisible } from "./description-mention-revision";
 import { prisma, TransactionClient } from "@/lib/prisma";
 import { formatTaskBlock, taskBlockActors, taskBlockSelect, type TaskBlockFields } from "./task-block-fields";
@@ -18,6 +19,7 @@ import { fixIdeaFeatureBranches, inputUuidsOf, lockIdeasToFix } from "@/services
 import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { assertText } from "./text-field-guard";
 import { hasPermission, isAgent } from "@/lib/auth";
+import { heldTaskUuids } from "./human-gates.service";
 import { assertNoOpenRound } from "@/services/question-round-gate";
 import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInstanceOwner, tryLockLiveAgent, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
@@ -27,12 +29,13 @@ import { findWaitingSet, findWaitingTasks, type WaitingSet } from "@/services/ta
 import { startSetRefresh } from "@/services/task-set-notice.service";
 import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
-import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
+import { EditConflictError, TaskStatusChangedError, assertLoaded } from "@/services/edit-conflict-error";
 import { canActorAccessProject, computeProjectAccess, requireProjectAccess, type ProjectAccessClient } from "@/services/project-access.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import { visibleLinkProjects, withoutProject } from "@/services/task-link-access.service";
+import { prepareWaitingTaskRefresh } from "@/services/waiting-task-refresh.service";
 import { assigneeForViewer, assigneeWithInstance, loadAssigneeInstances } from "@/services/assignee-access.service";
 import { HIDDEN_TASK_LINK, isHiddenTaskLink, TASK_IDEA_LINK_CROSS_PROJECT_MESSAGE, type HiddenTaskLink } from "@/lib/task-links";
 import type { AuthContext } from "@/types/auth";
@@ -143,8 +146,6 @@ export interface TaskEdit {
   criteria?: AcceptanceCriteriaItemInput[];
   loaded?: LoadedTask;
   moveToTodo?: boolean;
-  /** MCP verification records an activity even when it has no warning. */
-  recordVerification?: boolean;
   releaseAssignee?: Omit<AssigneeColumns, "companyUuid">;
   /** The version of the submitted task viewed in Pending. */
   pendingSendBackVersion?: string;
@@ -1102,7 +1103,7 @@ async function preserveIdeaExecution(
   const value = task.proposalUuid
     ? { taskUuid: task.uuid, proposalUuid: task.proposalUuid }
     : { taskUuid: task.uuid, ideaUuid: task.ideaUuid };
-  await tx.activity.createMany({ data: ideas.map((idea) => ({
+  await insertActivities(tx, { data: ideas.map((idea) => ({
     companyUuid: task.companyUuid, projectUuid: task.projectUuid,
     targetType: "idea", targetUuid: idea.uuid, action: "execution_started",
     actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
@@ -1125,7 +1126,7 @@ export async function recordTaskExecution(
   if (!EXECUTED_TASK_STATUSES.includes(to) && !EXECUTED_TASK_STATUSES.includes(task.status)) return () => {};
   const isHumanReviewReturn = actorContext?.actorType === "user" && task.status === "to_verify" &&
     (to === "in_progress" || to === "open");
-  await tx.activity.create({ data: {
+  await insertActivity(tx, { data: {
     companyUuid: task.companyUuid, projectUuid: task.projectUuid,
     targetType: "task", targetUuid: task.uuid, action: "execution_started",
     actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
@@ -1225,7 +1226,7 @@ async function applyTaskUpdate(
   actorContext: TaskActorContext | undefined,
   readStatus: string | undefined,
   force: boolean,
-  { criteria, loaded, moveToTodo, recordVerification, releaseAssignee, pendingSendBackVersion }: TaskEdit = {},
+  { criteria, loaded, moveToTodo, releaseAssignee, pendingSendBackVersion }: TaskEdit = {},
 ): Promise<TaskResponse> {
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
@@ -1243,7 +1244,8 @@ async function applyTaskUpdate(
   const links = data.ideaUuid !== undefined;
   // Lock before Prisma timestamps the update and read the description this save actually replaces.
   const tracksMentions = Boolean(actorContext && data.description);
-  const locks = Boolean(data.status || criteria || loaded || links || tracksMentions);
+  // A new title is compared with the stored one.
+  const locks = Boolean(data.status || criteria || loaded || links || tracksMentions || data.title !== undefined);
   let oldDescription: string | null = null;
 
   const returnsToWork = (from: string) => moveToTodo ||
@@ -1254,6 +1256,7 @@ async function applyTaskUpdate(
   let publishRelease: (() => void) | undefined;
   let statusBefore: string | undefined;
   let publishVerification: (() => void) | undefined;
+  let refreshWaitingTasks: (() => void) | undefined;
   let reviewWarning: ReviewWarning | undefined;
   const publishFixedIdeas: (() => void)[] = [];
   const task = await prisma.$transaction(async (tx) => {
@@ -1310,7 +1313,8 @@ async function applyTaskUpdate(
       const moved = (data.status || criteria) && readStatus && current?.status !== readStatus;
       // Deleting the idea unlinks the task without the project lock.
       const relinked = storedLink && (current?.ideaUuid ?? null) !== (storedLink.ideaUuid ?? null);
-      if (current && (current.projectUuid !== anchor.projectUuid || moved || relinked)) {
+      if (current && moved) throw new TaskStatusChangedError();
+      if (current && (current.projectUuid !== anchor.projectUuid || relinked)) {
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
       }
     }
@@ -1416,12 +1420,15 @@ async function applyTaskUpdate(
         reviewWarning = await getReviewWarningInTx(tx, target, {
           projectUuid, taskIdeaUuid: current.proposalUuid ? undefined : data.ideaUuid,
         });
-        if (reviewWarning || recordVerification) {
-          ({ publish: publishVerification } = await activityService.createActivityInTx(tx, {
-            ...target, projectUuid, actorType: "agent", actorUuid: verificationAuth.actorUuid, action: "verified",
-            value: reviewWarning ? { reviewWarning: reviewWarning.code } : undefined,
-          }));
-        }
+        const ownerUuid = isAgent(verificationAuth) ? verificationAuth.ownerUuid : undefined;
+        ({ publish: publishVerification } = await activityService.createActivityInTx(tx, {
+          ...target, projectUuid, actorType: "agent", actorUuid: verificationAuth.actorUuid, action: "verified",
+          value: {
+            ...(reviewWarning && { reviewWarning: reviewWarning.code }),
+            // The owner at this moment. A later change of owner doesn't change who the agent acted for.
+            ...(ownerUuid && { onBehalfOf: { uuid: ownerUuid } }),
+          },
+        }));
       }
     }
     if (data.ideaUuid && current && await hasTaskStarted(tx, current)) {
@@ -1460,7 +1467,7 @@ async function applyTaskUpdate(
         preserveRequiredCriteria(previousCriteria, newCriteria);
       }
       await replaceCriteria(tx, uuid, newCriteria);
-      await tx.activity.create({ data: {
+      await insertActivity(tx, { data: {
         companyUuid: current.companyUuid,
         projectUuid: current.projectUuid,
         targetType: "task",
@@ -1486,7 +1493,7 @@ async function applyTaskUpdate(
     const endAssignmentDelivery = moveToTodo && status === "assigned";
     // A project move can put concurrent status changes under a different project lock.
     try {
-      return await tx.task.update({
+      const updated = await tx.task.update({
         where: { uuid, ...previous },
         data: previous && status !== undefined
           ? {
@@ -1497,6 +1504,13 @@ async function applyTaskUpdate(
           : { ...data, ...descriptionRevision },
         include,
       });
+      // The blocker lines of other tasks show this task's title while it is unfinished.
+      const finished = FINISHED_TASK_STATUSES.includes(updated.status);
+      const finishedChanged = current && FINISHED_TASK_STATUSES.includes(current.status) !== finished;
+      if (finishedChanged || (!finished && data.title !== undefined && data.title !== current?.title)) {
+        refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, updated.companyUuid, [uuid]);
+      }
+      return updated;
     } catch (error) {
       if (previous && isPrismaNotFound(error)) {
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
@@ -1508,6 +1522,7 @@ async function applyTaskUpdate(
   const visibility = actorContext?.actorType === "agent" && tracksMentions && data.description !== oldDescription
     ? confirmDescriptionVisible(prisma) : null;
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.project.uuid, entityType: "task", entityUuid: task.uuid, action: "updated" });
+  refreshWaitingTasks?.();
   publishForcedStart?.();
   publishRelease?.();
   for (const publish of publishFixedIdeas) publish();
@@ -1733,6 +1748,7 @@ export async function releaseTask(
 // Delete Task
 export async function deleteTask(uuid: string) {
   let publishFixedIdeas = () => {};
+  let refreshWaitingTasks = () => {};
   const task = await prisma.$transaction(async (tx) => {
     const anchor = await tx.task.findUnique({ where: { uuid }, select: { companyUuid: true, projectUuid: true } });
     if (anchor) {
@@ -1744,10 +1760,12 @@ export async function deleteTask(uuid: string) {
       }
       // A branch record that links this task commits first, so the delete also removes its link.
       await tx.$queryRaw`SELECT "uuid" FROM "Task" WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
+      refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, anchor.companyUuid, [uuid]);
     }
     return tx.task.delete({ where: { uuid } });
   });
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: task.uuid, action: "deleted" });
+  refreshWaitingTasks();
   publishFixedIdeas();
   // The later sets no longer wait for a deleted task.
   if (task.taskSetUuid && task.proposalUuid) startSetRefresh(task.proposalUuid);
@@ -2372,7 +2390,8 @@ export async function getTaskDependencies(
   return (await linkFormatter(viewer, [task]))(task);
 }
 
-// Get unblocked tasks (all dependencies are resolved, and their set doesn't wait)
+// Get tasks ready to start: all dependencies are resolved and their set doesn't wait. Open human holds are excluded
+// before pagination.
 export async function getUnblockedTasks({
   companyUuid,
   projectUuid,
@@ -2388,7 +2407,9 @@ export async function getUnblockedTasks({
   skip?: number;
   take?: number;
 }): Promise<{ tasks: TaskResponse[]; total: number }> {
+  const held = await heldTaskUuids(companyUuid, undefined, { projectUuid });
   const unblocked = {
+    ...(held.size > 0 && { uuid: { notIn: [...held] } }),
     projectUuid,
     companyUuid,
     status: { in: ["open", "assigned"] },
@@ -2415,7 +2436,8 @@ export async function getUnblockedTasks({
     : new Set<string>();
   const total = counts.reduce((sum, { _count }) => sum + _count, 0) - waiting.size;
   const rawTasks = await prisma.task.findMany({
-    where: waiting.size ? { ...unblocked, uuid: { notIn: [...waiting] } } : unblocked,
+    // One list for both: a second `uuid` key would replace the held tasks.
+    where: waiting.size ? { ...unblocked, uuid: { notIn: [...held, ...waiting] } } : unblocked,
     skip,
     take,
     orderBy: [{ priority: "desc" }, { createdAt: "desc" }],

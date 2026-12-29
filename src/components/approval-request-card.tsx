@@ -5,7 +5,7 @@
 // confirmation next to its list, not inside the card, so a reload that moves or drops the
 // request leaves the confirmation open.
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { CheckCircle2, ExternalLink, Info, Link2, Undo2 } from "lucide-react";
@@ -13,12 +13,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { NoteDialogContent } from "@/components/ui/note-dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ChorusLink, useChorusHref } from "@/components/chorus-link";
@@ -257,6 +256,7 @@ export function ApprovalAnswerDialog({
 }: ApprovalAnswerDialogProps) {
   const t = useTranslations("approvalRequests");
   const noteId = useId();
+  const confirmRef = useRef<HTMLButtonElement>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState<ApprovalRequestActionErrorCode | null>(null);
   // The request closed before this answer: how, when that could be read, else "unknown".
@@ -295,9 +295,33 @@ export function ApprovalAnswerDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+      <NoteDialogContent
+        className="sm:max-w-lg"
         data-testid="approval-answer-dialog"
+        confirmRef={confirmRef}
+        footer={
+          <>
+            {closed || terminal ? (
+              <Button ref={confirmRef} onClick={close} data-testid="approval-dialog-close">
+                {t("dialog.close")}
+              </Button>
+            ) : (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={close}
+                  disabled={isPending}
+                  className="border-border text-muted-foreground"
+                >
+                  {t("dialog.cancel")}
+                </Button>
+                <Button ref={confirmRef} onClick={send} disabled={isPending} data-testid="approval-dialog-confirm">
+                  {isPending ? t("dialog.sending") : t("dialog.confirm")}
+                </Button>
+              </>
+            )}
+          </>
+        }
       >
         <DialogHeader>
           <DialogTitle>{closed ? t("alreadyClosed.title") : t("dialog.title")}</DialogTitle>
@@ -368,29 +392,7 @@ export function ApprovalAnswerDialog({
             )}
           </>
         )}
-
-        <DialogFooter className="gap-2">
-          {closed || terminal ? (
-            <Button onClick={close} data-testid="approval-dialog-close">
-              {t("dialog.close")}
-            </Button>
-          ) : (
-            <>
-              <Button
-                variant="outline"
-                onClick={close}
-                disabled={isPending}
-                className="border-border text-muted-foreground"
-              >
-                {t("dialog.cancel")}
-              </Button>
-              <Button onClick={send} disabled={isPending} data-testid="approval-dialog-confirm">
-                {isPending ? t("dialog.sending") : t("dialog.confirm")}
-              </Button>
-            </>
-          )}
-        </DialogFooter>
-      </DialogContent>
+      </NoteDialogContent>
     </Dialog>
   );
 }

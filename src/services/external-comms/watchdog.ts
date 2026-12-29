@@ -1,11 +1,18 @@
 import logger from "@/lib/logger";
 import type { ProviderLifecycle } from "./provider";
-import { DEFAULT_WATCHDOG, type WatchdogThresholds } from "./settings";
+import { DEFAULT_WATCHDOG, OUTAGE_NOTICE_MS, type WatchdogThresholds } from "./settings";
 
 const log = logger.child({ module: "external-comms.watchdog" });
 
 export type InboundState = "starting" | "healthy" | "unhealthy";
 export type HealthNotice = "unhealthy" | "recovered" | "rebuild_failed";
+
+/** The time without a working connection. Short reconnects in between do not end it. */
+export interface Outage {
+  readonly since: Date;
+  /** The admins were told about it. */
+  readonly reported: boolean;
+}
 
 interface SocketConnection {
   readonly id?: string;
@@ -25,7 +32,9 @@ export class SocketWatchdog {
   private operation?: Promise<void>;
   private replace = false;
   private stopped = false;
-  private status: InboundState;
+  private outage?: Outage;
+  private droppedAt?: number;
+  private rebuildFailed = false;
   private lastRebuildAt?: Date;
   private attempted = false;
 
@@ -33,29 +42,34 @@ export class SocketWatchdog {
     private readonly connection: SocketConnection,
     private readonly setConnected: (connected: boolean) => void,
     private readonly notify: (notice: HealthNotice) => void,
-    initialHealth: "starting" | "unhealthy" = "starting",
+    /** An outage that started under the previous owner of the connection. */
+    outage?: Outage,
     // Read on every use, so a hot-reloaded threshold applies from the next event or tick.
     private readonly thresholds: () => WatchdogThresholds = () => DEFAULT_WATCHDOG,
   ) {
-    this.status = initialHealth;
+    this.outage = outage;
+    this.droppedAt = outage && +outage.since;
   }
 
   snapshot(now = Date.now()) {
     this.errors = this.errors.filter(({ at }) => now - at < this.thresholds().errorWindowMs);
+    const state: InboundState = this.outage ? "unhealthy" : this.connectedAt === undefined ? "starting" : "healthy";
     return {
-      state: this.status,
+      state,
       connected: this.connectedAt !== undefined,
       errorCount: this.errors.length,
       lastRebuildAt: this.lastRebuildAt,
+      outage: this.outage,
     };
   }
 
   tick(now = Date.now()): Promise<void> | undefined {
     if (this.stopped) return;
-    if (this.connectedAt !== undefined && now - this.connectedAt >= this.thresholds().shortSessionMs && !this.replace) {
-      this.shortSessions = 0;
-      if (this.status === "unhealthy") this.notify("recovered");
-      this.status = "healthy";
+    this.settle(now);
+    if (this.outage && !this.outage.reported && this.connectedAt === undefined && now - +this.outage.since >= OUTAGE_NOTICE_MS) {
+      this.outage = { ...this.outage, reported: true };
+      this.notify("unhealthy");
+      if (this.rebuildFailed) this.notify("rebuild_failed");
     }
     if (this.operation) return this.operation;
     if ((!this.replace && this.connectedAt !== undefined) || now < this.retryAt) return;
@@ -77,7 +91,10 @@ export class SocketWatchdog {
       this.connectedAt = Date.now();
       this.failures = 0;
       this.failedRebuilds = 0;
-      if (this.status === "starting") this.status = "healthy";
+      if (this.droppedAt !== undefined) {
+        log.info({ provider: this.connection.id, downMs: this.connectedAt - this.droppedAt }, "Connection is back");
+        this.droppedAt = undefined;
+      }
       this.setConnected(true);
     },
     disconnected: () => {
@@ -107,12 +124,28 @@ export class SocketWatchdog {
     },
   };
 
+  /** A connection that has lasted long enough ends the outage. */
+  private settle(now: number): void {
+    if (this.connectedAt === undefined || now - this.connectedAt < this.thresholds().shortSessionMs) return;
+    this.shortSessions = 0;
+    if (!this.outage) return;
+    const { since, reported } = this.outage;
+    log.info({ provider: this.connection.id, outageMs: this.connectedAt - +since, reported }, "Connection recovered");
+    if (reported) this.notify("recovered");
+    this.outage = undefined;
+    this.rebuildFailed = false;
+  }
+
   private markUnhealthy(): void {
+    const now = Date.now();
+    // It may have lasted long enough since the last tick.
+    this.settle(now);
     this.connectedAt = undefined;
     this.setConnected(false);
-    if (this.status !== "unhealthy") {
-      this.status = "unhealthy";
-      this.notify("unhealthy");
+    this.outage ??= { since: new Date(now), reported: false };
+    if (this.droppedAt === undefined) {
+      this.droppedAt = now;
+      log.warn({ provider: this.connection.id }, "Connection is down");
     }
   }
 
@@ -131,7 +164,10 @@ export class SocketWatchdog {
       if (this.stopped) return;
       this.markUnhealthy();
       this.failures++;
-      if (rebuilding && ++this.failedRebuilds === 3) this.notify("rebuild_failed");
+      if (rebuilding && ++this.failedRebuilds === 3) {
+        if (this.outage?.reported) this.notify("rebuild_failed");
+        else this.rebuildFailed = true;
+      }
       const { retryMinMs, retryMaxMs } = this.thresholds();
       this.retryAt = Date.now() + Math.min(retryMaxMs, retryMinMs * 2 ** (this.failures - 1));
       log.warn({ provider: this.connection.id, failures: this.failures }, "Connection failed and will retry");

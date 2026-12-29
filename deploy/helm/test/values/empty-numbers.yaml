@@ -1,0 +1,13 @@
+# Both ways to write "the cluster assigns the number".
+nonRoot:
+  user: ""
+  group:
+postgresql:
+  nonRoot:
+    user:
+    group: ""
+redis:
+  enabled: true
+  nonRoot:
+    user: ""
+    group:

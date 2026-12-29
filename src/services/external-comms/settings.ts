@@ -22,6 +22,9 @@ export const DEFAULT_WATCHDOG: WatchdogThresholds = {
   shortSessionLimit: 3,
 };
 
+/** An outage is reported to the admins only after this long. Many services close a connection every few hours as a matter of routine. */
+export const OUTAGE_NOTICE_MS = 5 * 60_000;
+
 export const DAY_MS = 24 * 60 * 60 * 1_000;
 export const DEFAULT_SUBSCRIPTION_WINDOW_MS = 14 * DAY_MS;
 

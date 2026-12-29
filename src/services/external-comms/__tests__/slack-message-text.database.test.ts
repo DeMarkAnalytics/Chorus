@@ -25,6 +25,7 @@ const NAME_UNLINKED = `Bob **B** \`x\` &lt;y&gt; &amp; z.${ZWSP}test`;
 const TITLE_UNLINKED = "[Bug] Fix `login` for **all** &lt;b&gt; &amp; "
   + `[docs](https:${ZWSP}//a.${ZWSP}test/x_y) at https:${ZWSP}//b.${ZWSP}test/c?d=1&amp;e=2`;
 const ORIGIN = "https://chorus.example.test";
+const DEPLOY_NOTE = "Note: to approve a deploy, answer in Chorus. A Slack reply doesn't count.";
 
 // What Slack's Web API receives, whichever part of Chorus builds it.
 describe.skipIf(!databaseUrl)("exact Slack messages", () => {
@@ -133,7 +134,7 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
     const { ts } = await db.externalPost.findFirstOrThrow({ where: { companyUuid } });
     const second = await mention("**Again**");
     const metadata = (relayUuid: string) => ({
-      event_type: "chorus_post", event_payload: { agentUuid, entityType: "task", entityUuid: taskUuid, relayUuid },
+      event_type: "chorus_post", event_payload: { agentUuid, entityType: "task", entityUuid: taskUuid, relayUuid, textLength: expect.any(String) },
     });
     expect(posts).toEqual([
       {
@@ -155,12 +156,35 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
     expect(posts[0]).not.toHaveProperty("icon_url");
   });
 
-  it("a mention on a deployment", async () => {
+  it("a mention on a deployment, and the next one in its thread", async () => {
     await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true } });
     await mention("Go?");
+    await mention("Again");
     expect(posts.map(post => post.text)).toEqual([
       `*${NAME_SHOWN}* on task <${taskUrl()}|${TITLE_SHOWN}>:\n\n@Admin Go?\n\n`
-        + `Not a deploy approval. Use the designated deployment approval process.\n\n_Reply in this thread to answer ${NAME_SHOWN}._`,
+        + `${DEPLOY_NOTE}\n\n_Reply in this thread to answer ${NAME_SHOWN}._`,
+      "@Admin Again",
+    ]);
+  });
+
+  it("the first and the second answer in a conversation about a deployment that the admin started", async () => {
+    await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true } });
+    const thread = await reply("Ready?");
+    await mention("Yes");
+    await mention("Again");
+    expect(posts.map(post => [post.thread_ts, post.text])).toEqual([
+      [thread, `@Admin Yes\n\n${DEPLOY_NOTE}`], [thread, "@Admin Again"],
+    ]);
+  });
+
+  it.each(["done", "closed"])("a mention on a deployment that is %s", async status => {
+    await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true, status } });
+    await mention("Live");
+    const thread = await reply("Thanks");
+    await mention("Again");
+    expect(posts.map(post => [post.thread_ts, post.text])).toEqual([
+      [undefined, `*${NAME_SHOWN}* on task <${taskUrl()}|${TITLE_SHOWN}>:\n\n@Admin Live\n\n_Reply in this thread to answer ${NAME_SHOWN}._`],
+      [thread, "@Admin Again"],
     ]);
   });
 
@@ -168,7 +192,7 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
     await raise(TITLE);
     const relayUuid = await sendNotice();
     expect(posts).toEqual([{
-      channel, ...identity(), metadata: { event_type: "chorus_notice", event_payload: { relayUuid } },
+      channel, ...identity(), metadata: { event_type: "chorus_notice", event_payload: { relayUuid, textLength: expect.any(String) } },
       text: `*${NAME_UNLINKED}* needs a decision on task <${taskUrl()}|${TITLE_SHOWN}>:\n\n> ${TITLE_UNLINKED}\n\n`
         + `<${ORIGIN}/pending|Answer on the Pending page>`,
     }]);
@@ -183,7 +207,7 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
     await enqueuePendingSummaries(new Date());
     const relayUuid = await sendNotice();
     expect(posts).toEqual([{
-      channel, metadata: { event_type: "chorus_notice", event_payload: { relayUuid } },
+      channel, metadata: { event_type: "chorus_notice", event_payload: { relayUuid, textLength: expect.any(String) } },
       text: "*2 approval requests are waiting for your answer*\n"
         + `• ${TITLE_UNLINKED} (${NAME_UNLINKED}, 3 days ago)\n• Merge? (${NAME_UNLINKED}, 2 days ago)\n\n`
         + `<${ORIGIN}/pending|Open the Pending page>`,
@@ -211,21 +235,19 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
     ]);
   });
 
-  it("feedback on a delivered reply under a notice, and on a deployment", async () => {
+  it("feedback on a delivered reply under a notice, and none for a deployment", async () => {
     await raise("Go?");
     await sendNotice();
     const { ts: notice } = await db.externalUserNotice.findFirstOrThrow({ where: { companyUuid } });
     await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true } });
     posts = [];
     await reply("Yes", notice!);
-    const ts = await reply("Deploy it");
-    const deploy = "Not a deploy approval. Use the designated deployment approval process.";
+    await reply("Deploy it");
     expect(posts).toEqual([
       {
         channel, thread_ts: notice,
-        text: `A reply here doesn't answer a request. <${ORIGIN}/pending|Answer on the Pending page> in Chorus.\n${deploy}`,
+        text: `A reply here doesn't answer a request. <${ORIGIN}/pending|Answer on the Pending page> in Chorus.`,
       },
-      { channel, thread_ts: ts, text: deploy },
     ]);
     const contents = (await db.comment.findMany({ where: { companyUuid, targetUuid: taskUuid } })).map(row => row.content).join("\n");
     expect(contents).toContain("Reply to the Slack message for approval request ");

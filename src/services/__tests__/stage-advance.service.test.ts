@@ -63,7 +63,7 @@ function makeDefinition(
   overrides: Partial<StageAdvanceDefinition> = {}
 ): StageAdvanceDefinition {
   return {
-    action: "test_stage_advance",
+    action: "yolo_requested",
     precondition: vi.fn().mockResolvedValue({ payload: 1 }),
     offlinePolicy: "queue",
     ...overrides,
@@ -172,7 +172,7 @@ describe("executeStageAdvance — precondition", () => {
 
     expect(mockCreateActivity).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: "test_stage_advance",
+        action: "yolo_requested",
         targetType: "idea",
         targetUuid: IDEA_UUID,
         projectUuid: PROJECT_UUID,

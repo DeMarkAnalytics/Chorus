@@ -147,7 +147,7 @@ describe("TaskDetailPanel — start with unresolved dependencies", () => {
     mocks.force.mockResolvedValue({ success: true });
     await startWork();
     await userEvent.click(await screen.findByRole("button", { name: en.tasks.manualStartAnyway }));
-    expect(mocks.force).toHaveBeenCalledExactlyOnceWith("task-1", "in_progress");
+    expect(mocks.force).toHaveBeenCalledExactlyOnceWith("task-1", "in_progress", "assigned");
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
@@ -161,6 +161,26 @@ describe("TaskDetailPanel — start with unresolved dependencies", () => {
     await userEvent.click(await screen.findByRole("button", { name: en.tasks.manualStartAnyway }));
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(en.common.genericError));
     expect(screen.getByRole("dialog", { name: en.tasks.manualStartBlocked })).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("does not close the panel after a stale Start Work click and refreshes the task", async () => {
+    mocks.updateStatus.mockResolvedValue({ success: false, reason: "statusChanged" });
+    await startWork();
+    expect(mocks.updateStatus).toHaveBeenCalledExactlyOnceWith("task-1", "in_progress", "assigned");
+    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(en.tasks.statusChanged);
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("dismisses the force dialog and refreshes when the blocked task has moved", async () => {
+    mocks.force.mockResolvedValue({ success: false, reason: "statusChanged" });
+    await startWork();
+    await userEvent.click(await screen.findByRole("button", { name: en.tasks.manualStartAnyway }));
+    expect(mocks.force).toHaveBeenCalledExactlyOnceWith("task-1", "in_progress", "assigned");
+    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(en.tasks.statusChanged);
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog", { name: en.tasks.manualStartBlocked })).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
   });
 

@@ -389,7 +389,7 @@ export const COLLECTION_TOOL_INVENTORY = {
     mode: "aggregate",
     collectionKey: "nextUp",
     maximumRows: 100,
-    reason: "The queue service returns at most 100 entries in each of its three groups.",
+    reason: "The queue service returns at most 100 entries in each task group and in waiting.",
     detailSource: "aggregate",
   },
   chorus_external_read_channel: {

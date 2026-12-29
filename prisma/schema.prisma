@@ -1264,6 +1264,8 @@ model Notification {
   // The approval request this notification is about. On approval_requested its state drives
   // stillPending; on the mentioned wake that carries the answer it marks the wake as an answer.
   approvalRequestUuid String?
+  // Structured review requests stay read-only even when no daemon turn was queued.
+  isReviewRequest Boolean?
   wakeTurn DaemonSessionTurn?
   actorType       String // user | agent
   actorUuid       String
@@ -1487,6 +1489,10 @@ model ExternalConnectionLock {
   socketErrorCount Int       @default(0)
   lastRebuildAt    DateTime?
   pendingHealthNotices String[] @default([])
+  /// When the current outage started. Null while the connection works.
+  unhealthySince    DateTime?
+  /// The admins were told about the current outage, so they are also told when it ends.
+  unhealthyReported Boolean   @default(false)
   outboundOk       Boolean?
   lastOutboundAt   DateTime?
 }
@@ -1526,9 +1532,11 @@ model ExternalConversation {
   lastProcessedAt     DateTime?
   backfilledThroughTs String?
   replayAfterTs       String?
+  partOf              String? // The first part of our message, when the platform split it and `thread` is a later part
 
   @@id([provider, channel, thread])
   @@index([provider, subscribedAt, lastActivityAt])
+  @@index([provider, channel, partOf])
 }
 
 model ExternalPost {

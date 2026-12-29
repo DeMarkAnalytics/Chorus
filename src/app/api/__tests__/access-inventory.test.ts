@@ -140,6 +140,7 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/project-visits/visit/route.ts": "multi-project — service-layer filtering (listings task)",
   "src/app/api/projects/agent-cwd-options/route.ts": "user's own agent cwd options (no project data)",
   "src/app/api/projects/route.ts": "project list (listings task) + create (creator auto-admin, access core)",
+  "src/app/api/review-status/route.ts": "getReviewStatusForDialog authorizes the stored target's project in the same snapshot as the status read",
   "src/app/api/search/route.ts": "multi-project — service-layer filtering (listings task)",
   "src/app/api/session/route.ts": "auth session",
   "src/app/api/sessions/[uuid]/route.ts": "agent session (owner or workspace admin)",
@@ -213,8 +214,6 @@ const ACTION_ACCESS = /\b(denyUnlessProjectAccess|denyUnlessEntityAccess|denyUnl
 
 // Exported server actions that intentionally carry no per-project check.
 const NON_PROJECT_ACTIONS: Record<string, string> = {
-  "src/app/(dashboard)/projects/review-status-actions.ts#getReviewStatusAction":
-    "getReviewStatusForDialog authorizes the stored target's project in the same snapshot as the status read",
   "src/actions/project.ts#createProject": "creates a new project; creator becomes admin (access core)",
   "src/app/(dashboard)/projects/[uuid]/dashboard/panels/actions.ts#getProjectsAndGroupsAction":
     "company-wide move-target picker; listProjects/listProjectGroups filter by accessibleProjectWhere(auth)",

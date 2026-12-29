@@ -12,7 +12,7 @@ import type { z } from "zod";
 import { assignedPermissions, computeAgentPermissions } from "@/lib/authz/permissions";
 import { ALL_PERMISSIONS } from "@/lib/authz/types";
 import type { AgentAuthContext, UserAuthContext } from "@/types/auth";
-import { PrismaClient } from "../../../generated/prisma/client";
+import { PrismaClient, type Prisma } from "../../../generated/prisma/client";
 import type { DesignTarget } from "../link.service";
 
 export async function migrationSql(): Promise<{ name: string; sql: string }[]> {
@@ -21,7 +21,7 @@ export async function migrationSql(): Promise<{ name: string; sql: string }[]> {
 }
 
 /** The real Prisma engine on an in-memory PostgreSQL with every migration applied. `onQuery` runs for each query. */
-export async function startDatabase(onQuery?: () => void) {
+export async function startDatabase(onQuery?: (event: Prisma.QueryEvent) => void) {
   const database = new PGlite();
   for (const { sql } of await migrationSql()) await database.exec(sql);
   const directory = await mkdtemp(join(tmpdir(), "chorus-design-db-"));
@@ -41,12 +41,8 @@ export async function startDatabase(onQuery?: () => void) {
   return { db, stop };
 }
 
-/**
- * A new database on a real PostgreSQL server with every migration applied, dropped again by `stop`. Its pool
- * has several connections, so two calls can wait on each other's locks. `applicationName` is what
- * `countLockWaits` looks for.
- */
-export async function startPostgresDatabase(databaseUrl: string, prefix: string, applicationName: string) {
+/** An isolated PostgreSQL database with room for concurrent locks. countLockWaits uses applicationName. */
+export async function startPostgresDatabase(databaseUrl: string, prefix: string, applicationName: string, onQuery?: () => void) {
   const name = `${prefix}_${randomUUID().replaceAll("-", "")}`;
   const admin = new pg.Client({ connectionString: databaseUrl });
   await admin.connect();
@@ -56,7 +52,9 @@ export async function startPostgresDatabase(databaseUrl: string, prefix: string,
   const pool = new pg.Pool({ connectionString: url.href, max: 6, application_name: applicationName });
   // DROP ... WITH (FORCE) can still find a connection that is closing.
   pool.on("error", () => {});
-  const db = new PrismaClient({ adapter: new PrismaPg(pool) });
+  const client = new PrismaClient({ adapter: new PrismaPg(pool), log: onQuery ? [{ emit: "event", level: "query" }] : [] });
+  if (onQuery) client.$on("query", onQuery);
+  const db: PrismaClient = client;
   const stop = async () => {
     await db.$disconnect();
     await pool.end();

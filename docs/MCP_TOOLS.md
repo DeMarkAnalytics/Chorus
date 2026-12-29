@@ -247,7 +247,7 @@ The Agent-level **AgentSession** model (used for swarm-mode observability via `c
 
 Chorus ships **seven first-class agent-runtime plugin surfaces** that all speak to this same `/api/mcp` endpoint, plus a runtime-agnostic standalone skill for any other MCP-capable client:
 
-All surfaces are configured with the one-command CLI — install it globally, then run `chorus agents add`: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.8/chorus-aidlc-chorus-0.25.0-demark.8.tgz` then `chorus agents add` (see each CONNECT guide). The legacy per-agent `curl … | bash` installers (`public/install-{codex,opencode,kiro}.sh`, `public/dsh-credentials.sh`) are retired to deprecation stubs that point to `chorus agents add`.
+All surfaces are configured with the one-command CLI — install it globally, then run `chorus agents add`: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.9/chorus-aidlc-chorus-0.25.0-demark.9.tgz` then `chorus agents add` (see each CONNECT guide). The legacy per-agent `curl … | bash` installers (`public/install-{codex,opencode,kiro}.sh`, `public/dsh-credentials.sh`) are retired to deprecation stubs that point to `chorus agents add`.
 
 1. **Claude Code** — `public/chorus-plugin/` (marketplace-installed). See [CONNECT_CLAUDE_CODE.md](./CONNECT_CLAUDE_CODE.md).
 2. **Codex** — `plugins/chorus/`, configured via `chorus agents add`. See [CONNECT_CODEX.md](./CONNECT_CODEX.md).
@@ -279,11 +279,16 @@ At session start, a collector may call this public tool separately from check-in
 It replaces only the authenticated agent’s previous snapshot and returns `{reportedAt}`.
 Send `{claude_code_version, items: [{type, name, source}]}`. An empty array clears the inventory.
 The normalized JSON request arguments must fit in 1 MiB including unknown fields. Use plain setting keys and omit URLs and assignments. The version is limited to 64 characters. Send at most 1,000 items, with names and sources up to 256 characters each.
+`claude_code_version` is the Claude Code version. Codex sends `codex-<version>` there, for example `codex-0.172.0`.
 
 Use `skill`, `workflow`, `plugin`, `mcp_server`, `subagent`, `hook`, `setting` or `tool` as the type.
-Use `builtin` for Claude Code itself and a plugin or file identifier otherwise.
+Use `builtin` as the source for items that ship with the agent itself, and a plugin or file identifier otherwise.
 Never include secrets, settings values or file contents. Dashboard reads hide known built-ins
 for the reported version and deduplicate identical triples. Unknown versions keep all distinct items.
+
+The Chorus daemon sends this report for Claude Code and Codex. For Codex it sends skills, plugins, hooks and
+MCP servers that are turned on, without hooks that wait for a person's trust. Codex older than 0.159 can't list
+its MCP servers without starting a second copy of each, so the daemon leaves them out for those versions.
 
 ### chorus_checkin
 
@@ -675,9 +680,9 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
 
 ### chorus_get_my_queue
 
-**Description**: Get an agent's work queue: what it works on now, what it has in progress, and what comes next. Read-only. `GET /api/agents/[uuid]/queue` returns the same groups in the same order.
+**Description**: Read an agent's current work, tasks in progress, pickup order, and human waits. `GET /api/agents/[uuid]/queue` returns the same groups in the same order.
 
-**Access**: Every agent can read its own queue. Only agents with the PM or admin preset can name another agent, and then any agent in the company, whoever owns it. For all others another agent's UUID returns `Forbidden`, also with custom permissions. An unknown agent, or one in another company, returns `Agent not found`.
+**Access**: Every agent can read its own queue. Only agents with the PM or admin preset can name another agent, and then any agent in the company, whoever owns it. For all others another agent's UUID returns `Forbidden`, also with custom permissions. An unknown agent, one in another company, or a built-in agent returns `Agent not found`.
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -708,17 +713,23 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
       "ready": true
     }
   ],
-  "totals": { "now": 0, "inProgress": 0, "nextUp": 1 },
+  "waiting": [],
+  "waitingLeftOut": 0,
+  "totals": { "now": 0, "inProgress": 0, "nextUp": 1, "waiting": 0 },
   "leftOut": 0
 }
 ```
 
-- **Groups**: a task is in one group at most. `now` has the tasks the agent has checked in to or has a running run for, with `sources` (`checkin`, `run`, `idea_run`) and `assignedToAgent`. `inProgress` has its other in-progress tasks, with the other agents working on them in `workedOnBy`. `nextUp` has its `open` and `assigned` tasks, with `ready`: `false` while a task it depends on is not finished; `blockers` then names those tasks.
+- **Groups**: a task is in one group at most. `now` has the tasks the agent has checked in to or has a running run for, with `sources` (`checkin`, `run`, `idea_run`) and `assignedToAgent`. `inProgress` has its other in-progress tasks, with the other agents working on them in `workedOnBy`. `nextUp` has its `open` and `assigned` tasks, with `ready` (see **`ready`** below).
 - **Order**: tasks with a queued run first (`queued`), then priority, then the task assigned first. This is the intended order. An agent may still be woken for tasks in a different one.
 - **Hidden values**: `title`, `projectName`, `ideaUuid` and `ideaTitle` are `null` for a task in a project the calling agent can't see; the task keeps its place and its other fields. The idea is also `null` when the task has none or only the idea's project is hidden. `pinnedTo` (`{ host, cwd }`) is the task's own pin, not one from its idea or project. It is `null` when the task has none or the caller may not see the agent's connections.
 - **Project filtering**: with `X-Chorus-Project` or `X-Chorus-Project-Group`, tasks outside those projects are left out and counted in `leftOut`.
-- **Size**: task titles, idea titles and project names are shortened to 256 characters. Each group has at most 100 entries. A result over 65,536 bytes is cut from the end, first `nextUp`, then `inProgress`, then `now`. `totals` always has the full counts.
-- **Blockers**: `blockers` says what a `nextUp` task waits for. It is always empty in `now` and `inProgress`. There is one kind so far, `dependency`: an unfinished task (not `done` or `closed`) that the task depends on directly. A task has one entry for each such task, in the order the dependencies were added, and `ready` is `false` exactly when it has an entry of this kind.
+- **Standalone waits** appear in `waiting`, oldest first. A wait attached to an in-scope queue task stays with that task through response size cuts. Standalone waits outside the connection's default projects are counted in `waitingLeftOut`, including waits the agent opened on tasks outside those projects. The defaults do not filter blockers on included tasks.
+- **Question counts** are in `questionCount` on human gates. For `questions`, it is the number of unanswered questions in the round, including optional questions. Other kinds return `null`.
+- **Size limits** cap each group, including `waiting`, at 100 entries. `totals` has the full in-scope counts, including entries cut from the response. The MCP tool shortens titles and project names to 256 code points and people’s names, agent names and manual block reasons to 64 code points. Each standalone wait includes up to 32 recipients, with any omissions counted in `waitingForLeftOut`. Each review blocker includes up to 32 reviewers. To fit 65,536 bytes, the tool trims `waiting` from the end first. It then shortens `blockers`, `clearFirst` and `waitingFor` as needed, reporting omitted entries in `blockersLeftOut`, `clearFirstLeftOut` and `waitingForLeftOut` respectively. It also shortens lists of reviewers on blocking tasks, counting omissions in `reviewersLeftOut`. If it still needs room, it drops entries from the ends of `nextUp`, `inProgress` and `now`, in that order.
+- **Blockers** in `blockers` list unfinished dependencies first, then the manual flag and human waits.
+- **`ready`** is true for a `nextUp` task when the agent may edit its project and the task has no unfinished dependency, manual block, open question or approval request. A mention alone leaves it ready. A task that the agent cannot edit or that has a human wait concealed from the reader can have `ready: false` with empty `blockers`. Open questions and approval requests keep the task in its queue position and still allow an explicit start.
+- **Kind `dependency`**: an unfinished task (not `done` or `closed`) that the task depends on directly. Only `nextUp` tasks have this kind: one entry for each such task, in the order the dependencies were added.
 
   ```json
   {
@@ -737,11 +748,45 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
   ```
 
   - `state` of a blocking task: `in_progress`; `waits_for_review` (its status is `to_verify`); `ready` (it hasn't started, and nothing it depends on is unfinished); `waiting` (it hasn't started, and it depends on unfinished tasks itself).
-  - `clearFirst` lists the tasks to clear before a `waiting` task can move: following its dependencies, the first task on each path that is in progress, waits for review or is ready. Each task is listed once, with the same fields as `task`. It is empty for the other three states. It is also empty for a `waiting` task whose dependencies form a loop.
+  - `blocked: true` is set on a blocking task that is marked as blocked (see `chorus_set_task_block`), in `task` and in `clearFirst`, as in the compact task lists. Other blocking tasks don't have the field. `state` and the choice of `clearFirst` look only at dependencies, so a blocking task with `blocked: true` can still have the state `ready`. Read its flag with `chorus_get_task`.
+  - `reviewers` lists the people or agents expected to verify a visible task in state `waits_for_review`, whether it appears in `task` or in `clearFirst`. Each has `type`, `uuid` and `name`. An empty list means no reviewer could be identified. Agent keys without `task:read` do not receive this field.
+  - `clearFirst` lists the tasks to clear before a `waiting` task can move: following its dependencies, the first task on each path that is in progress, waits for review or is ready. Each task is listed once, with the same fields as `task`. It is empty for the other three states. It is also empty for a `waiting` task whose dependencies form a loop with no way out.
   - `assignee` is the task's owner (`type` is `user`, `agent` or `agent_instance`), or `null` when nobody has it. An owner pinned to a machine the caller may not see is returned as the plain agent.
   - A blocking task in a project the caller can't see is returned as `{ "kind": "dependency", "task": { "hidden": true } }`, without `clearFirst`. Several of them count as one entry. A chain stops at such a task: `clearFirst` then holds one `{ "hidden": true }`.
-  - A queue task in a project the caller can't see has exactly one hidden entry when it is not `ready`, also when the tasks that block it are in visible projects.
+  - A queue task in a project the caller can't see has exactly one hidden entry of this kind when unfinished tasks block it, also when those tasks are in visible projects.
   - Blocker titles are shortened to 256 characters, like the other titles.
+- **Kind `manual_block`**: the task is marked as blocked (see `chorus_set_task_block`). A task in any of the three groups can have this entry, and one at most. `block` has the fields that `chorus_get_task` returns: `reason`, `waitingOn`, `since`, `until` and `setBy`. Read the full reason with `chorus_get_task`. A `nextUp` task with this entry is not `ready`. When the flag is cleared or its end time is reached, the entry goes, and the task is `ready` again if nothing else holds it. A task in `now` or `inProgress` keeps its group: work in progress can continue.
+
+  ```json
+  {
+    "kind": "manual_block",
+    "block": {
+      "reason": "Waiting for the sample files",
+      "waitingOn": { "type": "user", "uuid": "...", "name": "..." },
+      "since": "2026-03-01T10:00:00.000Z",
+      "until": "2026-03-03T09:00:00.000Z",
+      "setBy": { "type": "agent", "uuid": "...", "name": "..." }
+    }
+  }
+  ```
+
+  - A queue task in a project the caller can't see is returned as `{ "kind": "manual_block" }`, without `block`.
+
+- **Human waits** have kind `questions`, `approval_request`, `proposal_approval`, `verification` or `mention`. Questions, approval requests and mentions can appear under a task's `blockers` in any group. Standalone waits use the same shape under `waiting`. Waits require project access. Agent keys also need the target resource’s read permission for the wait to appear or count.
+
+  ```json
+  {
+    "uuid": "...",
+    "kind": "questions",
+    "item": { "type": "task", "uuid": "...", "projectUuid": "...", "title": "..." },
+    "waitingFor": [{ "type": "user", "uuid": "...", "name": "..." }],
+    "since": "2026-03-01T10:00:00.000Z",
+    "holdsStart": true
+  }
+  ```
+
+  - `item` points to the task, idea, proposal or document. `since` is when the wait began. `waitingFor` names the users or agents expected to act and may be empty when nobody can be found.
+  - `holdsStart` is true for an open question or approval request on an unstarted task. It affects readiness in the queue and the list from `chorus_get_unblocked_tasks`.
 
 ### chorus_get_available_ideas
 
@@ -768,23 +813,17 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
 
 ### chorus_get_unblocked_tasks
 
-**Description**: Get unblocked tasks — tasks with status open/assigned where all dependencies are resolved (done/closed). Used to discover which tasks are ready to start. Note: `to_verify` is NOT considered resolved — only `done` and `closed` unblock dependents. A task whose set still [waits for the earlier sets](#sets-of-tasks) is left out, unless it has started before.
+**Description**: List tasks ready to start. Includes open or assigned tasks whose dependencies are all `done` or `closed`. A manual block, open question or open approval request excludes the task from every page and from `total`. A mention alone leaves it eligible. A task whose set still [waits for the earlier sets](#sets-of-tasks) is left out, unless it has started before.
 
 **Input**:
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | projectUuid | string | Yes | Project UUID |
 | proposalUuids | string[] | No | Filter tasks by proposal UUIDs |
+| page | number | No | Page number (default 1) |
+| pageSize | number | No | Items per page (default 20, maximum 100) |
 
-**Output**:
-```json
-{
-  "tasks": [...],
-  "total": 3
-}
-```
-
-Each task in the response includes the full TaskResponse format (with dependsOn, dependedBy, assignee, etc.).
+**Output** includes `tasks`, `returned`, `page`, `pageSize`, and the full matching `total`. Use `chorus_get_task` for full task details.
 
 ---
 
@@ -944,8 +983,8 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 
 An approval request asks a person for **one decision with fixed answers** on an Idea, Proposal,
 Task or Document. It waits in that person's Pending list. The answer wakes the agent that asked.
-When everyone it names is disabled or deleted, it waits in the Pending list of each workspace admin who
-can see the project.
+When nobody it names is active and can view the project, it waits in the Pending list of each workspace
+admin who can view the project. The agent queue uses the same eligible recipients.
 When an in-progress task is handed off (`chorus_pm_handoff_task`), the previous owner's open requests on
 it go to the new owner, which from then on is the agent that asked: the answer wakes it, a reply to
 the request's notice on a messaging service reaches it, and only it can withdraw the request. A release with a
@@ -2955,6 +2994,8 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 When the Team that supplies reviewers has an eligible reviewer who did not author the work, an agent who approves or verifies without an independent PASS for the current version receives an optional `reviewWarning: { code, message }`. The code is `self_pass_only` when a current self-review passed, or `no_current_pass` when there is no current PASS or its reviewer is unknown. The action succeeds and the `approved` or `verified` activity stores the code under `value.reviewWarning`.
 
 This also applies to agent calls to `POST /api/proposals/:uuid/approve` and `PATCH /api/tasks/:uuid` when the PATCH moves the task to `done`. Human approvals and verifications omit the warning from the response and activity.
+
+Every verification by an agent, through the tool or the PATCH, is recorded in a `verified` activity. It stores the UUID of the agent's owner at that moment under `value.onBehalfOf`.
 
 ### chorus_admin_reopen_task
 

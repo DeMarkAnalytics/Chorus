@@ -1,7 +1,25 @@
 {
   "reviewWarnings": {
     "self_pass_only": "Only the author reviewed this work and gave it a PASS.",
-    "no_current_pass": "No independent review covers the current version."
+    "no_current_pass": "No independent review covers the current version.",
+    "dialog": {
+      "loadFailed": "Could not load the review status.",
+      "selfReview": {
+        "title": "Only a self-review has passed",
+        "task": "The only current PASS was started by the author of the work. You can still verify.",
+        "proposal": "The only current PASS was started by the author of the work. You can still approve."
+      },
+      "unknownAuthor": {
+        "title": "No independent review",
+        "task": "A review passed, but Chorus can't tell who did the work. You can still verify.",
+        "proposal": "A review passed, but Chorus can't tell who did the work. You can still approve."
+      },
+      "noPass": {
+        "title": "No current PASS",
+        "task": "An earlier PASS stops counting when the task is submitted again or a later review fails. You can still verify.",
+        "proposal": "An earlier PASS stops counting when the content changes or a later review fails. You can still approve."
+      }
+    }
   },
   "sessionLimit": {
     "title": "Session limit",
@@ -364,6 +382,7 @@
   "activity": {
     "taskCreated": "{actor} created this task",
     "taskAssigned": "{actor} was assigned to this task",
+    "taskAssignedBy": "{actor} assigned this task",
     "taskClaimed": "{actor} claimed this task",
     "taskStarted": "{actor} started working on this task",
     "taskSubmitted": "{actor} submitted this task for review",
@@ -411,6 +430,7 @@
     "entityTask": "Task",
     "entityDocument": "Document",
     "entityProject": "Project",
+    "entityProjectGroup": "Project Group",
     "actionCreated": "created",
     "actionUpdated": "updated",
     "actionApproved": "approved",
@@ -426,6 +446,50 @@
     "actionUnblocked": "unblocked",
     "actionCompleted": "completed",
     "actionRevoked": "revoked",
+    "actionAssigned": "assigned",
+    "actionStatusChanged": "changed the status of",
+    "actionSubmitted": "submitted",
+    "actionReleased": "released the assignment on",
+    "actionReopened": "reopened",
+    "actionClosed": "closed",
+    "actionDeleted": "deleted",
+    "actionCommentAdded": "added a comment on",
+    "actionMentioned": "mentioned someone on",
+    "actionReferenceAdded": "added a reference to",
+    "actionEdited": "edited",
+    "actionReparented": "changed the parent of",
+    "actionMoved": "moved",
+    "actionExecutionStarted": "recorded execution activity for",
+    "actionForceStatusChange": "forced a status change on",
+    "actionVerified": "verified",
+    "actionAcceptanceCriteriaReplaced": "replaced the acceptance criteria for",
+    "actionReviewRequested": "requested a review of",
+    "actionProductDelegated": "delegated product work for",
+    "actionHandedOff": "handed off",
+    "actionRejectedToDraft": "sent back to draft:",
+    "actionElaborationStarted": "started elaboration on",
+    "actionElaborationAnswered": "answered elaboration questions on",
+    "actionElaborationResolved": "resolved elaboration on",
+    "actionElaborationVerified": "verified elaboration on",
+    "actionElaborationSkipped": "skipped elaboration on",
+    "actionStartDevelopment": "started development on",
+    "actionYoloRequested": "requested YOLO mode for",
+    "actionQuestionsOpened": "opened a question round on",
+    "actionQuestionsAnswered": "answered questions on",
+    "actionQuestionsResolved": "resolved a question round on",
+    "actionQuestionsWithdrawn": "withdrew a question round on",
+    "actionQuestionAnswerRecorded": "recorded an answer on",
+    "actionProjectMemberAdded": "added a member to",
+    "actionProjectMemberRoleChanged": "changed a member’s role on",
+    "actionProjectMemberRemoved": "removed a member from",
+    "actionProjectVisibilityChanged": "changed the visibility of",
+    "actionProjectReordered": "reordered",
+    "actionProjectGroupChanged": "changed the group of",
+    "actionGroupUpdated": "updated settings for",
+    "actionReportCreated": "created a report for",
+    "actionSessionLimitSet": "set a session limit for",
+    "actionSessionLimitChanged": "changed a session limit for",
+    "actionSessionLimitCleared": "cleared a session limit for",
     "actionDesignWaived": "said no design is needed for",
     "actionDesignWaiverRemoved": "requires a design again for",
     "actionBranchRecorded": "recorded a branch for",
@@ -453,6 +517,11 @@
     "roleHuman": "Human",
     "roleSystem": "System",
     "onBehalfOf": "on behalf of {name}",
+    "reviewer": "Reviewer",
+    "startedBy": "Started by <b>{name}</b>",
+    "startedByAuthor": "Started by <b>{name}</b>, the author",
+    "selfReview": "Self-review (fresh context)",
+    "independent": "Independent",
     "showMore": "Show more",
     "showLess": "Show less",
     "loadError": "Failed to load comments",
@@ -583,7 +652,33 @@
     "nowEmpty": "{name} isn't working on a task right now.",
     "nextUpEmpty": "No tasks are waiting.",
     "empty": "{name} has no tasks in its queue.",
-    "readFailed": "The queue couldn't be read. Reload the page to try again."
+    "readFailed": "The queue couldn't be read. Reload the page to try again.",
+    "blockers": {
+      "dependency": "Blocked by <task></task> ({owner})",
+      "owner": "owner {name}",
+      "noOwner": "no owner",
+      "you": "{name} (you)",
+      "inProgress": ". In progress",
+      "review": ". Waits for review{named, select, yes { by {names}} other {}}",
+      "clearFirst": ". Clear first: <tasks></tasks>",
+      "clearTask": "<task></task> ({owner})",
+      "clearReview": "{named, select, yes {review by {names}} other {awaiting review}}",
+      "separator": ", ",
+      "hiddenDependency": "Blocked by a task in a project you can’t access",
+      "hiddenTask": "a task in a project you can’t access",
+      "questions": "{count, plural, one {# question on this task waits for an answer} other {# questions on this task wait for an answer}}{named, select, yes { from {names}} other {}}.",
+      "approval": "An approval request on this task waits for an answer{named, select, yes { from {names}} other {}}.",
+      "mention": "A mention on this task waits for a reply{named, select, yes { from {names}} other {}}.",
+      "manual": "Blocked: {reason}. {details}.",
+      "waitingOn": "Waiting for {name}",
+      "outside": "Outside Chorus",
+      "until": "Until {time}",
+      "setBy": "Set by {name}",
+      "detailSeparator": " · ",
+      "openQuestions": "Open questions",
+      "openRequest": "Open request",
+      "openTask": "Open task"
+    }
   },
   "agentsDashboard": {
     "title": "Agents",
@@ -1071,6 +1166,8 @@
     "startWork": "Start Work",
     "submitForReview": "Submit for Review",
     "markAsVerified": "Mark as Verified",
+    "verifiedBy": "Verified by {name}",
+    "verifiedByOnDelegation": "Verified by {name} on {owner}'s delegation",
     "taskCompleted": "Task completed",
     "reopen": "Reopen",
     "statusChanged": "This task's status has changed. Check it and try again.",
@@ -3163,6 +3260,7 @@
     }
   },
   "graph": {
+    "draftCounts": "{tasks, plural, one {# task} other {# tasks}}, {documents, plural, one {# document} other {# documents}} in draft",
     "title": "Graph",
     "subtitle": "A mind-map of this project's Ideas, Proposals, Tasks, and Documents.",
     "emptyTitle": "Nothing to graph yet",
@@ -3191,6 +3289,11 @@
     "controls": {
       "open": "Show graph controls",
       "close": "Hide graph controls"
+    },
+    "chain": {
+      "showOnly": "Show only this chain",
+      "showAll": "Show all",
+      "showingOnly": "Showing only the chain of"
     },
     "search": {
       "placeholder": "Search nodes…",

@@ -191,7 +191,7 @@ describe.each(backends)("human gate mentions with real reactions on $name", ({ n
     await mention("task", { at: new Date(+second.createdAt + 1) });
 
     const expected = [{
-      uuid: second.uuid, kind: "mention", since: second.createdAt.toISOString(), holdsStart: false,
+      uuid: second.uuid, kind: "mention", since: second.createdAt.toISOString(), holdsStart: false, questionCount: null,
       item: { type: "task", uuid: targets.task, projectUuid, title: "Task" },
       waitingFor: [{ type: "user", uuid: personUuid, name: "Reader" }],
     }];

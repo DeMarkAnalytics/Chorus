@@ -14,7 +14,7 @@ export interface TaskSetInput {
   taskDraftUuids: string[];
 }
 
-type SetDb = Pick<ExtendedTransactionClient, "proposal" | "idea">;
+type SetDb = Pick<ExtendedTransactionClient, "proposal" | "idea" | "$queryRaw">;
 type SetProposal = { uuid: string; companyUuid: string; inputType: string; inputUuids: unknown };
 
 /** The stored sets. The column is null until sets are stored. */

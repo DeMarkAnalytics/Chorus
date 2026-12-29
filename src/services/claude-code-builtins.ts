@@ -1,4 +1,4 @@
-// Collectors use "builtin" for Claude Code itself. A plugin may reuse a built-in name.
+// Collectors use "builtin" for items that ship with the agent itself. A plugin may reuse a built-in name.
 // Keep exact releases so changes never silently remove items from unknown versions.
 const builtins = new Map<string, Record<string, readonly string[]>>([
   ["2.1.332", {

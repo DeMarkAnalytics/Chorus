@@ -1,7 +1,25 @@
 {
   "reviewWarnings": {
     "self_pass_only": "只有作者本人审查了此工作并给出了通过结论。",
-    "no_current_pass": "当前版本没有独立审查。"
+    "no_current_pass": "当前版本没有独立审查。",
+    "dialog": {
+      "loadFailed": "无法加载审查状态。",
+      "selfReview": {
+        "title": "只有自我审查通过",
+        "task": "当前唯一的 PASS 由此工作的作者发起。您仍可验收。",
+        "proposal": "当前唯一的 PASS 由此工作的作者发起。您仍可批准。"
+      },
+      "unknownAuthor": {
+        "title": "没有独立审查",
+        "task": "有一次审查已通过，但 Chorus 无法判断此工作由谁完成。您仍可验收。",
+        "proposal": "有一次审查已通过，但 Chorus 无法判断此工作由谁完成。您仍可批准。"
+      },
+      "noPass": {
+        "title": "当前没有 PASS",
+        "task": "任务重新提交或之后的审查未通过时，先前的 PASS 不再有效。您仍可验收。",
+        "proposal": "内容更改或之后的审查未通过时，先前的 PASS 不再有效。您仍可批准。"
+      }
+    }
   },
   "sessionLimit": {
     "title": "会话限制",
@@ -364,6 +382,7 @@
   "activity": {
     "taskCreated": "{actor} 创建了此任务",
     "taskAssigned": "{actor} 被分配到此任务",
+    "taskAssignedBy": "{actor} 分配了此任务",
     "taskClaimed": "{actor} 认领了此任务",
     "taskStarted": "{actor} 开始处理此任务",
     "taskSubmitted": "{actor} 提交了此任务待审核",
@@ -411,6 +430,7 @@
     "entityTask": "任务",
     "entityDocument": "文档",
     "entityProject": "项目",
+    "entityProjectGroup": "项目分组",
     "actionCreated": "创建了",
     "actionUpdated": "更新了",
     "actionApproved": "批准了",
@@ -426,6 +446,50 @@
     "actionUnblocked": "解除了阻塞",
     "actionCompleted": "完成了",
     "actionRevoked": "已撤回",
+    "actionAssigned": "分配了",
+    "actionStatusChanged": "更改了状态：",
+    "actionSubmitted": "提交了",
+    "actionReleased": "解除了分配：",
+    "actionReopened": "重新打开了",
+    "actionClosed": "关闭了",
+    "actionDeleted": "删除了",
+    "actionCommentAdded": "发表了评论：",
+    "actionMentioned": "提及了他人：",
+    "actionReferenceAdded": "添加了参考资料：",
+    "actionEdited": "编辑了",
+    "actionReparented": "更改了上级：",
+    "actionMoved": "移动了",
+    "actionExecutionStarted": "记录了执行活动：",
+    "actionForceStatusChange": "强制更改了状态：",
+    "actionVerified": "验收了",
+    "actionAcceptanceCriteriaReplaced": "替换了验收标准：",
+    "actionReviewRequested": "请求了评审：",
+    "actionProductDelegated": "委派了产品工作：",
+    "actionHandedOff": "移交了",
+    "actionRejectedToDraft": "退回了草稿：",
+    "actionElaborationStarted": "开始了细化讨论：",
+    "actionElaborationAnswered": "回答了细化问题：",
+    "actionElaborationResolved": "完成了细化讨论：",
+    "actionElaborationVerified": "确认了细化结果：",
+    "actionElaborationSkipped": "跳过了细化讨论：",
+    "actionStartDevelopment": "启动了开发：",
+    "actionYoloRequested": "请求启用 YOLO 模式：",
+    "actionQuestionsOpened": "发起了一轮提问：",
+    "actionQuestionsAnswered": "回答了问题：",
+    "actionQuestionsResolved": "完成了一轮问答：",
+    "actionQuestionsWithdrawn": "撤回了一轮提问：",
+    "actionQuestionAnswerRecorded": "记录了回答：",
+    "actionProjectMemberAdded": "添加了成员：",
+    "actionProjectMemberRoleChanged": "更改了成员角色：",
+    "actionProjectMemberRemoved": "移除了成员：",
+    "actionProjectVisibilityChanged": "更改了可见性：",
+    "actionProjectReordered": "调整了排序：",
+    "actionProjectGroupChanged": "更改了所属分组：",
+    "actionGroupUpdated": "更新了设置：",
+    "actionReportCreated": "创建了报告：",
+    "actionSessionLimitSet": "设置了会话限制：",
+    "actionSessionLimitChanged": "更改了会话限制：",
+    "actionSessionLimitCleared": "清除了会话限制：",
     "actionDesignWaived": "已标记为不需要设计",
     "actionDesignWaiverRemoved": "已撤销“不需要设计”",
     "actionBranchRecorded": "记录了分支",
@@ -453,6 +517,11 @@
     "roleHuman": "用户",
     "roleSystem": "系统",
     "onBehalfOf": "代表 {name}",
+    "reviewer": "审查者",
+    "startedBy": "由 <b>{name}</b> 发起",
+    "startedByAuthor": "由作者 <b>{name}</b> 发起",
+    "selfReview": "自我审查（全新上下文）",
+    "independent": "独立审查",
     "showMore": "展开更多",
     "showLess": "收起",
     "loadError": "加载评论失败",
@@ -583,7 +652,33 @@
     "nowEmpty": "{name} 当前没有在处理任务。",
     "nextUpEmpty": "没有等待中的任务。",
     "empty": "{name} 的队列中没有任务。",
-    "readFailed": "无法读取队列。请重新加载页面再试。"
+    "readFailed": "无法读取队列。请重新加载页面再试。",
+    "blockers": {
+      "dependency": "受 <task></task>（{owner}）阻塞",
+      "owner": "负责人：{name}",
+      "noOwner": "无人负责",
+      "you": "{name}（你）",
+      "inProgress": "。进行中",
+      "review": "。{named, select, yes {等待 {names} 审核} other {等待审核}}",
+      "clearFirst": "。请先处理：<tasks></tasks>",
+      "clearTask": "<task></task>（{owner}）",
+      "clearReview": "{named, select, yes {由 {names} 审核} other {等待审核}}",
+      "separator": "、",
+      "hiddenDependency": "受你无权访问的项目中的任务阻塞",
+      "hiddenTask": "你无权访问的项目中的任务",
+      "questions": "此任务中有 {count, number} 个问题{named, select, yes {等待 {names} 回答} other {等待回答}}。",
+      "approval": "此任务中的一项审批请求{named, select, yes {等待 {names} 回答} other {等待回答}}。",
+      "mention": "此任务中的一条提及{named, select, yes {等待 {names} 回复} other {等待回复}}。",
+      "manual": "已阻塞：{reason}。{details}。",
+      "waitingOn": "等待 {name}",
+      "outside": "Chorus 外部",
+      "until": "截止 {time}",
+      "setBy": "由 {name} 设置",
+      "detailSeparator": " · ",
+      "openQuestions": "打开问题",
+      "openRequest": "打开请求",
+      "openTask": "打开任务"
+    }
   },
   "agentsDashboard": {
     "title": "智能体",
@@ -1071,6 +1166,8 @@
     "startWork": "开始工作",
     "submitForReview": "提交验证",
     "markAsVerified": "标记为已验证",
+    "verifiedBy": "由 {name} 验收",
+    "verifiedByOnDelegation": "由 {name} 受 {owner} 委托验收",
     "taskCompleted": "任务已完成",
     "reopen": "重新打开",
     "statusChanged": "此任务的状态已更改。请确认后重试。",
@@ -3163,6 +3260,7 @@
     }
   },
   "graph": {
+    "draftCounts": "{tasks} 个任务草稿，{documents} 个文档草稿",
     "title": "图谱",
     "subtitle": "本项目想法、提案、任务与文档的思维导图。",
     "emptyTitle": "暂时没有可绘制的内容",
@@ -3191,6 +3289,11 @@
     "controls": {
       "open": "显示图谱控制面板",
       "close": "隐藏图谱控制面板"
+    },
+    "chain": {
+      "showOnly": "只显示此链路",
+      "showAll": "显示全部",
+      "showingOnly": "仅显示此项的链路"
     },
     "search": {
       "placeholder": "搜索节点…",

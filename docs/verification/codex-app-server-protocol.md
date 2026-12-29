@@ -17,7 +17,7 @@ Named exports from `cli/codex-app-server-client.mjs`:
 ```js
 const client = new CodexAppServerClient(child, { limits, onDiagnostic });
 const unsubscribe = client.subscribe(message => adapter.accept(message));
-const result = await client.request(method, params, { timeoutMs, signal });
+const result = await client.request(method, params, { timeoutMs, signal, fatal });
 await client.notify(method, params); // params may be omitted
 await client.respond(serverRequestId, { result }); // or { error: { code, message } }
 const error = await client.failure; // resolves on failure OR explicit close; never rejects
@@ -79,6 +79,11 @@ No request is retried. An already-written request may have executed: T2 must not
 resend `turn/start` to recover an uncertain response. Promise-returning operations
 must be awaited/caught; the client's own background handlers consume their errors.
 
+`fatal: false` is the exception for a response timeout and for an answer over the
+frame limit: only that request is rejected, with `RESPONSE_TIMEOUT` or `FRAME_LIMIT`,
+the connection stays open and a late answer is ignored. Only the capability report
+uses it. `signal` and a write timeout always close the connection.
+
 After settlement only payload-blind late-error guards remain on still-open
 streams/processes; each removes itself on that emitter's `close`. They protect
 against write callbacks scheduling a later `EPIPE` error event and retain no
@@ -139,6 +144,31 @@ missing counter as unknown/null rather than inserting that default.
 snapshot, not a whole tool-using turn. No trusted pre-turn token total field
 exists in the inspected thread setup result. T3 should use a trusted same-thread
 persisted baseline, or seed/omit usage on a resumed thread without one.
+
+## Capability report
+
+Verified with 0.157.1, 0.159.0, 0.172.0 and 0.179.0 on 2026-12-28. All methods work with
+`experimentalApi: false`.
+
+| Method | Parameters | App server |
+| --- | --- | --- |
+| `mcpServerStatus/list` | `{threadId,serverName,detail:"toolsAndAuthOnly"}`, one server at a time | the one that runs the thread |
+| `plugin/installed`, `hooks/list`, `skills/list` | `{cwds:[cwd]}` | a second one without a thread |
+
+After stdin closes, Codex waits up to 30 seconds for open requests before it exits.
+With a ChatGPT login `plugin/installed` waits for the network, up to 60 seconds. On
+the thread's app server that turns a finished wake into a failed one, because the
+cleanup kills the process after 10 seconds. An app server without a thread starts
+no MCP server. It is closed when the lists are complete, and killed at once when
+the wake ends first.
+
+`mcpServerStatus/list` **without** `serverName` starts a second copy of each server
+that is not connected at that moment, also with `threadId`. With both, Codex reads
+the thread's own server in every state. `serverName` is new in 0.159; older versions
+ignore it, so their MCP servers are not listed. The names come from the
+`mcpServer/startupStatus/updated` notifications: a new process announces all servers
+it starts for a thread as `starting` before the first one is `ready`. A server that
+is announced only after the list was made makes the report fail.
 
 ## Headless server requests
 

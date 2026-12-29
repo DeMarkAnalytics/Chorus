@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildLayout } from "@/lib/iso/layout";
 import { PX_PER_M, gridToScreen, screenToGrid } from "@/lib/iso/projection";
 import { SCENE_MARGIN_PX, fitScene, sceneExtent } from "@/lib/iso/scene";
-import { between, limits, panBy, reveal, sameView, settled, viewFor, viewTop, zoomAt, type ViewBox, type Viewport } from "@/lib/iso/viewport";
+import { between, limits, panBy, resized, reveal, sameView, settled, viewFor, viewTop, zoomAt, type ViewBox, type Viewport } from "@/lib/iso/viewport";
 
 const layout = buildLayout(20);
 const boxOf = (width: number, height: number, covered: Partial<ViewBox["covered"]> = {}): ViewBox => ({
@@ -283,6 +283,36 @@ describe("a new box", () => {
     expect(v).not.toBeNull();
     expect(settled(v, full)).toBeNull();
     expect(viewFor(v, full)).toEqual(viewFor(null, full));
+  });
+
+  it("keeps a scene that is as small as it gets that small when the box changes its size, also next to a panel", () => {
+    // An upright box with a panel on the right: the whole scene, moved left so its right part is out from under it.
+    const upright = boxOf(786, 1102, { right: 320 });
+    const moved = panBy(null, upright, -1e6, 0);
+    expect(moved).not.toBeNull();
+    expect(scaleOf(moved, upright)).toBeCloseTo(fitScale(upright), 9);
+    // Turned: the box is wider and the whole scene larger. The scene grows with it, and is still as small as it gets.
+    const level = boxOf(1146, 742, { right: 320 });
+    expect(fitScale(level)).toBeGreaterThan(fitScale(upright) * 1.2);
+    const turned = resized(moved, upright, level);
+    expect(scaleOf(turned, level)).toBeCloseTo(fitScale(level), 9);
+    expect(limits(turned, level).canZoomOut).toBe(false);
+    // And back: as small as it gets again, where keeping the scale would leave it zoomed in.
+    const back = resized(turned, level, upright);
+    expect(scaleOf(back, upright)).toBeCloseTo(fitScale(upright), 9);
+    expect(scaleOf(settled(turned, upright), upright)).toBeGreaterThan(fitScale(upright) * 1.2);
+    // With the panel closed that is the whole scene in its normal position.
+    expect(settled(back, boxOf(786, 1102))).toBeNull();
+  });
+
+  it("keeps the scale of a zoomed scene when the box changes its size, and the whole scene whole", () => {
+    const v = zoomAt(null, full, 4, 900, 500);
+    const smaller = boxOf(1200, 700);
+    expect(resized(v, full, smaller)).toEqual(settled(v, smaller));
+    expect(scaleOf(resized(v, full, smaller), smaller)).toBeCloseTo(scaleOf(v, full), 9);
+    expect(resized(null, full, smaller)).toBeNull();
+    // A box that is not measured yet has no smallest scale to compare with.
+    expect(resized(v, boxOf(0, 0), full)).toEqual(settled(v, full));
   });
 
   it("keeps the zoom for a larger room", () => {

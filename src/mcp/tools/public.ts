@@ -1,3 +1,4 @@
+import { serializeAgentQueue } from "./agent-queue-output";
 import { rotateAgentKey } from "@/services/api-key-rotation.service";
 import { capabilityReport, reportCapabilities } from "@/services/agent-capabilities.service";
 // src/mcp/tools/public.ts
@@ -19,9 +20,7 @@ import {
   enforceToolClassification,
   serializeBoundedAggregate,
   serializeBoundedCollection,
-  serializeBoundedGroups,
   truncatePreviewText,
-  truncateSummaryText,
 } from "./collection-contract";
 import type { AgentAuthContext } from "@/types/auth";
 import * as projectService from "@/services/project.service";
@@ -62,7 +61,7 @@ import { getProjectDesignSettings } from "@/services/design-plugins/project-desi
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import { hasPmOrAdminPreset } from "@/lib/agent-dashboard-access";
 import { getAgentPlanLimitsForCaller } from "@/services/plan-limit.service";
-import { getAgentQueue, type QueueEntry } from "@/services/agent-queue.service";
+import { getAgentQueue } from "@/services/agent-queue.service";
 import { ApiError } from "@/lib/api-handler";
 import logger from "@/lib/logger";
 import {
@@ -661,7 +660,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
   server.registerTool(
     "chorus_report_capabilities",
     {
-      description: 'Replace your capability inventory at session start. Send identifiers only, never secrets, values or contents. Use source "builtin" for Claude Code.',
+      description: 'Replace your capability inventory at session start. Send identifiers only, never secrets, values or contents. Use source "builtin" for items that ship with the agent itself. claude_code_version is the Claude Code version, or "codex-<version>" for Codex.',
       inputSchema: capabilityReport,
     },
     async (report) => ({
@@ -720,7 +719,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
     "chorus_get_my_queue",
     collectionToolConfig({
       description:
-        "Get your work queue: the tasks you work on now, those in progress but not active, and what comes next, in the intended order. A `nextUp` task that is not `ready` names the unfinished tasks it waits for in `blockers`. When a long group is cut, `totals` still has the full counts.",
+        "Get your work queue: the tasks you work on now, those in progress but not active, and what comes next, in the intended order. Task `blockers` show dependencies, manual flags and human waits. A `nextUp` task with an open question or approval request stays in order with `ready: false`. If it is not ready and has no listed blocker, the agent may lack edit access or the wait may be hidden from the reader. The `waiting` list shows standalone human waits. When a long group is cut, `totals` still has the full counts.",
       inputSchema: z.object({
         agentUuid: z.string().uuid().optional()
           .describe("Another agent's UUID; only agents with the PM or admin preset may name one. Omit for your own queue."),
@@ -734,23 +733,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
       if (!queue) {
         return { content: [{ type: "text", text: "Agent not found" }], isError: true };
       }
-      // Titles have no length limit, and one very long title would push out every entry after it.
-      const shortTitle = <T extends object>(task: T): T =>
-        "title" in task && typeof task.title === "string" ? { ...task, title: truncateSummaryText(task.title) } : task;
-      const shorten = <T extends QueueEntry>(entry: T): T => ({
-        ...entry,
-        title: entry.title && truncateSummaryText(entry.title),
-        projectName: entry.projectName && truncateSummaryText(entry.projectName),
-        ideaTitle: entry.ideaTitle && truncateSummaryText(entry.ideaTitle),
-        blockers: entry.blockers.map((blocker) => "clearFirst" in blocker
-          ? { ...blocker, task: shortTitle(blocker.task), clearFirst: blocker.clearFirst.map(shortTitle) }
-          : blocker),
-      });
-      const text = serializeBoundedGroups(
-        { ...queue, now: queue.now.map(shorten), inProgress: queue.inProgress.map(shorten), nextUp: queue.nextUp.map(shorten) },
-        ["nextUp", "inProgress", "now"],
-      );
-      return { content: [{ type: "text", text }] };
+      return { content: [{ type: "text", text: serializeAgentQueue(queue) }] };
     }
   );
 
@@ -912,11 +895,11 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
     }
   );
 
-  // chorus_get_unblocked_tasks - Get unblocked tasks (all dependencies resolved)
+  // chorus_get_unblocked_tasks - Get tasks ready to start
   server.registerTool(
     "chorus_get_unblocked_tasks",
     collectionToolConfig({
-      description: "Get compact Task summaries that are ready to start. Use chorus_get_task for full details.",
+      description: "Get compact Task summaries that are ready to start. Leaves out tasks with unfinished dependencies, a manual block, an open question, or an open approval request. Use chorus_get_task for full details.",
       inputSchema: z.object({
         projectUuid: z.string().describe("Project UUID"),
         proposalUuids: zArray(z.string()).optional().describe("Filter tasks by proposal UUIDs"),

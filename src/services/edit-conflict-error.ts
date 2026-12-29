@@ -8,6 +8,14 @@ export class EditConflictError extends ApiError {
   }
 }
 
+/** The task left the status which the action read, as checked under the row lock. */
+export class TaskStatusChangedError extends ApiError {
+  constructor() {
+    super("CONFLICT", "Task changed during update. Refresh and try again.", 409);
+    this.name = "TaskStatusChangedError";
+  }
+}
+
 /**
  * Refuses to replace a value that is no longer the value the form loaded. A caller that sends no loaded
  * value is not checked. No text is stored as null or as an empty string.

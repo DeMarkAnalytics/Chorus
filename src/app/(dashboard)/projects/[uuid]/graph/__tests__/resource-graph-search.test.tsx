@@ -23,7 +23,8 @@
 
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, waitFor, act, fireEvent } from "@testing-library/react";
+import { render, waitFor, act, fireEvent, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 const realtimeCallbacks = new Map<string, () => void>();
 vi.mock("@/contexts/realtime-context", () => ({
@@ -31,6 +32,10 @@ vi.mock("@/contexts/realtime-context", () => ({
     realtimeCallbacks.set(type, cb);
   },
   usePresenceSubscription: () => {},
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 vi.mock("next/dynamic", () => ({
@@ -50,12 +55,14 @@ function MockCanvas({
   matchIds,
   currentMatchId,
   centerNodeId,
+  fitRequest,
   onNodeClick,
 }: {
   nodes: { id: string; type: string; title: string; hasAffordance?: boolean }[];
   matchIds?: ReadonlySet<string> | null;
   currentMatchId?: string | null;
   centerNodeId?: string | null;
+  fitRequest: number;
   onNodeClick: (id: string, type: string, onAffordance: boolean) => void;
 }) {
   return (
@@ -66,6 +73,7 @@ function MockCanvas({
       data-match-count={matchIds ? matchIds.size : "null"}
       data-current-match={currentMatchId ?? ""}
       data-center-node={centerNodeId ?? ""}
+      data-fit-request={fitRequest}
     >
       {nodes.map((n) => (
         <button
@@ -121,7 +129,7 @@ import { ResourceGraph } from "../resource-graph";
 const PROJECT = "p-0000-0000-0000-000000000001";
 const USER = "u-0000-0000-0000-000000000001";
 
-// idea-1 ─derive→ prop-1 ─derive→ task-1, task-2     (deep, collapsed by default)
+// idea-1 ─derive→ prop-1 ─derive→ task-1, task-2     (deep branch)
 // task-solo : standalone (no proposal) — always visible.
 // Both deep tasks' titles contain "find me"; nothing else does.
 const PAYLOAD = {
@@ -207,8 +215,9 @@ describe("ResourceGraph — node search state + controls", () => {
   it("typing a deep query auto-expands ancestor hubs and shows current/total count (AC #1, #3)", async () => {
     const view = renderGraph();
     await waitFor(() => view.getByTestId("force-canvas"));
+    fireEvent.click(view.getByTestId("expand-idea-1"));
 
-    // Collapsed by default: the deep matches are hidden under collapsed hubs.
+    // Closing the idea hides its proposal and both matching tasks.
     expect(visibleIds(view)).not.toContain("task-1");
     expect(visibleIds(view)).not.toContain("prop-1");
 
@@ -256,6 +265,7 @@ describe("ResourceGraph — node search state + controls", () => {
   it("a zero-hit query shows the no-matches hint and disables stepping (AC #3)", async () => {
     const view = renderGraph();
     await waitFor(() => view.getByTestId("force-canvas"));
+    fireEvent.click(view.getByTestId("expand-idea-1"));
 
     await act(async () => {
       fireEvent.change(view.getByTestId("graph-search-input"), {
@@ -280,8 +290,9 @@ describe("ResourceGraph — node search state + controls", () => {
   it("clearing keeps search-expanded hubs open (sticky) and clears only the search visual state (Q3=a, AC #1, #2)", async () => {
     const view = renderGraph();
     await waitFor(() => view.getByTestId("force-canvas"));
+    fireEvent.click(view.getByTestId("expand-idea-1"));
 
-    // Nothing manually expanded: prop-1 + its tasks are hidden under idea-1.
+    // Closing the idea hides the proposal and its tasks.
     expect(visibleIds(view)).not.toContain("prop-1");
     expect(visibleIds(view)).not.toContain("task-1");
 
@@ -319,6 +330,7 @@ describe("ResourceGraph — node search state + controls", () => {
   it("a hub expanded by search can be manually collapsed after clearing (AC #3)", async () => {
     const view = renderGraph();
     await waitFor(() => view.getByTestId("force-canvas"));
+    fireEvent.click(view.getByTestId("expand-idea-1"));
 
     // Search auto-expands idea-1 → prop-1, then clear (sticky keeps them open).
     await act(async () => {
@@ -507,4 +519,138 @@ describe("ResourceGraph — search integration (type filter + camera)", () => {
       vi.useRealTimers();
     }
   });
+});
+
+it("keeps a hub manually closed when a live update arrives during search", async () => {
+  const view = renderGraph();
+  const search = await view.findByTestId("graph-search-input");
+  fireEvent.change(search, { target: { value: "find me" } });
+  await waitFor(() => expect(visibleIds(view)).toContain("task-1"));
+
+  fireEvent.click(view.getByTestId("expand-prop-1"));
+  expect(visibleIds(view)).not.toContain("task-1");
+  vi.stubGlobal("fetch", vi.fn(async () => ({
+    ok: true,
+    json: async () => ({ success: true, data: {
+      ...PAYLOAD,
+      nodes: [...PAYLOAD.nodes, { uuid: "loose-new", type: "task", title: "Check trail signs" }],
+    } }),
+  })));
+  await act(async () => { realtimeCallbacks.get("task")?.(); });
+  expect(visibleIds(view)).toContain("loose-new");
+  expect(visibleIds(view)).not.toContain("task-1");
+});
+
+it("lets a toolbar fit supersede a search center that is still pending", async () => {
+  const view = renderGraph();
+  const search = await view.findByTestId("graph-search-input");
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(search, { target: { value: "standalone" } });
+    fireEvent.click(view.getByTestId("graph-expand-toggle"));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(view.getByTestId("force-canvas").getAttribute("data-current-match")).toBe("task-solo");
+    expect(view.getByTestId("force-canvas").getAttribute("data-center-node")).toBe("");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("centers a live result when it becomes the first current match", async () => {
+  const view = renderGraph();
+  const search = await view.findByTestId("graph-search-input");
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(search, { target: { value: "Lakeside marker" } });
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(view.getByTestId("graph-search-no-matches")).toBeTruthy();
+
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ success: true, data: {
+        ...PAYLOAD,
+        nodes: [...PAYLOAD.nodes, { uuid: "marker", type: "task", title: "Lakeside marker" }],
+      } }),
+    })));
+    await act(async () => { realtimeCallbacks.get("task")?.(); });
+    expect(view.getByTestId("force-canvas").getAttribute("data-current-match")).toBe("marker");
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(view.getByTestId("force-canvas").getAttribute("data-center-node")).toBe("marker");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("re-activates the same camera target when its hub closes and reopens within the debounce", async () => {
+  const view = renderGraph();
+  const search = await view.findByTestId("graph-search-input");
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(search, { target: { value: "find me one" } });
+    await act(async () => { vi.advanceTimersByTime(250); });
+    const canvas = view.getByTestId("force-canvas");
+    expect(canvas.getAttribute("data-center-node")).toBe("task-1");
+
+    fireEvent.click(view.getByTestId("expand-prop-1"));
+    expect(canvas.getAttribute("data-center-node")).toBe("");
+    fireEvent.click(view.getByTestId("expand-prop-1"));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(canvas.getAttribute("data-center-node")).toBe("task-1");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("reaches the current search match's chain action by Tab and activates it with Enter", async () => {
+  const user = userEvent.setup();
+  const view = renderGraph();
+  const search = await view.findByTestId("graph-search-input");
+  await user.type(search, "find me");
+  const bar = within(view.getByTestId("graph-chain-bar"));
+  expect(bar.getByText("Find me one")).toBeTruthy();
+
+  await user.keyboard("{Enter}");
+  expect(bar.getByText("Find me two")).toBeTruthy();
+  await user.tab();
+  const action = view.getByRole("button", { name: "graph.chain.showOnly" });
+  expect(document.activeElement).toBe(action);
+
+  await user.tab();
+  expect(document.activeElement).toBe(view.getByTestId("graph-search-clear"));
+  await user.tab();
+  expect(document.activeElement).toBe(view.getByTestId("graph-expand-toggle"));
+  search.focus();
+  await user.tab();
+  expect(document.activeElement).toBe(action);
+
+  await user.keyboard("{Enter}");
+  expect(visibleIds(view)).toEqual(["idea-1", "prop-1", "task-2"]);
+  expect(view.getByRole("button", { name: "graph.chain.showAll" })).toBeTruthy();
+
+  fireEvent.change(search, { target: { value: "standalone" } });
+  expect(view.getByTestId("graph-search-no-matches")).toBeTruthy();
+  fireEvent.click(view.getByRole("button", { name: "graph.chain.showAll" }));
+  expect(view.getByTestId("force-canvas").getAttribute("data-current-match")).toBe("task-solo");
+});
+
+it("gives entering and leaving the chain priority over a pending search center", async () => {
+  const view = renderGraph();
+  const search = await view.findByTestId("graph-search-input");
+  const canvas = view.getByTestId("force-canvas");
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(search, { target: { value: "find me" } });
+    fireEvent.click(view.getByRole("button", { name: "graph.chain.showOnly" }));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(canvas.getAttribute("data-fit-request")).toBe("1");
+    expect(canvas.getAttribute("data-center-node")).toBe("");
+
+    fireEvent.change(search, { target: { value: "alpha proposal" } });
+    fireEvent.click(view.getByRole("button", { name: "graph.chain.showAll" }));
+    await act(async () => { vi.advanceTimersByTime(250); });
+    expect(canvas.getAttribute("data-fit-request")).toBe("2");
+    expect(canvas.getAttribute("data-center-node")).toBe("");
+  } finally {
+    vi.useRealTimers();
+  }
 });

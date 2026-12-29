@@ -12,6 +12,7 @@ import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-a
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
+import { TaskStatusChangedError } from "@/services/edit-conflict-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { setWaitingResult } from "./set-waiting-result";
 
@@ -31,7 +32,11 @@ const moveTaskSchema = z.object({
   expectedStatus: z.string().optional(),
 });
 // A forced move skips the dependency check, which only applies to in_progress.
-const forceMoveTaskSchema = z.object({ taskUuid: uuidSchema, status: z.literal("in_progress") });
+const forceMoveTaskSchema = z.object({
+  taskUuid: uuidSchema,
+  status: z.literal("in_progress"),
+  expectedStatus: z.string().optional(),
+});
 
 export async function moveTaskToColumnAction(
   taskUuid: string,
@@ -97,8 +102,12 @@ export async function moveTaskToColumnAction(
       const t = await getTranslations("acceptanceCriteria");
       return { success: false, error: t("atLeastOneRequired") };
     }
+    if (error instanceof TaskStatusChangedError) {
+      return { success: false, error: error.message, reason: "statusChanged" as const };
+    }
     if (error instanceof ApiError && error.code === "CONFLICT") {
-      return { success: false, error: "Failed to move task", reason: "statusChanged" as const };
+      const t = await getTranslations("common");
+      return { success: false, error: t("genericError"), refreshBoard: true as const };
     }
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") {
       if (error.message !== DESIGN_TASK_STAYS_FINISHED_MESSAGE) return { success: false, error: error.message };
@@ -111,13 +120,14 @@ export async function moveTaskToColumnAction(
 
 export async function forceMoveTaskToColumnAction(
   taskUuid: string,
-  status: string
+  status: string,
+  expectedStatus?: string,
 ) {
   const auth = await getServerAuthContext();
   if (!auth || auth.type !== "user") {
     return { success: false, error: "Unauthorized" };
   }
-  if (!forceMoveTaskSchema.safeParse({ taskUuid, status }).success) {
+  if (!forceMoveTaskSchema.safeParse({ taskUuid, status, expectedStatus }).success) {
     return INVALID_ARGS;
   }
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
@@ -127,6 +137,10 @@ export async function forceMoveTaskToColumnAction(
     const task = await getTaskByUuid(auth.companyUuid, taskUuid);
     if (!task) {
       return { success: false, error: "Task not found" };
+    }
+
+    if (expectedStatus !== undefined && task.status !== expectedStatus) {
+      return { success: false, error: "Task status changed", reason: "statusChanged" as const };
     }
 
     const updated = await forceUpdateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
@@ -142,6 +156,10 @@ export async function forceMoveTaskToColumnAction(
       return { success: false, error: t("setWaiting", { position: error.refusal.set.position }) };
     }
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
+    if (error instanceof TaskStatusChangedError) {
+      return { success: false, error: error.message, reason: "statusChanged" as const };
+    }
+    if (error instanceof ApiError && error.code === "CONFLICT") return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to force move task");
     return { success: false, error: "Failed to force move task" };
   }

@@ -58,6 +58,7 @@ Open http://localhost:8637 and log in with `admin@example.com` / `changeme` (or 
 
 The embedded mode:
 - Starts PGlite on an internal port (5433), not exposed externally
+- Uses a single database connection, because PGlite's server mixes up parallel ones. The Slack connection needs a PostgreSQL server and stays off
 - Stores data in a Docker volume — persists across container restarts
 - Auto-generates the JWT signing secret on first start and keeps it in the same volume (see [JWT secret security](#jwt-secret-security))
 - Disables Redis (falls back to in-memory EventBus — single-instance only)
@@ -172,9 +173,13 @@ If `DATABASE_URL` is not set, the entrypoint builds it from these individual var
 |---|---|
 | `DB_HOST` | PostgreSQL host |
 | `DB_PORT` | PostgreSQL port (default: `5432`) |
-| `DB_USERNAME` | PostgreSQL username |
-| `DB_PASSWORD` | PostgreSQL password |
+| `DB_USERNAME` | Raw PostgreSQL username |
+| `DB_PASSWORD` | Raw PostgreSQL password |
 | `DB_NAME` | Database name |
+
+Supply the original values for `DB_USERNAME` and `DB_PASSWORD`. Chorus percent-encodes both when it builds the URL.
+If you previously percent-encoded either variable as a workaround, replace it with the original credential.
+For a full `DATABASE_URL`, percent-encode reserved characters in the credentials yourself because Chorus uses the URL as supplied.
 
 ### Redis
 

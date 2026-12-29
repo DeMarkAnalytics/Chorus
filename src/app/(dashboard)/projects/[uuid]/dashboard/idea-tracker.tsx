@@ -39,6 +39,7 @@ interface IdeaTrackerProps {
       targetType: string;
       action: string;
       actorName: string;
+      actorType: string;
       createdAt: string;
     }>;
   };

@@ -1,5 +1,6 @@
 "use client";
 
+import { activityActorName } from "@/lib/activity-text";
 import { useState, useEffect, useCallback, useId, useRef } from "react";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
@@ -143,7 +144,8 @@ function formatRelativeTime(dateString: string, t: any): string {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function formatActivityMessage(activity: ActivityResponse, t: any): string {
-  const { action, actorName } = activity;
+  const { action } = activity;
+  const actorName = activityActorName(activity, t);
 
   switch (action) {
     case "created":

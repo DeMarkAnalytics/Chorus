@@ -1,5 +1,5 @@
 // Zoom and position of the iso scene: a state on top of the camera that fits the whole scene, and the pure functions
-// every kind of input calls (wheel, dragging, buttons, keys, and touch later). All positions are CSS px measured from
+// every kind of input calls (wheel, dragging, buttons, keys and touch). All positions are CSS px measured from
 // the top left of the scene box, which is taller than the canvas while the whole scene shows.
 
 import type { ScreenRect } from "@/lib/iso/hit";
@@ -174,6 +174,18 @@ export function sameView(a: Viewport, b: Viewport, box: ViewBox): boolean {
 export function settled(v: Viewport, box: ViewBox): Viewport {
   const f = frameOf(box);
   return stateOf(place(v, f), f);
+}
+
+/**
+ * The state in a box that has changed its size (a window that is resized, a device that is turned). The scale and the
+ * middle point are kept, as `settled` keeps them, with one exception: a scene that was as small as it gets, moved out
+ * from under a panel, stays as small as it gets. Otherwise a box that grows and shrinks again would leave it zoomed
+ * in, which the whole scene in its normal position (null) never is.
+ */
+export function resized(v: Viewport, from: ViewBox, to: ViewBox): Viewport {
+  if (v === null) return settled(v, to);
+  const smallest = v.scale <= frameOf(from).fitScale * (1 + SAME_SCALE);
+  return settled(smallest ? { ...v, scale: frameOf(to).fitScale } : v, to);
 }
 
 /** Zoom by `factor` (above 1 zooms in), keeping the grid point under the box position (sx, sy) in place as far as the edges allow. */

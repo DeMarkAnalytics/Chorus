@@ -84,7 +84,8 @@ export function AgentDetail({ name, summary, backLink, capabilities, queue, chil
   const tabList = useRef<HTMLDivElement>(null);
   const generatedAt = summary && new Date(summary.generatedAt);
 
-  // Not scrollIntoView, which would also scroll the page down to the tabs.
+  // Translations can arrive after a locale switch and move a tab without resizing the list.
+  // Keep scrolling local to the tab list so the page stays in place.
   useEffect(() => {
     const list = tabList.current;
     const tab = list?.querySelector('[role="tab"][data-state="active"]');
@@ -99,7 +100,7 @@ export function AgentDetail({ name, summary, backLink, capabilities, queue, chil
     const observer = new ResizeObserver(reveal);
     observer.observe(list);
     return () => observer.disconnect();
-  }, [activeTab]);
+  }, [activeTab, t]);
 
   function updateTab(value: string) {
     const url = new URL(window.location.href);

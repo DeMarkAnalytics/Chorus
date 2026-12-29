@@ -4,6 +4,7 @@
 import { prisma } from "@/lib/prisma";
 import { connectionReadableAgents } from "@/lib/agent-management";
 import type { AssigneeInstanceInfo } from "@/lib/uuid-resolver";
+import { recordedBranchNameWarning } from "@/services/idea-branches/branch-name";
 import { hideStoredBlockers, parseStoredValue } from "@/services/task-link-access.service";
 import type { AuthContext } from "@/types/auth";
 
@@ -135,11 +136,25 @@ async function hideRunTargets<T extends { value: unknown }>(viewer: AuthContext,
   });
 }
 
+const BRANCH_RECORD_ACTIONS = new Set([
+  "branch_recorded", "branch_record_changed", "branch_record_removed", "pull_request_merged", "pull_request_closed",
+]);
+
 /** Stored activities as the viewer may see them. The caller has already checked access to `ownProjects`. */
 export async function activitiesForViewer<T extends { action: string; value: unknown }>(
   viewer: AuthContext,
   ownProjects: string[],
   activities: T[],
 ): Promise<T[]> {
-  return hideRunTargets(viewer, await hideStoredBlockers(viewer, ownProjects, activities));
+  const visible = await hideRunTargets(viewer, await hideStoredBlockers(viewer, ownProjects, activities));
+  if (viewer.type !== "agent") return visible;
+  return visible.map((activity) => {
+    if (!BRANCH_RECORD_ACTIONS.has(activity.action)) return activity;
+    const value = parseStoredValue(activity.value);
+    if (!value || !("branch" in value) || typeof value.branch !== "string") return activity;
+    const branchNameWarning = recordedBranchNameWarning(value.branch);
+    if (!branchNameWarning) return activity;
+    const marked = { ...value, branchNameWarning };
+    return { ...activity, value: typeof activity.value === "string" ? JSON.stringify(marked) : marked };
+  });
 }

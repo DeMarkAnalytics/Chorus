@@ -1,3 +1,4 @@
+import type { ActivityAction } from "@/lib/activity-text";
 import { z } from "zod";
 import type { Prisma, Task } from "@/generated/prisma/client";
 import { ApiError } from "@/lib/api-handler";
@@ -99,7 +100,7 @@ async function notification(task: Task, recipient: Actor, actor: Actor, message:
   };
 }
 
-function activity(tx: ExtendedTransactionClient, task: Task, actor: Actor, action: string, value: object) {
+function activity(tx: ExtendedTransactionClient, task: Task, actor: Actor, action: ActivityAction, value: object) {
   return createActivityInTx(tx, {
     companyUuid: task.companyUuid, projectUuid: task.projectUuid, targetType: "task", targetUuid: task.uuid,
     actorType: actor.type, actorUuid: actor.uuid, action, value,

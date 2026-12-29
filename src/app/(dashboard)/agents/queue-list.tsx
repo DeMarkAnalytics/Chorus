@@ -7,8 +7,11 @@ import { useFormatter, useTranslations } from "next-intl";
 import { AssigneeInstanceLine } from "@/components/agent-presence/assignee-instance-line";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { BLOCKED_SURFACE, BLOCKED_TEXT } from "@/lib/task-block";
 import { priorityColors } from "@/lib/priority-colors";
 import type { AgentQueue, InProgressEntry, NextUpEntry, QueueEntry } from "@/services/agent-queue.service";
+
+import { QueueBlockers } from "./queue-blockers";
 
 const VISIBLE_NEXT_UP = 5;
 
@@ -38,11 +41,12 @@ function QueueGroup({ title, count, shown, total, children }: {
   );
 }
 
-function QueueTask({ entry, number, blocked = false, workedOnBy = [], ref }: {
+function QueueTask({ entry, number, blocked = entry.blockers.some((blocker) => blocker.kind === "manual_block"), workedOnBy = [], viewerUuid, ref }: {
   entry: QueueEntry;
   number?: number;
   blocked?: boolean;
   workedOnBy?: InProgressEntry["workedOnBy"];
+  viewerUuid?: string;
   ref?: Ref<HTMLLIElement>;
 }) {
   const t = useTranslations("agentQueue");
@@ -74,7 +78,7 @@ function QueueTask({ entry, number, blocked = false, workedOnBy = [], ref }: {
           <Badge className={priorityColors[entry.priority]}>{priority(entry.priority)}</Badge>
           {entry.queued && <Badge variant="secondary"><Clock aria-hidden="true" />{t("queued")}</Badge>}
           {blocked && (
-            <Badge className="bg-[#FFF3E0] text-[#B33C00] dark:bg-[#3a2a12] dark:text-[#F0A050]">
+            <Badge className={`${BLOCKED_SURFACE} ${BLOCKED_TEXT}`}>
               <Lock aria-hidden="true" />{t("blocked")}
             </Badge>
           )}
@@ -88,12 +92,13 @@ function QueueTask({ entry, number, blocked = false, workedOnBy = [], ref }: {
             </span>
           )}
         </div>
+        <QueueBlockers entry={entry} viewerUuid={viewerUuid} />
       </div>
     </li>
   );
 }
 
-function NextUp({ entries }: { entries: NextUpEntry[] }) {
+function NextUp({ entries, viewerUuid }: { entries: NextUpEntry[]; viewerUuid?: string }) {
   const t = useTranslations("agentQueue");
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -114,6 +119,7 @@ function NextUp({ entries }: { entries: NextUpEntry[] }) {
             entry={entry}
             number={index + 1}
             blocked={!entry.ready}
+            viewerUuid={viewerUuid}
           />
         ))}
       </ol>
@@ -130,7 +136,7 @@ function NextUp({ entries }: { entries: NextUpEntry[] }) {
 }
 
 /** One agent's queue, in the order the queue service gives. Null means that it couldn't be read. */
-export function QueueList({ queue }: { queue: AgentQueue | null }) {
+export function QueueList({ queue, viewerUuid }: { queue: AgentQueue | null; viewerUuid?: string }) {
   const t = useTranslations("agentQueue");
   if (!queue) return <QueueText>{t("readFailed")}</QueueText>;
 
@@ -142,12 +148,12 @@ export function QueueList({ queue }: { queue: AgentQueue | null }) {
     <div className="space-y-4">
       <QueueGroup title={t("now")} count={now.length ? t("tasks", { count: totals.now }) : undefined} shown={now.length} total={totals.now}>
         {now.length ? (
-          <ul>{now.map((entry) => <QueueTask key={entry.taskUuid} entry={entry} />)}</ul>
+          <ul>{now.map((entry) => <QueueTask key={entry.taskUuid} entry={entry} viewerUuid={viewerUuid} />)}</ul>
         ) : <QueueText>{t("nowEmpty", { name: agent.name })}</QueueText>}
       </QueueGroup>
       {inProgress.length > 0 && (
         <QueueGroup title={t("inProgress")} count={t("tasks", { count: totals.inProgress })} shown={inProgress.length} total={totals.inProgress}>
-          <ul>{inProgress.map((entry) => <QueueTask key={entry.taskUuid} entry={entry} workedOnBy={entry.workedOnBy} />)}</ul>
+          <ul>{inProgress.map((entry) => <QueueTask key={entry.taskUuid} entry={entry} viewerUuid={viewerUuid} workedOnBy={entry.workedOnBy} />)}</ul>
         </QueueGroup>
       )}
       <QueueGroup
@@ -156,7 +162,7 @@ export function QueueList({ queue }: { queue: AgentQueue | null }) {
         shown={nextUp.length}
         total={totals.nextUp}
       >
-        {nextUp.length ? <NextUp entries={nextUp} /> : <QueueText>{t("nextUpEmpty")}</QueueText>}
+        {nextUp.length ? <NextUp entries={nextUp} viewerUuid={viewerUuid} /> : <QueueText>{t("nextUpEmpty")}</QueueText>}
       </QueueGroup>
     </div>
   );

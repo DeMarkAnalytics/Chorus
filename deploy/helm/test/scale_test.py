@@ -161,9 +161,13 @@ class ScaleTest:
             "spec": {
                 "restartPolicy": "Never",
                 "automountServiceAccountToken": False,
+                # The namespace enforces the "restricted" level.
+                "securityContext": {"runAsNonRoot": True, "runAsUser": 1000,
+                                    "seccompProfile": {"type": "RuntimeDefault"}},
                 "containers": [{
                     "name": PROBE,
                     "image": PREVIOUS_IMAGE,
+                    "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}},
                     "command": ["node", "-e", (TEST_DIR / "health-probe.cjs").read_text(encoding="utf8")],
                     "resources": {"requests": {"cpu": "100m"}},
                     "env": [{"name": "HEALTH_URL", "value": "http://chorus:8637/api/health"}],
@@ -257,6 +261,8 @@ class ScaleTest:
             fresh = self.api("two copies: old password signs in", "login", base, **login)
             self.api("two copies: project is there", "find", base, cookie=fresh, uuid=project)
 
+        test.check_protection("two copies", {"redis": (999, 1000)})
+
         self.step("3. Shared sign-in and live updates")
         self.check_sharing("two copies", pods, login, old_cookie=cookie)
 
@@ -271,6 +277,8 @@ class ScaleTest:
 
         self.step("6. Upgrade to the default Chorus version")
         pods = self.check_rolling_upgrade(default_image, login)
+
+        test.check_protection("after the upgrade")
 
         self.step("7. Daily digest")
         self.check_digest(pods, default_image, login)

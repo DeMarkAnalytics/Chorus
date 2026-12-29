@@ -13,7 +13,7 @@ export const PIXEL_VIEW_SIZE_KEY = "chorus-pixel-view-size";
 export const PIXEL_VIEW_PHONE_QUERY = "(width < 40rem), (height < 500px)";
 
 /**
- * A device with a mouse, a trackpad or a pen among its pointers. The Pixel View shows its zoom buttons only there (and
- * not in a phone-size window): a scene zoomed in by touch alone could not be moved yet.
+ * A device whose main pointer is a finger: a tablet, or a phone held so that its window is not phone-size. The Pixel
+ * View's zoom buttons are then as large as in a phone-size window, 44 px.
  */
-export const PIXEL_VIEW_FINE_POINTER_QUERY = "(any-pointer: fine)";
+export const PIXEL_VIEW_COARSE_POINTER_QUERY = "(pointer: coarse)";
