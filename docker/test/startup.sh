@@ -190,6 +190,19 @@ postgres() {
     -e "DATABASE_URL=postgresql://postgres:test-password@$name:5432/postgres?sslmode=disable"
   ready external
   processes external 1000 external
+
+  volume external-unused
+  # A populated volume keeps its root-only mode when Docker mounts it again.
+  with_volume external-unused 'touch /app/data/fixture; chmod 700 /app/data' \
+    || fail "prepare unused root-only data directory"
+  start external-unused --network "$network" --cap-drop CHOWN -e NEXTAUTH_SECRET="$test_secret" \
+    --mount "type=volume,source=$prefix-external-unused,target=/app/data" \
+    -e "DATABASE_URL=postgresql://postgres:test-password@$name:5432/postgres?sslmode=disable"
+  ready external-unused
+  processes external-unused 1000 external
+  [[ $(docker exec "$prefix-external-unused" stat -c '%u:%g %a' /app/data) == "0:0 700" ]] \
+    || fail "the unused data directory did not stay root-only"
+
   start external-readonly --network "$network" -e "DATABASE_URL=postgresql://postgres:test-password@$name:5432/postgres" \
     -e NEXTAUTH_SECRET="$test_secret" --read-only --tmpfs /tmp
   ready external-readonly
@@ -213,17 +226,22 @@ fallback() {
     mounts=(--mount "type=volume,source=$prefix-$name,target=/app/data")
   fi
 
-  if [[ $state == old || $state == old-setuid || $state == old-chown ]]; then
+  if [[ $state == old* ]]; then
     # Seed and stop a real database before returning ownership to root.
     start "$name" "${mounts[@]}"
     ready "$name"
     remove "$name"
-    with_volume "$name" 'chown -Rh 0:0 /app/data; chmod 755 /app/data' || fail "prepare old volume"
+    if [[ $state == old-partial ]]; then
+      with_volume "$name" 'chown 0:0 /app/data/pglite/global/pg_control; chmod 600 /app/data/pglite/global/pg_control' \
+        || fail "prepare partially handed-over database"
+    else
+      with_volume "$name" 'chown -Rh 0:0 /app/data; chmod 755 /app/data' || fail "prepare old volume"
+    fi
   fi
 
   case $state in
     old-setuid) start "$name" --cap-drop SETUID "${mounts[@]}" ;;
-    old-chown) start "$name" --cap-drop CHOWN "${mounts[@]}" ;;
+    old-chown|old-partial) start "$name" --cap-drop CHOWN "${mounts[@]}" ;;
     *) start "$name" --cap-drop ALL "${mounts[@]}" ;;
   esac
   ready "$name"
@@ -279,6 +297,17 @@ explicit_secret() {
     || fail "startup changed the ignored persisted secret"
 }
 
+nonregular_secret() {
+  local mount="type=volume,source=$prefix-nonregular-secret,target=/app/data" status logs
+  volume nonregular-secret
+  with_volume nonregular-secret 'mkfifo /app/data/.secret' || fail "prepare non-regular secret"
+  start nonregular-secret --mount "$mount" --cap-drop SETUID
+  status=$(timeout 20 docker wait "$prefix-nonregular-secret") || fail "startup did not reject the non-regular file"
+  [[ $status =~ ^[1-9][0-9]*$ ]] || fail "expected a nonzero exit status"
+  logs=$(docker logs "$prefix-nonregular-secret" 2>&1) || fail "read logs"
+  [[ $logs == *"exists but is not a regular file"* ]] || fail "missing non-regular file diagnostic"
+}
+
 certificate() {
   local folder
   volume certificate
@@ -325,12 +354,14 @@ run "new volume with no capabilities" fallback new
 run "no volume with no capabilities" fallback unmounted
 run "old volume without SETUID" fallback old-setuid
 run "old volume without CHOWN" fallback old-chown
+run "partially handed-over database without CHOWN" fallback old-partial
 wait_for_cases || result=1
 
 run "already handed over with a stored secret" handed_over stored
 run "already handed over with an explicit secret" handed_over explicit
 run "restore required capabilities and restart" restored_caps
 run "explicit secret with a root-only persisted file" explicit_secret
+run "non-regular persisted secret fails promptly" nonregular_secret
 run "root-only extra CA certificate" certificate
 wait_for_cases || result=1
 exit "$result"

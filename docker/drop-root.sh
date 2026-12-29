@@ -3,15 +3,24 @@
 CHORUS_RUN_USER=node
 
 data_usable() {
+  if [ "$check_persisted_secret" = no ] && [ "$check_embedded_data" = no ]; then
+    return 0
+  fi
+
   su-exec "$CHORUS_RUN_USER" sh -c '
     data=$1
     [ -r "$data" ] && [ -w "$data" ] && [ -x "$data" ] || exit 1
-    [ "$2" = no ] || [ ! -e "$data/.secret" ] || [ -r "$data/.secret" ] || exit 1
-    if [ "$3" = yes ] && [ -e "$data/pglite" ]; then
-      [ -r "$data/pglite" ] && [ -w "$data/pglite" ] && [ -x "$data/pglite" ] &&
-      { [ ! -e "$data/pglite/PG_VERSION" ] || [ -r "$data/pglite/PG_VERSION" ]; }
-    fi
-  ' sh "$CHORUS_DATA_DIR" "$check_persisted_secret" "$check_embedded_data" 2>/dev/null
+    [ "$2" = no ] || [ ! -e "$data/.secret" ] ||
+      { [ -f "$data/.secret" ] && [ -r "$data/.secret" ]; }
+  ' sh "$CHORUS_DATA_DIR" "$check_persisted_secret" 2>/dev/null || return 1
+
+  [ "$check_embedded_data" = no ] || [ ! -e "$CHORUS_DATA_DIR/pglite" ] ||
+    su-exec "$CHORUS_RUN_USER" find "$CHORUS_DATA_DIR/pglite" -exec sh -c '
+      for path do
+        [ -r "$path" ] && [ -w "$path" ] || exit 1
+        [ ! -d "$path" ] || [ -x "$path" ] || exit 1
+      done
+    ' sh {} + 2>/dev/null
 }
 
 can_write_data() {
@@ -19,11 +28,16 @@ can_write_data() {
 }
 
 root_can_use_data() {
+  if [ "$check_persisted_secret" = no ] && [ "$check_embedded_data" = no ]; then
+    return 0
+  fi
+
   data=$CHORUS_DATA_DIR
   # An actual write is required: BusyBox test -w reports success as root
   # even when the kernel denies the write.
   can_write_data "$data" || return 1
-  [ "$check_persisted_secret" = no ] || [ ! -e "$data/.secret" ] || cat "$data/.secret" >/dev/null 2>&1 || return 1
+  [ "$check_persisted_secret" = no ] || [ ! -e "$data/.secret" ] ||
+    { [ -f "$data/.secret" ] && cat "$data/.secret" >/dev/null 2>&1; } || return 1
   [ "$check_embedded_data" = no ] || [ ! -e "$data/pglite" ] || can_write_data "$data/pglite"
 }
 

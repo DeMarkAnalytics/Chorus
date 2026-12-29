@@ -11,6 +11,7 @@ function start(settings: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "chorus-drop-root-"));
   try {
     mkdirSync(join(dir, "data"));
+    if (settings.TEST_UNREADABLE_PGLITE) mkdirSync(join(dir, "data", "pglite"));
     const entrypoint = join(dir, "entrypoint");
     const scripts = {
       id: 'echo "$TEST_UID"',
@@ -19,9 +20,8 @@ function start(settings: Record<string, string> = {}) {
         shift
         case "$1" in
           true) [ -z "$TEST_FAIL_SWITCH" ] ;;
-          sh) [ -z "$TEST_FAIL_DATA" ] &&
-              { [ -z "$TEST_UNREADABLE_SECRET" ] || [ "$6" = no ]; } &&
-              { [ -z "$TEST_UNREADABLE_PGLITE" ] || [ "$7" = no ]; } ;;
+          sh) [ -z "$TEST_FAIL_DATA" ] && { [ -z "$TEST_UNREADABLE_SECRET" ] || [ "$6" = no ]; } ;;
+          find) [ -z "$TEST_UNREADABLE_PGLITE" ] ;;
           test) exit 1 ;;
           *) TEST_UID=1000 exec "$@" ;;
         esac`,
@@ -122,6 +122,16 @@ describe.skipIf(!shAvailable)("Docker entrypoint privilege drop", () => {
     const { stdout, stderr } = start({
       [setting]: "external-database",
       TEST_UNREADABLE_PGLITE: "1",
+    });
+    expect(stdout).toContain("started as 1000");
+    expect(stderr).toBe("");
+  });
+
+  it("ignores an unusable data mount when both startup dependencies are external", () => {
+    const { stdout, stderr } = start({
+      DATABASE_URL: "test-only-external-url",
+      NEXTAUTH_SECRET: "test-only-explicit-secret",
+      TEST_FAIL_DATA: "1",
     });
     expect(stdout).toContain("started as 1000");
     expect(stderr).toBe("");
