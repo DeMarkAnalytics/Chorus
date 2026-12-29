@@ -11,6 +11,7 @@ const { authFetch } = vi.hoisted(() => ({ authFetch: vi.fn() }));
 vi.mock("@/lib/auth-client", () => ({ authFetch }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 import { createOpenPencilProvider } from "@/services/design-plugins/providers/openpencil";
+import type { CredentialStatus } from "@/services/design-plugins/credential.service";
 import DesignPluginsSettingsPage from "../page";
 
 const MCP = "https://mcp.example.com/override";
@@ -21,7 +22,8 @@ const hint = {
   setup: { claudeCode: `claude mcp add --transport http fake-design '${MCP}' --header "Authorization: Bearer <YOUR_DESIGN_TOKEN>"`, codex: `codex mcp add fake-design --url '${MCP}'` },
   docsUrl: "https://fake-design.example/docs/mcp",
 };
-const none = { linked: false, scope: null, expiresAt: null, updatedAt: null };
+const none: CredentialStatus = { linked: false, scope: null, expiresAt: null, updatedAt: null };
+const adminCredential: CredentialStatus = { linked: true, scope: "read", expiresAt: null, updatedAt: "2026-01-01T00:00:00.000Z" };
 
 function ok(data: unknown) { return new Response(JSON.stringify({ success: true, data })); }
 function providers(over: Record<string, unknown> = {}, provider: Record<string, unknown> = {}) {
@@ -40,8 +42,20 @@ function setup(data = providers(), { store = (config: unknown) => config, hold }
       if (body.config) provider.config = store(body.config);
       return ok({ providerId: provider.id, enabled: provider.enabled, config: provider.config, updatedAt: "2026-01-01T00:00:00.000Z" });
     }
+    const [provider] = data.providers;
+    if (url === `/api/design/credentials/${provider.id}`) {
+      if (init?.method === "PUT") provider.credential = adminCredential;
+      if (init?.method === "DELETE") provider.credential = none;
+      return ok(provider.credential);
+    }
     if (init?.method) return ok(none);
-    if (String(url).endsWith("actors=all")) return ok({ credentials: [{ ...none, linked: true, scope: "read", actorType: "agent", actorUuid: "a1", actorName: "Builder" }] });
+    if (String(url).endsWith("actors=all")) {
+      const credentials = [{ ...adminCredential, actorType: "agent", actorUuid: "a1", actorName: "Builder" }];
+      if (provider.credential.linked) {
+        credentials.push({ ...adminCredential, actorType: "user", actorUuid: "u1", actorName: "Workspace admin" });
+      }
+      return ok({ credentials });
+    }
     return ok(data);
   });
   return userEvent.setup();
@@ -102,6 +116,30 @@ describe("design plugins settings page", () => {
     expect(JSON.parse(init.body)).toEqual({ token: "sk-secret-value", scope: "read" });
     await waitFor(() => expect(screen.getByLabelText("Token")).toHaveValue(""));
     expect(document.body.textContent).not.toContain("sk-secret-value");
+  });
+
+  it("adds the admin's token to Linked tokens after saving it", async () => {
+    const user = setup();
+    mount();
+    await screen.findByRole("button", { name: "Revoke Builder" });
+    expect(screen.queryByRole("button", { name: "Revoke Workspace admin" })).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Token"), "test-token");
+    await user.click(screen.getByRole("button", { name: "Save token" }));
+
+    expect(await screen.findByRole("button", { name: "Revoke Workspace admin" })).toBeInTheDocument();
+  });
+
+  it("removes the admin's token from Linked tokens after revoking it in My design tokens", async () => {
+    const user = setup(providers({}, { credential: adminCredential }));
+    mount();
+    const adminRow = await screen.findByRole("button", { name: "Revoke Workspace admin" });
+    const tokens = screen.getByRole("region", { name: "My design tokens" });
+
+    await user.click(within(tokens).getByRole("button", { name: "Revoke" }));
+
+    await waitFor(() => expect(adminRow).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Revoke Builder" })).toBeInTheDocument();
   });
 
   it("shows the saved OpenPencil destination and includes it when storing the token", async () => {
