@@ -2,7 +2,7 @@
 // A kanban move the server refuses without a dialog (e.g. OPEN_QUESTION_ROUND) shows its error.
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { BeforeCapture, DropResult } from "@hello-pangea/dnd";
 
 const mocks = vi.hoisted(() => ({
@@ -112,6 +112,36 @@ describe("KanbanBoard — refused move", () => {
       expect(evidence.getByTestId("outside-host").textContent).toContain("shots.example");
       expect(evidence.getByRole("button", { name: "imageNotLoaded" }).dataset.streamdown).toBe("link");
       expect(dialog.querySelector("[src], [srcset]")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("dismisses the evidence link confirmation before the criteria dialog on Escape", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    try {
+      mocks.move.mockResolvedValue({
+        success: false,
+        gateBlocked: true,
+        unresolvedCriteria: [{
+          uuid: "criterion-1", description: "Check the receipt", required: true, status: "failed",
+          evidence: "[Receipt](https://example.com/receipt)",
+        }],
+      });
+      await drag("to_verify");
+      const dialog = screen.getByRole("dialog");
+      const link = within(dialog).getByRole("button", { name: "Receipt" });
+      link.focus();
+      fireEvent.click(link);
+      const confirmation = '[data-streamdown="link-safety-modal"]';
+      expect(document.querySelector(confirmation)).not.toBeNull();
+
+      fireEvent.keyDown(link, { key: "Escape" });
+      expect(document.querySelector(confirmation)).toBeNull();
+      expect(screen.getByRole("dialog")).toBe(dialog);
+
+      fireEvent.keyDown(link, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }

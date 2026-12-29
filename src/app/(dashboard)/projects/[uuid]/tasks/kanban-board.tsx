@@ -695,7 +695,15 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
 
     {/* Acceptance Criteria Gate Dialog */}
     <Dialog open={loadedScopeKey === scopeKey && gateDialogOpen} onOpenChange={setGateDialogOpen}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[520px] flex-col gap-0 rounded-2xl p-0">
+      <DialogContent
+        className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[520px] flex-col gap-0 rounded-2xl p-0"
+        onEscapeKeyDown={event => {
+          // Streamdown's link confirmation handles the same Escape event.
+          if (document.querySelector('[data-streamdown="link-safety-modal"]')) {
+            event.preventDefault();
+          }
+        }}
+      >
         <DialogHeader className="shrink-0 px-6 pt-6 pb-4">
           <DialogTitle className="flex items-center gap-2.5">
             <TriangleAlert className="h-5 w-5 text-[#C4574C] dark:text-[#F0897E]" />
