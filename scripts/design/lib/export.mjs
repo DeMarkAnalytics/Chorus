@@ -5,7 +5,15 @@ import { join } from "node:path";
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-const isServer = (value) => typeof value === "string" && /^https?:$/.test(URL.parse(value)?.protocol ?? "");
+/**
+ * Where a token sent to the OpenPencil server at `value` goes: scheme, host and port as the URL parser reads them, not
+ * the text as typed. Null when `value` can't be that server's address, or has a user name or password in it.
+ */
+export function serverOrigin(value) {
+  const url = typeof value === "string" ? URL.parse(value) : null;
+  if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password) return null;
+  return url.origin;
+}
 
 /** The documents to copy, and what the last export recorded about each. Throws on anything it can't act on. */
 export async function readList(path) {
@@ -13,7 +21,9 @@ export async function readList(path) {
   const fail = (problem) => {
     throw new Error(`${path}: ${problem}`);
   };
-  if (list.server !== null && !isServer(list.server)) fail('"server" is the address of OpenPencil, or null before the move');
+  if (list === null || typeof list !== "object") fail('the list is an object with "documents"');
+  // The repository is public and names no server: the export gets the address from --server.
+  if ("server" in list) fail('"server" does not belong in the list; give the address with --server');
   if (!Array.isArray(list.documents)) fail('"documents" must be a list');
   for (const d of list.documents) {
     const name = d.title || d.documentId || "a document";
@@ -29,7 +39,6 @@ export async function readList(path) {
     const twice = values.find((value, index) => values.indexOf(value) !== index);
     if (twice) fail(`${twice} is listed twice`);
   }
-  if (list.documents.length > 0 && list.server === null) fail('"server" is missing');
   return list;
 }
 

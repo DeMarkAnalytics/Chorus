@@ -148,9 +148,16 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
     expect(await notices(uuid)).toMatchObject([{ action: "mentioned", recipientUuid: helper.actorUuid }]);
     expect(await db.mention.count({ where: { companyUuid: world.companyUuid } })).toBe(0);
     await db.agent.delete({ where: { uuid: helper.actorUuid } });
-    expect((await read(uuid))?.block).toMatchObject({ reason: "More detail", waitingOn: null });
+    expect((await read(uuid))?.block).toMatchObject({ reason: "More detail", waitingOn: null, waitingOnUnavailable: true });
+    state.auth = world.person;
+    expect(await setTaskBlockAction(uuid, { reason: "Revised details", waitingOn: "unchanged" }))
+      .toMatchObject({ success: true, data: { reason: "Revised details", waitingOn: null, waitingOnUnavailable: true } });
     await setTaskBlock(world.person, uuid, { reason: REASON, waitingOn: { type: "user", uuid: world.person.actorUuid } });
     expect(await notices(uuid)).toHaveLength(1);
+    await clearTaskBlock(world.person, uuid);
+    expect(await setTaskBlockAction(uuid, { reason: "Stale edit", waitingOn: "unchanged" }))
+      .toMatchObject({ success: false });
+    expect((await read(uuid))?.block).toBeNull();
   });
 
   it("refuses both agent starts and gives a person both blockers before a forced start", async () => {

@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   capabilities: vi.fn(),
   dashboard: vi.fn(),
   queue: vi.fn(),
+  blockers: vi.fn(),
   log: vi.fn(),
   refresh: vi.fn(),
 }));
@@ -27,6 +28,7 @@ vi.mock("@/lib/agent-dashboard-access", () => ({ canViewAgentDashboard: mocks.al
 vi.mock("@/lib/logger", () => ({ default: { error: mocks.log } }));
 vi.mock("@/services/agent-capabilities.service", () => ({ readCapabilities: mocks.capabilities }));
 vi.mock("@/services/agent-dashboard.service", () => ({ getAgentDashboard: mocks.dashboard }));
+vi.mock("@/services/blockers-to-clear.service", () => ({ getBlockersToClear: mocks.blockers }));
 vi.mock("@/services/agent-queue.service", () => ({ getAgentQueue: mocks.queue }));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock("../[uuid]/actions", () => ({ sessionLimits: mocks.limits }));
@@ -122,6 +124,7 @@ beforeEach(() => {
   mocks.capabilities.mockResolvedValue({ status: "not reported", reportedAt: null, items: null });
   mocks.dashboard.mockResolvedValue(dashboardWith(builtin));
   mocks.queue.mockResolvedValue(queue);
+  mocks.blockers.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -204,6 +207,22 @@ describe("Agent detail", () => {
     expect(window.location.search).toBe("?from=agents&tab=queue");
   });
 
+  it("keeps standalone waits available to the server list and out of the QueueList props", async () => {
+    const fullQueue = { ...queue, waiting: [{ uuid: "server-only" }], totals: { ...queue.totals, waiting: 1 } };
+    mocks.queue.mockResolvedValue(fullQueue);
+
+    const page = await AgentPage({ params: Promise.resolve({ uuid: "agent" }) });
+
+    expect(mocks.blockers).toHaveBeenCalledWith(auth, fullQueue);
+    expect(page.props.queue.props.queue).toEqual({
+      agent: { name: queue.agent.name },
+      now: queue.now,
+      inProgress: queue.inProgress,
+      nextUp: queue.nextUp,
+      totals: { now: 0, inProgress: 0, nextUp: 1 },
+    });
+  });
+
   it.each(["rejects", "finds no agent"])("shows the error text when the queue read %s, and keeps the rest", async (failure) => {
     const user = userEvent.setup();
     const error = new Error("queue lookup failed");
@@ -219,6 +238,18 @@ describe("Agent detail", () => {
     expect(mocks.log).toHaveBeenCalledWith(
       failure === "rejects" ? expect.objectContaining({ err: error }) : { agentUuid: "agent" }, expect.any(String),
     );
+  });
+
+  it("keeps the queue visible when reading blockers fails", async () => {
+    const error = new Error("blocker lookup failed");
+    mocks.blockers.mockRejectedValue(error);
+    window.history.replaceState(null, "", "/agents/agent?tab=queue");
+    await openPage({ tab: "queue" });
+
+    expect(mocks.blockers).toHaveBeenCalledWith(auth, queue);
+    expect(screen.getByText("Couldn’t read blockers to clear.")).toHaveAttribute("role", "status");
+    expect(screen.getByRole("link", { name: "Waiting task" })).toBeVisible();
+    expect(mocks.log).toHaveBeenCalledWith(expect.objectContaining({ err: error }), expect.any(String));
   });
 
   it("keeps the Queue tab when only the summary can't be read", async () => {
@@ -401,6 +432,8 @@ describe("Agent detail", () => {
 
     expect(mocks.dashboard).not.toHaveBeenCalled();
     expect(mocks.queue).not.toHaveBeenCalled();
+    expect(mocks.blockers).not.toHaveBeenCalled();
+    expect(screen.queryByText("Blockers to clear")).not.toBeInTheDocument();
     expect(mocks.capabilities).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Example agent" })).toBeVisible();
     expect(screen.getByLabelText("Weekly slow (%)")).toBeVisible();

@@ -444,7 +444,7 @@ Product and development recommendations require eligible, online candidates. Pro
 
 Product and development empty/ineligible and offline cases retain manual handling (`role_empty_or_ineligible`, `role_offline`) or their eligible-online orchestrator fallback; do not apply the review fallback to those roles.
 
-**Dispatch protocol:** `chorus_request_review` without a `reviewerUuid` picks the reviewer and sends the request in one call, and never returns a tie. With a recommendation: self → fresh matching reviewer sub-agent now; another agent → one review-request comment on the target mentioning the reviewer, then end the turn. Requests/forwarded findings never start a line with `VERDICT:`. For VERDICT mention recipients, current-round approval/verification gates, last-task aggregate review, stable finding IDs, the 3-round cap and no acknowledgement-only mentions, see [Team review routing](../public/chorus-plugin/skills/orchestrate/SKILL.md#team-review-routing).
+**Dispatch protocol:** `chorus_request_review` without a `reviewerUuid` picks the reviewer and sends the request in one call, and never returns a tie. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires a reviewer UUID, take that local fallback once. Requests/forwarded findings never start a line with `VERDICT:`. For VERDICT mention recipients, current-round approval/verification gates, last-task aggregate review, stable finding IDs, the 3-round cap and no acknowledgement-only mentions, see [Team review routing](../public/chorus-plugin/skills/orchestrate/SKILL.md#team-review-routing).
 
 #### chorus_delegate_team_product
 **Input**: `{ ideaUuid, agentUuid }`. The current orchestrator (or the Team owner) delegates elaboration and proposal authoring to an eligible product member and @mentions it. The delegate may start elaboration and create/submit the Idea's proposal; it cannot claim/release/reassign the Idea, resolve elaboration, approve or verify. Reassigning the Idea revokes the delegation.
@@ -600,6 +600,7 @@ Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 | taskUuid | string | Yes | Task UUID |
 
 **Output**: Task details JSON including:
+- `block`: The manual block, or `null`. When the recorded recipient is unavailable, `waitingOn` is `null` and `waitingOnUnavailable` is `true`. A block without a recipient has `waitingOn: null` and omits `waitingOnUnavailable`.
 - `assignee`: Who holds the task. A pinned assignee (`type: "agent_instance"`, with `instance: { agentUuid, host, cwd }`) is returned in that form only when its agent is you or has your owner; otherwise it is the plain agent
 - `acceptanceCriteriaItems`: Array of structured acceptance criteria (each with `uuid`, `description`, `required`, `devStatus`, `devEvidence`, `status`, `evidence`, etc.)
 - `acceptanceStatus`: Computed status — `"not_started"` | `"in_progress"` | `"passed"` | `"failed"`
@@ -755,7 +756,7 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
   - A blocking task in a project the caller can't see is returned as `{ "kind": "dependency", "task": { "hidden": true } }`, without `clearFirst`. Several of them count as one entry. A chain stops at such a task: `clearFirst` then holds one `{ "hidden": true }`.
   - A queue task in a project the caller can't see has exactly one hidden entry of this kind when unfinished tasks block it, also when those tasks are in visible projects.
   - Blocker titles are shortened to 256 characters, like the other titles.
-- **Kind `manual_block`**: the task is marked as blocked (see `chorus_set_task_block`). A task in any of the three groups can have this entry, and one at most. `block` has the fields that `chorus_get_task` returns: `reason`, `waitingOn`, `since`, `until` and `setBy`. Read the full reason with `chorus_get_task`. A `nextUp` task with this entry is not `ready`. When the flag is cleared or its end time is reached, the entry goes, and the task is `ready` again if nothing else holds it. A task in `now` or `inProgress` keeps its group: work in progress can continue.
+- **Kind `manual_block`**: the task is marked as blocked (see `chorus_set_task_block`). A task in any of the three groups can have this entry, and one at most. `block` has the fields that `chorus_get_task` returns: `reason`, `waitingOn`, `since`, `until`, `setBy` and, if the recorded recipient is unavailable, `waitingOnUnavailable: true`. Read the full reason with `chorus_get_task`. A `nextUp` task with this entry is not `ready`. When the flag is cleared or its end time is reached, the entry goes, and the task is `ready` again if nothing else holds it. A task in `now` or `inProgress` keeps its group: work in progress can continue.
 
   ```json
   {
@@ -781,7 +782,8 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
     "item": { "type": "task", "uuid": "...", "projectUuid": "...", "title": "..." },
     "waitingFor": [{ "type": "user", "uuid": "...", "name": "..." }],
     "since": "2026-03-01T10:00:00.000Z",
-    "holdsStart": true
+    "holdsStart": true,
+    "questionCount": 2
   }
   ```
 
@@ -1317,6 +1319,8 @@ activity timestamp as a fallback.
 
 **Description**: Ask for a review of a task, a proposal or a whole Idea. Leave `reviewerUuid` out and Chorus picks the reviewer, or answers that the caller reviews with its own sub-agent. With `reviewerUuid` the request goes to that agent.
 
+
+For managed Ideas, only the current active orchestrator requests reviews. For unmanaged work, the submitter requests proposal/task review and the agent who verifies the last task requests whole-Idea code review. A remote reviewer mentions the recipient named in the request for the outcome and supplies the request ID as `reviewRequestUuid` in `chorus_add_comment`. This also applies on unmanaged Ideas.
 For a request, the server posts a `Team review request — <kind>, round N` comment on the target. The comment lists the target, the request ID, the reviewer protocol, one reviewer @mention, and who receives the result on PASS and on FAIL. Only that reviewer is woken, in an isolated review session (`review:<type>:<uuid>`); a re-review of the same target resumes that session. This is the only way to open a review session: plain comments never do, whatever their text. A `review_requested` activity is logged, with the round and the version of the work that the review covers. Uses the same permission gate as `chorus_add_comment`.
 
 **Input**:

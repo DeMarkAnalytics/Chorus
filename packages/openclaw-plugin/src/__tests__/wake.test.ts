@@ -195,6 +195,21 @@ describe("createWake", () => {
     expect(r.resolveSessionFilePath).toHaveBeenCalledWith(params.sessionId, undefined, { agentId: "main" });
   });
 
+  it("wakes on a host without resolveSessionFilePath and sends a valid session id", async () => {
+    const r = makeAgentRuntime();
+    r.getSessionEntry.mockReturnValue(undefined);
+    (r.agent.session as { resolveSessionFilePath?: unknown }).resolveSessionFilePath = undefined;
+    const api = { config: { session: { scope: "global" } }, runtime: { agent: r.agent } } as never;
+
+    createWake(api, makeLogger())("hi", "chorus:deliver_turn:abc");
+    await flush();
+
+    expect(r.runEmbeddedAgent).toHaveBeenCalledOnce();
+    const params = r.runEmbeddedAgent.mock.calls[0][0];
+    expect(params).not.toHaveProperty("sessionFile");
+    expect(params.sessionId).toMatch(/^[a-z0-9][a-z0-9._-]{0,127}$/i);
+  });
+
   it("DROPS the wake (warn, no throw) when no session key resolves", () => {
     const r = makeAgentRuntime();
     const logger = makeLogger();

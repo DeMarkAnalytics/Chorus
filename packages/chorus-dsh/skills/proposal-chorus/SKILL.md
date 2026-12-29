@@ -299,6 +299,8 @@ For a private CA, set `NODE_EXTRA_CA_CERTS` to the CA file before starting a Nod
 
 ### Step 5: Validate and Submit
 
+After submission, the current active orchestrator asks for a managed proposal review; otherwise the submitter asks. Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review.
+
 Before submitting, validate to preview issues:
 
 ```
@@ -346,9 +348,9 @@ chorus_add_comment({
 })
 ```
 
-### Step 5.5: Run the Proposal Reviewer (inline — no hook on dsh)
+### Step 5.5: Local Proposal Reviewer Fallback
 
-> **dsh difference:** the Claude Code plugin relies on a PostToolUse hook to inject a "spawn the reviewer" reminder after `chorus_pm_submit_proposal`. **dsh has no such hook.** Run the reviewer step **inline**, right here, immediately after submitting. Do not wait for an injected reminder — it will never come.
+> Use the local reviewer only on `self_review` or when automatic routing is unavailable on an older server.
 
 Obtain an independent VERDICT before considering the proposal ready for Admin approval:
 
@@ -523,7 +525,7 @@ Each task should correspond to an **independently runnable and testable function
 - Always set up task dependency DAG — tasks without dependencies are assumed parallelizable
 - When multiple tasks share data formats or call each other, define contracts in the tech design before writing task AC
 - When combining multiple ideas, explain how they relate in the proposal description
-- Always run the reviewer inline after submit (Step 5.5) — dsh has no hook to remind you
+- Request review after submission where you own dispatch. Use the local reviewer on fallback.
 
 ---
 

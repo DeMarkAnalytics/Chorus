@@ -1,6 +1,6 @@
 ---
 name: quick-dev
-description: Quick Task workflow — skip Idea→Proposal, create tasks directly, execute, run the task reviewer via Hermes delegate_task, and verify.
+description: Quick Task workflow — skip Idea→Proposal, create tasks directly, execute, request task review through Chorus, and verify.
 license: AGPL-3.0
 metadata:
   author: chorus
@@ -181,7 +181,7 @@ chorus_submit_for_verify({
 })
 ```
 
-Submitting is not final verification. The Chorus Hermes plugin appends a reminder to the `chorus_submit_for_verify` result; act on it. Build the evidence bundle (diff, commit log, and test output written to files under `/tmp/chorus-review/<task-uuid>/` with `terminal`), then run the required `chorus-task-reviewer` as a read-only `delegate_task` child whose `context` starts with the `[chorus-reviewer:task]` marker and passes the task UUID, repo path, round cap (3), and evidence paths. The full example is in the review skill (`skill_view("chorus:review")`, Review Strategy) and in `skill_view("chorus:develop")` Step 8. `delegate_task` blocks until the reviewer finishes; then read THIS round's `VERDICT:` Task comment — the one posted after your dispatch, not an older round's. `PASS` and `PASS WITH NOTES` continue. On `FAIL`, do not verify or hand off: fix every unresolved BLOCKER, repeat AC self-check and submission, then run a fresh independent task review.
+After submitting for verification, leave managed review dispatch to the current active orchestrator. For unmanaged work, ask Chorus for task review first. Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review. **Local reviewer instructions:** The Chorus Hermes plugin appends a reminder to the `chorus_submit_for_verify` result; act on it. Build the evidence bundle (diff, commit log, and test output written to files under `/tmp/chorus-review/<task-uuid>/` with `terminal`), then run the required `chorus-task-reviewer` as a read-only `delegate_task` child whose `context` starts with the `[chorus-reviewer:task]` marker and passes the task UUID, repo path, round cap (3), and evidence paths. The full example is in the review skill (`skill_view("chorus:review")`, Review Strategy) and in `skill_view("chorus:develop")` Step 8. `delegate_task` blocks until the reviewer finishes; then read THIS round's `VERDICT:` Task comment — the one posted after your dispatch, not an older round's. `PASS` and `PASS WITH NOTES` continue. On `FAIL`, do not verify or hand off: fix every unresolved BLOCKER, repeat AC self-check and submission, then run a fresh independent task review.
 
 ### Step 8: Permission-Aware Verification
 
@@ -203,7 +203,7 @@ Quick Tasks work with Hermes `delegate_task` workers just like proposal-based ta
 
 - **Team Lead**: create quick tasks, create (or reopen) one Chorus session per worker with `chorus_create_session`, then run the workers with `delegate_task` (one child, or a `tasks=[...]` batch). Each child has an isolated context, so pass the task UUID, project UUID, repo path, session UUID, and the instruction to `skill_view("chorus:develop")` first in its `context`.
 - **Workers**: checkin with `chorus_session_checkin_task`, pass `sessionUuid` to `chorus_update_task` and `chorus_report_work`, checkout with `chorus_session_checkout_task`, then `chorus_submit_for_verify`
-- **Session lifecycle**: `delegate_task` blocks until the workers finish; the Team Lead then calls `chorus_close_session` for each worker session and runs the task reviewer per task
+- **Session lifecycle**: `delegate_task` blocks until the workers finish; the Team Lead then calls `chorus_close_session` for each worker session and follows the task review routing and verification rules above
 
 ---
 

@@ -169,6 +169,7 @@ export async function getDependencyBlockers(
     batchResolveActorIdentities(
       companyUuid,
       shown.flatMap((task) => (task.assigneeType && task.assigneeUuid ? [{ type: task.assigneeType, uuid: task.assigneeUuid }] : [])),
+      false, prisma, true,
     ),
     loadAssigneeInstances(companyUuid, viewer, shown),
     canReadReviewers ? loadReviewers(shown.filter((task) => task.status === "to_verify")) : null,

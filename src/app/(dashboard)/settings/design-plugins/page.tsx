@@ -58,7 +58,12 @@ function configFields(config: Record<string, unknown> = {}) {
   };
 }
 
-function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; onChanged: () => unknown }) {
+function ProviderAdminCard({ provider, credentialRevision, onChanged, onCredentialsChanged }: {
+  provider: ProviderView;
+  credentialRevision: number;
+  onChanged: () => unknown;
+  onCredentialsChanged: (providerId: string) => void;
+}) {
   const t = useTranslations("designPlugins");
   const errorText = useErrorText();
   const initial = configFields(provider.config);
@@ -68,11 +73,40 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
   const [saving, setSaving] = useState(false);
   const [actors, setActors] = useState<LinkedActor[]>([]);
 
-  const loadActors = useCallback(() => {
-    request<{ credentials: LinkedActor[] }>(`/api/design/credentials/${provider.id}?actors=all`)
-      .then((data) => setActors(data.credentials)).catch(() => setActors([]));
-  }, [provider.id]);
-  useEffect(loadActors, [loadActors]);
+  useEffect(() => {
+    let ignore = false;
+    let retryToast: string | number | undefined;
+    async function loadActors() {
+      if (ignore) return;
+      try {
+        const data = await request<{ credentials: LinkedActor[] }>(`/api/design/credentials/${provider.id}?actors=all`);
+        if (!ignore) setActors(data.credentials);
+      } catch {
+        if (!ignore) {
+          const toastId = toast.error(t("linkedTokens"), {
+            description: t("requestFailed"),
+            duration: Infinity,
+            dismissible: false,
+            closeButton: false,
+            action: {
+              label: t("retry"),
+              onClick: () => {
+                if (retryToast !== toastId) return;
+                retryToast = undefined;
+                void loadActors();
+              },
+            },
+          });
+          retryToast = toastId;
+        }
+      }
+    }
+    void loadActors();
+    return () => {
+      ignore = true;
+      if (retryToast !== undefined) toast.dismiss(retryToast);
+    };
+  }, [provider.id, credentialRevision, t]);
 
   // Resolves to the settings as stored, or to undefined when the request was refused.
   async function put(body: { enabled?: boolean; config?: Record<string, unknown> }) {
@@ -110,8 +144,7 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
     try {
       await request(`/api/design/credentials/${provider.id}?actorType=${actor.actorType}&actorUuid=${encodeURIComponent(actor.actorUuid)}`, { method: "DELETE" });
       toast.success(t("revoked"));
-      loadActors();
-      onChanged();
+      onCredentialsChanged(provider.id);
     } catch (caught) {
       setError(errorText(caught));
     }
@@ -162,7 +195,11 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
   );
 }
 
-function TokenCard({ provider, storageAvailable, onChanged }: { provider: ProviderView; storageAvailable: boolean; onChanged: () => unknown }) {
+function TokenCard({ provider, storageAvailable, onCredentialsChanged }: {
+  provider: ProviderView;
+  storageAvailable: boolean;
+  onCredentialsChanged: (providerId: string) => void;
+}) {
   const t = useTranslations("designPlugins");
   const locale = useLocale();
   const errorText = useErrorText();
@@ -187,7 +224,7 @@ function TokenCard({ provider, storageAvailable, onChanged }: { provider: Provid
       setToken("");
       setExpiresAt("");
       toast.success(t("tokenSaved"));
-      onChanged();
+      onCredentialsChanged(provider.id);
     } catch (caught) {
       setError(errorText(caught));
     } finally {
@@ -200,7 +237,7 @@ function TokenCard({ provider, storageAvailable, onChanged }: { provider: Provid
     try {
       await request(`/api/design/credentials/${provider.id}`, { method: "DELETE" });
       toast.success(t("revoked"));
-      onChanged();
+      onCredentialsChanged(provider.id);
     } catch (caught) {
       setError(errorText(caught));
     }
@@ -313,6 +350,7 @@ export default function DesignPluginsSettingsPage() {
   const [data, setData] = useState<ProvidersData | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
+  const [credentialRevisions, setCredentialRevisions] = useState<Record<string, number>>({});
 
   const load = useCallback(async () => {
     try {
@@ -325,6 +363,11 @@ export default function DesignPluginsSettingsPage() {
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
+
+  function refreshCredentials(providerId: string) {
+    setCredentialRevisions((revisions) => ({ ...revisions, [providerId]: (revisions[providerId] ?? 0) + 1 }));
+    void load();
+  }
 
   const enabled = data?.providers.filter((p) => p.enabled) ?? [];
 
@@ -352,7 +395,10 @@ export default function DesignPluginsSettingsPage() {
                   <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{t("needsAdmin")}
                 </p>
               ) : data.providers.length === 0 ? <p className="text-sm text-muted-foreground">{t("noProviders")}</p>
-                : data.providers.map((p) => <ProviderAdminCard key={p.id} provider={p} onChanged={load} />)}
+                : data.providers.map((p) => (
+                  <ProviderAdminCard key={p.id} provider={p} credentialRevision={credentialRevisions[p.id] ?? 0}
+                    onChanged={load} onCredentialsChanged={refreshCredentials} />
+                ))}
             </section>
 
             {data.canConfigure && (
@@ -360,7 +406,8 @@ export default function DesignPluginsSettingsPage() {
                 <h2 id="dp-tokens" className="text-lg font-semibold">{t("tokensTitle")}</h2>
                 <p className="text-sm text-muted-foreground">{t("tokensDesc")}</p>
                 {enabled.length === 0 ? <p className="text-sm text-muted-foreground">{t("noEnabled")}</p>
-                  : enabled.map((p) => <TokenCard key={JSON.stringify([p.id, p.config?.baseUrl])} provider={p} storageAvailable={data.credentialStorage} onChanged={load} />)}
+                  : enabled.map((p) => <TokenCard key={JSON.stringify([p.id, p.config?.baseUrl])} provider={p}
+                    storageAvailable={data.credentialStorage} onCredentialsChanged={refreshCredentials} />)}
               </section>
             )}
 

@@ -30,9 +30,14 @@ is_known_insecure_secret() {
   printf '%s\n' "$CHORUS_KNOWN_INSECURE_SECRETS" | grep -qxF -- "$1"
 }
 
+# The startup user only needs the persisted file when there is no usable explicit secret.
+has_explicit_nextauth_secret() {
+  [ -n "${NEXTAUTH_SECRET:-}" ] && ! is_known_insecure_secret "$NEXTAUTH_SECRET"
+}
+
 # ensure_nextauth_secret — exports a non-placeholder NEXTAUTH_SECRET or returns non-zero.
 ensure_nextauth_secret() {
-  if [ -n "${NEXTAUTH_SECRET:-}" ] && ! is_known_insecure_secret "$NEXTAUTH_SECRET"; then
+  if has_explicit_nextauth_secret; then
     return 0 # explicit secure value wins; touch nothing
   fi
 

@@ -1,7 +1,7 @@
 // Reviewer-definition parity guard.
 //
 // The three Chorus reviewers (proposal / task / aggregate-code) are duplicated
-// across EIGHT distribution surfaces — 24 files in total — and they are NOT
+// across NINE distribution surfaces — 27 files in total — and they are NOT
 // verbatim copies of one another: they range 117-226 lines, use three different
 // heading idioms (`=== X ===`, `## Title case`, `## Title Case` + `---`), and
 // the Kiro surface embeds its whole prompt inside one JSON string field. There
@@ -35,7 +35,7 @@ type ReviewerKind = "code" | "task" | "proposal";
 
 const REPO_ROOT = path.resolve(__dirname, "../..");
 
-/** The 24 reviewer definitions: 3 reviewers x 8 surfaces. Hardcoded on purpose. */
+/** The 27 reviewer definitions: 3 reviewers x 9 surfaces. Hardcoded on purpose. */
 const REVIEWER_FILES: ReadonlyArray<{ file: string; kind: ReviewerKind; surface: string }> = [
   // Claude Code plugin (the reference implementation)
   { surface: "claude-code", kind: "code", file: "public/chorus-plugin/agents/code-reviewer.md" },
@@ -61,6 +61,10 @@ const REVIEWER_FILES: ReadonlyArray<{ file: string; kind: ReviewerKind; surface:
   { surface: "dsh", kind: "code", file: "packages/chorus-dsh/skills/code-reviewer-chorus/SKILL.md" },
   { surface: "dsh", kind: "task", file: "packages/chorus-dsh/skills/task-reviewer-chorus/SKILL.md" },
   { surface: "dsh", kind: "proposal", file: "packages/chorus-dsh/skills/proposal-reviewer-chorus/SKILL.md" },
+  // Hermes plugin
+  { surface: "hermes", kind: "code", file: "packages/chorus-hermes/chorus/skills/chorus-code-reviewer/SKILL.md" },
+  { surface: "hermes", kind: "task", file: "packages/chorus-hermes/chorus/skills/chorus-task-reviewer/SKILL.md" },
+  { surface: "hermes", kind: "proposal", file: "packages/chorus-hermes/chorus/skills/chorus-proposal-reviewer/SKILL.md" },
   // Kiro plugin (JSON: the whole prompt lives in the `prompt` field)
   { surface: "kiro", kind: "code", file: "public/kiro-plugin/.kiro/agents/chorus-code-reviewer.json" },
   { surface: "kiro", kind: "task", file: "public/kiro-plugin/.kiro/agents/chorus-task-reviewer.json" },
@@ -71,7 +75,7 @@ const REVIEWER_FILES: ReadonlyArray<{ file: string; kind: ReviewerKind; surface:
   { surface: "agy", kind: "proposal", file: "public/agy-plugin/agents/chorus-proposal-reviewer.md" },
 ];
 
-const EXPECTED_SURFACES = 8;
+const EXPECTED_SURFACES = 9;
 const EXPECTED_KINDS = 3;
 
 /** Generated/staged copies that must never be scanned. */
@@ -104,6 +108,15 @@ const OUTPUT_CAP_PATTERNS: ReadonlyArray<RegExp> = [
 
 /** Rules every reviewer must carry, whatever its surface or stage. */
 const SHARED_RULES: ReadonlyArray<{ label: string; pattern: RegExp }> = [
+  { label: "one final verdict line", pattern: /exactly one plain final line at column 1/ },
+  {
+    label: "direct reviews use the request's named recipient on unmanaged Ideas",
+    pattern: /mention only its named recipient for the outcome, including on unmanaged Ideas/,
+  },
+  {
+    label: "direct verdicts carry the request UUID in the tool argument",
+    pattern: /pass its ID as `reviewRequestUuid` to `chorus_add_comment`/,
+  },
   { label: "relevance budget (at most 5 newly-raised NOTEs)", pattern: /at most 5/i },
   {
     label: "NOTE limit governs newly-raised NOTEs only",

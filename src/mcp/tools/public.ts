@@ -1853,7 +1853,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
                 : `Cannot move to in_progress: ${error.blockers.length} dependencies not resolved.`,
               ...(error.block ? [
                 `Reason: ${error.block.reason}`,
-                `Waiting on: ${error.block.waitingOn?.name ?? "none"}`,
+                `Waiting on: ${error.block.waitingOn?.name ?? (error.block.waitingOnUnavailable ? "recipient unavailable" : "none")}`,
                 `End time: ${error.block.until ?? "none"}`,
               ] : []),
               ...(blockerLines.length ? ["", "Blockers:", ...blockerLines] : []),

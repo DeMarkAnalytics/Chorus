@@ -7,7 +7,7 @@ import { loadApprovalRecipients } from "./approval-recipients";
 import { approvalTargetKey, loadApprovalTargets } from "./approval-request-target";
 import {
   ideaRequesterUuids, latestPendingIdeaRounds, proposalRequesterUuids, stringArray,
-  submissionTimes, taskVerificationRequesters,
+  submissionTimes, taskRequesterUuids, taskVerificationRequesters,
 } from "./human-gate-rules";
 import { loadHumanMentions, unresolvedHumanMentions } from "./human-gate-mentions";
 import { directIdeaUuidOfProposal } from "./lineage.service";
@@ -108,15 +108,7 @@ export type VerificationTask = ItemWithoutType & Assignment & {
 type ItemWithoutType = Omit<Item, "type">;
 export type LoadTaskReviewers = (tasks: VerificationTask[]) => Promise<Map<string, Recipient[]>>;
 
-/** Routes verification to an eligible Idea agent, then the requesters, then the task agent's owner.
- * Missing entries are design tasks that cannot be verified yet.
- */
-export async function getTaskReviewers(
-  companyUuid: string,
-  tasks: VerificationTask[],
-  visibleProjects: ReadonlySet<string>,
-): Promise<Map<string, Recipient[]>> {
-  if (tasks.length === 0) return new Map();
+async function loadTaskRequesterSources(companyUuid: string, tasks: VerificationTask[], visibleProjects: ReadonlySet<string>) {
   const proposals = await prisma.proposal.findMany({
     where: { companyUuid, uuid: { in: tasks.flatMap((task) => task.proposalUuid ? [task.proposalUuid] : []) } },
     select: proposalSelect,
@@ -140,6 +132,68 @@ export async function getTaskReviewers(
       select: { uuid: true, createdByUuid: true },
     }),
   ]);
+  return { proposalByUuid, ideas, documents };
+}
+
+async function loadEligibleTaskUsers(
+  companyUuid: string, tasks: VerificationTask[], ideas: Awaited<ReturnType<typeof loadTaskRequesterSources>>["ideas"],
+  documents: Awaited<ReturnType<typeof loadTaskRequesterSources>>["documents"],
+  { activeOnly = false, extraUuids = [] }: { activeOnly?: boolean; extraUuids?: string[] } = {},
+) {
+  const [privateEditors, users] = await Promise.all([
+    privateProjectMembers(companyUuid, [...new Set(tasks.map((task) => task.projectUuid))], "editor"),
+    prisma.user.findMany({
+      where: { companyUuid, deletedAt: null, ...(activeOnly && { status: "active" }), uuid: { in: [...new Set([
+        ...[...ideas, ...tasks].flatMap((row) => [
+          row.createdByUuid, ...(row.assignedByType === "user" && row.assignedByUuid ? [row.assignedByUuid] : []),
+        ]),
+        ...documents.map((doc) => doc.createdByUuid),
+        ...extraUuids,
+      ])] } },
+      select: { uuid: true, name: true, email: true },
+    }),
+  ]);
+  const usersByUuid = new Map<string, Recipient>(users.map((u) => [u.uuid, { type: "user", uuid: u.uuid, name: u.name || u.email || "" }]));
+  const lookups = {
+    ideaByUuid: new Map(ideas.map((idea) => [idea.uuid, idea])),
+    docCreatorByUuid: new Map(documents.map((d) => [d.uuid, d.createdByUuid])),
+    isUserUuid: (uuid: string | null | undefined) => !!uuid && usersByUuid.has(uuid),
+  };
+  const editorsByProject = new Map([...privateEditors].map(([uuid, editors]) => [uuid, new Set(editors)]));
+  const eligibleUser = (projectUuid: string, uuid: string) =>
+    editorsByProject.get(projectUuid)?.has(uuid) === false ? undefined : usersByUuid.get(uuid);
+  return { lookups, eligibleUser };
+}
+
+function eligibleRequesters(requesters: Set<string>, projectUuid: string, eligibleUser: (projectUuid: string, uuid: string) => Recipient | undefined) {
+  return [...requesters].flatMap((uuid) => {
+    const user = eligibleUser(projectUuid, uuid);
+    return user ? [user] : [];
+  });
+}
+
+/** The human requesters of a task who can edit it. */
+export async function getTaskRequesters(
+  companyUuid: string, tasks: VerificationTask[], visibleProjects: ReadonlySet<string>,
+): Promise<Map<string, Recipient[]>> {
+  if (!tasks.length) return new Map();
+  const { proposalByUuid, ideas, documents } = await loadTaskRequesterSources(companyUuid, tasks, visibleProjects);
+  const { lookups, eligibleUser } = await loadEligibleTaskUsers(companyUuid, tasks, ideas, documents, { activeOnly: true });
+  return new Map(tasks.map((task) => [
+    task.uuid, eligibleRequesters(taskRequesterUuids(task, proposalByUuid, lookups), task.projectUuid, eligibleUser),
+  ]));
+}
+
+/** Routes verification to an eligible Idea agent, then the requesters, then the task agent's owner.
+ * Missing entries are design tasks that cannot be verified yet.
+ */
+export async function getTaskReviewers(
+  companyUuid: string,
+  tasks: VerificationTask[],
+  visibleProjects: ReadonlySet<string>,
+): Promise<Map<string, Recipient[]>> {
+  if (tasks.length === 0) return new Map();
+  const { proposalByUuid, ideas, documents } = await loadTaskRequesterSources(companyUuid, tasks, visibleProjects);
   const instances = await loadAssigneeInstances(companyUuid, [...ideas, ...tasks]);
   const ideaByUuid = new Map(ideas.map((idea) => [idea.uuid, idea]));
   const assignees = new Map(tasks.map((task) => [task.uuid, assigneeAgent(task, instances)]));
@@ -159,29 +213,14 @@ export async function getTaskReviewers(
   });
   const agentByUuid = new Map(agents.map((agent) => [agent.uuid, agent]));
   const canVerify = new Set(agents.filter((agent) => computeAgentPermissions(agent).has("task:admin")).map((agent) => agent.uuid));
-  const [editable, privateEditors, users] = await Promise.all([
+  const [editable, { lookups, eligibleUser }] = await Promise.all([
     editableProjectsByAgent(companyUuid, candidates.filter((candidate) => canVerify.has(candidate.agentUuid))),
-    privateProjectMembers(companyUuid, [...new Set(tasks.map((task) => task.projectUuid))], "editor"),
-    prisma.user.findMany({
-      where: { companyUuid, deletedAt: null, uuid: { in: [...new Set([
-        ...[...ideas, ...tasks].flatMap((row) => [
-          row.createdByUuid, ...(row.assignedByType === "user" && row.assignedByUuid ? [row.assignedByUuid] : []),
-        ]),
-        ...documents.map((doc) => doc.createdByUuid),
-        ...agents.flatMap((agent) => agent.ownerUuid ? [agent.ownerUuid] : []),
-      ])] } },
-      select: { uuid: true, name: true, email: true },
+    loadEligibleTaskUsers(companyUuid, tasks, ideas, documents, {
+      extraUuids: agents.flatMap((agent) => agent.ownerUuid ? [agent.ownerUuid] : []),
     }),
   ]);
-  const usersByUuid = new Map<string, Recipient>(users.map((u) => [u.uuid, { type: "user", uuid: u.uuid, name: u.name || u.email || "" }]));
-  const lookups = {
-    ideaByUuid,
-    docCreatorByUuid: new Map(documents.map((d) => [d.uuid, d.createdByUuid])),
-    isUserUuid: (uuid: string | null | undefined) => !!uuid && usersByUuid.has(uuid),
-  };
   const assignedReviewers = new Map(candidates.filter((c) => editable.get(c.agentUuid)?.has(c.projectUuid))
     .map((c) => [c.taskUuid, agentByUuid.get(c.agentUuid)!]));
-  const editorsByProject = new Map([...privateEditors].map(([projectUuid, editors]) => [projectUuid, new Set(editors)]));
   const result = new Map<string, Recipient[]>();
   for (const task of tasks) {
     const requesters = taskVerificationRequesters(task, proposalByUuid, lookups);
@@ -191,17 +230,21 @@ export async function getTaskReviewers(
       result.set(task.uuid, [{ type: "agent", uuid: reviewer.uuid, name: reviewer.name }]);
       continue;
     }
-    const privateProjectEditors = editorsByProject.get(task.projectUuid);
-    const eligibleUser = (uuid: string) => privateProjectEditors?.has(uuid) === false ? undefined : usersByUuid.get(uuid);
-    const recipients = [...requesters].flatMap((uuid) => {
-      const user = eligibleUser(uuid);
-      return user ? [user] : [];
-    });
+    const recipients = eligibleRequesters(requesters, task.projectUuid, eligibleUser);
     const assignee = agentByUuid.get(assignees.get(task.uuid) ?? "");
-    const owner = assignee?.ownerUuid ? eligibleUser(assignee.ownerUuid) : undefined;
+    const owner = assignee?.ownerUuid ? eligibleUser(task.projectUuid, assignee.ownerUuid) : undefined;
     result.set(task.uuid, recipients.length === 0 && owner ? [owner] : recipients);
   }
   return result;
+}
+
+/** The same question and approval rules used for queue entries, scoped to prerequisite tasks. */
+export async function getTaskQuestionAndApprovalGates(
+  companyUuid: string, agentUuid: string, tasks: { uuid: string; status: string }[],
+  visibleProjects: ReadonlySet<string>,
+): Promise<Map<string, HumanGate[]>> {
+  if (!tasks.length) return new Map();
+  return (await getHumanGates(companyUuid, agentUuid, tasks, { visibleProjects, taskQuestionsAndApprovalsOnly: true })).byTask;
 }
 
 /** Gates on the given tasks and other waits initiated by this agent. */
@@ -211,6 +254,7 @@ export async function getHumanGates(
   tasks: { uuid: string; status: string }[],
   options: {
     visibleProjects: ReadonlySet<string>;
+    taskQuestionsAndApprovalsOnly?: boolean;
     visibleItemTypes?: ReadonlySet<QuestionTargetType>;
     loadReviewers?: LoadTaskReviewers;
     projectUuids?: string[];
@@ -222,25 +266,26 @@ export async function getHumanGates(
   const taskUuids = [...new Set(tasks.map((task) => task.uuid))];
   const inVisibleProjects = { in: [...options.visibleProjects] };
   const onGivenTasks = { targetType: "task", targetUuid: { in: taskUuids } };
+  const taskOnly = options.taskQuestionsAndApprovalsOnly;
   const [ownedInstances, rounds, approvals, proposals, mentions, agent] = await Promise.all([
-    prisma.agentInstance.findMany({ where: { companyUuid, agentUuid }, select: { uuid: true } }),
+    taskOnly ? [] : prisma.agentInstance.findMany({ where: { companyUuid, agentUuid }, select: { uuid: true } }),
     prisma.questionRound.findMany({
       where: {
         companyUuid, status: "pending_answers",
-        OR: [onGivenTasks, { createdByType: "agent", createdByUuid: agentUuid }],
+        ...(taskOnly ? onGivenTasks : { OR: [onGivenTasks, { createdByType: "agent", createdByUuid: agentUuid }] }),
       },
       select: questionSelect,
     }),
     prisma.approvalRequest.findMany({
-      where: { companyUuid, status: "open", OR: [onGivenTasks, { createdByUuid: agentUuid }] },
+      where: { companyUuid, status: "open", ...(taskOnly ? onGivenTasks : { OR: [onGivenTasks, { createdByUuid: agentUuid }] }) },
       select: approvalSelect,
     }),
-    prisma.proposal.findMany({
+    taskOnly ? [] : prisma.proposal.findMany({
       where: { companyUuid, projectUuid: inVisibleProjects, status: "pending", createdByType: "agent", createdByUuid: agentUuid },
       select: proposalSelect,
     }),
-    loadHumanMentions(companyUuid, agentUuid),
-    prisma.agent.findFirst({ where: { companyUuid, uuid: agentUuid }, select: { ownerUuid: true } }),
+    taskOnly ? [] : loadHumanMentions(companyUuid, agentUuid),
+    taskOnly ? null : prisma.agent.findFirst({ where: { companyUuid, uuid: agentUuid }, select: { ownerUuid: true } }),
   ]);
 
   const targetUuids = groupTargetUuids([...rounds, ...mentions]);
@@ -255,7 +300,7 @@ export async function getHumanGates(
         companyUuid, projectUuid: inVisibleProjects,
         OR: [
           { uuid: { in: [...new Set([...targetUuids("task"), ...groupTargetUuids(approvals)("task")])] } },
-          { status: "to_verify", OR: verificationAssignees },
+          ...(taskOnly ? [] : [{ status: "to_verify", OR: verificationAssignees }]),
         ],
       },
       select: {
@@ -263,18 +308,18 @@ export async function getHumanGates(
       },
     }),
     loadApprovalTargets(companyUuid, approvals),
-    prisma.questionRound.findMany({
+    taskOnly ? [] : prisma.questionRound.findMany({
       where: { companyUuid, targetType: "idea", targetUuid: { in: ideaRoundUuids } },
       select: { uuid: true, targetUuid: true, status: true, roundNumber: true },
     }),
   ]);
   const ownedInstanceUuids = new Set(ownedInstances.map((i) => i.uuid));
-  const toVerify = taskRows.filter((t) => t.status === "to_verify" &&
+  const toVerify = taskOnly ? [] : taskRows.filter((t) => t.status === "to_verify" &&
     ((t.assigneeType === "agent" && t.assigneeUuid === agentUuid) ||
       (t.assigneeType === "agent_instance" && !!t.assigneeUuid && ownedInstanceUuids.has(t.assigneeUuid))));
 
   const proposalUuids = targetUuids("proposal");
-  const proposalRows = await prisma.proposal.findMany({
+  const proposalRows = taskOnly ? [] : await prisma.proposal.findMany({
     where: { companyUuid, uuid: { in: [...new Set(proposalUuids)] } },
     select: proposalSelect,
   });
@@ -284,7 +329,7 @@ export async function getHumanGates(
   const proposalInputs = (type: string) => [...proposalByUuid.values()]
     .filter((p) => p.inputType === type).flatMap((p) => stringArray(p.inputUuids));
   const [ideas, documents, activities, reviewers] = await Promise.all([
-    prisma.idea.findMany({
+    taskOnly ? [] : prisma.idea.findMany({
       where: {
         companyUuid, projectUuid: inVisibleProjects,
         uuid: { in: [...new Set([
@@ -293,14 +338,14 @@ export async function getHumanGates(
       },
       select: { ...itemSelect, ...assigneeSelect, ...requesterSelect, status: true, elaborationStatus: true },
     }),
-    prisma.document.findMany({
+    taskOnly ? [] : prisma.document.findMany({
       where: {
         companyUuid, projectUuid: inVisibleProjects,
         uuid: { in: [...new Set([...targetUuids("document"), ...proposalInputs("document")])] },
       },
       select: { ...itemSelect, createdByUuid: true },
     }),
-    prisma.activity.findMany({
+    taskOnly ? [] : prisma.activity.findMany({
       where: {
         companyUuid,
         OR: [
@@ -346,16 +391,22 @@ export async function getHumanGates(
     });
   }
 
+  const questionFallbackAgents = new Map<string, string[]>();
   for (const round of rounds) {
     const item = targets.get(approvalTargetKey(round));
     if (!item || item.status === "closed") continue;
     if (item.type === "idea") continue;
     const task = item.type === "task" ? taskByUuid.get(item.uuid) : undefined;
-    const recipients = questionRecipients(
-      round.addressees, round.createdByType === "agent" ? round.createdByUuid : undefined,
-      task && assigneeAgent(task, instances),
-    );
-    if (recipients) add("questions", round.uuid, item, round.createdAt, recipients);
+    const openerAgent = round.createdByType === "agent" ? round.createdByUuid : undefined;
+    const taskAgent = task && assigneeAgent(task, instances);
+    const recipients = questionRecipients(round.addressees, openerAgent, taskAgent);
+    if (!recipients) continue;
+    add("questions", round.uuid, item, round.createdAt, recipients);
+    // A task question belongs to its own work context, even when another agent is waiting on it.
+    if (taskOnly && item.type === "task") {
+      const candidates = [openerAgent, taskAgent].filter((uuid): uuid is string => uuid !== undefined);
+      if (candidates.length) questionFallbackAgents.set(round.uuid, candidates);
+    }
   }
   for (const request of approvals) {
     const target = approvalTargets.get(approvalTargetKey(request));
@@ -370,15 +421,23 @@ export async function getHumanGates(
       .map((draft) => draft.uuid),
     ...(options.visibleItemTypes?.has("idea") === false ? [] : latestIdeaRoundUuids),
   ];
-  const [openMentions, unanswered] = await Promise.all([
+  const fallbackProjects = [...new Set(drafts.flatMap((draft) => questionFallbackAgents.has(draft.uuid) ? [draft.item.projectUuid] : []))];
+  const [openMentions, unanswered, fallbackAgents, projectEditors] = await Promise.all([
     unresolvedHumanMentions(companyUuid, mentions, targets, ideaByUuid),
     countRounds.length ? prisma.question.groupBy({
       by: ["roundUuid"],
       where: { roundUuid: { in: countRounds }, answeredAt: null },
       _count: { _all: true },
     }) : [],
+    questionFallbackAgents.size ? prisma.agent.findMany({
+      where: { companyUuid, uuid: { in: [...new Set([...questionFallbackAgents.values()].flat())] } },
+      select: { uuid: true, ownerUuid: true },
+    }) : [],
+    privateProjectMembers(companyUuid, fallbackProjects, "editor"),
   ]);
   const unansweredByRound = new Map(unanswered.map((round) => [round.roundUuid, round._count._all]));
+  const fallbackOwnerByAgent = new Map(fallbackAgents.map((agent) => [agent.uuid, agent.ownerUuid]));
+  const privateEditors = new Map([...projectEditors].map(([uuid, editors]) => [uuid, new Set(editors)]));
 
   const userUuids = new Set(drafts.flatMap((draft) => draft.kind === "approval_request"
     ? []
@@ -391,6 +450,7 @@ export async function getHumanGates(
   for (const doc of documents) userUuids.add(doc.createdByUuid);
   for (const mention of openMentions) userUuids.add(mention.mentionedUuid);
   if (agent?.ownerUuid) userUuids.add(agent.ownerUuid);
+  for (const ownerUuid of fallbackOwnerByAgent.values()) if (ownerUuid) userUuids.add(ownerUuid);
   const [users, agents, approvalRecipients] = await Promise.all([
     prisma.user.findMany({
       where: { companyUuid, uuid: { in: [...userUuids] }, deletedAt: null },
@@ -437,7 +497,18 @@ export async function getHumanGates(
         const person = (a.type === "user" ? userByUuid : agentByUuid).get(a.uuid);
         return person ? [[`${a.type}:${a.uuid}`, person] as const] : [];
       })).values()];
-    if (!waitingFor.length && owner && draft.kind !== "approval_request" && draft.kind !== "verification") waitingFor.push(owner);
+    if (!waitingFor.length && draft.kind !== "approval_request" && draft.kind !== "verification") {
+      if (taskOnly && draft.kind === "questions" && draft.item.type === "task") {
+        const editors = privateEditors.get(draft.item.projectUuid);
+        const person = questionFallbackAgents.get(draft.uuid)?.map((uuid) => {
+          const ownerUuid = fallbackOwnerByAgent.get(uuid);
+          return ownerUuid ? userByUuid.get(ownerUuid) : undefined;
+        }).find((candidate) => candidate && editors?.has(candidate.uuid) !== false);
+        if (person) waitingFor.push(person);
+      } else if (owner) {
+        waitingFor.push(owner);
+      }
+    }
     gates.push({
       ...draft,
       waitingFor,

@@ -294,6 +294,8 @@ For a private CA, set `NODE_EXTRA_CA_CERTS` to the CA file before starting a Nod
 
 ### Step 5: Validate and Submit
 
+After submission, the current active orchestrator asks for a managed proposal review; otherwise the submitter asks. Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review.
+
 Before submitting, validate to preview issues:
 
 ```
@@ -343,7 +345,7 @@ chorus_add_comment({
 
 ### Step 6: Handle Feedback
 
-After submission, a `chorus:proposal-reviewer` may run and post a VERDICT comment. If the VERDICT is **FAIL**, or an Admin rejects the proposal, you need to revise and resubmit.
+Read the current review round’s VERDICT before advancing. If the VERDICT is **FAIL**, or an Admin rejects the proposal, you need to revise and resubmit.
 
 **IMPORTANT:** A proposal in `pending` status cannot be edited. You **must** reject it first to return it to `draft` status before editing any drafts.
 

@@ -79,16 +79,29 @@ export function submissionTimes(
 
 type ProposalInput = { status: string; inputType: string; inputUuids: unknown };
 
+/** A design task can be verified only after its proposal has been approved. */
+export function awaitsDesignApproval(isDesign: boolean, proposalStatus: string | undefined): boolean {
+  return isDesign && proposalStatus !== "approved";
+}
+
 export function taskVerificationRequesters(
   t: RequesterRow & { proposalUuid: string | null; ideaUuid: string | null; isDesign: boolean },
   taskProposalByUuid: ReadonlyMap<string, ProposalInput>,
   lookups: HandlerLookups,
 ): Set<string> | null {
+  if (t.proposalUuid && awaitsDesignApproval(t.isDesign, taskProposalByUuid.get(t.proposalUuid)?.status)) return null;
+  return taskRequesterUuids(t, taskProposalByUuid, lookups);
+}
+
+/** People behind a task's source, or behind the task itself when it has no source. */
+export function taskRequesterUuids(
+  t: RequesterRow & { proposalUuid: string | null; ideaUuid: string | null },
+  taskProposalByUuid: ReadonlyMap<string, ProposalInput>,
+  lookups: HandlerLookups,
+): Set<string> {
   let handlers: Set<string>;
   if (t.proposalUuid) {
     const source = taskProposalByUuid.get(t.proposalUuid);
-    // Nobody can verify it before then (updateTask refuses).
-    if (t.isDesign && source?.status !== "approved") return null;
     handlers = source ? proposalRequesterUuids(source, lookups) : new Set();
   } else if (t.ideaUuid) {
     handlers = new Set(ideaRequesterUuids(t.ideaUuid, lookups));

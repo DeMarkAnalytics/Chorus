@@ -122,7 +122,7 @@ document whose design changed since the last one. Do this before the version com
 # Once per checkout: the export's own dependencies
 npm ci --prefix scripts/design --ignore-scripts
 
-node scripts/design/export.mjs --token-file <your-token-file>
+node scripts/design/export.mjs --server <address-of-the-OpenPencil-server> --token-file <your-token-file>
 
 # Stage the list and the copies it wrote by name, so nothing else in the folder is committed
 git add docs/design/documents.json
@@ -135,14 +135,20 @@ git add 'docs/design/*.fig'    # leave this line out while no document is listed
   reach OpenPencil. The token never goes into the command line, a commit, a comment or the release notes. If you have
   no account that can open the design documents, ask a designer agent to run this step on the release branch and push
   the result.
-- **Where the token goes:** the export first prints `Copying from <address>`, taken from `server` in
-  `docs/design/documents.json`. If that is not the Chorus OpenPencil server, stop: revoke the token and find out who
-  changed the list.
+- **Which server:** the OpenPencil server that holds the Chorus design. The repository is public and does not name
+  it, so its address is in no file here. It is the `baseUrl` of the OpenPencil provider in Chorus: a workspace admin
+  sees it under Settings → Design plugins, in "Providers (workspace admin)". If you are not a workspace admin, ask one
+  for it. Don't use the MCP address under "Connect your agent" on that page, which can point to another server. Never
+  write the server's address into a file, a commit, a pull request or the release notes.
+- **Where the token goes:** only to the server you pass in `--server`. Before it sends the token, the export prints
+  `Copying from <address>`: the scheme, host and port it read from `--server`, without a path, and without the port
+  when it is the default one. If that is not the server of the `baseUrl`, stop and revoke the token.
 - **What it does:** copies each document in `docs/design/documents.json` whose design changed since its last copy to
   `docs/design/<area>.fig`, and records the copy in `documents.json`. `scripts/design/README.md` has the details.
 - **Commit:** the staged list and copies go into the version commit (Step 5).
 - **Release notes:** the export ends by printing a "Design copies" block that says when each copy was last updated.
-  Put that block at the end of the new CHANGELOG section, so it is part of the release notes in Step 6.
+  Put that block at the end of the new CHANGELOG section, so it is part of the release notes in Step 6. Copy only that
+  block: the lines the export prints above it contain the server's address.
 - **If OpenPencil can't be reached:** the export says so and changes nothing. Try again later. If it still fails you
   may release without it: run `node scripts/design/export.mjs --notes`, put the block it prints in the release notes,
   and add a line saying that the copies were not refreshed in this release. Any other failure is not a reason to

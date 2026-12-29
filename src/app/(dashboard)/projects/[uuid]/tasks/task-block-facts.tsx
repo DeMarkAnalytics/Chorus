@@ -27,6 +27,7 @@ export function TaskBlockFacts({ block, showOrigin = false }: { block: TaskBlock
   const t = useTranslations("tasks.block");
   const facts: Array<[label: string, value: ReactNode]> = [];
   if (block.waitingOn) facts.push([t("waitingOn"), <ActorName key="waitingOn" actor={block.waitingOn} />]);
+  else if (block.waitingOnUnavailable) facts.push([t("waitingOn"), t("waitingOnUnavailable")]);
   if (showOrigin) facts.push([t("since"), formatDateTime(block.since)]);
   if (block.until) facts.push([t("until"), formatDateTime(block.until)]);
   if (showOrigin && block.setBy) facts.push([t("setBy"), <ActorName key="setBy" actor={block.setBy} />]);
