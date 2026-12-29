@@ -113,6 +113,7 @@ function add(uuid: string, projectUuid: string, overrides: Partial<Notification>
     archivedAt: null,
     approvalRequestUuid: null,
     instructionText: null,
+    isReviewRequest: false,
     createdAt: new Date(Date.UTC(2026, 9, 1, 0, rows.length)),
     updatedAt: new Date(),
     ...overrides,

@@ -18,7 +18,7 @@ import type { AuthContext } from "@/types/auth";
 import * as notificationService from "@/services/notification.service";
 // Pure mention-markup codec, shared with the client editor so producer and
 // parser of the on-disk markup cannot drift (cwd-addressable instances, T3).
-import { decodePinSuffix, MENTION_MARKER_SOURCE } from "@/lib/mention-format";
+import { decodePinSuffix, mentionContextSnippet, MENTION_MARKER_SOURCE } from "@/lib/mention-format";
 
 // Re-exported for callers that build pinned markers (kept here so existing
 // imports of these symbols from the service keep resolving).
@@ -478,8 +478,7 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
   });
   const projectName = project?.name ?? "Unknown Project";
 
-  // Build context snippet from content (truncate to ~100 chars around mention)
-  const snippet = buildContextSnippet(content);
+  const snippet = mentionContextSnippet(content);
 
   // Resolve the navigable entity for notifications.
   // When a mention comes from a comment, we need to store the comment's parent entity
@@ -1244,15 +1243,4 @@ async function filterMentionTargetsByProjectAccess<T extends { type: string; uui
 ): Promise<T[]> {
   if (targets.length === 0) return targets;
   return projectAccess.filterRecipientsByProjectAccess(companyUuid, projectUuid, targets);
-}
-
-/**
- * Build a context snippet from content, stripping mention syntax for readability.
- * Truncates to ~120 chars.
- */
-function buildContextSnippet(content: string): string {
-  // Replace @[Name](type:uuid) with just @Name for readability
-  const cleaned = content.replace(MENTION_REGEX, "@$1");
-  if (cleaned.length <= 120) return cleaned;
-  return cleaned.substring(0, 117) + "...";
 }

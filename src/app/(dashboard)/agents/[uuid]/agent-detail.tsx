@@ -66,13 +66,14 @@ function SummaryMetrics({ summary }: { summary: AgentSummary }) {
   );
 }
 
-export function AgentDetail({ name, summary, backLink, capabilities, queue, children }: {
+export function AgentDetail({ name, summary, backLink, capabilities, queue, blockers, children }: {
   name: string;
   summary: AgentSummary | null;
   backLink: ReturnType<typeof getAgentBackLink>;
   capabilities: ReactNode;
   /** Empty when the viewer may not see the queue. */
   queue: ReactNode;
+  blockers?: ReactNode;
   children: ReactNode;
 }) {
   const t = useTranslations("agentPage");
@@ -84,7 +85,8 @@ export function AgentDetail({ name, summary, backLink, capabilities, queue, chil
   const tabList = useRef<HTMLDivElement>(null);
   const generatedAt = summary && new Date(summary.generatedAt);
 
-  // Not scrollIntoView, which would also scroll the page down to the tabs.
+  // Translations can arrive after a locale switch and move a tab without resizing the list.
+  // Keep scrolling local to the tab list so the page stays in place.
   useEffect(() => {
     const list = tabList.current;
     const tab = list?.querySelector('[role="tab"][data-state="active"]');
@@ -99,7 +101,7 @@ export function AgentDetail({ name, summary, backLink, capabilities, queue, chil
     const observer = new ResizeObserver(reveal);
     observer.observe(list);
     return () => observer.disconnect();
-  }, [activeTab]);
+  }, [activeTab, t]);
 
   function updateTab(value: string) {
     const url = new URL(window.location.href);
@@ -139,7 +141,8 @@ export function AgentDetail({ name, summary, backLink, capabilities, queue, chil
           </TabsList>
           <TabsContent value="capabilities">{capabilities}</TabsContent>
           {queue && (
-            <TabsContent value="queue">
+            <TabsContent value="queue" className="min-w-0 space-y-4">
+              {blockers}
               <Card className="py-4">
                 <CardContent className="px-4">{queue}</CardContent>
               </Card>

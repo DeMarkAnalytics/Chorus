@@ -20,10 +20,12 @@ function launch(settings: Record<string, string>, { fakeNode = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "chorus-database-url-"));
   try {
     const entrypoint = readFileSync(join(root, "docker-entrypoint.sh"), "utf8")
+      .replace(". /usr/local/bin/drop-root.sh", '. "$TEST_DROP_ROOT_LIBRARY"')
       .replace(". /usr/local/bin/ensure-secret.sh", '. "$TEST_SECRET_LIBRARY"')
       .replace("/app/data/pglite", join(dir, "pglite"));
     const outputFile = join(dir, "migration-url");
     writeFileSync(join(dir, "prisma"), '#!/bin/sh\nprintf "%s" "$DATABASE_URL" > "$TEST_MIGRATION_URL"\n', { mode: 0o755 });
+    writeFileSync(join(dir, "id"), "#!/bin/sh\necho 1000\n", { mode: 0o755 });
     if (fakeNode) writeFileSync(join(dir, "node"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
 
     const result = spawnSync("sh", ["-c", entrypoint, "entrypoint", "sh", "-c", 'echo "app flag: ${CHORUS_USE_PGLITE-unset}"'], {
@@ -33,6 +35,7 @@ function launch(settings: Record<string, string>, { fakeNode = false } = {}) {
         NODE_ENV: "test",
         PATH: [dir, dirname(process.execPath), process.env.PATH].join(delimiter),
         NEXTAUTH_SECRET: "test-only-nextauth-secret",
+        TEST_DROP_ROOT_LIBRARY: join(root, "docker", "drop-root.sh"),
         TEST_SECRET_LIBRARY: join(root, "docker", "ensure-secret.sh"),
         TEST_MIGRATION_URL: outputFile,
         ...settings,

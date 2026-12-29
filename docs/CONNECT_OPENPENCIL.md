@@ -129,7 +129,7 @@ Replace `<document UUID>` with the open document’s ID. See the [Codex configur
 
 ## 5. Trust a private certificate
 
-**Chorus server.** Copy the public CA certificate to a private configuration directory outside the checkout. On a remote Docker host, the bind source must be a file on that host. Make the public CA file readable by the app container's user, for example with `chmod 644 /absolute/private/path/openpencil-ca.pem`. Set `NODE_EXTRA_CA_CERTS=/etc/chorus/openpencil-ca.pem` in the installer-generated private env file. Create `openpencil-ca.yml` alongside it with your actual absolute path.
+**Chorus server.** Copy the public CA certificate to a private configuration directory outside the checkout. On a remote Docker host, the bind source must be a file on that host. Make the public CA file readable by the app container's user (UID 1000 in the default image), for example with `chmod 644 /absolute/private/path/openpencil-ca.pem`. Set `NODE_EXTRA_CA_CERTS=/etc/chorus/openpencil-ca.pem` in the installer-generated private env file. Create `openpencil-ca.yml` alongside it with your actual absolute path.
 
 ```yaml
 services:

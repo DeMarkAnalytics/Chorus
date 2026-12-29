@@ -1,4 +1,74 @@
 {
-  "server": null,
-  "documents": []
+  "documents": [
+    {
+      "title": "UI Kit",
+      "documentId": "613374fe-23ac-4258-a6ca-820e918e72b8",
+      "file": "ui-kit.fig",
+      "revisionId": "35b1260b-28fa-4bac-84d6-302ef46f75e7",
+      "copiedAt": "2026-12-28"
+    },
+    {
+      "title": "Projects",
+      "documentId": "4a653762-0902-4dfd-8b5e-deab4865e73b",
+      "file": "projects.fig",
+      "revisionId": "aee97818-198f-461b-81d7-e4c001981339",
+      "copiedAt": "2026-12-28"
+    },
+    {
+      "title": "Ideas",
+      "documentId": "2c5f6d1a-0e86-42ac-bce6-cc39d4d1243b",
+      "file": "ideas.fig",
+      "revisionId": "a44f6f3c-176c-4188-8ac6-dfb423e98d12",
+      "copiedAt": "2026-12-28"
+    },
+    {
+      "title": "Proposals and Documents",
+      "documentId": "67cc7f83-d451-4e3f-846a-4f6aecf39dbd",
+      "file": "proposals-documents.fig",
+      "revisionId": "f5332bb0-6b9c-47f7-a3bf-82af29b7405c",
+      "copiedAt": "2026-12-28"
+    },
+    {
+      "title": "Tasks",
+      "documentId": "928f6e13-5ce9-485a-9889-c99b884a6c21",
+      "file": "tasks.fig",
+      "revisionId": "1f6b8843-2dd7-4a96-b84d-83fb27f03c15",
+      "copiedAt": "2026-12-28"
+    },
+    {
+      "title": "Agents",
+      "documentId": "c0fa545a-f48f-4805-b2a8-4192a8213790",
+      "file": "agents.fig",
+      "revisionId": "dad11196-60c5-4dd9-92d3-7b63f8c298fb",
+      "copiedAt": "2026-12-28"
+    },
+    {
+      "title": "Schedules",
+      "documentId": "843c8453-b266-4f05-8398-a31b7b430c7d",
+      "file": "schedules.fig",
+      "revisionId": "7da3fa6c-643a-4a82-848f-f9a01d0176a9",
+      "copiedAt": "2026-12-28"
+    },
+    {
+      "title": "Settings and Admin",
+      "documentId": "21b5deca-385d-4d2d-8c81-bfa905bffbba",
+      "file": "settings-admin.fig",
+      "revisionId": "8ab8d9c1-6f88-41c8-b0a7-ac3d074c02eb",
+      "copiedAt": "2026-12-28"
+    },
+    {
+      "title": "Pixel View",
+      "documentId": "0c13f332-4701-4cf2-86f1-7fc39218c0b5",
+      "file": "pixel-view.fig",
+      "revisionId": "f02210ec-05bc-4fce-a4ef-9dbbc7002204",
+      "copiedAt": "2026-12-28"
+    },
+    {
+      "title": "Notifications and Questions",
+      "documentId": "33f80c75-cee4-44d1-867e-c7971703182d",
+      "file": "notifications-questions.fig",
+      "revisionId": "5b2bb3eb-0f84-482a-954e-f1f8eb8f215b",
+      "copiedAt": "2026-12-28"
+    }
+  ]
 }

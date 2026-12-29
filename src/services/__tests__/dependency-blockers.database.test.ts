@@ -79,7 +79,10 @@ async function read(viewer: AuthContext, ...taskUuids: string[]) {
 const blockersOf = async (viewer: AuthContext, taskUuid: string) => (await read(viewer, taskUuid)).get(taskUuid) ?? null;
 
 const blocking = (uuid: string, title: string, state: BlockerState, assignee: object | null = null, projectUuid = publicProject) =>
-  ({ uuid, projectUuid, title, state, assignee });
+  ({
+    uuid, projectUuid, title, state, assignee,
+    ...(state === "waits_for_review" && { reviewers: [{ type: "user", uuid: member.actorUuid, name: "Member" }] }),
+  });
 const blocker = (task: object, clearFirst: object[] = []) => ({ kind: "dependency", task, clearFirst });
 
 describe("getDependencyBlockers against an isolated database", () => {

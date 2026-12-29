@@ -352,7 +352,7 @@ describe("buildCheckinResponse — notifications", () => {
     expect(result.notifications.unread).toBe(5);
   });
 
-  it("passes readFilter=unread and take=5 to notification list", async () => {
+  it("requests five unread notifications without delivery", async () => {
     await buildCheckinResponse(auth);
 
     expect(mockNotificationService.list).toHaveBeenCalledWith({
@@ -362,6 +362,7 @@ describe("buildCheckinResponse — notifications", () => {
       recipientUuid: AGENT_UUID,
       readFilter: "unread",
       take: 5,
+      includeDelivery: false,
     });
   });
 

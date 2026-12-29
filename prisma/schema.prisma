@@ -1237,6 +1237,8 @@ model Notification {
   // The approval request this notification is about. On approval_requested its state drives
   // stillPending; on the mentioned wake that carries the answer it marks the wake as an answer.
   approvalRequestUuid String?
+  // Structured review requests stay read-only even when no daemon turn was queued.
+  isReviewRequest Boolean?
   wakeTurn DaemonSessionTurn?
   actorType       String // user | agent
   actorUuid       String

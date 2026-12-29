@@ -15,12 +15,11 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { NoteDialogContent } from "@/components/ui/note-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ApprovalScope, AcceptanceScope } from "@/components/approval-scope";
@@ -754,6 +753,7 @@ export function PendingActionDialog({
   onStale: () => void;
 }) {
   const t = useTranslations();
+  const confirmRef = useRef<HTMLButtonElement>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [blockers, setBlockers] = useState<TaskBlocker[] | null>(null);
@@ -827,7 +827,28 @@ export function PendingActionDialog({
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg" data-testid="pending-action-dialog">
+      <NoteDialogContent
+        className="sm:max-w-lg"
+        data-testid="pending-action-dialog"
+        confirmRef={confirmRef}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => onOpenChange(false)} className="border-border text-muted-foreground">
+              {t("pending.dialog.cancel")}
+            </Button>
+            <Button
+              ref={confirmRef}
+              onClick={run}
+              disabled={isPending || (noteRequired && !note.trim())}
+              variant={kind === "reject_proposal" ? "destructive" : "default"}
+              className={ACTION_STYLE[kind].variant === "default" ? ACTION_STYLE[kind].className : ""}
+              data-testid="pending-dialog-confirm"
+            >
+              {isPending ? t("pending.dialog.processing") : t(ACTION_LABEL[kind])}
+            </Button>
+          </>
+        }
+      >
         <DialogHeader>
           <DialogTitle>{t(copy.title)}</DialogTitle>
           <DialogDescription>{t(copy.description, { title: item.entity.title })}</DialogDescription>
@@ -862,22 +883,7 @@ export function PendingActionDialog({
           </p>
         )}
         {blockers && <BlockerList blockers={blockers} />}
-
-        <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)} className="border-border text-muted-foreground">
-            {t("pending.dialog.cancel")}
-          </Button>
-          <Button
-            onClick={run}
-            disabled={isPending || (noteRequired && !note.trim())}
-            variant={kind === "reject_proposal" ? "destructive" : "default"}
-            className={ACTION_STYLE[kind].variant === "default" ? ACTION_STYLE[kind].className : ""}
-            data-testid="pending-dialog-confirm"
-          >
-            {isPending ? t("pending.dialog.processing") : t(ACTION_LABEL[kind])}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      </NoteDialogContent>
     </Dialog>
   );
 }

@@ -34,6 +34,7 @@
 // Query budget: a fixed number of batched queries regardless of item count
 // (plus one memoised access lookup per distinct project for action gating).
 
+import { documentHref, ideaHref, taskHref, proposalHref, itemHrefs } from "@/lib/item-hrefs";
 import { prisma } from "@/lib/prisma";
 import { Prisma, type PendingStopDecision } from "@/generated/prisma/client";
 import type { AuthContext } from "@/types/auth";
@@ -42,12 +43,12 @@ import {
   getProjectAccess,
   levelAtLeast,
 } from "@/services/project-access.service";
-import { isEffectivelyOnline } from "@/services/daemon-connection.service";
+import { connectionAvailability } from "@/services/daemon-connection.service";
 import { loadIdeaTaskContexts } from "@/services/idea-task-context.service";
 import { computeIdeaDerivedStatus } from "@/services/idea.service";
 import { ACTIVE_APPROVAL_ADMIN, loadApprovalRecipients } from "./approval-recipients";
 import { approvalTargetKey, loadApprovalTargets } from "@/services/approval-request-target";
-import { decisionId, isHidden, loadDecisions, loadWakeFacts, type WakeFacts } from "@/services/pending-stop-decisions";
+import { decisionId, isHidden, loadDecisions, loadWakeFacts, runStoppedAt, type WakeFacts } from "@/services/pending-stop-decisions";
 import {
   SAME_STOP_WINDOW_MS, WAKE_NOT_STARTED, conversationTarget, interruptedRunOf, isGivenAway, runContinuesRun, runContinuesTurn,
   runErrorText, runWakeTarget, turnStoppedAt, turnWakeTarget, wakeErrorText, type AgentRun, type Assignment, type WakeTarget,
@@ -195,16 +196,6 @@ export interface BuildPendingOptions {
 // ===== Helpers =====
 
 const UNFINISHED_TASK_STATUSES = ["assigned", "in_progress"];
-const projectHref = (projectUuid: string) => `/projects/${projectUuid}`;
-const proposalHref = (projectUuid: string, uuid: string) => `${projectHref(projectUuid)}/proposals/${uuid}`;
-const taskHref = (projectUuid: string, uuid: string) => `${projectHref(projectUuid)}/tasks/${uuid}`;
-const ideaHref = (projectUuid: string, uuid: string) => `${projectHref(projectUuid)}/dashboard/${uuid}`;
-const documentHref = (projectUuid: string, uuid: string) => `${projectHref(projectUuid)}/documents/${uuid}`;
-
-const APPROVAL_TARGET_HREF: Record<ApprovalTargetType, (projectUuid: string, uuid: string) => string> = {
-  idea: ideaHref, proposal: proposalHref, task: taskHref, document: documentHref,
-};
-
 /** Question round targets that surface as `questions_pending` (Idea rounds are elaboration_pending). */
 const QUESTION_ITEM_TARGETS = ["task", "proposal", "document"] as const;
 type QuestionItemTarget = (typeof QUESTION_ITEM_TARGETS)[number];
@@ -562,15 +553,12 @@ async function buildList(
       : Promise.resolve([]),
   ]);
 
-  // Offline agents: ≥1 connection on record and none effectively online.
-  const connectionsByAgent = new Map<string, { online: boolean; lastSeen: number }>();
-  for (const c of connections) {
-    const cur = connectionsByAgent.get(c.agentUuid) ?? { online: false, lastSeen: 0 };
-    cur.online = cur.online || isEffectivelyOnline(c.status, c.lastSeenAt, now);
-    cur.lastSeen = Math.max(cur.lastSeen, c.lastSeenAt.getTime());
-    connectionsByAgent.set(c.agentUuid, cur);
+  const offlineAgents = new Map<string, Date>();
+  for (const [agentUuid, agentConnections] of Map.groupBy(connections, (connection) => connection.agentUuid)) {
+    const { offlineSince } = connectionAvailability(agentConnections, now);
+    if (offlineSince) offlineAgents.set(agentUuid, offlineSince);
   }
-  const offlineAgentUuids = [...connectionsByAgent.entries()].filter(([, v]) => !v.online).map(([k]) => k);
+  const offlineAgentUuids = [...offlineAgents.keys()];
   const offlineSet = new Set(offlineAgentUuids);
   const instanceToAgent = new Map(instances.filter((i) => offlineSet.has(i.agentUuid)).map((i) => [i.uuid, i.agentUuid]));
   const stalledAssigneeMatch = [
@@ -583,7 +571,6 @@ async function buildList(
   const newestTurns = failedSessions
     .filter((s) => s.turns[0] && s.turns[0].wakeError !== null && s.turns[0].wakeError !== undefined)
     .map((session) => ({ ...session.turns[0], session }));
-  const offlineSince = (agentUuid: string) => new Date(connectionsByAgent.get(agentUuid)!.lastSeen);
 
   const decisions = await loadDecisions(companyUuid, [
     ...storedRuns.map((run) => `exec_interrupted:${run.uuid}`),
@@ -598,7 +585,7 @@ async function buildList(
   // The rules read `updatedAt` as the time of the stop. A wake that never started has changed it.
   const interruptedRuns = storedRuns.map((run) => ({
     ...run, version: run.updatedAt,
-    updatedAt: decisionOn(`exec_interrupted:${run.uuid}`, run.updatedAt)?.stoppedAt ?? run.updatedAt,
+    updatedAt: runStoppedAt(run, decisionOn(`exec_interrupted:${run.uuid}`, run.updatedAt)),
   }));
   // Turn sessions: keep only those whose LATEST turn carries a wakeError, and
   // whose run isn't interrupted: that run stands for the stop, listed or not.
@@ -962,7 +949,7 @@ async function buildList(
 
   for (const { request: r, target } of approvalRequests) {
     const type = r.targetType as ApprovalTargetType;
-    const href = APPROVAL_TARGET_HREF[type](target.projectUuid, r.targetUuid);
+    const href = itemHrefs[type](target.projectUuid, r.targetUuid);
     drafts.push({
       key: `approval_requested:${r.uuid}`,
       type: "approval_requested",
@@ -1153,7 +1140,7 @@ async function buildList(
       bump(agentOfAssignee(i.assigneeType, i.assigneeUuid), i.projectUuid);
     }
     for (const [agentUuid, byProject] of stalledByAgent) {
-      const stoppedAt = offlineSince(agentUuid);
+      const stoppedAt = offlineAgents.get(agentUuid)!;
       if (!listed(`agent_offline:${agentUuid}`, stoppedAt)) continue;
       // One item per agent, anchored on the project holding most of its stalled work.
       let anchor = "";

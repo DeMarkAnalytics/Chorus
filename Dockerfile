@@ -60,7 +60,7 @@ COPY packages/openpencil-render/render.mjs packages/openpencil-render/fonts.mjs 
 # Production stage (standalone)
 FROM node:22-alpine AS production
 
-RUN apk add --no-cache openssl && corepack enable
+RUN apk add --no-cache openssl su-exec && corepack enable
 
 WORKDIR /app
 
@@ -121,9 +121,14 @@ COPY --from=builder /app/node_modules/dotenv ./node_modules/dotenv
 # Copy PGlite packages for embedded DB mode (when no DATABASE_URL is provided)
 COPY --from=builder /pglite-deps/node_modules/@electric-sql ./node_modules/@electric-sql
 
-# Copy entrypoint script + sourced secret-bootstrap library
+# Keep the mount points writable for either startup user. Docker copies their
+# ownership and mode into a fresh named volume.
+RUN mkdir -p /app/data /app/.next/cache \
+ && chmod 1777 /app/data /app/.next/cache
+
+# Copy the entrypoint and its startup libraries
 COPY docker-entrypoint.sh /usr/local/bin/
-COPY docker/ensure-secret.sh /usr/local/bin/
+COPY docker/ensure-secret.sh docker/drop-root.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 8637

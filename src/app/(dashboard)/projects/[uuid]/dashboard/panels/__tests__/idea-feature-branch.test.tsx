@@ -223,6 +223,24 @@ describe("dashboard IdeaDetailPanel: feature branch", () => {
       expect(mocks.updateIdea).toHaveBeenCalledExactlyOnceWith({ ideaUuid: IDEA, projectUuid: PROJECT, featureBranchName: "feat/csv" });
     });
 
+    it("saves an unchanged reserved name from storage and refuses a different reserved name", async () => {
+      mocks.getIdea.mockResolvedValue(ideaResponse(AGENTS_ON, { featureBranchName: { name: "develop", source: "agent", fixed: false } }));
+      renderPanel();
+      const inCard = await card();
+      fireEvent.click(inCard.getByRole("button", { name: text.name.edit }));
+      const input = inCard.getByRole("textbox");
+      const save = inCard.getByRole("button", { name: en.common.save });
+      fireEvent.change(input, { target: { value: "main" } });
+      fireEvent.click(save);
+      expect(inCard.getByRole("alert").textContent).toBe(text.name.errors.reserved);
+      expect(mocks.updateIdea).not.toHaveBeenCalled();
+
+      fireEvent.change(input, { target: { value: "develop" } });
+      fireEvent.click(save);
+      await inCard.findByText("develop");
+      expect(mocks.updateIdea).toHaveBeenCalledExactlyOnceWith({ ideaUuid: IDEA, projectUuid: PROJECT, featureBranchName: "develop" });
+    });
+
     it.each(["featureBranchNameFixed", "changedDuringSave"])("says that work has started and shows the fixed name (%s)", async (reason) => {
       const { inCard, save } = await openForm();
       mocks.updateIdea.mockResolvedValue({ success: false, error: "conflict", reason });

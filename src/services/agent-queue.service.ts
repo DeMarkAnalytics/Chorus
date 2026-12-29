@@ -10,7 +10,7 @@ import { resolveTaskIdeas, taskIdeaUuids } from "@/services/agent-dashboard.serv
 import { assigneeWithInstance, loadAssigneeInstances } from "@/services/assignee-access.service";
 import { findLiveRuns } from "@/services/daemon-execution.service";
 import { getDependencyBlockers, type DependencyBlocker } from "@/services/dependency-blockers.service";
-import { getHumanGates, heldTaskUuids, type HumanGate } from "@/services/human-gates.service";
+import { getHumanGates, getTaskReviewers, heldTaskUuids, type HumanGate, type VerificationTask } from "@/services/human-gates.service";
 import { getManualBlockers, type ManualBlocker } from "@/services/manual-blockers.service";
 import { accessibleProjectUuids, editableProjectsByAgent } from "@/services/project-access.service";
 import { freshSessionWhereClause } from "@/services/session.service";
@@ -93,7 +93,7 @@ const TASK_SELECT = {
 type QueueTask = Prisma.TaskGetPayload<{ select: typeof TASK_SELECT }>;
 
 /** Open check-ins in sessions that are active and not stale. */
-function findLiveCheckins(companyUuid: string, agentUuid: Prisma.StringFilter | string, now: Date, taskUuids?: string[]) {
+function findLiveCheckins(companyUuid: string, agentUuid: Prisma.StringFilter | string | undefined, now: Date, taskUuids?: string[]) {
   return prisma.sessionTaskCheckin.findMany({
     where: {
       checkoutAt: null,
@@ -104,22 +104,43 @@ function findLiveCheckins(companyUuid: string, agentUuid: Prisma.StringFilter | 
   });
 }
 
-/** The in-progress tasks that belong to an idea in `ideaUuids`, not only to its proposal's first one. */
-async function findTasksOfIdeas(companyUuid: string, tasks: QueueTask[], ideaUuids: Set<string>): Promise<Set<string>> {
-  if (ideaUuids.size === 0) return new Set();
-  const ideasOf = await taskIdeaUuids(companyUuid, tasks.filter((task) => task.status === "in_progress"));
-  return new Set([...ideasOf].filter(([, ideas]) => ideas.some((uuid) => ideaUuids.has(uuid))).map(([taskUuid]) => taskUuid));
+type TaskWithIdea = Parameters<typeof taskIdeaUuids>[1][number] & { status: string };
+type LiveRun = Awaited<ReturnType<typeof findLiveRuns>>[number];
+
+/** Running idea sessions count for in-progress tasks belonging to the same agent and idea. */
+function runningIdeasOf(runs: LiveRun[]) {
+  const ideas = new Map<string, Set<string>>();
+  for (const run of runs) {
+    if (run.status !== "running" || run.entityType !== "idea" || parseSessionAnchor(run.sessionId).kind === "review") continue;
+    const agentIdeas = ideas.get(run.agent.uuid) ?? new Set<string>();
+    agentIdeas.add(run.entityUuid);
+    ideas.set(run.agent.uuid, agentIdeas);
+  }
+  return ideas;
 }
 
-/** Other agents with a live check-in or a running run on each task, sorted by name. */
-async function findOtherWorkers(companyUuid: string, agentUuid: string, taskUuids: string[], now: Date) {
+async function findTasksOfIdeas(
+  companyUuid: string, tasks: TaskWithIdea[], runningIdeas: ReadonlyMap<string, Set<string>>,
+  ownerOf: (task: TaskWithIdea) => string | undefined,
+): Promise<Set<string>> {
+  const candidates = tasks.filter((task) => task.status === "in_progress" && runningIdeas.has(ownerOf(task) ?? ""));
+  const ideasOf = await taskIdeaUuids(companyUuid, candidates);
+  return new Set(candidates.filter((task) => {
+    const active = runningIdeas.get(ownerOf(task) ?? "");
+    return ideasOf.get(task.uuid)?.some((uuid) => active?.has(uuid));
+  }).map((task) => task.uuid));
+}
+
+/** Agents with a live check-in or a running run on each task, sorted by name. */
+export async function findTaskWorkers(companyUuid: string, taskUuids: string[], now: Date, excludeAgent?: string) {
+  const agentFilter = excludeAgent ? { not: excludeAgent } : undefined;
   const workers = new Map<string, Array<{ uuid: string; name: string }>>();
   if (taskUuids.length === 0) return workers;
   const [checkins, runs] = await Promise.all([
-    findLiveCheckins(companyUuid, { not: agentUuid }, now, taskUuids),
+    findLiveCheckins(companyUuid, agentFilter, now, taskUuids),
     findLiveRuns(
       companyUuid,
-      { agentUuid: { not: agentUuid }, status: "running", entityType: "task", entityUuid: { in: taskUuids } },
+      { agentUuid: agentFilter, status: "running", entityType: "task", entityUuid: { in: taskUuids } },
       now,
     ),
   ]);
@@ -136,6 +157,19 @@ async function findOtherWorkers(companyUuid: string, agentUuid: string, taskUuid
     list.sort((a, b) => a.name.localeCompare(b.name) || a.uuid.localeCompare(b.uuid));
   }
   return workers;
+}
+
+/** Tasks actively worked on through the owning agent's idea conversation. */
+export async function findOwnerIdeaRunTasks(
+  companyUuid: string, tasks: TaskWithIdea[], owners: ReadonlyMap<string, string>, now: Date,
+) {
+  const agents = [...new Set(tasks.flatMap((task) => {
+    const owner = owners.get(task.uuid);
+    return task.status === "in_progress" && owner ? [owner] : [];
+  }))];
+  if (agents.length === 0) return new Set<string>();
+  const runs = await findLiveRuns(companyUuid, { status: "running", entityType: "idea", agentUuid: { in: agents } }, now);
+  return findTasksOfIdeas(companyUuid, tasks, runningIdeasOf(runs), (task) => owners.get(task.uuid));
 }
 
 /**
@@ -177,12 +211,6 @@ export async function getAgentQueue(
   const checkedIn = new Set(checkins.map((row) => row.taskUuid));
   const running = new Set(runEntities("running", "task").map((run) => run.entityUuid));
   const queued = new Set(runEntities("queued", "task").map((run) => run.entityUuid));
-  const runningIdeas = new Set(
-    runEntities("running", "idea")
-      .filter((run) => parseSessionAnchor(run.sessionId).kind !== "review")
-      .map((run) => run.entityUuid),
-  );
-
   const known = new Set(assigned.map((task) => task.uuid));
   const otherUuids = [...new Set([...checkedIn, ...running])].filter((uuid) => !known.has(uuid));
   const [others, ideaRunTasks] = await Promise.all([
@@ -190,7 +218,7 @@ export async function getAgentQueue(
       where: { companyUuid, uuid: { in: otherUuids } },
       select: TASK_SELECT,
     }),
-    findTasksOfIdeas(companyUuid, assigned, runningIdeas),
+    findTasksOfIdeas(companyUuid, assigned, runningIdeasOf(runs), () => agent.uuid),
   ]);
 
   const all = [...assigned, ...others];
@@ -221,21 +249,37 @@ export async function getAgentQueue(
   const visibleItemTypes = isAgent(viewer)
     ? new Set(QUESTION_TARGET_TYPES.filter((type) => viewer.permissions?.includes(`${type}:read`)))
     : undefined;
+  const dependencyReviews = Promise.withResolvers<VerificationTask[]>();
+  const standaloneReviews = Promise.withResolvers<VerificationTask[]>();
+  // Route the union once. A read that exits before requesting reviewers contributes an empty batch.
+  const queueReviewers = Promise.all([dependencyReviews.promise, standaloneReviews.promise]).then(async ([dependencies, standalone]) => {
+    const tasks = [...new Map([...dependencies, ...standalone].map((task) => [task.uuid, task])).values()];
+    return tasks.length ? getTaskReviewers(companyUuid, tasks, await visibleProjectsRead) : new Map();
+  });
   const [ideas, visibleProjects, instances, dependencyBlockers, manualBlockers, humanGates, hiddenHolds, editable, workers] = await Promise.all([
     resolveTaskIdeas(companyUuid, shownTasks),
     visibleProjectsRead,
     loadAssigneeInstances(companyUuid, viewer, shownTasks),
-    visibleProjectsRead.then((visible) => getDependencyBlockers(viewer, shown.nextUp, visible)),
+    visibleProjectsRead.then((visible) => getDependencyBlockers(viewer, shown.nextUp, visible, (tasks) => {
+      dependencyReviews.resolve(tasks);
+      return queueReviewers;
+    })).finally(() => dependencyReviews.resolve([])),
     visibleProjectsRead.then((visible) => getManualBlockers(companyUuid, shownTasks, visible)),
     visibleProjectsRead.then((visibleProjects) =>
-      getHumanGates(companyUuid, agent.uuid, inScope, { visibleProjects, visibleItemTypes, projectUuids }),
-    ),
+      getHumanGates(companyUuid, agent.uuid, inScope, {
+        visibleProjects, visibleItemTypes, projectUuids,
+        loadReviewers: (tasks) => {
+          standaloneReviews.resolve(tasks);
+          return queueReviewers;
+        },
+      }),
+    ).finally(() => standaloneReviews.resolve([])),
     // A separate lookup is only needed when the visible gates cannot supply readiness.
     visibleProjectsRead.then((visible) => heldTaskUuids(companyUuid, uuidsOf(
       shown.nextUp.filter((task) => visibleItemTypes?.has("task") === false || !visible.has(task.projectUuid)),
     ))),
     editableProjectsByAgent(companyUuid, shown.nextUp.map((task) => ({ agentUuid: agent.uuid, projectUuid: task.projectUuid }))),
-    findOtherWorkers(companyUuid, agent.uuid, uuidsOf(shown.inProgress), now),
+    findTaskWorkers(companyUuid, uuidsOf(shown.inProgress), now, agent.uuid),
   ]);
   // A new kind of blocker adds its read above and its map here.
   const blockerSources: ReadonlyMap<string, QueueBlocker[]>[] = [dependencyBlockers, manualBlockers, humanGates.byTask];

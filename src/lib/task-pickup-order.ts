@@ -15,6 +15,10 @@ function priorityRank(priority: string): number {
   return rank === -1 ? PRIORITY_ORDER.length : rank;
 }
 
+export function compareTaskPriority(a: string, b: string): number {
+  return priorityRank(a) - priorityRank(b);
+}
+
 function compareAssignedAt(a: Date | null, b: Date | null): number {
   if (a && b) return a.getTime() - b.getTime();
   return Number(a === null) - Number(b === null);
@@ -24,7 +28,7 @@ function compareAssignedAt(a: Date | null, b: Date | null): number {
 export function comparePickupOrder(a: PickupOrderKey, b: PickupOrderKey): number {
   return (
     Number(b.queued) - Number(a.queued) ||
-    priorityRank(a.priority) - priorityRank(b.priority) ||
+    compareTaskPriority(a.priority, b.priority) ||
     compareAssignedAt(a.assignedAt, b.assignedAt) ||
     a.createdAt.getTime() - b.createdAt.getTime() ||
     (a.uuid < b.uuid ? -1 : Number(a.uuid > b.uuid))
