@@ -5,6 +5,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../../../messages/en.json";
 import zh from "../../../../../messages/zh.json";
@@ -227,6 +228,31 @@ describe("PendingList (en)", () => {
       </NextIntlClientProvider>,
     );
     expect(screen.getAllByTestId("pending-item")).toHaveLength(1);
+  });
+
+  it.each([
+    { kind: "approve_proposal", row: proposalItem, reasonRequired: false },
+    { kind: "reject_proposal", row: proposalItem, reasonRequired: true },
+    { kind: "reopen_task", row: taskItem, reasonRequired: false },
+  ])("sets initial focus for $kind", async ({ kind, row, reasonRequired }) => {
+    actions.getProposalScopeAction.mockResolvedValue({ success: false });
+    actions.getTaskAcceptanceScopeAction.mockResolvedValue({ success: false });
+    renderList([row]);
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId(`pending-action-${kind}`));
+
+    const dialog = screen.getByRole("dialog");
+    const confirm = within(dialog).getByTestId("pending-dialog-confirm") as HTMLButtonElement;
+    expect(document.activeElement).toBe(reasonRequired ? dialog : confirm);
+    expect(confirm.disabled).toBe(reasonRequired);
+    if (reasonRequired) {
+      const note = within(dialog).getByRole("textbox");
+      await user.tab();
+      expect(document.activeElement).toBe(note);
+      await user.keyboard("A reason");
+      expect(confirm.disabled).toBe(false);
+    }
   });
 
   it("opens the approve dialog with the approval scope and submits the seen version", async () => {

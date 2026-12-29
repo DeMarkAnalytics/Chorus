@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "@/hooks/use-progress-router";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { MoreHorizontal, Send, Check, X, Archive, Trash2, Undo2, FileText, ListChecks } from "lucide-react";
@@ -21,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { NoteDialogContent } from "@/components/ui/note-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOpenQuestionRound } from "@/hooks/use-open-question-round";
@@ -65,6 +66,17 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
   const [submitDialogOpen, setSubmitDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const approveConfirmRef = useRef<HTMLButtonElement>(null);
+  const rejectConfirmRef = useRef<HTMLButtonElement>(null);
+  const closeConfirmRef = useRef<HTMLButtonElement>(null);
+  const revokeConfirmRef = useRef<HTMLButtonElement>(null);
+  const noteDialogOpen = approveDialogOpen || rejectDialogOpen || closeDialogOpen || revokeDialogOpen;
+
+  function restoreMenuTrigger(event: Event) {
+    event.preventDefault();
+    menuTriggerRef.current?.focus({ preventScroll: true });
+  }
 
   const handleSubmit = () => {
     startTransition(async () => {
@@ -151,6 +163,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <Button
+            ref={menuTriggerRef}
             variant="outline"
             className="border-border text-foreground gap-1.5"
             disabled={isPending}
@@ -159,7 +172,14 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             <span className="hidden sm:inline">{t("common.actions")}</span>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuContent
+          align="end"
+          className="w-48"
+          onCloseAutoFocus={(event) => {
+            // The menu's delayed focus restore would interrupt the modal handoff.
+            if (noteDialogOpen) event.preventDefault();
+          }}
+        >
           {status === "draft" && !submitBlockedReason && (
             <DropdownMenuItem onClick={() => setSubmitDialogOpen(true)}>
               <Send className="h-4 w-4" />
@@ -195,11 +215,17 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
                 <Check className="h-4 w-4 text-[#5A9E6F] dark:text-[#6FD19A]" />
                 {t("common.approve")}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setRejectDialogOpen(true)}>
+              <DropdownMenuItem onClick={() => {
+                setRejectReason("");
+                setRejectDialogOpen(true);
+              }}>
                 <X className="h-4 w-4 text-[#D32F2F] dark:text-[#F08078]" />
                 {t("common.reject")}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setCloseDialogOpen(true)}>
+              <DropdownMenuItem onClick={() => {
+                setCloseReason("");
+                setCloseDialogOpen(true);
+              }}>
                 <Archive className="h-4 w-4" />
                 {t("proposals.closeProposal")}
               </DropdownMenuItem>
@@ -248,7 +274,30 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
       </Dialog>
 
       <Dialog open={approveDialogOpen} onOpenChange={setApproveDialogOpen}>
-        <DialogContent className="sm:max-w-md">
+        <NoteDialogContent
+          className="sm:max-w-md"
+          confirmRef={approveConfirmRef}
+          onCloseAutoFocus={restoreMenuTrigger}
+          footer={
+            <>
+              <Button
+                variant="outline"
+                onClick={() => setApproveDialogOpen(false)}
+                className="border-border text-muted-foreground"
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button
+                ref={approveConfirmRef}
+                onClick={handleApprove}
+                disabled={isPending}
+                className="bg-[#5A9E6F] hover:bg-[#4A8E5F] text-white"
+              >
+                {isPending ? t("common.processing") : t("common.approve")}
+              </Button>
+            </>
+          }
+        >
           <DialogHeader>
             <DialogTitle>{t("proposals.approveProposal")}</DialogTitle>
             <DialogDescription>{t("proposals.approveProposalDesc")}</DialogDescription>
@@ -262,27 +311,34 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             placeholder={t("proposals.approveNotePlaceholder")}
             className="min-h-[100px] border-border"
           />
-          <DialogFooter className="gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setApproveDialogOpen(false)}
-              className="border-border text-muted-foreground"
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button
-              onClick={handleApprove}
-              disabled={isPending}
-              className="bg-[#5A9E6F] hover:bg-[#4A8E5F] text-white"
-            >
-              {isPending ? t("common.processing") : t("common.approve")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+        </NoteDialogContent>
       </Dialog>
 
       <Dialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>
-        <DialogContent className="sm:max-w-md">
+        <NoteDialogContent
+          className="sm:max-w-md"
+          confirmRef={rejectConfirmRef}
+          onCloseAutoFocus={restoreMenuTrigger}
+          footer={
+            <>
+              <Button
+                variant="outline"
+                onClick={() => setRejectDialogOpen(false)}
+                className="border-border text-muted-foreground"
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button
+                ref={rejectConfirmRef}
+                onClick={handleReject}
+                disabled={isPending || !rejectReason.trim()}
+                className="bg-[#D32F2F] hover:bg-[#B71C1C] text-white"
+              >
+                {isPending ? t("common.processing") : t("common.reject")}
+              </Button>
+            </>
+          }
+        >
           <DialogHeader>
             <DialogTitle>{t("proposals.rejectProposal")}</DialogTitle>
             <DialogDescription>{t("proposals.rejectProposalDesc")}</DialogDescription>
@@ -293,27 +349,34 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             placeholder={t("proposals.rejectReasonPlaceholder")}
             className="min-h-[100px] border-border"
           />
-          <DialogFooter className="gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setRejectDialogOpen(false)}
-              className="border-border text-muted-foreground"
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button
-              onClick={handleReject}
-              disabled={isPending || !rejectReason.trim()}
-              className="bg-[#D32F2F] hover:bg-[#B71C1C] text-white"
-            >
-              {isPending ? t("common.processing") : t("common.reject")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+        </NoteDialogContent>
       </Dialog>
 
       <Dialog open={closeDialogOpen} onOpenChange={setCloseDialogOpen}>
-        <DialogContent className="sm:max-w-md">
+        <NoteDialogContent
+          className="sm:max-w-md"
+          confirmRef={closeConfirmRef}
+          onCloseAutoFocus={restoreMenuTrigger}
+          footer={
+            <>
+              <Button
+                variant="outline"
+                onClick={() => setCloseDialogOpen(false)}
+                className="border-border text-muted-foreground"
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button
+                ref={closeConfirmRef}
+                onClick={handleClose}
+                disabled={isPending || !closeReason.trim()}
+                className="bg-muted-foreground hover:bg-[#555555] text-white"
+              >
+                {isPending ? t("common.processing") : t("proposals.closeProposal")}
+              </Button>
+            </>
+          }
+        >
           <DialogHeader>
             <DialogTitle>{t("proposals.closeProposal")}</DialogTitle>
             <DialogDescription>{t("proposals.closeProposalDesc")}</DialogDescription>
@@ -324,27 +387,34 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             placeholder={t("proposals.closeReasonPlaceholder")}
             className="min-h-[100px] border-border"
           />
-          <DialogFooter className="gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setCloseDialogOpen(false)}
-              className="border-border text-muted-foreground"
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button
-              onClick={handleClose}
-              disabled={isPending || !closeReason.trim()}
-              className="bg-muted-foreground hover:bg-[#555555] text-white"
-            >
-              {isPending ? t("common.processing") : t("proposals.closeProposal")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+        </NoteDialogContent>
       </Dialog>
 
       <Dialog open={revokeDialogOpen} onOpenChange={setRevokeDialogOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <NoteDialogContent
+          className="sm:max-w-lg"
+          confirmRef={revokeConfirmRef}
+          onCloseAutoFocus={restoreMenuTrigger}
+          footer={
+            <>
+              <Button
+                variant="outline"
+                onClick={() => setRevokeDialogOpen(false)}
+                className="border-border text-muted-foreground"
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button
+                ref={revokeConfirmRef}
+                onClick={handleRevoke}
+                disabled={isPending}
+                className="bg-[#D32F2F] hover:bg-[#B71C1C] text-white"
+              >
+                {isPending ? t("common.processing") : t("proposals.revokeProposal")}
+              </Button>
+            </>
+          }
+        >
           <DialogHeader>
             <DialogTitle>{t("proposals.revokeProposal")}</DialogTitle>
             <DialogDescription>{t("proposals.revokeProposalDesc")}</DialogDescription>
@@ -390,23 +460,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             placeholder={t("proposals.revokeReasonPlaceholder")}
             className="min-h-[100px] border-border"
           />
-          <DialogFooter className="gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setRevokeDialogOpen(false)}
-              className="border-border text-muted-foreground"
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button
-              onClick={handleRevoke}
-              disabled={isPending}
-              className="bg-[#D32F2F] hover:bg-[#B71C1C] text-white"
-            >
-              {isPending ? t("common.processing") : t("proposals.revokeProposal")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+        </NoteDialogContent>
       </Dialog>
 
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

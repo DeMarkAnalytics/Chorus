@@ -110,6 +110,12 @@ describe("ApprovalRequestCard", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(cleanup);
 
+  it("focuses confirm when the answer dialog opens", () => {
+    renderCard();
+    const dialog = openDialog();
+    expect(document.activeElement).toBe(within(dialog).getByTestId("approval-dialog-confirm"));
+  });
+
   it("shows the question, background, safe links and one button per answer, with the recommended one marked", () => {
     renderCard();
     expect(screen.getByText("Combine the two pull requests?")).toBeTruthy();
