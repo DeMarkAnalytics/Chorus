@@ -73,10 +73,15 @@ describe("CollapsibleMarkdown focus", () => {
 
   it("keeps the toggle when the content exceeds the cutoff by a fraction of a pixel", async () => {
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(80);
+    const computedStyle = window.getComputedStyle.bind(window);
     const user = userEvent.setup();
     const { link, viewport } = setup();
-    vi.spyOn(viewport.lastElementChild!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 80.25));
-    vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 56.25, 100, 24));
+    vi.mocked(viewport.getBoundingClientRect).mockReturnValue(new DOMRect(0, 0, 285, 76));
+    vi.spyOn(viewport.lastElementChild!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 285, 76.24));
+    vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 53.44, 95, 22.8));
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element) =>
+      element === viewport ? { height: "80.25px" } as CSSStyleDeclaration : computedStyle(element),
+    );
     Object.defineProperty(link, "scrollIntoView", { value: vi.fn() });
 
     act(() => resizeCallbacks.get(viewport)!());

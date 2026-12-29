@@ -46,17 +46,18 @@ export function CollapsibleMarkdown({ content, className, guardOutside }: Collap
     if (!el) return;
 
     const measure = () => {
-      const contentBottom = el.lastElementChild?.getBoundingClientRect().bottom;
-      const cutoff = el.getBoundingClientRect().top + COLLAPSED_MAX_HEIGHT;
-      // scrollHeight rounds to whole pixels, but focus uses the actual clip edge.
-      setOverflowing(el.scrollHeight > COLLAPSED_MAX_HEIGHT || (contentBottom !== undefined && contentBottom > cutoff));
+      // Measure fractional overflow in the same coordinate space, including during dialog animations.
+      const hasFractionalOverflow = expanded
+        ? parseFloat(getComputedStyle(el).height) > COLLAPSED_MAX_HEIGHT
+        : (el.lastElementChild?.getBoundingClientRect().bottom ?? 0) > el.getBoundingClientRect().bottom;
+      setOverflowing(el.scrollHeight > COLLAPSED_MAX_HEIGHT || hasFractionalOverflow);
     };
 
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [content]);
+  }, [content, expanded]);
 
   return (
     <div className={className}>
