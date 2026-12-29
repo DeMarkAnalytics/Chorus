@@ -1,17 +1,16 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
-import Link from "next/link";
-import { ChevronDown, ChevronUp, Clock, Lock } from "lucide-react";
+import { Clock, Lock } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { AssigneeInstanceLine } from "@/components/agent-presence/assignee-instance-line";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { BLOCKED_SURFACE, BLOCKED_TEXT } from "@/lib/task-block";
-import { priorityColors } from "@/lib/priority-colors";
+import { taskHref } from "@/lib/item-hrefs";
 import type { AgentQueue, InProgressEntry, NextUpEntry, QueueEntry } from "@/services/agent-queue.service";
 
 import { QueueBlockers } from "./queue-blockers";
+import { QueueLink, QueuePriority, QueueShowMore } from "./queue-parts";
 
 const VISIBLE_NEXT_UP = 5;
 
@@ -51,7 +50,6 @@ function QueueTask({ entry, number, blocked = entry.blockers.some((blocker) => b
 }) {
   const t = useTranslations("agentQueue");
   const dashboard = useTranslations("agentsDashboard");
-  const priority = useTranslations("priority");
   const format = useFormatter();
 
   return (
@@ -67,15 +65,15 @@ function QueueTask({ entry, number, blocked = entry.blockers.some((blocker) => b
         {entry.title === null ? (
           <p className="text-muted-foreground">{dashboard("privateTask")}</p>
         ) : (
-          <Link
-            className="block w-fit max-w-full text-primary underline-offset-4 [overflow-wrap:anywhere] hover:underline"
-            href={`/projects/${entry.projectUuid}/tasks/${entry.taskUuid}`}
+          <QueueLink
+            className="block w-fit max-w-full"
+            href={taskHref(entry.projectUuid, entry.taskUuid)}
           >
             {entry.title}
-          </Link>
+          </QueueLink>
         )}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <Badge className={priorityColors[entry.priority]}>{priority(entry.priority)}</Badge>
+          <QueuePriority priority={entry.priority} />
           {entry.queued && <Badge variant="secondary"><Clock aria-hidden="true" />{t("queued")}</Badge>}
           {blocked && (
             <Badge className={`${BLOCKED_SURFACE} ${BLOCKED_TEXT}`}>
@@ -99,7 +97,6 @@ function QueueTask({ entry, number, blocked = entry.blockers.some((blocker) => b
 }
 
 function NextUp({ entries, viewerUuid }: { entries: NextUpEntry[]; viewerUuid?: string }) {
-  const t = useTranslations("agentQueue");
   const [open, setOpen] = useState(false);
   const listId = useId();
   const firstOpened = useRef<HTMLLIElement>(null);
@@ -125,10 +122,7 @@ function NextUp({ entries, viewerUuid }: { entries: NextUpEntry[]; viewerUuid?: 
       </ol>
       {more > 0 && (
         <div className="pl-8 pt-1.5">
-          <Button variant="secondary" size="sm" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
-            {open ? <ChevronUp className="size-3.5" aria-hidden="true" /> : <ChevronDown className="size-3.5" aria-hidden="true" />}
-            {open ? t("showFewer") : t("more", { count: more })}
-          </Button>
+          <QueueShowMore open={open} count={more} controls={listId} onClick={() => setOpen(!open)} />
         </div>
       )}
     </>

@@ -9,6 +9,7 @@ vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 
 import { getAgentQueue, type AgentQueue } from "../agent-queue.service";
+import { getBlockersToClear } from "../blockers-to-clear.service";
 import { startDatabase } from "../design-plugins/__tests__/design-database-kit";
 import { clearTaskBlock, setTaskBlock } from "../task-block.service";
 import { updateTask } from "../task.service";
@@ -698,5 +699,204 @@ describe("getAgentQueue against an isolated database", () => {
     // ago(100) was assigned first; the cut removes the end of the order.
     expect(queue.nextUp[0].title).toBe("assigned 100");
     expect(queue.nextUp.map((e) => e.title)).not.toContain("assigned 0");
+  });
+});
+
+describe("Blockers to clear against an isolated database", () => {
+  it("scopes all rows to the viewer's projects and reads 50 blocked tasks in the same number of queries as 2", async () => {
+    const person = { assigneeType: "user", assigneeUuid: owner.actorUuid };
+    const assignedToOtherAgent = { assigneeType: "agent", assigneeUuid: otherAgentUuid };
+    const publicDependency = await newTask("Visible prerequisite", assignedToOtherAgent);
+    const visibleWork = await newTask("Visible work", { priority: "high" });
+    const publicManual = await newTask("Visible manual flag", {
+      blockedAt: ago(10), blockedReason: "Visible reason", blockedByType: "user", blockedByUuid: owner.actorUuid,
+    });
+    const hiddenWork = await newTask("Hidden requested work", { projectUuid: privateProject, blockedAt: ago(15), blockedReason: "Hidden reason",
+      blockedByType: "user", blockedByUuid: owner.actorUuid });
+    const hiddenDependency = await newTask("Hidden prerequisite", { ...person, projectUuid: privateProject });
+    const addEdge = (taskUuid: string, dependsOnUuid: string) => ({ taskUuid, dependsOnUuid, createdAt: ago(20) });
+    await db.taskDependency.createMany({ data: [addEdge(visibleWork, publicDependency), addEdge(visibleWork, hiddenDependency)] });
+    const idea = await newIdea("Visible idea");
+    for (const projectUuid of [publicProject, privateProject]) {
+      const taskUuid = projectUuid === publicProject ? visibleWork : hiddenWork;
+      await db.questionRound.create({ data: {
+        companyUuid, targetType: "task", targetUuid: taskUuid, roundNumber: 1, createdByType: "agent", createdByUuid: agentUuid,
+        addressees: [{ type: "user", uuid: owner.actorUuid }],
+        questions: { create: { questionId: "scope", text: "Which scope?", category: "scope", options: [] } },
+      } });
+      await db.approvalRequest.create({ data: {
+        companyUuid, targetType: "task", targetUuid: taskUuid, question: "Which option?", options: [],
+        createdByUuid: agentUuid, addressees: [{ type: "user", uuid: owner.actorUuid }],
+      } });
+      const comment = await db.comment.create({ data: {
+        companyUuid, targetType: "task", targetUuid: taskUuid, content: "Input needed", authorType: "agent", authorUuid: agentUuid,
+      } });
+      await db.mention.create({ data: {
+        companyUuid, sourceType: "comment", sourceUuid: comment.uuid, mentionedType: "user", mentionedUuid: stranger.actorUuid,
+        actorType: "agent", actorUuid: agentUuid,
+      } });
+      await db.proposal.create({ data: {
+        companyUuid, projectUuid, title: projectUuid === publicProject ? "Visible proposal" : "Hidden proposal",
+        inputType: "idea", inputUuids: [idea], status: "pending", createdByUuid: agentUuid, createdByType: "agent",
+      } });
+    }
+
+    async function measuredRead(viewer = stranger) {
+      const queue = await read(viewer);
+      const before = queries;
+      const blockers = await getBlockersToClear(viewer, queue);
+      return { rows: blockers.flatMap((group) => group.blockers), count: queries - before };
+    }
+    const initial = await measuredRead();
+    expect(initial.rows.map((row) => row.kind).sort()).toEqual(["approval_request", "manual_block", "mention", "proposal_approval", "questions", "task"]);
+    expect(initial.rows.find((row) => row.kind === "questions")).toMatchObject({ questionCount: 1 });
+    expect(initial.rows.find((row) => row.kind === "manual_block")).toMatchObject({
+      item: { uuid: publicManual }, reason: "Visible reason",
+    });
+    expect(JSON.stringify(initial.rows)).not.toMatch(/Hidden/);
+    expect(JSON.stringify(initial.rows)).not.toContain(privateProject);
+    const more = await Promise.all(Array.from({ length: 48 }, (_, index) => newTask(`Extra work ${index}`)));
+    const extraTargets = await Promise.all(more.map((_, index) => newTask(`Extra prerequisite ${index}`, assignedToOtherAgent)));
+    await db.taskDependency.createMany({
+      data: more.flatMap((uuid, index) => [addEdge(uuid, publicDependency), addEdge(uuid, extraTargets[index])]),
+    });
+    const expanded = await measuredRead();
+    expect(expanded.count).toBe(initial.count);
+    expect(expanded.rows.find(({ item }) => item.uuid === publicDependency)).toMatchObject({
+      since: ago(20).toISOString(), highestPriority: "high", holdsUp: { length: 49 },
+    });
+    expect((await measuredRead(owner)).rows.some(({ item }) => item.projectUuid === privateProject)).toBe(true);
+  });
+
+  it("includes standalone questions and review for a submitted task that is not a prerequisite", async () => {
+    const taskUuid = await newTask("Independent review", { status: "to_verify" });
+    await db.questionRound.create({ data: {
+      companyUuid, targetType: "task", targetUuid: taskUuid, roundNumber: 1, createdByType: "agent", createdByUuid: agentUuid,
+      addressees: [{ type: "user", uuid: owner.actorUuid }],
+      questions: { create: { questionId: "scope", text: "Which scope?", category: "scope", options: [] } },
+    } });
+    const rows = (await getBlockersToClear(owner, await read())).flatMap((group) => group.blockers);
+    expect(rows.map(({ kind }) => kind).sort()).toEqual(["questions", "verification"]);
+    expect(rows.every(({ holdsUp, item }) => holdsUp.length === 0 && item.uuid === taskUuid)).toBe(true);
+  });
+
+  it("does not present a design task for verification until its proposal is approved", async () => {
+    const ideaUuid = await newIdea("Design idea");
+    const proposalUuid = await newProposal("idea", [ideaUuid]);
+    await db.proposal.update({ where: { uuid: proposalUuid }, data: { status: "draft" } });
+    const design = await newTask("Proposed design", { proposalUuid, isDesign: true, status: "to_verify" });
+    const holding = await newTask("Needs an approved design");
+    await db.taskDependency.create({ data: { taskUuid: holding, dependsOnUuid: design, createdAt: ago(20) } });
+
+    const before = await read();
+    expect(before.nextUp.find((task) => task.taskUuid === holding)).toMatchObject({
+      ready: false, blockers: [{ kind: "dependency", task: { uuid: design, reviewers: [] } }],
+    });
+    expect(await getBlockersToClear(owner, before)).toEqual([]);
+
+    await db.task.update({ where: { uuid: design }, data: {
+      blockedAt: ago(5), blockedReason: "Waiting for the design owner",
+      blockedByType: "user", blockedByUuid: owner.actorUuid,
+    } });
+    await checkIn(design);
+    const flagged = (await getBlockersToClear(owner, await read())).flatMap((group) => group.blockers);
+    expect(flagged).toMatchObject([{ kind: "manual_block", item: { uuid: design } }]);
+
+    await db.proposal.update({ where: { uuid: proposalUuid }, data: { status: "approved" } });
+    const rows = (await getBlockersToClear(owner, await read())).flatMap((group) => group.blockers);
+    expect(rows).toMatchObject([{
+      kind: "verification", item: { uuid: design }, holdsUp: [{ uuid: holding }],
+    }]);
+  });
+
+  it("uses the prerequisite's own owner only when that owner can open the project", async () => {
+    await db.agent.update({ where: { uuid: otherAgentUuid }, data: { ownerUuid: stranger.actorUuid } });
+    const originalOwner = await db.user.create({ data: { companyUuid, name: "Original owner", oidcSub: randomUUID() } });
+    const opener = await db.agent.create({ data: { companyUuid, name: "Original assignee", ownerUuid: originalOwner.uuid } });
+    const membership = await db.projectMember.create({
+      data: { companyUuid, projectUuid: privateProject, userUuid: stranger.actorUuid, role: "editor" },
+    });
+    const prerequisite = await newTask("Private prerequisite", { projectUuid: privateProject, assigneeUuid: otherAgentUuid });
+    const holding = await newTask("Public dependent");
+    await db.taskDependency.create({ data: { taskUuid: holding, dependsOnUuid: prerequisite, createdAt: ago(20) } });
+    await db.questionRound.create({ data: {
+      companyUuid, targetType: "task", targetUuid: prerequisite, roundNumber: 1, createdByType: "agent", createdByUuid: opener.uuid,
+      addressees: [], questions: { create: { questionId: "scope", text: "Which scope?", category: "scope", options: [] } },
+    } });
+    const rows = async () => (await getBlockersToClear(owner, await read())).flatMap((group) => group.blockers);
+    expect(await rows()).toMatchObject([{
+      kind: "questions", item: { uuid: prerequisite }, actors: [{ type: "user", uuid: stranger.actorUuid }],
+    }]);
+
+    const originalMembership = await db.projectMember.create({
+      data: { companyUuid, projectUuid: privateProject, userUuid: originalOwner.uuid, role: "viewer" },
+    });
+    expect(await rows()).toMatchObject([{ kind: "questions", actors: [{ type: "user", uuid: stranger.actorUuid }] }]);
+    await db.projectMember.update({ where: { id: originalMembership.id }, data: { role: "editor" } });
+    expect(await rows()).toMatchObject([{ kind: "questions", actors: [{ type: "user", uuid: originalOwner.uuid }] }]);
+    await db.projectMember.deleteMany({ where: { id: { in: [membership.id, originalMembership.id] } } });
+    expect(await rows()).toMatchObject([{ kind: "questions", item: { uuid: prerequisite }, actors: [] }]);
+  });
+
+  it("uses the workspace display identity for an idea requester without a name", async () => {
+    const email = "requester@example.invalid";
+    const requester = await db.user.create({ data: { companyUuid, email, oidcSub: randomUUID() } });
+    const idea = await db.idea.create({ data: {
+      companyUuid, projectUuid: publicProject, title: "Unassigned prerequisite idea", createdByUuid: requester.uuid,
+    } });
+    const prerequisite = await newTask("Needs an owner", { ideaUuid: idea.uuid, assigneeUuid: null, assigneeType: null });
+    const holding = await newTask("Waits for an owner");
+    await db.taskDependency.create({ data: { taskUuid: holding, dependsOnUuid: prerequisite, createdAt: ago(20) } });
+    const rows = (await getBlockersToClear(owner, await read())).flatMap((group) => group.blockers);
+    expect(rows).toMatchObject([{
+      kind: "task", item: { uuid: prerequisite }, unassigned: true, actors: [{ type: "user", uuid: requester.uuid, name: email }],
+    }]);
+  });
+
+  it("reports a stopped run until a newer run supersedes it", async () => {
+    const task = await newTask("Waiting for an agent", { assigneeUuid: otherAgentUuid });
+    const holding = await newTask("Held by a stopped run");
+    await db.taskDependency.create({ data: { taskUuid: holding, dependsOnUuid: task, createdAt: ago(20) } });
+    const connectionUuid = await newConnection({ agent: otherAgentUuid });
+    const otherConnectionUuid = await newConnection({ agent: otherAgentUuid });
+    await db.daemonExecution.create({ data: {
+      companyUuid, agentUuid: otherAgentUuid, connectionUuid, entityType: "task", entityUuid: task,
+      status: "interrupted", interruptedReason: "user", createdAt: ago(10), updatedAt: ago(5),
+    } });
+    const note = async () => (await getBlockersToClear(owner, await read()))[0]?.blockers[0].actors[0].note;
+    expect(await note()).toEqual({ kind: "stopped", at: ago(5).toISOString() });
+    await db.daemonExecution.create({ data: {
+      companyUuid, agentUuid: otherAgentUuid, connectionUuid: otherConnectionUuid,
+      entityType: "task", entityUuid: task, status: "ended", createdAt: ago(30), startedAt: ago(3), updatedAt: ago(2),
+    } });
+    expect(await note()).toBeNull();
+  });
+
+  it("uses the same worker and reviewer rules as the queue, including work through an idea", async () => {
+    const ideaUuid = await newIdea("Shared idea");
+    const ownWork = await newTask("Works through idea", { status: "in_progress", assigneeUuid: otherAgentUuid, ideaUuid });
+    const checkedIn = await newTask("Checked in", { status: "in_progress", assigneeUuid: otherAgentUuid });
+    const review = await newTask("Awaiting review", {
+      status: "to_verify", blockedAt: ago(10), blockedReason: "Manual review reminder",
+      blockedByType: "user", blockedByUuid: owner.actorUuid,
+    });
+    const visibleWork = await newTask("Depends on three tasks");
+    await db.taskDependency.createMany({
+      data: [ownWork, checkedIn, review].map((dependsOnUuid) => ({ taskUuid: visibleWork, dependsOnUuid, createdAt: ago(20) })),
+    });
+    await run("idea", ideaUuid, { agent: otherAgentUuid });
+    await checkIn(checkedIn, { agent: otherAgentUuid });
+    await checkIn(review); // Its submitter can still be checked in.
+    const queue = await read();
+    expect(queue.now.find((entry) => entry.taskUuid === review)?.blockers).toMatchObject([{ kind: "manual_block" }]);
+    const gate = queue.waiting.find((item) => item.kind === "verification")!;
+    const rows = (await getBlockersToClear(owner, queue)).flatMap((group) => group.blockers);
+    expect(rows).toEqual([expect.objectContaining({
+      key: `verification:${review}`, since: gate.since,
+      actors: gate.waitingFor.map((actor) => ({ ...actor, note: null })),
+      holdsUp: [expect.objectContaining({ uuid: visibleWork })],
+    })]);
+    await checkIn(review, { agent: otherAgentUuid });
+    expect(await getBlockersToClear(owner, await read())).toEqual([]);
   });
 });
