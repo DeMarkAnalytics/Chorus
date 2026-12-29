@@ -596,6 +596,7 @@ Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 | taskUuid | string | Yes | Task UUID |
 
 **Output**: Task details JSON including:
+- `block`: The manual block, or `null`. When the recorded recipient is unavailable, `waitingOn` is `null` and `waitingOnUnavailable` is `true`. A block without a recipient has `waitingOn: null` and omits `waitingOnUnavailable`.
 - `assignee`: Who holds the task. A pinned assignee (`type: "agent_instance"`, with `instance: { agentUuid, host, cwd }`) is returned in that form only when its agent is you or has your owner; otherwise it is the plain agent
 - `acceptanceCriteriaItems`: Array of structured acceptance criteria (each with `uuid`, `description`, `required`, `devStatus`, `devEvidence`, `status`, `evidence`, etc.)
 - `acceptanceStatus`: Computed status — `"not_started"` | `"in_progress"` | `"passed"` | `"failed"`
@@ -751,7 +752,7 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
   - A blocking task in a project the caller can't see is returned as `{ "kind": "dependency", "task": { "hidden": true } }`, without `clearFirst`. Several of them count as one entry. A chain stops at such a task: `clearFirst` then holds one `{ "hidden": true }`.
   - A queue task in a project the caller can't see has exactly one hidden entry of this kind when unfinished tasks block it, also when those tasks are in visible projects.
   - Blocker titles are shortened to 256 characters, like the other titles.
-- **Kind `manual_block`**: the task is marked as blocked (see `chorus_set_task_block`). A task in any of the three groups can have this entry, and one at most. `block` has the fields that `chorus_get_task` returns: `reason`, `waitingOn`, `since`, `until` and `setBy`. Read the full reason with `chorus_get_task`. A `nextUp` task with this entry is not `ready`. When the flag is cleared or its end time is reached, the entry goes, and the task is `ready` again if nothing else holds it. A task in `now` or `inProgress` keeps its group: work in progress can continue.
+- **Kind `manual_block`**: the task is marked as blocked (see `chorus_set_task_block`). A task in any of the three groups can have this entry, and one at most. `block` has the fields that `chorus_get_task` returns: `reason`, `waitingOn`, `since`, `until`, `setBy` and, if the recorded recipient is unavailable, `waitingOnUnavailable: true`. Read the full reason with `chorus_get_task`. A `nextUp` task with this entry is not `ready`. When the flag is cleared or its end time is reached, the entry goes, and the task is `ready` again if nothing else holds it. A task in `now` or `inProgress` keeps its group: work in progress can continue.
 
   ```json
   {
@@ -777,7 +778,8 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
     "item": { "type": "task", "uuid": "...", "projectUuid": "...", "title": "..." },
     "waitingFor": [{ "type": "user", "uuid": "...", "name": "..." }],
     "since": "2026-03-01T10:00:00.000Z",
-    "holdsStart": true
+    "holdsStart": true,
+    "questionCount": 2
   }
   ```
 

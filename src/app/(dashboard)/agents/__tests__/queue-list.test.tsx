@@ -149,6 +149,46 @@ describe("QueueList", () => {
     expect(within(text).getAllByRole("link")).toHaveLength(9);
   });
 
+  it("marks flagged dependencies directly and in Clear first", () => {
+    const inventory = blockerTask("Inventory", "ready", { assignee: person("Mina"), blocked: true });
+    const rates = blockerTask("Rates", "waits_for_review", { reviewers: [person("Rowan")], blocked: true });
+    mount(queueOf({ nextUp: [next("1", { ready: false, blockers: [
+      { kind: "dependency", task: inventory, clearFirst: [] },
+      { kind: "dependency", task: blockerTask("Pricing", "waiting"), clearFirst: [inventory, rates] },
+    ] })] }));
+    expect(rows("Next up")[0]).toHaveTextContent("Blocked by Inventory (owner Mina, marked as blocked)");
+    expect(rows("Next up")[0]).toHaveTextContent("Clear first: Inventory (owner Mina, marked as blocked), Rates (review by Rowan, marked as blocked)");
+  });
+
+  it("distinguishes an unavailable recipient from an external wait", () => {
+    const block = { reason: "Waiting for files", since: "2027-01-01T00:00:00Z", setBy: null, until: null, waitingOn: null };
+    mount(queueOf({ nextUp: [
+      next("1", { ready: false, blockers: [{ kind: "manual_block", block: { ...block, waitingOnUnavailable: true } }] }),
+      next("2", { ready: false, blockers: [{ kind: "manual_block", block }] }),
+    ] }));
+    const [unavailable, outside] = rows("Next up");
+    expect(unavailable).toHaveTextContent("Recipient unavailable");
+    expect(unavailable).not.toHaveTextContent("Outside Chorus");
+    expect(outside).toHaveTextContent("Outside Chorus");
+  });
+
+  it.each([["en", en, ". "], ["zh", zh, "。"], ["ja", ja, "。"], ["ko", ko, ". "]] as const)(
+    "adds a reason separator in %s only when needed",
+    (locale, messages, separator) => {
+      const endings = ["", ".", "。", "!", "?", "！", "？", "…", "！”"];
+      mount(queueOf({ now: endings.map((ending, i) => active(String(i), {
+        blockers: [{ kind: "manual_block", block: {
+          reason: `Waiting${ending}`, since: "2027-01-01T00:00:00Z", setBy: null, until: null, waitingOn: null,
+        } }],
+      })) }), locale, messages as unknown as typeof en);
+      rows(messages.agentQueue.now).forEach((row, i) => {
+        const ending = endings[i];
+        const between = ending ? separator.slice(1) : separator;
+        expect(row).toHaveTextContent(`Waiting${ending}${between}${messages.agentQueue.blockers.outside}`);
+      });
+    },
+  );
+
   it("describes task questions, approval requests, mentions and manual blocks across the groups", () => {
     const recipient = person("Mina", "viewer");
     const setter = person("Rowan");

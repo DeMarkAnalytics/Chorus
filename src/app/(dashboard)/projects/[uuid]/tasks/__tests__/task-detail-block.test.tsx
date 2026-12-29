@@ -184,6 +184,22 @@ describe("the flag in the task panel", () => {
     expect(form.getByText(own.endTimePast)).toBeTruthy();
   });
 
+  it("shows an unavailable recipient and keeps it when only the reason changes", async () => {
+    const unavailable = { ...block, waitingOn: null, waitingOnUnavailable: true as const };
+    mocks.save.mockResolvedValue({ success: true, data: unavailable });
+    render(panel({ block: unavailable }));
+    expect(section().getByText(texts.waitingOnUnavailable)).toBeTruthy();
+    await userEvent.click(button(texts.change)!);
+    expect(button(`Remove ${texts.waitingOnUnavailable}`)).toBeTruthy();
+    const reason = section().getByRole("textbox", { name: texts.reason });
+    await userEvent.clear(reason);
+    await userEvent.type(reason, "Need final approval");
+    await userEvent.click(button(en.common.save)!);
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith("task-1", {
+      reason: "Need final approval", waitingOn: "unchanged", until: block.until,
+    });
+  });
+
   it("changes the flag and keeps the saved end time to the second when it is not touched", async () => {
     mocks.save.mockResolvedValue({ success: true, data: { ...block, reason: "The logo needs a dark version", waitingOn: null } });
     render(panel({ block }));

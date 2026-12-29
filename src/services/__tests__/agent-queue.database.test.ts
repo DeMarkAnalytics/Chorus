@@ -351,7 +351,7 @@ describe("getAgentQueue against an isolated database", () => {
     await flag([await newTask("flagged")], { blockedByUuid: gone.uuid, blockedWaitingType: "agent", blockedWaitingUuid: helper.uuid });
     await db.agent.delete({ where: { uuid: helper.uuid } });
     const [entry] = (await read()).nextUp;
-    expect(entry).toMatchObject({ ready: false, blockers: [{ kind: "manual_block", block: { reason: REASON, waitingOn: null, setBy: null } }] });
+    expect(entry).toMatchObject({ ready: false, blockers: [{ kind: "manual_block", block: { reason: REASON, waitingOn: null, waitingOnUnavailable: true, setBy: null } }] });
     expect(JSON.stringify(entry)).not.toMatch(/Gone|Helper/);
   });
 
@@ -705,8 +705,8 @@ describe("getAgentQueue against an isolated database", () => {
 describe("Blockers to clear against an isolated database", () => {
   it("scopes all rows to the viewer's projects and reads 50 blocked tasks in the same number of queries as 2", async () => {
     const person = { assigneeType: "user", assigneeUuid: owner.actorUuid };
-    const assignedToOtherAgent = { assigneeType: "agent", assigneeUuid: otherAgentUuid };
-    const publicDependency = await newTask("Visible prerequisite", assignedToOtherAgent);
+    const unowned = { assigneeType: null, assigneeUuid: null };
+    const publicDependency = await newTask("Visible prerequisite", unowned);
     const visibleWork = await newTask("Visible work", { priority: "high" });
     const publicManual = await newTask("Visible manual flag", {
       blockedAt: ago(10), blockedReason: "Visible reason", blockedByType: "user", blockedByUuid: owner.actorUuid,
@@ -756,7 +756,7 @@ describe("Blockers to clear against an isolated database", () => {
     expect(JSON.stringify(initial.rows)).not.toMatch(/Hidden/);
     expect(JSON.stringify(initial.rows)).not.toContain(privateProject);
     const more = await Promise.all(Array.from({ length: 48 }, (_, index) => newTask(`Extra work ${index}`)));
-    const extraTargets = await Promise.all(more.map((_, index) => newTask(`Extra prerequisite ${index}`, assignedToOtherAgent)));
+    const extraTargets = await Promise.all(more.map((_, index) => newTask(`Extra prerequisite ${index}`, unowned)));
     await db.taskDependency.createMany({
       data: more.flatMap((uuid, index) => [addEdge(uuid, publicDependency), addEdge(uuid, extraTargets[index])]),
     });
@@ -780,6 +780,66 @@ describe("Blockers to clear against an isolated database", () => {
     expect(rows.every(({ holdsUp, item }) => holdsUp.length === 0 && item.uuid === taskUuid)).toBe(true);
   });
 
+  it("separates deleted recipients from manual waits that were set without a recipient", async () => {
+    const deleted = await db.user.create({ data: { companyUuid, name: "Pia", oidcSub: randomUUID(), deletedAt: ago(1) } });
+    const outside = await newTask("Carrier pickup", { blockedAt: ago(20), blockedReason: "Carrier reply" });
+    const unavailable = await newTask("Return labels", {
+      blockedAt: ago(10), blockedReason: "Label confirmation", blockedWaitingType: "user", blockedWaitingUuid: deleted.uuid,
+    });
+    expect(await getBlockersToClear(owner, await read())).toMatchObject([
+      { who: "nobody", actors: [], blockers: [{ kind: "manual_block", item: { uuid: unavailable } }] },
+      { who: "outside", actors: [], blockers: [{ kind: "manual_block", item: { uuid: outside } }] },
+    ]);
+  });
+
+  it("uses eligible editors behind an unowned Quick Task and a document proposal", async () => {
+    const member = await db.projectMember.create({
+      data: { companyUuid, projectUuid: privateProject, userUuid: stranger.actorUuid, role: "viewer" },
+    });
+    const doc = await db.document.create({ data: {
+      companyUuid, projectUuid: privateProject, type: "spec", title: "Stock counts", createdByUuid: stranger.actorUuid,
+    } });
+    const proposalUuid = await newProposal("document", [doc.uuid]);
+    const unowned = { assigneeType: null, assigneeUuid: null, projectUuid: privateProject };
+    const quick = await newTask("Count stock", {
+      ...unowned, createdByUuid: stranger.actorUuid, assignedByType: "user", assignedByUuid: owner.actorUuid,
+    });
+    const planned = await newTask("Import counts", { ...unowned, proposalUuid });
+    const holding = await newTask("Publish inventory");
+    await db.taskDependency.createMany({ data: [quick, planned].map((dependsOnUuid) => ({
+      taskUuid: holding, dependsOnUuid, createdAt: ago(20),
+    })) });
+    const groups = async () => getBlockersToClear(owner, await read());
+    expect(await groups()).toMatchObject([
+      { who: "you", blockers: [{ item: { uuid: quick }, actors: [{ uuid: owner.actorUuid }] }] },
+      { who: "nobody", blockers: [{ item: { uuid: planned }, actors: [] }] },
+    ]);
+    await db.projectMember.update({ where: { id: member.id }, data: { role: "editor" } });
+    expect(await groups()).toMatchObject([
+      { who: "you", blockers: [{ item: { uuid: quick }, actors: [{ uuid: stranger.actorUuid }, { uuid: owner.actorUuid }] }] },
+      { who: "people", blockers: [{ item: { uuid: planned }, actors: [{ uuid: stranger.actorUuid }] }] },
+    ]);
+
+    await db.user.update({ where: { uuid: stranger.actorUuid }, data: { status: "disabled" } });
+    expect(await groups()).toMatchObject([
+      { who: "you", blockers: [{ item: { uuid: quick }, actors: [{ uuid: owner.actorUuid }] }] },
+      { who: "nobody", blockers: [{ item: { uuid: planned }, actors: [] }] },
+    ]);
+  });
+
+  it("uses an eligible requester when a prerequisite's assigned user was deleted", async () => {
+    const deleted = await db.user.create({ data: { companyUuid, name: "Pia", oidcSub: randomUUID(), deletedAt: ago(1) } });
+    const prerequisite = await newTask("Count stock", { assigneeType: "user", assigneeUuid: deleted.uuid });
+    const holding = await newTask("Publish inventory");
+    await db.taskDependency.create({ data: { taskUuid: holding, dependsOnUuid: prerequisite, createdAt: ago(20) } });
+
+    const queue = await read();
+    expect(queue.nextUp[0].blockers).toMatchObject([{ kind: "dependency", task: { uuid: prerequisite, assignee: null } }]);
+    expect(await getBlockersToClear(owner, queue)).toMatchObject([
+      { who: "you", blockers: [{ item: { uuid: prerequisite }, unassigned: true, actors: [{ uuid: owner.actorUuid }] }] },
+    ]);
+  });
+
   it("does not present a design task for verification until its proposal is approved", async () => {
     const ideaUuid = await newIdea("Design idea");
     const proposalUuid = await newProposal("idea", [ideaUuid]);
@@ -798,9 +858,19 @@ describe("Blockers to clear against an isolated database", () => {
       blockedAt: ago(5), blockedReason: "Waiting for the design owner",
       blockedByType: "user", blockedByUuid: owner.actorUuid,
     } });
-    await checkIn(design);
+    await db.questionRound.create({ data: {
+      companyUuid, targetType: "task", targetUuid: design, roundNumber: 1, createdByType: "agent", createdByUuid: otherAgentUuid,
+      addressees: [{ type: "user", uuid: owner.actorUuid }],
+      questions: { create: { questionId: "scope", text: "Which scope?", category: "scope", options: [] } },
+    } });
+    await db.approvalRequest.create({ data: {
+      companyUuid, targetType: "task", targetUuid: design, question: "Which option?", options: [],
+      createdByUuid: otherAgentUuid, addressees: [{ type: "user", uuid: owner.actorUuid }],
+    } });
     const flagged = (await getBlockersToClear(owner, await read())).flatMap((group) => group.blockers);
-    expect(flagged).toMatchObject([{ kind: "manual_block", item: { uuid: design } }]);
+    expect(flagged.map(({ kind }) => kind).sort()).toEqual(["approval_request", "manual_block", "questions"]);
+    expect(flagged.every(({ item, holdsUp }) => item.uuid === design && holdsUp[0]?.uuid === holding)).toBe(true);
+    await checkIn(design);
 
     await db.proposal.update({ where: { uuid: proposalUuid }, data: { status: "approved" } });
     const rows = (await getBlockersToClear(owner, await read())).flatMap((group) => group.blockers);
