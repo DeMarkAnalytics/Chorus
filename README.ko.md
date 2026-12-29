@@ -121,6 +121,8 @@ API 키는 **Settings → Agents → Create API Key**에서 만듭니다. 키는
 
 아이디어와 작업에 PR의 실제 상태를 표시하려면 워크스페이스 관리자나 서버 운영자가 GitHub를 연결합니다: [docs/CONNECT_GITHUB.md](docs/CONNECT_GITHUB.md)(영어).
 
+디자인의 실시간 미리 보기와 스냅샷을 사용하려면 [OpenPencil 연결 가이드](docs/CONNECT_OPENPENCIL.md)(영어)를 참고하세요.
+
 ---
 
 ## 기술 스택

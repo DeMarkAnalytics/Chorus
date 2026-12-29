@@ -304,7 +304,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         criteria: zArray(z.object({
           uuid: z.string().describe("AcceptanceCriterion UUID"),
           status: z.enum(["passed", "failed"]).describe("Verification result"),
-          evidence: z.string().max(MAX_CRITERION_EVIDENCE_LENGTH).optional().describe(`Optional evidence/notes (at most ${MAX_CRITERION_EVIDENCE_LENGTH} characters)`),
+          evidence: z.string().max(MAX_CRITERION_EVIDENCE_LENGTH).optional().describe(`Optional evidence/notes in Markdown (at most ${MAX_CRITERION_EVIDENCE_LENGTH} characters)`),
         }), MAX_CRITERIA_PER_WRITE).describe("Criteria verification results (batch)"),
       }),
     },

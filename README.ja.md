@@ -121,6 +121,8 @@ API キーは **Settings → Agents → Create API Key** から作成します�
 
 アイデアとタスクに PR の実際のステータスを表示するには、ワークスペース管理者またはサーバーの運用者が GitHub を接続します：[docs/CONNECT_GITHUB.md](docs/CONNECT_GITHUB.md)（英語）。
 
+デザインのライブプレビューとスナップショットを有効にするには、[OpenPencil の接続ガイド](docs/CONNECT_OPENPENCIL.md)（英語）を参照してください。
+
 ---
 
 ## 技術スタック

@@ -197,7 +197,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         criteria: zArray(z.object({
           uuid: z.string().describe("AcceptanceCriterion UUID"),
           devStatus: z.enum(["passed", "failed"]).describe("Self-check result"),
-          devEvidence: z.string().max(MAX_CRITERION_EVIDENCE_LENGTH).optional().describe(`Optional evidence/notes (at most ${MAX_CRITERION_EVIDENCE_LENGTH} characters)`),
+          devEvidence: z.string().max(MAX_CRITERION_EVIDENCE_LENGTH).optional().describe(`Optional evidence/notes in Markdown (at most ${MAX_CRITERION_EVIDENCE_LENGTH} characters)`),
         }), MAX_CRITERIA_PER_WRITE).describe("Criteria self-check results"),
       }),
     },

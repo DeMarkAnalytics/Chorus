@@ -1,6 +1,7 @@
 "use client";
 
 import { activityActorName } from "@/lib/activity-text";
+import { CriterionEvidence } from "@/components/criterion-evidence";
 import { useState, useEffect, useLayoutEffect, useId, useCallback, useRef } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
@@ -1526,19 +1527,16 @@ export function TaskDetailPanel({
                                         </div>
                                       </div>
 
-                                      {/* Evidence — show both tracks separately */}
-                                      {item.devEvidence && (
-                                        <div className="mt-2 rounded bg-background p-2">
-                                          <span className="text-[10px] font-medium text-muted-foreground">{t("acceptanceCriteria.devEvidence")}</span>
-                                          <p className="text-[11px] text-foreground mt-0.5">{item.devEvidence}</p>
-                                        </div>
-                                      )}
-                                      {item.evidence && (
-                                        <div className="mt-2 rounded bg-background p-2">
-                                          <span className="text-[10px] font-medium text-muted-foreground">{t("acceptanceCriteria.verifyEvidence")}</span>
-                                          <p className="text-[11px] text-foreground mt-0.5">{item.evidence}</p>
-                                        </div>
-                                      )}
+                                      <CriterionEvidence
+                                        label={t("acceptanceCriteria.devEvidence")}
+                                        content={item.devEvidence}
+                                        className="mt-2 rounded bg-background"
+                                      />
+                                      <CriterionEvidence
+                                        label={t("acceptanceCriteria.verifyEvidence")}
+                                        content={item.evidence}
+                                        className="mt-2 rounded bg-background"
+                                      />
 
                                       {/* Admin action buttons (hidden for Viewers) */}
                                       {!canEdit ? null : item.status === "pending" ? (
