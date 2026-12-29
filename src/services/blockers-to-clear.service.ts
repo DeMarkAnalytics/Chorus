@@ -3,14 +3,12 @@ import { isAgent } from "@/lib/auth";
 import { visibleTaskLinks } from "@/lib/task-links";
 import type { TaskBlock, TaskBlockActor } from "@/lib/task-block";
 import { compareTaskPriority } from "@/lib/task-pickup-order";
-import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import type { AuthContext } from "@/types/auth";
 import { findOwnerIdeaRunTasks, findTaskWorkers, type AgentQueue, type QueueEntry } from "./agent-queue.service";
-import { taskIdeaUuids } from "./agent-dashboard.service";
 import { loadAssigneeInstances } from "./assignee-access.service";
 import type { BlockingTask } from "./dependency-blockers.service";
-import { getTaskQuestionAndApprovalGates, type HumanGate, type HumanGateKind } from "./human-gates.service";
-import { awaitsDesignApproval, ideaRequesterUuids, submissionTimes } from "./human-gate-rules";
+import { getTaskQuestionAndApprovalGates, getTaskRequesters, verificationTaskSelect, type HumanGate, type HumanGateKind } from "./human-gates.service";
+import { awaitsDesignApproval, submissionTimes } from "./human-gate-rules";
 import { getManualBlockers } from "./manual-blockers.service";
 import { accessibleProjectUuids } from "./project-access.service";
 import { taskBlockSelect } from "./task-block-fields";
@@ -34,6 +32,7 @@ export interface BlockerToClear {
   taskState: "ready" | "in_progress" | null;
   actors: BlockerActor[];
   unassigned: boolean;
+  outsideChorus?: true;
   reason: string | null;
   until: string | null;
   setBy: Actor | null;
@@ -44,7 +43,7 @@ export interface BlockerToClear {
 }
 
 export interface BlockerGroup {
-  who: "you" | "people" | "agent" | "outside";
+  who: "you" | "people" | "agent" | "nobody" | "outside";
   actors: BlockerActor[];
   blockers: BlockerToClear[];
 }
@@ -53,6 +52,7 @@ interface TargetFacts {
   status: string;
   isPrerequisite: boolean;
   owner: Actor | null;
+  ownerAgentUuid?: string;
   requesters: Actor[];
   workingAgents: string[];
   ownerIdeaRun: boolean;
@@ -94,8 +94,7 @@ function dependencyTargets(entry: QueueEntry, visible: ReadonlySet<string>) {
 }
 
 function verificationIsActive(facts: TargetFacts) {
-  const owner = facts.owner?.type === "agent" ? facts.owner.uuid : undefined;
-  return facts.workingAgents.some((uuid) => uuid !== owner);
+  return facts.workingAgents.some((uuid) => uuid !== facts.ownerAgentUuid);
 }
 
 function comparePriority(a: string | null, b: string | null) {
@@ -108,7 +107,7 @@ function compareRows(a: BlockerToClear, b: BlockerToClear) {
     a.since.localeCompare(b.since) || a.key.localeCompare(b.key);
 }
 
-const groupOrder: BlockerGroup["who"][] = ["you", "people", "agent", "outside"];
+const groupOrder: BlockerGroup["who"][] = ["you", "people", "agent", "nobody", "outside"];
 
 export function groupBlockers(rows: BlockerToClear[], viewer: Pick<AuthContext, "type" | "actorUuid">): BlockerGroup[] {
   const groups = new Map<string, BlockerGroup>();
@@ -116,7 +115,7 @@ export function groupBlockers(rows: BlockerToClear[], viewer: Pick<AuthContext, 
   for (const row of [...rows].sort(compareRows)) {
     const actors = [...row.actors].sort((a, b) => a.name.localeCompare(b.name) || actorKey(a).localeCompare(actorKey(b)));
     const who = actors.some((actor) => actor.uuid === viewer.actorUuid && actor.type === viewer.type) ? "you"
-      : !actors.length ? "outside"
+      : !actors.length ? (row.kind === "manual_block" && row.outsideChorus ? "outside" : "nobody")
       : actors.every((actor) => actor.type === "agent") ? "agent" : "people";
     const individuals = who === "people" || who === "agent";
     const key = individuals ? actors.map(actorKey).sort().join(",") : who;
@@ -134,7 +133,7 @@ export function groupBlockers(rows: BlockerToClear[], viewer: Pick<AuthContext, 
 export function collectBlockers(queue: AgentQueue, { targets, visible, dependencySince }: LoadedBlockers): BlockerToClear[] {
   const rows = new Map<string, { row: BlockerToClear; held: Map<string, HeldTask> }>();
   type Draft = Pick<BlockerToClear, "kind" | "item" | "since"> &
-    Partial<Pick<BlockerToClear, "reason" | "until" | "setBy" | "taskState" | "unassigned" | "questionCount">>;
+    Partial<Pick<BlockerToClear, "reason" | "until" | "setBy" | "taskState" | "unassigned" | "questionCount" | "outsideChorus">>;
 
   function add(uuid: string, draft: Draft, actors: Actor[], holding?: HeldTask) {
     if (!visible.has(draft.item.projectUuid)) return;
@@ -166,27 +165,30 @@ export function collectBlockers(queue: AgentQueue, { targets, visible, dependenc
     add(gate.uuid, { kind, item, since, questionCount }, resolved?.waitingFor ?? gate.waitingFor, holding);
   }
 
-  function addFlag(item: Item, { waitingOn, reason, since, until, setBy }: TaskBlock, holding: HeldTask) {
-    add(item.uuid, { kind: "manual_block", item, reason, since, until, setBy }, waitingOn ? [waitingOn] : [], holding);
+  function addFlag(item: Item, { waitingOn, waitingOnUnavailable, reason, since, until, setBy }: TaskBlock, holding: HeldTask) {
+    add(item.uuid, {
+      kind: "manual_block", item, reason, since, until, setBy,
+      ...(!waitingOn && !waitingOnUnavailable && { outsideChorus: true }),
+    }, waitingOn ? [waitingOn] : [], holding);
   }
 
   function follow(target: BlockingTask, since: string, holding: HeldTask, mode: FollowMode) {
     const facts = targets.get(target.uuid);
     if (!facts || FINISHED_TASK_STATUSES.includes(facts.status)) return;
     const item: Item = { type: "task", uuid: target.uuid, projectUuid: target.projectUuid, title: target.title };
-    if (facts.status === "to_verify") {
-      if (mode !== "gates_only" && !facts.awaitsDesignApproval && !verificationIsActive(facts)) {
+    if (facts.status === "to_verify" && !facts.awaitsDesignApproval) {
+      if (mode !== "gates_only" && !verificationIsActive(facts)) {
         add(item.uuid, { kind: "verification", item, since: facts.reviewedSince }, target.reviewers ?? [], holding);
       }
       return;
     }
-    if (facts.workingAgents.length || facts.ownerIdeaRun) return;
+    if (!facts.awaitsDesignApproval && (facts.workingAgents.length || facts.ownerIdeaRun)) return;
     if (facts.gates.length || facts.block) {
       for (const gate of facts.gates) addGate(gate, holding);
       if (facts.block) addFlag(item, facts.block, holding);
       return;
     }
-    if (mode === "gates_only" || (facts.owner?.type === "agent" && facts.owner.uuid === queue.agent.uuid)) return;
+    if (facts.awaitsDesignApproval || mode === "gates_only" || (facts.owner?.type === "agent" && facts.owner.uuid === queue.agent.uuid)) return;
     add(item.uuid, {
       kind: "task", item, since, taskState: mode !== "cycle" && facts.status === "in_progress" ? "in_progress" : "ready",
       unassigned: facts.owner === null,
@@ -224,34 +226,6 @@ export function collectBlockers(queue: AgentQueue, { targets, visible, dependenc
   });
 }
 
-async function loadIdeaRequesters(
-  companyUuid: string, tasks: Parameters<typeof taskIdeaUuids>[1], visible: ReadonlySet<string>,
-) {
-  const ideaUuids = await taskIdeaUuids(companyUuid, tasks);
-  const uuids = [...new Set([...ideaUuids.values()].flat())];
-  if (!uuids.length) return new Map<string, Actor[]>();
-  const ideas = await prisma.idea.findMany({
-    where: { companyUuid, projectUuid: { in: [...visible] }, uuid: { in: uuids } },
-    select: { uuid: true, createdByUuid: true, assignedByType: true, assignedByUuid: true },
-  });
-  const requesterUuids = [...new Set(ideas.flatMap((idea) => [
-    idea.createdByUuid, ...(idea.assignedByUuid ? [idea.assignedByUuid] : []),
-  ]))];
-  const identities = await batchResolveActorIdentities(companyUuid, requesterUuids.map((uuid) => ({ type: "user", uuid })),
-    false, prisma, true);
-  const lookups = {
-    ideaByUuid: new Map(ideas.map((idea) => [idea.uuid, idea])),
-    docCreatorByUuid: new Map(),
-    isUserUuid: (uuid: string | null | undefined) => !!uuid && identities.has(`user:${uuid}`),
-  };
-  return new Map([...ideaUuids].map(([task, links]) => [
-    task, links.flatMap((uuid) => ideaRequesterUuids(uuid, lookups)).flatMap((uuid) => {
-      const user = identities.get(`user:${uuid}`);
-      return user ? [{ type: "user" as const, uuid, name: user.name }] : [];
-    }),
-  ]));
-}
-
 async function loadTargets(companyUuid: string, queue: AgentQueue, visible: ReadonlySet<string>, now: Date) {
   const entries = queueEntries(queue, visible);
   const dependencies = entries.flatMap((entry) => dependencyTargets(entry, visible).map(({ target }) => target));
@@ -263,8 +237,7 @@ async function loadTargets(companyUuid: string, queue: AgentQueue, visible: Read
   const [tasks, edges] = await Promise.all([
     targetUuids.length ? prisma.task.findMany({
       where: { companyUuid, projectUuid: { in: [...visible] }, uuid: { in: targetUuids } },
-      select: { uuid: true, projectUuid: true, status: true, assigneeType: true, assigneeUuid: true,
-        updatedAt: true, ideaUuid: true, proposalUuid: true, isDesign: true, ...taskBlockSelect },
+      select: { ...verificationTaskSelect, status: true, updatedAt: true, ...taskBlockSelect },
     }) : [],
     dependencies.length ? prisma.taskDependency.findMany({
       where: { taskUuid: { in: entries.map((task) => task.taskUuid) }, dependsOnUuid: { in: targetUuids },
@@ -286,36 +259,45 @@ async function loadTargets(companyUuid: string, queue: AgentQueue, visible: Read
   const designProposals = [...new Set(tasks.flatMap((task) =>
     task.status === "to_verify" && task.isDesign && task.proposalUuid ? [task.proposalUuid] : [],
   ))];
-  const [workers, ideaRuns, gates, flags, requesters, activity, proposals] = await Promise.all([
+  const pendingDesigns = (async () => {
+    if (!designProposals.length) return new Set<string>();
+    const proposals = await prisma.proposal.findMany({
+      where: { companyUuid, uuid: { in: designProposals } },
+      select: { uuid: true, status: true },
+    });
+    const proposalStatus = new Map(proposals.map(({ uuid, status }) => [uuid, status]));
+    return new Set(tasks.filter((task) => task.status === "to_verify" && task.proposalUuid &&
+      awaitsDesignApproval(task.isDesign, proposalStatus.get(task.proposalUuid))).map((task) => task.uuid));
+  })();
+  const gateTargets = pendingDesigns.then((pending) =>
+    [...nonReview, ...tasks.filter((task) => pending.has(task.uuid) && targetByUuid.has(task.uuid))]);
+  const [workers, ideaRuns, gates, flags, requesters, activity, pending] = await Promise.all([
     findTaskWorkers(companyUuid, tasks.map((task) => task.uuid), now),
     findOwnerIdeaRunTasks(companyUuid, nonReview, agentOwners, now),
-    getTaskQuestionAndApprovalGates(companyUuid, queue.agent.uuid, nonReview, visible),
-    getManualBlockers(companyUuid, nonReview, visible),
-    loadIdeaRequesters(companyUuid, nonReview.filter((task) => !task.assigneeUuid), visible),
+    gateTargets.then((targets) => getTaskQuestionAndApprovalGates(companyUuid, queue.agent.uuid, targets, visible)),
+    gateTargets.then((targets) => getManualBlockers(companyUuid, targets, visible)),
+    getTaskRequesters(companyUuid, nonReview.filter((task) => !targetByUuid.get(task.uuid)?.assignee), visible),
     reviewUuids.length ? prisma.activity.findMany({
       where: { companyUuid, targetType: "task", targetUuid: { in: reviewUuids }, action: { in: ["submitted", "status_changed"] } },
       orderBy: { createdAt: "desc" },
       select: { targetType: true, targetUuid: true, action: true, value: true, createdAt: true },
     }) : [],
-    designProposals.length ? prisma.proposal.findMany({
-      where: { companyUuid, uuid: { in: designProposals } },
-      select: { uuid: true, status: true },
-    }) : [],
+    pendingDesigns,
   ]);
   const submitted = submissionTimes(activity);
-  const proposalStatus = new Map(proposals.map(({ uuid, status }) => [uuid, status]));
   const targets = new Map(tasks.map((task): [string, TargetFacts] => {
     const agent = agentOwners.get(task.uuid);
-    const name = targetByUuid.get(task.uuid)?.assignee?.name ?? "";
-    const owner: Actor | null = agent ? { type: "agent", uuid: agent, name }
-      : task.assigneeType === "user" && task.assigneeUuid ? { type: "user", uuid: task.assigneeUuid, name } : null;
+    const assignee = targetByUuid.get(task.uuid)?.assignee;
+    const owner: Actor | null = assignee?.type === "user" ? assignee
+      : assignee && agent ? { type: "agent", uuid: agent, name: assignee.name } : null;
     const flag = flags.get(task.uuid)?.[0];
     return [task.uuid, {
-      status: task.status, isPrerequisite: targetByUuid.has(task.uuid), owner, workingAgents: workers.get(task.uuid)?.map((worker) => worker.uuid) ?? [],
+      status: task.status, isPrerequisite: targetByUuid.has(task.uuid), owner, ownerAgentUuid: agent,
+      workingAgents: workers.get(task.uuid)?.map((worker) => worker.uuid) ?? [],
       ownerIdeaRun: ideaRuns.has(task.uuid), gates: gates.get(task.uuid) ?? [],
       block: flag && "block" in flag ? flag.block : undefined, requesters: requesters.get(task.uuid) ?? [],
       reviewedSince: (submitted.get(`task:${task.uuid}`) ?? task.updatedAt).toISOString(),
-      awaitsDesignApproval: !!task.proposalUuid && awaitsDesignApproval(task.isDesign, proposalStatus.get(task.proposalUuid)),
+      awaitsDesignApproval: pending.has(task.uuid),
     }];
   }));
   return { targets, dependencySince, visible };

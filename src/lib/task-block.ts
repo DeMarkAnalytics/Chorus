@@ -18,6 +18,8 @@ export interface TaskBlockActor {
 export interface TaskBlock {
   reason: string;
   waitingOn: TaskBlockActor | null;
+  /** A recipient was recorded but could no longer be resolved. */
+  waitingOnUnavailable?: true;
   since: string;
   until: string | null;
   setBy: TaskBlockActor | null;

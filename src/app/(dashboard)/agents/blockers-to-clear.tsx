@@ -146,7 +146,7 @@ export function BlockersToClear({ groups, agentName, asOf, viewerUuid }: {
               if (first >= limit) return null;
               const Icon = group.who === "outside" ? Globe : group.who === "agent" ? Bot : UserRound;
               const names = group.actors.map((actor) => actor.name || common("unknown")).join(t("separator"));
-              const label = group.who === "you" || group.who === "outside" ? t(group.who) : names;
+              const label = group.who === "people" || group.who === "agent" ? names : t(group.who);
               return (
                 <div role="rowgroup" key={group.blockers[0].key}>
                   <div role="row">

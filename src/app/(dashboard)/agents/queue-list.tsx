@@ -129,8 +129,13 @@ function NextUp({ entries, viewerUuid }: { entries: NextUpEntry[]; viewerUuid?: 
   );
 }
 
+type QueueListData = Pick<AgentQueue, "now" | "inProgress" | "nextUp"> & {
+  agent: Pick<AgentQueue["agent"], "name">;
+  totals: Pick<AgentQueue["totals"], "now" | "inProgress" | "nextUp">;
+};
+
 /** One agent's queue, in the order the queue service gives. Null means that it couldn't be read. */
-export function QueueList({ queue, viewerUuid }: { queue: AgentQueue | null; viewerUuid?: string }) {
+export function QueueList({ queue, viewerUuid }: { queue: QueueListData | null; viewerUuid?: string }) {
   const t = useTranslations("agentQueue");
   if (!queue) return <QueueText>{t("readFailed")}</QueueText>;
 

@@ -39,11 +39,13 @@ export function formatTaskBlock(task: TaskBlockFields, identities: ActorIdentity
     const identity = identities.get(`${type}:${uuid}`);
     return identity ? { type, uuid, name: identity.name, avatarSeed: identity.avatarSeed } : null;
   }
+  const waitingOn = actor(task.blockedWaitingType, task.blockedWaitingUuid);
   return {
     reason: task.blockedReason ?? "",
     since: task.blockedAt.toISOString(),
     until: task.blockedUntil?.toISOString() ?? null,
-    waitingOn: actor(task.blockedWaitingType, task.blockedWaitingUuid),
+    waitingOn,
+    ...(!waitingOn && task.blockedWaitingUuid && { waitingOnUnavailable: true }),
     setBy: actor(task.blockedByType, task.blockedByUuid),
   };
 }
