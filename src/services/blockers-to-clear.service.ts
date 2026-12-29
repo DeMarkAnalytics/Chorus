@@ -67,20 +67,25 @@ interface LoadedBlockers {
 
 const dependencyKey = (taskUuid: string, blockingUuid: string) => `${taskUuid}:${blockingUuid}`;
 const actorKey = ({ type, uuid }: Actor) => `${type}:${uuid}`;
-const queueEntries = (queue: AgentQueue, visible: ReadonlySet<string>) =>
-  [...queue.now, ...queue.inProgress, ...queue.nextUp]
-    .filter((entry): entry is QueueEntry & { title: string } => entry.title !== null && visible.has(entry.projectUuid));
+function queueEntries(queue: AgentQueue, visible: ReadonlySet<string>) {
+  const entries: QueueEntry[] = [...queue.now, ...queue.inProgress, ...queue.nextUp];
+  return entries.filter((entry): entry is QueueEntry & { title: string } =>
+    entry.title !== null && visible.has(entry.projectUuid));
+}
+
+type FollowMode = "normal" | "cycle" | "gates_only";
+type DependencyTarget = { direct: BlockingTask; target: BlockingTask; mode: FollowMode };
 
 function dependencyTargets(entry: QueueEntry, visible: ReadonlySet<string>) {
-  return entry.blockers.flatMap((blocker) => {
+  return entry.blockers.flatMap<DependencyTarget>((blocker) => {
     if (blocker.kind !== "dependency" || !("clearFirst" in blocker) || !visible.has(blocker.task.projectUuid)) return [];
     const { task, clearFirst } = blocker;
-    if (task.state !== "waiting") return [{ direct: task, target: task, mode: "normal" as const }];
-    if (!clearFirst.length) return [{ direct: task, target: task, mode: "cycle" as const }];
+    if (task.state !== "waiting") return [{ direct: task, target: task, mode: "normal" }];
+    if (!clearFirst.length) return [{ direct: task, target: task, mode: "cycle" }];
     return [
-      { direct: task, target: task, mode: "gates_only" as const },
+      { direct: task, target: task, mode: "gates_only" },
       ...visibleTaskLinks(clearFirst).filter((target) => visible.has(target.projectUuid))
-        .map((target) => ({ direct: task, target, mode: "normal" as const })),
+        .map<DependencyTarget>((target) => ({ direct: task, target, mode: "normal" })),
     ];
   });
 }
@@ -154,7 +159,7 @@ export function collectBlockers(queue: AgentQueue, { targets, visible, dependenc
     add(item.uuid, { kind: "manual_block", item, reason, since, until, setBy }, waitingOn ? [waitingOn] : [], holding);
   }
 
-  function follow(target: BlockingTask, since: string, holding: HeldTask, mode: "normal" | "cycle" | "gates_only") {
+  function follow(target: BlockingTask, since: string, holding: HeldTask, mode: FollowMode) {
     const facts = targets.get(target.uuid);
     if (!facts || FINISHED_TASK_STATUSES.includes(facts.status)) return;
     const item: Item = { type: "task", uuid: target.uuid, projectUuid: target.projectUuid, title: target.title };
