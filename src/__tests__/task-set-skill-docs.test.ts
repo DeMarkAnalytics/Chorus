@@ -240,6 +240,37 @@ describe("what the skills say about sets", () => {
     expect(review.match(/^- \[ \] /gm)).toHaveLength(5);
   });
 
+  it("the nine proposal reviewers check the sets with the same line, as the review skill does, and the other reviewers don't", () => {
+    const prompt = (file: string) => (file.endsWith(".json") ? (JSON.parse(raw(file)) as { prompt: string }).prompt : raw(file));
+    const reviewers = (kind: string) => [
+      `public/chorus-plugin/agents/${kind}-reviewer.md`, `public/skill/${kind}-reviewer-chorus/SKILL.md`,
+      `plugins/chorus/skills/chorus-${kind}-reviewer/SKILL.md`, `packages/openclaw-plugin/skills/${kind}-reviewer/SKILL.md`,
+      `packages/chorus-pi/agents/chorus-${kind}-reviewer.md`, `packages/chorus-dsh/skills/${kind}-reviewer-chorus/SKILL.md`,
+      `packages/chorus-hermes/chorus/skills/chorus-${kind}-reviewer/SKILL.md`, `public/kiro-plugin/.kiro/agents/chorus-${kind}-reviewer.json`,
+      `public/agy-plugin/agents/chorus-${kind}-reviewer.md`,
+    ];
+    const [first, ...rest] = reviewers("proposal").map((file) => linesWith(prompt(file), "- **Sets**:"));
+    expect(first).toHaveLength(1);
+    for (const lines of rest) expect(lines).toEqual(first);
+    const [line] = first;
+    // The line stands right after the check of the dependencies.
+    for (const file of reviewers("proposal")) expect(prompt(file), file).toContain(`do not edit drafts as the reviewer.\n${line}\n`);
+    for (const file of [...reviewers("task"), ...reviewers("code")]) expect(linesWith(prompt(file), "- **Sets**:"), file).toEqual([]);
+
+    // The same rule as step A2.5 of the review skill, also for how serious a finding is.
+    expect(line).toContain("`chorus_get_proposal` returns them in `taskSetDrafts[]`");
+    expect(review).toContain("`chorus_get_proposal` returns the sets of the task drafts in `taskSetDrafts[]`");
+    const shared = "can't work until the earlier pull request is merged, for example because they need a published package or a deployed service.";
+    expect(line).toContain(`a set is only right when its tasks ${shared}`);
+    expect(review.replace("The tasks must be unable to work", "The tasks can't work")).toContain(`The tasks ${shared}`);
+    expect(line).toContain("such a task builds on the same branch and belongs to the earlier set.");
+    expect(review).toContain("such a task builds on the same branch and stays in the same set.");
+    expect(line).toContain("A reason that does not hold, or a task that is in a later set without need, is a BLOCKER: name the set and the tasks that can share the earlier pull request.");
+    expect(review).toContain("When a reason does not hold, reject the proposal. Name the set in the note, and the tasks that can share the earlier pull request.");
+    expect(line).toContain("When the list is empty, or an older server returns no such field, skip this check and report nothing about it.");
+    expect(review).toContain("With an empty list, the proposal has no sets and this step does not apply.");
+  });
+
   it("names only tools, fields and codes that the tools reference has", () => {
     const reference = raw("docs/MCP_TOOLS.md");
     const texts = [proposal, develop, orchestrate, review, YOLO, START_NOTE, ...TOOL_ROWS].join("\n");
