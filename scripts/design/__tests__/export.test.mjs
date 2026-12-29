@@ -110,11 +110,11 @@ describe("design export", () => {
 
     it("is copied when the comparison fails, and the output says why", async () => {
       const sameDesign = async () => {
-        throw new Error("the copy in the repo can't be read");
+        throw new Error("the copy in the repo can't be read", { cause: new Error("not a .fig archive") });
       };
       const [result] = await exportTo(copied(), server({ [id(1)]: id(8) }), { sameDesign });
-      expect(resultLine(result, (error) => error.message)).toBe(
-        "Kit: wrote kit.fig, because it could not be compared with the last copy: the copy in the repo can't be read",
+      expect(resultLine(result)).toBe(
+        "Kit: wrote kit.fig, because it could not be compared with the last copy: the copy in the repo can't be read: not a .fig archive",
       );
       expect(await readFile(join(folder, "kit.fig"), "utf8")).toBe(`fig ${id(8)}`);
       expect(await recorded()).toEqual([[id(8), "2027-01-05"]]);
@@ -193,7 +193,7 @@ describe("design export", () => {
     for (const notAList of [5, "text", true, null]) await refuses(notAList, /the list is an object with "documents"/);
     // Any other key could hold an address too. The error names the key, not what it holds.
     await refuses({ host: "design.example", documents: [] }, /: "host" does not belong in the list$/);
-    await refuses({ documents: [entry(1, "Kit", { url: "design.example" })] }, /: Kit: "url" does not belong in a document's entry$/);
+    await refuses({ documents: [entry(1, "Kit", { url: "design.example" })] }, /: "url" does not belong in the entry of Kit$/);
     await refuses({ documents: [entry(1, "Kit", { documentId: "kit" })] }, /Kit: "documentId"/);
     await refuses({ documents: [entry(1, "Kit", { file: "../kit.fig" })] }, /Kit: "file"/);
     await refuses({ documents: [entry(1, "Kit"), entry(1, "Tasks")] }, /listed twice/);

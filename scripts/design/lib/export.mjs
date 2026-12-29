@@ -2,9 +2,10 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { reasons } from "./report.mjs";
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const LIST_KEYS = ["documents"];
 const ENTRY_KEYS = ["title", "documentId", "file", "revisionId", "copiedAt"];
 
 /**
@@ -26,15 +27,15 @@ export async function readList(path) {
   if (list === null || typeof list !== "object") fail('the list is an object with "documents"');
   // The repository is public and names no server: the export gets the address from --server.
   if ("server" in list) fail('"server" does not belong in the list; give the address with --server');
-  const unknownKey = (object, known) => Object.keys(object).find((key) => !known.includes(key));
-  const extra = unknownKey(list, LIST_KEYS);
-  if (extra !== undefined) fail(`"${extra}" does not belong in the list`);
+  const onlyKeys = (known, object, where) => {
+    for (const key of Object.keys(object)) if (!known.includes(key)) fail(`"${key}" does not belong in ${where}`);
+  };
+  onlyKeys(["documents"], list, "the list");
   if (!Array.isArray(list.documents)) fail('"documents" must be a list');
   for (const d of list.documents) {
     const name = d.title || d.documentId || "a document";
     if (typeof d.title !== "string" || !d.title) fail("every document needs a title");
-    const extra = unknownKey(d, ENTRY_KEYS);
-    if (extra !== undefined) fail(`${name}: "${extra}" does not belong in a document's entry`);
+    onlyKeys(ENTRY_KEYS, d, `the entry of ${name}`);
     if (!UUID.test(d.documentId)) fail(`${name}: "documentId" is the ID at the end of the document's address`);
     // A bare name, so a copy can only land in the folder the export writes to.
     if (typeof d.file !== "string" || !/^[a-z0-9][a-z0-9-]*\.fig$/.test(d.file)) fail(`${name}: "file" is a name such as tasks.fig`);
@@ -91,11 +92,11 @@ export async function exportDocuments(
   return results;
 }
 
-/** What the export did with one document, on one line. `why` puts an error in words. */
-export function resultLine({ title, file, outcome, notCompared }, why) {
+/** What the export did with one document, on one line. */
+export function resultLine({ title, file, outcome, notCompared }) {
   if (outcome === "same version") return `${title}: unchanged, skipped`;
   if (outcome === "same design") return `${title}: saved again with the same design, skipped`;
-  return `${title}: wrote ${file}${notCompared ? `, because it could not be compared with the last copy: ${why(notCompared)}` : ""}`;
+  return `${title}: wrote ${file}${notCompared ? `, because it could not be compared with the last copy: ${reasons(notCompared)}` : ""}`;
 }
 
 /** What a run that stopped has changed, for whoever runs the export again. */
@@ -127,7 +128,7 @@ async function copy(cloud, entry, path, { download, sameDesign, write, onChanged
     await onChanged();
   }
   await write(path, bytes);
-  return { outcome: "copied", revisionId, ...(notCompared && { notCompared }) };
+  return { outcome: "copied", revisionId, notCompared };
 }
 
 /** What the release notes say about the copies. */

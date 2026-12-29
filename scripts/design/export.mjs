@@ -40,7 +40,7 @@ async function main() {
     onChanged: () => writeList(values.list, list, writeFileAtomic),
     progress,
   });
-  for (const result of results) console.log(resultLine(result, reasons));
+  for (const result of results) console.log(resultLine(result));
   console.log(`\nFor the release notes:\n\n${notes()}`);
 }
 

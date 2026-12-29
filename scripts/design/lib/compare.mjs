@@ -6,11 +6,8 @@ import { loadFigDataDecompressor } from "@open-pencil/kiwi/fig/container";
 // The records are compared decoded. The preview is drawn from them, and meta.json describes that preview.
 const NOT_COMPARED = new Set(["canvas.fig", "thumbnail.png", "meta.json"]);
 
+// The editor reorders a layer's plugin data when it saves. Grouped, only the order within one key counts: the first wins.
 const pluginKey = ({ pluginID, key }) => `${pluginID}\0${key}`;
-
-/** The editor reorders this list when it saves. Entries with the same key stay in order: the first one counts. */
-const inKeyOrder = (pluginData) =>
-  pluginData.toSorted((a, b) => (pluginKey(a) < pluginKey(b) ? -1 : Number(pluginKey(a) > pluginKey(b))));
 
 /** Everything in a .fig that is the design. Throws when any of it can't be read. */
 function designIn(bytes) {
@@ -20,7 +17,7 @@ function designIn(bytes) {
   const files = entries.filter(({ name }) => !NOT_COMPARED.has(name));
   return {
     kind,
-    layers: nodeChanges.map((layer) => (layer.pluginData ? { ...layer, pluginData: inKeyOrder(layer.pluginData) } : layer)),
+    layers: nodeChanges.map((layer) => (layer.pluginData ? { ...layer, pluginData: Object.groupBy(layer.pluginData, pluginKey) } : layer)),
     blobs,
     files: new Map(files.map((entry) => [entry.name, zipEntryContents(bytes, entry)])),
   };

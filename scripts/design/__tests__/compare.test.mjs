@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { repo } from "../lib/report.mjs";
 import { skipWithoutOpenPencil } from "./helpers.mjs";
 
-const repo = (path) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
 const color = (r, g, b) => ({ r, g, b, a: 1 });
 const solid = (paint) => ({ type: "SOLID", color: paint, opacity: 1, visible: true });
 /** A paint that shows `bytes`, stored in the document under their hash as the editor does. */
@@ -96,7 +96,7 @@ describe.skipIf(skipWithoutOpenPencil)("sameDesign", { timeout: 60_000 }, () => 
   });
 
   it("finds each copy in the repo the same as itself, and different from the others", async () => {
-    const [kit, schedules] = await Promise.all(["ui-kit", "schedules"].map((name) => readFile(repo(`docs/design/${name}.fig`))));
+    const [kit, schedules] = await Promise.all(["ui-kit", "schedules"].map((name) => readFile(join(repo, `docs/design/${name}.fig`))));
     expect(await sameDesign(kit, Buffer.from(kit))).toBe(true);
     expect(await sameDesign(kit, schedules)).toBe(false);
   });
