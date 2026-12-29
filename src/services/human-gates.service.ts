@@ -11,7 +11,7 @@ import {
 } from "./human-gate-rules";
 import { loadHumanMentions, unresolvedHumanMentions } from "./human-gate-mentions";
 import { directIdeaUuidOfProposal } from "./lineage.service";
-import { editableProjectsByAgent } from "./project-access.service";
+import { editableProjectsByAgent, privateProjectMembers } from "./project-access.service";
 
 export type HumanGateKind = "questions" | "approval_request" | "proposal_approval" | "verification" | "mention";
 
@@ -159,8 +159,9 @@ export async function getTaskReviewers(
   });
   const agentByUuid = new Map(agents.map((agent) => [agent.uuid, agent]));
   const canVerify = new Set(agents.filter((agent) => computeAgentPermissions(agent).has("task:admin")).map((agent) => agent.uuid));
-  const [editable, users] = await Promise.all([
+  const [editable, privateEditors, users] = await Promise.all([
     editableProjectsByAgent(companyUuid, candidates.filter((candidate) => canVerify.has(candidate.agentUuid))),
+    privateProjectMembers(companyUuid, [...new Set(tasks.map((task) => task.projectUuid))], "editor"),
     prisma.user.findMany({
       where: { companyUuid, deletedAt: null, uuid: { in: [...new Set([
         ...[...ideas, ...tasks].flatMap((row) => [
@@ -180,6 +181,7 @@ export async function getTaskReviewers(
   };
   const assignedReviewers = new Map(candidates.filter((c) => editable.get(c.agentUuid)?.has(c.projectUuid))
     .map((c) => [c.taskUuid, agentByUuid.get(c.agentUuid)!]));
+  const editorsByProject = new Map([...privateEditors].map(([projectUuid, editors]) => [projectUuid, new Set(editors)]));
   const result = new Map<string, Recipient[]>();
   for (const task of tasks) {
     const requesters = taskVerificationRequesters(task, proposalByUuid, lookups);
@@ -189,12 +191,14 @@ export async function getTaskReviewers(
       result.set(task.uuid, [{ type: "agent", uuid: reviewer.uuid, name: reviewer.name }]);
       continue;
     }
+    const privateProjectEditors = editorsByProject.get(task.projectUuid);
+    const eligibleUser = (uuid: string) => privateProjectEditors?.has(uuid) === false ? undefined : usersByUuid.get(uuid);
     const recipients = [...requesters].flatMap((uuid) => {
-      const user = usersByUuid.get(uuid);
+      const user = eligibleUser(uuid);
       return user ? [user] : [];
     });
     const assignee = agentByUuid.get(assignees.get(task.uuid) ?? "");
-    const owner = assignee?.ownerUuid ? usersByUuid.get(assignee.ownerUuid) : undefined;
+    const owner = assignee?.ownerUuid ? eligibleUser(assignee.ownerUuid) : undefined;
     result.set(task.uuid, recipients.length === 0 && owner ? [owner] : recipients);
   }
   return result;

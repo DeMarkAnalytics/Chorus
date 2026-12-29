@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useRelativeTime } from "@/components/agent-presence/hooks";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -75,6 +75,7 @@ export function AgentDetail({ name, summary, backLink, capabilities, queue, chil
   queue: ReactNode;
   children: ReactNode;
 }) {
+  const locale = useLocale();
   const t = useTranslations("agentPage");
   const dashboard = useTranslations("agentsDashboard");
   const searchParams = useSearchParams();
@@ -99,7 +100,7 @@ export function AgentDetail({ name, summary, backLink, capabilities, queue, chil
     const observer = new ResizeObserver(reveal);
     observer.observe(list);
     return () => observer.disconnect();
-  }, [activeTab]);
+  }, [activeTab, locale]);
 
   function updateTab(value: string) {
     const url = new URL(window.location.href);

@@ -520,17 +520,21 @@ function usersByKey<R extends { userUuid: string }>(rows: R[], keyOf: (row: R) =
 }
 
 /**
- * For each private project in `projectUuids`, the users who may see it: project members, members of its group, and
+ * For each private project in `projectUuids`, the users with at least the requested role: project and group members, and
  * the automatic admin where one applies. Public, unknown and other-company projects are left out.
  * The number of queries does not depend on the number of projects.
  */
-export async function privateProjectMembers(companyUuid: string, projectUuids: string[]): Promise<Map<string, string[]>> {
+export async function privateProjectMembers(
+  companyUuid: string,
+  projectUuids: string[],
+  minimum: "viewer" | "editor" = "viewer",
+): Promise<Map<string, string[]>> {
   if (projectUuids.length === 0) return new Map();
   const projects = await prisma.project.findMany({
     where: { companyUuid, uuid: { in: projectUuids } },
     select: { uuid: true, visibility: true, groupUuid: true },
   });
-  const users = await privateProjectUsers(companyUuid, projects, "viewer");
+  const users = await privateProjectUsers(companyUuid, projects, minimum);
   return new Map([...users].map(([projectUuid, members]) => [projectUuid, [...members]]));
 }
 

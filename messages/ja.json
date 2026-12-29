@@ -647,7 +647,7 @@
     "empty": "{name} のキューにタスクはありません。",
     "readFailed": "キューを読み込めませんでした。ページを再読み込みしてください。",
     "blockers": {
-      "dependency": "<task></task>（{owner}）がブロック中",
+      "dependency": "ブロック元：<task></task>（{owner}）",
       "owner": "担当：{name}",
       "noOwner": "担当者なし",
       "you": "{name}（あなた）",
@@ -657,7 +657,7 @@
       "clearTask": "<task></task>（{owner}）",
       "clearReview": "{named, select, yes {{names} がレビュー} other {レビュー待ち}}",
       "separator": "、",
-      "hiddenDependency": "アクセスできないプロジェクトのタスクがブロック中",
+      "hiddenDependency": "ブロック元：アクセスできないプロジェクトのタスク",
       "hiddenTask": "アクセスできないプロジェクトのタスク",
       "questions": "このタスクの {count, number} 件の質問が{named, select, yes {{names} からの} other {}}回答待ちです。",
       "approval": "このタスクの承認リクエストが{named, select, yes {{names} からの} other {}}回答待ちです。",

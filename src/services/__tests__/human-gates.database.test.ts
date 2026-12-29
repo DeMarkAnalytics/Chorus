@@ -264,6 +264,9 @@ describe("human gates on an isolated database", () => {
     { name: "task with no live requester", role: null, permission: true, expected: "owner", binding: "orphan" },
   ])("routes verification for $name", async ({ role, permission, expected, binding }) => {
     const w = await world("private");
+    if (binding === "orphan") {
+      await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: w.owner.uuid, role: "editor" } });
+    }
     const { uuid: reviewOwner } = await w.user("Reviewer owner");
     const reviewer = await w.createAgent("Reviewer", { ownerUuid: reviewOwner, permissions: permission ? ["task:admin"] : [] });
     const assignedAgent = binding === "self" ? w.actor.uuid : reviewer.uuid;
@@ -308,6 +311,26 @@ describe("human gates on an isolated database", () => {
     });
     await updateTask(t.uuid, { status: "done" }, { actorType: "user", actorUuid: w.person.uuid });
     expect((await w.get()).waiting).toEqual([]);
+  });
+
+  it("falls back to an eligible human when the requester loses edit access, and omits ineligible owners", async () => {
+    const w = await world("private");
+    const admin = await w.user("Project admin");
+    await db.projectMember.createMany({ data: [
+      { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: admin.uuid, role: "admin" },
+      { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: w.person.uuid, role: "editor" },
+      { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: w.owner.uuid, role: "editor" },
+    ] });
+    const t = await w.task({ status: "to_verify" });
+    expect((await w.get()).waiting).toMatchObject([{ uuid: t.uuid, waitingFor: [w.recipient] }]);
+
+    await db.projectMember.updateMany({ where: { projectUuid: w.projectUuid, userUuid: w.person.uuid }, data: { role: "viewer" } });
+    expect((await w.get()).waiting).toMatchObject([{
+      uuid: t.uuid, waitingFor: [{ type: "user", uuid: w.owner.uuid, name: w.owner.name }],
+    }]);
+
+    await db.projectMember.deleteMany({ where: { projectUuid: w.projectUuid, userUuid: w.owner.uuid } });
+    expect((await w.get()).waiting).toMatchObject([{ uuid: t.uuid, waitingFor: [] }]);
   });
 
   it("suppresses premature design verification and retains a gate with no recipient for an ownerless agent", async () => {

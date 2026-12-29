@@ -6,6 +6,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../../../../messages/en.json";
+import ja from "../../../../../messages/ja.json";
 import { agentLimitState } from "@/lib/plan-limit-state";
 import AgentPage from "../[uuid]/page";
 import type { AgentSearchParams } from "../navigation";
@@ -129,9 +130,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function page(search: AgentSearchParams = {}) {
+async function page(search: AgentSearchParams = {}, locale = "en", messages = en) {
   return (
-    <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
+    <NextIntlClientProvider locale={locale} timeZone="UTC" messages={messages}>
       {await AgentPage({ params: Promise.resolve({ uuid: "agent" }), searchParams: Promise.resolve(search) })}
     </NextIntlClientProvider>
   );
@@ -253,6 +254,28 @@ describe("Agent detail", () => {
     rowEnd = 304;
     resize();
     expect(screen.getByRole("tablist").scrollLeft).toBe(76);
+  });
+
+  it("reveals the same selected tab when a locale change makes its label extend beyond the row", async () => {
+    const at = (left: number, right: number) => ({ left, right }) as DOMRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.getAttribute("role") === "tablist") return at(16, 324);
+      if (this.textContent === en.agentPage.limits) {
+        const scroll = this.closest('[role="tablist"]')?.scrollLeft ?? 0;
+        return at(270 - scroll, 364 - scroll);
+      }
+      return at(242, 318);
+    });
+    const search = { tab: "limits" };
+    window.history.replaceState(null, "", "/agents/agent?tab=limits");
+    const { rerender } = render(await page(search, "ja", ja));
+    const list = screen.getByRole("tablist");
+    expect(list.scrollLeft).toBe(0);
+
+    rerender(await page(search));
+    expect(screen.getByRole("tab", { selected: true })).toHaveTextContent(en.agentPage.limits);
+    expect(screen.getByRole("tablist")).toBe(list);
+    expect(list.scrollLeft).toBe(40);
   });
 
   it("opens Capabilities for an unknown tab", async () => {
