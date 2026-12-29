@@ -75,11 +75,23 @@ function ProviderAdminCard({ provider, credentialRevision, onChanged, onCredenti
 
   useEffect(() => {
     let ignore = false;
-    request<{ credentials: LinkedActor[] }>(`/api/design/credentials/${provider.id}?actors=all`)
-      .then((data) => { if (!ignore) setActors(data.credentials); })
-      .catch(() => { if (!ignore) setActors([]); });
+    async function loadActors() {
+      if (ignore) return;
+      try {
+        const data = await request<{ credentials: LinkedActor[] }>(`/api/design/credentials/${provider.id}?actors=all`);
+        if (!ignore) setActors(data.credentials);
+      } catch {
+        if (!ignore) {
+          toast.error(t("linkedTokens"), {
+            description: t("requestFailed"),
+            action: { label: t("retry"), onClick: () => void loadActors() },
+          });
+        }
+      }
+    }
+    void loadActors();
     return () => { ignore = true; };
-  }, [provider.id, credentialRevision]);
+  }, [provider.id, credentialRevision, t]);
 
   // Resolves to the settings as stored, or to undefined when the request was refused.
   async function put(body: { enabled?: boolean; config?: Record<string, unknown> }) {

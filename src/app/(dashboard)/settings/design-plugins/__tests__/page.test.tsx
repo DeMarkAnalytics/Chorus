@@ -7,9 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../../../../../messages/en.json";
 import zh from "../../../../../../messages/zh.json";
 
-const { authFetch } = vi.hoisted(() => ({ authFetch: vi.fn() }));
+const { authFetch, toastError } = vi.hoisted(() => ({ authFetch: vi.fn(), toastError: vi.fn() }));
 vi.mock("@/lib/auth-client", () => ({ authFetch }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: toastError } }));
 import { createOpenPencilProvider } from "@/services/design-plugins/providers/openpencil";
 import type { CredentialStatus } from "@/services/design-plugins/credential.service";
 import DesignPluginsSettingsPage from "../page";
@@ -66,7 +66,10 @@ function mount(locale: keyof typeof messages = "en") {
 }
 const writes = () => authFetch.mock.calls.filter(([, init]) => init?.method);
 
-beforeEach(() => authFetch.mockReset());
+beforeEach(() => {
+  authFetch.mockReset();
+  toastError.mockReset();
+});
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
 describe("design plugins settings page", () => {
@@ -127,6 +130,29 @@ describe("design plugins settings page", () => {
     await user.type(screen.getByLabelText("Token"), "test-token");
     await user.click(screen.getByRole("button", { name: "Save token" }));
 
+    expect(await screen.findByRole("button", { name: "Revoke Workspace admin" })).toBeInTheDocument();
+  });
+
+  it("keeps the last known Linked tokens and lets the admin retry a failed refresh", async () => {
+    const user = setup();
+    mount();
+    const builder = await screen.findByRole("button", { name: "Revoke Builder" });
+    const respond = authFetch.getMockImplementation()!;
+    authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("actors=all")) return new Response(null, { status: 503 });
+      return respond(url, init);
+    });
+
+    await user.type(screen.getByLabelText("Token"), "test-token");
+    await user.click(screen.getByRole("button", { name: "Save token" }));
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Linked tokens", expect.objectContaining({
+      action: expect.objectContaining({ label: "Retry" }),
+    })));
+    expect(builder).toBeInTheDocument();
+
+    authFetch.mockImplementation(respond);
+    toastError.mock.calls[0][1].action.onClick();
     expect(await screen.findByRole("button", { name: "Revoke Workspace admin" })).toBeInTheDocument();
   });
 
