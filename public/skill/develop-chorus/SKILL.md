@@ -219,6 +219,8 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress" })
 > **Dependency enforcement**: If this task has unresolved dependencies (dependsOn tasks not in `done` or `closed`), the call will be rejected with detailed blocker info. Use `chorus_get_unblocked_tasks` to find tasks you can start now.
 >
 > **Blocked flag**: The call is also rejected when the task is flagged as blocked, with the reason. Leave the task alone: you are woken when someone else clears the flag or its end time is reached. See "Blocked by Something Outside Chorus".
+>
+> **Waiting set**: The call is also rejected, with `TASK_SET_WAITING`, when the task's set waits for an earlier set. Do not work around it. See "Sets of tasks".
 
 ### Step 5.1: Record Your Branch and Pull Request
 
@@ -613,6 +615,26 @@ Acceptance criteria:
 - Write detailed submit summaries — Admin needs them to verify
 - If the task waits for something outside Chorus, flag it as blocked (see "Blocked by Something Outside Chorus"). If you can't complete it, add a comment and consider releasing it
 - Prefer finishing one task at a time: complete or release before claiming another
+
+---
+
+## Sets of tasks
+
+A proposal can split its tasks into ordered sets. Each set has a branch of its own and a pull request of its own in each repository. A later set waits until every task of the earlier sets is done or closed and their pull requests are merged.
+
+**How you see it.** `chorus_get_task` returns the task's set in `delivery.taskSet`: `{ position, title, waiting }`. `delivery.branch` is the branch of that set: set 1 uses the idea's branch, set 2 uses `<idea's branch>-set-2`, and so on. A task without `taskSet` is in no set.
+
+**When the start is refused.** While `waiting` is `true`, a task that has not started can't move to `in_progress` or `to_verify`. The call is refused with `TASK_SET_WAITING`. The refusal lists the unfinished tasks of the earlier sets (`tasks`) and their pull requests that are not merged (`pullRequests`).
+
+- **Do not work around it.** Do not write the task's code on another branch or in a pull request of your own. Do not build on the earlier set's branch before it is merged. Do not ask another agent to force the status: `force` does not skip the wait.
+- **Leave the task as it is.** Keep it assigned to you. Do not flag it as blocked: Chorus knows this wait and shows it on the task.
+- **Say on the task what it waits for,** once, if no comment says so yet. Name the tasks and pull requests from the refusal.
+- **You don't have to check back.** Chorus tells the agent or person that the idea is assigned to when the set can start. Until then, `chorus_get_unblocked_tasks` leaves the task out.
+- **Only a person can let a waiting set start early.** No agent can, whatever its permissions. If you think that the wait is wrong, for example because a listed pull request is in fact merged, say so on the task and mention the agent that the idea is assigned to.
+
+A task that has started is never refused, also after a hand-off or a release. When a finished task of an earlier set is reopened, the tasks of the later sets that have not started wait again.
+
+**When the set can start,** follow "Deliver to the idea's branch" with `delivery.branch` as `chorus_get_task` gives it. For a task of a later set this is the set's branch, and it starts from the updated base branch.
 
 ---
 

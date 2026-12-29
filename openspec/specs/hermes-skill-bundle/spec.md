@@ -21,7 +21,7 @@ TBD - created by archiving change add-hermes-plugin. Update Purpose after archiv
 
 ### Requirement: The plugin SHALL provide three read-only reviewer workflows executed via delegate_task
 
-The plugin MUST ship `chorus-proposal-reviewer`, `chorus-task-reviewer`, and `chorus-code-reviewer` skills. The post-tool reminders MUST instruct the parent agent to run the matching reviewer with `delegate_task`, passing the reviewer skill name and entity UUID in `context`. While a reviewer child runs, a `pre_tool_call` guard MUST block Chorus write tools other than `chorus_add_comment`, and MUST block file-write and terminal tools, so reviewers are read-only. Each reviewer MUST post exactly one `VERDICT: PASS | PASS WITH NOTES | FAIL` comment on the reviewed entity.
+The plugin MUST ship `chorus-proposal-reviewer`, `chorus-task-reviewer`, and `chorus-code-reviewer` skills. The post-tool reminders MUST instruct the parent agent to ask Chorus for the review first, with `chorus_request_review` and without `reviewerUuid`. They MUST instruct it to run the matching reviewer with `delegate_task` only on `self_review`, or when the tool is missing or an older server requires `reviewerUuid`, passing the reviewer skill name and entity UUID in `context`. While a reviewer child runs, a `pre_tool_call` guard MUST block Chorus write tools other than `chorus_add_comment`, and MUST block file-write and terminal tools, so reviewers are read-only. Each reviewer MUST post exactly one `VERDICT: PASS | PASS WITH NOTES | FAIL` comment on the reviewed entity.
 
 #### Scenario: Reviewer cannot mutate
 

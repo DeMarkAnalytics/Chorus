@@ -33,6 +33,7 @@ Elaboration resolved --> Create Proposal --> Add drafts --> Validate --> Submit 
 |------|---------|
 | `chorus_pm_create_proposal` | Create empty proposal container |
 | `chorus_pm_set_proposal_repositories` | List the repositories that a draft proposal changes |
+| `chorus_pm_set_task_sets` | Split the task drafts into ordered sets, each with pull requests of its own (see "Sets of tasks") |
 | `chorus_pm_validate_proposal` | Validate proposal completeness (returns errors, warnings, info) |
 | `chorus_pm_submit_proposal` | Submit proposal for Admin approval (draft -> pending) |
 
@@ -57,6 +58,7 @@ Elaboration resolved --> Create Proposal --> Add drafts --> Validate --> Submit 
 | Tool | Purpose |
 |------|---------|
 | `chorus_create_tasks` | Batch create tasks (supports intra-batch dependencies via draftUuid) |
+| `chorus_pm_request_task_set` | Ask a person for a new set in an approved proposal (see "Sets of tasks") |
 | `chorus_pm_assign_task` | Assign a task to a Developer Agent |
 | `chorus_pm_handoff_task` | Move an in-progress task to another agent, with a reason (see the orchestrate skill) |
 | `chorus_pm_create_document` | Create standalone document |
@@ -193,6 +195,10 @@ chorus_pm_set_proposal_repositories({ proposalUuid: "<proposal-uuid>", repositor
 - The list can change only while the proposal is a draft. Approval copies it to the idea.
 - Leave the list empty when no repository changes. `chorus_pm_validate_proposal` then reports `I-REPOSITORIES`, which is only information and never blocks submitting.
 - An older server has no such tool. Name the repositories in the tech design then.
+
+### Step 3.6: Split the Tasks into Sets (Only When Needed)
+
+Most proposals need no sets: all their tasks share one pull request in each repository. Split the task drafts into sets only when some tasks can't work until an earlier pull request is merged. The rule, the call and two examples are in "Sets of tasks" below.
 
 ### Step 4: Review and Refine Drafts
 

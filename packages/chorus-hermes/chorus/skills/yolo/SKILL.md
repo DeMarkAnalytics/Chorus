@@ -302,6 +302,8 @@ In yolo mode, the agent generates elaboration questions and answers them itself 
 
    **Task kind:** `implementation`, `verification`, `docs`, or `other`. Set `kind` on each draft to describe its actual purpose. Both `chorus_pm_add_task_draft` and `chorus_pm_update_task_draft` accept it; omitting `kind` on update preserves the existing value. It is optional for compatibility with older proposals. Kind is draft-only metadata, visible in `taskDraftIndex`, and is not copied to materialized Tasks; do not add it to `chorus_create_tasks` or `chorus_update_task`.
 
+   **Sets:** Most proposals need no sets. Split the task drafts into sets with `chorus_pm_set_task_sets` only when some tasks can't work until an earlier pull request is merged. The proposal skill has the rule and two examples ("Sets of tasks"). A later set waits until a person has merged the earlier pull request, so the run can't finish such a set: when only tasks of a waiting set are left, stop, and say in the summary which set waits and for which pull requests. Never start a waiting task another way.
+
 4. **Validate:**
    ```
    chorus_pm_validate_proposal({ proposalUuid: "<proposal-uuid>" })

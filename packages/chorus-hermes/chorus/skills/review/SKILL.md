@@ -208,6 +208,22 @@ The `full` view returns: title, description, input ideas, **document drafts** (P
 - [ ] No scope creep beyond what was requested
 - [ ] Implementation approach is reasonable
 
+#### A2.5: Check the Sets (Only When the Proposal Has Sets)
+
+`chorus_get_proposal` returns the sets of the task drafts in `taskSetDrafts[]`, in order: `{ uuid, title, reason, taskDraftUuids }`. With an empty list, the proposal has no sets and this step does not apply.
+
+Each set gets pull requests of its own, and a later set waits until the earlier pull requests are merged. That wait costs time, so every later set must be needed:
+
+- [ ] **Each set's reason holds.** For every set after the first, read its `reason` and its tasks. The tasks must be unable to work until the earlier pull request is merged, for example because they need a published package or a deployed service. "It depends on an earlier task" is not a reason: such a task builds on the same branch and stays in the same set.
+- [ ] **Each reason names what the set waits for**: which merge, release or deploy, and why the tasks can't work without it.
+- [ ] **No task is in a later set without need.** A task that can work on the earlier branch belongs to the earlier set.
+- [ ] **A release or a deploy between two sets is a set of its own**, without a pull request, and not a task of the earlier set.
+- [ ] **The warnings are answered.** `W-SET-NO-DEP` from `chorus_pm_validate_proposal` says that no task in a later set depends on an earlier set, which is a sign that the sets are not needed. `W-SET-OFF` says that the idea does not use one feature branch, so the sets have no effect.
+
+When a reason does not hold, reject the proposal. Name the set in the note, and the tasks that can share the earlier pull request. Approving the proposal approves the split.
+
+After approval, a later set waits until the tasks of the earlier sets are done or closed and their pull requests are merged. Only a person can let a waiting set start, on the idea's page and with a reason. An admin agent can't, and forcing a task's status does not skip the wait.
+
 #### A3: Read Comments
 
 ```

@@ -35,8 +35,8 @@ After a successful call to each of the following Chorus MCP tools, the plugin MU
 
 | Tool | Reminder |
 |---|---|
-| `chorus_pm_submit_proposal` | Run the proposal reviewer and act on its VERDICT |
-| `chorus_submit_for_verify` | Run the task reviewer and act on its VERDICT |
+| `chorus_pm_submit_proposal` | Ask Chorus for the proposal review with `chorus_request_review`, without `reviewerUuid`. Start the local proposal reviewer only on `self_review`, or when the tool is missing or an older server requires `reviewerUuid`. Act on the VERDICT |
+| `chorus_submit_for_verify` | Ask Chorus for the task review with `chorus_request_review`, without `reviewerUuid`. Start the local task reviewer only on `self_review`, or when the tool is missing or an older server requires `reviewerUuid`. Act on the VERDICT |
 | `chorus_admin_verify_task` | Branch A: OpenSpec archive when the last task of an OpenSpec proposal is done; Branch C: code-review gateway when all tasks of an idea-rooted proposal are done; Branch B: completion report when the proposal is finished and has no report |
 
 Tool-name matching MUST accept any prefix and require the full operation name at the end (the same rule used by the Pi and dsh ports). Reminder computation MUST NOT raise into the agent loop; on error the original result MUST be returned unchanged.
@@ -44,7 +44,7 @@ Tool-name matching MUST accept any prefix and require the full operation name at
 #### Scenario: Proposal submission reminder
 
 - **WHEN** the model calls `mcp__chorus__chorus_pm_submit_proposal` and it succeeds
-- **THEN** the tool result seen by the model MUST contain the proposal UUID and an instruction to run the proposal reviewer via `delegate_task`
+- **THEN** the tool result seen by the model MUST contain the proposal UUID, an instruction to call `chorus_request_review` without `reviewerUuid`, and the `delegate_task` call for the proposal reviewer as the local fallback
 
 #### Scenario: Last task verified on an idea-rooted OpenSpec proposal
 
