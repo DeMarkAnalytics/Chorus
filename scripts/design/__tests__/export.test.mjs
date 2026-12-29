@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { exportDocuments, leftBehind, readList, releaseNotes, serverOrigin, writeList } from "../lib/export.mjs";
+import { exportDocuments, leftBehind, readList, releaseNotes, resultLine, serverOrigin, writeList } from "../lib/export.mjs";
 import { skipWithoutOpenPencil } from "./helpers.mjs";
 
 const repo = (path) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
@@ -52,17 +52,18 @@ describe("design export", () => {
     };
     return { cloud, download, asked };
   };
-  const exportTo = async (list, { cloud, download }, today = "2027-01-05") => {
+  const different = async () => false;
+  const exportTo = async (list, { cloud, download }, { today = "2027-01-05", sameDesign = different, write = writeFile } = {}) => {
     await writeList(listPath, list);
-    return exportDocuments(cloud, list, folder, { download, write: writeFile, today, onCopied: () => writeList(listPath, list) });
+    return exportDocuments(cloud, list, folder, { download, sameDesign, write, today, onChanged: () => writeList(listPath, list) });
   };
 
   it("writes a .fig for each listed document and records its revision and date", async () => {
     const list = { documents: [entry(1, "Kit"), entry(2, "Tasks")] };
     const results = await exportTo(list, server({ [id(1)]: id(7), [id(2)]: id(8) }));
     expect(results).toEqual([
-      { title: "Kit", file: "kit.fig", copied: true },
-      { title: "Tasks", file: "tasks.fig", copied: true },
+      { title: "Kit", file: "kit.fig", outcome: "copied" },
+      { title: "Tasks", file: "tasks.fig", outcome: "copied" },
     ]);
     expect(await readFile(join(folder, "tasks.fig"), "utf8")).toBe(`fig ${id(8)}`);
     expect((await readList(listPath)).documents.map((d) => [d.revisionId, d.copiedAt])).toEqual([
@@ -74,10 +75,10 @@ describe("design export", () => {
 
   it("skips a document whose saved version is already copied, and keeps its date", async () => {
     const list = { documents: [entry(1, "Kit"), entry(2, "Tasks")] };
-    await exportTo(list, server({ [id(1)]: id(7), [id(2)]: id(8) }), "2026-12-24");
+    await exportTo(list, server({ [id(1)]: id(7), [id(2)]: id(8) }), { today: "2026-12-24" });
     const later = server({ [id(1)]: id(7), [id(2)]: id(9) });
     const results = await exportTo(list, later);
-    expect(results.map((r) => r.copied)).toEqual([false, true]);
+    expect(results.map((r) => r.outcome)).toEqual(["same version", "copied"]);
     expect(later.asked.downloads).toEqual([id(2)]);
     expect(list.documents.map((d) => d.copiedAt)).toEqual(["2026-12-24", "2027-01-05"]);
     expect(await readFile(join(folder, "tasks.fig"), "utf8")).toBe(`fig ${id(9)}`);
@@ -86,7 +87,61 @@ describe("design export", () => {
   it("copies again when the file is gone, even at the recorded revision", async () => {
     const list = { documents: [entry(1, "Kit", { revisionId: id(7), copiedAt: "2026-12-24" })] };
     const results = await exportTo(list, server({ [id(1)]: id(7) }));
-    expect(results[0].copied).toBe(true);
+    expect(results[0].outcome).toBe("copied");
+  });
+
+  describe("a new version of a document that has a copy", () => {
+    const copied = () => ({ documents: [entry(1, "Kit", { revisionId: id(7), copiedAt: "2026-12-24" })] });
+    const recorded = async () => (await readList(listPath)).documents.map((d) => [d.revisionId, d.copiedAt]);
+    beforeEach(() => writeFile(join(folder, "kit.fig"), "last copy"));
+
+    it("with the same design keeps the copy and its date, and records the version, so the next export doesn't ask for it", async () => {
+      const asked = [];
+      const sameDesign = async (...files) => asked.push(files.map((file) => new TextDecoder().decode(file))) > 0;
+      const results = await exportTo(copied(), server({ [id(1)]: id(8) }), { sameDesign });
+      expect(results).toEqual([{ title: "Kit", file: "kit.fig", outcome: "same design" }]);
+      expect(asked).toEqual([["last copy", `fig ${id(8)}`]]);
+      expect(await readFile(join(folder, "kit.fig"), "utf8")).toBe("last copy");
+      expect(await recorded()).toEqual([[id(8), "2026-12-24"]]);
+      const next = server({ [id(1)]: id(8) });
+      expect((await exportTo(await readList(listPath), next))[0].outcome).toBe("same version");
+      expect(next.asked.downloads).toEqual([]);
+    });
+
+    it("is copied when the comparison fails, and the output says why", async () => {
+      const sameDesign = async () => {
+        throw new Error("the copy in the repo can't be read");
+      };
+      const [result] = await exportTo(copied(), server({ [id(1)]: id(8) }), { sameDesign });
+      expect(resultLine(result, (error) => error.message)).toBe(
+        "Kit: wrote kit.fig, because it could not be compared with the last copy: the copy in the repo can't be read",
+      );
+      expect(await readFile(join(folder, "kit.fig"), "utf8")).toBe(`fig ${id(8)}`);
+      expect(await recorded()).toEqual([[id(8), "2027-01-05"]]);
+    });
+
+    it("is copied without comparing after a run that stopped before recording its copy", async () => {
+      const list = copied();
+      const revisions = { [id(1)]: id(8) };
+      const stopped = exportTo(list, server(revisions), {
+        write: async (path, bytes) => {
+          await writeFile(path, bytes);
+          throw new Error("stopped");
+        },
+      });
+      await expect(stopped).rejects.toThrow("Kit was not copied");
+      expect(await recorded()).toEqual([[null, "2026-12-24"]]);
+      const [result] = await exportTo(await readList(listPath), server(revisions), { sameDesign: async () => true });
+      expect(result.outcome).toBe("copied");
+      expect(await recorded()).toEqual([[id(8), "2027-01-05"]]);
+    });
+  });
+
+  it("says what it did with each document", () => {
+    const line = (outcome) => resultLine({ title: "Kit", file: "kit.fig", outcome });
+    expect(line("copied")).toBe("Kit: wrote kit.fig");
+    expect(line("same version")).toBe("Kit: unchanged, skipped");
+    expect(line("same design")).toBe("Kit: saved again with the same design, skipped");
   });
 
   it("names the document it stopped at, and keeps what it copied before", async () => {
@@ -103,20 +158,20 @@ describe("design export", () => {
     const revisions = { [id(1)]: id(7), [id(2)]: id(8) };
     await writeList(listPath, list);
     const progress = { written: 0, recorded: 0 };
-    const onCopied = async () => {
+    const onChanged = async () => {
       if (progress.recorded === 1) throw new Error("No space left");
       await writeList(listPath, list);
     };
     const { cloud, download } = server(revisions);
-    const error = await exportDocuments(cloud, list, folder, { download, write: writeFile, onCopied, progress }).catch((e) => e);
+    const error = await exportDocuments(cloud, list, folder, { download, sameDesign: different, write: writeFile, onChanged, progress }).catch((e) => e);
     expect(error.message).toBe("Tasks was copied to tasks.fig, but that could not be recorded");
     expect(error.cause.message).toBe("No space left");
     expect(progress).toEqual({ written: 2, recorded: 1 });
     expect(leftBehind(progress)).toBe("Copies written before this: 2. The last one could not be recorded: run the export again once the list can be written.");
     expect(leftBehind({ written: 1, recorded: 1 })).toMatch(/^Copies written before this: 1\. They are recorded/);
     expect(leftBehind({ written: 0, recorded: 0 })).toBe("No copy was changed.");
-    const again = await exportTo(await readList(listPath), server(revisions));
-    expect(again.map((r) => r.copied)).toEqual([false, true]);
+    const again = await exportTo(await readList(listPath), server(revisions), { sameDesign: async () => true });
+    expect(again.map((r) => r.outcome)).toEqual(["same version", "copied"]);
   });
 
   it("says when each copy was last updated, for the release notes", () => {
@@ -136,6 +191,9 @@ describe("design export", () => {
     await refuses({ server: "https://design.example", documents: [entry(1, "Kit")] }, /"server" does not belong in the list/);
     await refuses({ server: null, documents: [] }, /"server" does not belong in the list/);
     for (const notAList of [5, "text", true, null]) await refuses(notAList, /the list is an object with "documents"/);
+    // Any other key could hold an address too. The error names the key, not what it holds.
+    await refuses({ host: "design.example", documents: [] }, /: "host" does not belong in the list$/);
+    await refuses({ documents: [entry(1, "Kit", { url: "design.example" })] }, /: Kit: "url" does not belong in a document's entry$/);
     await refuses({ documents: [entry(1, "Kit", { documentId: "kit" })] }, /Kit: "documentId"/);
     await refuses({ documents: [entry(1, "Kit", { file: "../kit.fig" })] }, /Kit: "file"/);
     await refuses({ documents: [entry(1, "Kit"), entry(1, "Tasks")] }, /listed twice/);

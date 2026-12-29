@@ -144,7 +144,8 @@ git add 'docs/design/*.fig'    # leave this line out while no document is listed
   `Copying from <address>`: the scheme, host and port it read from `--server`, without a path, and without the port
   when it is the default one. If that is not the server of the `baseUrl`, stop and revoke the token.
 - **What it does:** copies each document in `docs/design/documents.json` whose design changed since its last copy to
-  `docs/design/<area>.fig`, and records the copy in `documents.json`. `scripts/design/README.md` has the details.
+  `docs/design/<area>.fig`, and records the copy in `documents.json`. A document that was only saved again, with the
+  same design, changes `documents.json` but not its copy. `scripts/design/README.md` has the details.
 - **Commit:** the staged list and copies go into the version commit (Step 5).
 - **Release notes:** the export ends by printing a "Design copies" block that says when each copy was last updated.
   Put that block at the end of the new CHANGELOG section, so it is part of the release notes in Step 6. Copy only that
