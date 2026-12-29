@@ -30,7 +30,7 @@ The net experience we want: a human only ever **answers questions, then clicks o
 
 - **i18n.** New keys for the button label, the post-verify status hint, and the offline hint in both `messages/en.json` and `messages/zh.json`.
 
-- **design.pen.** Update the idea-detail panel mock(s) to show the "Verify Elaborate" button in place of "Create Proposal."
+- **Design.** Update the idea-detail panel mock(s) to show the "Verify Elaborate" button in place of "Create Proposal", as `docs/design/README.md` describes (`docs/design.pen` is a read-only archive).
 
 ## Capabilities
 

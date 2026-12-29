@@ -108,10 +108,11 @@ match the tooltip mechanism:
   asserted.
 - The online-path, click-behavior, and error-code-mapping tests are unaffected.
 
-## Design.pen
+## Design
 
 This is a small refinement to an existing action-row control (hint text →
 tooltip), not a new screen or component. The idea-detail panel action row is
-already represented in `docs/design.pen`; this change does not add or restructure
-screens. If a reviewer requires the `.pen` action-row annotation refreshed, that
-is done via the Pencil MCP tools against the existing idea-detail-panel frame.
+already part of the design; this change does not add or restructure screens.
+If a reviewer requires the action-row annotation refreshed, that is a small
+correction for a designer agent, as `docs/design/README.md` describes.
+`docs/design.pen` is a read-only archive.

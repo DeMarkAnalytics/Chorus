@@ -127,4 +127,4 @@ The elaboration data (rounds + per-round status) is already loaded into the idea
 3. **Daemon prompt** — `cli/prompts.mjs` `WAKE_ACTIONS` + case. (Depends on the trigger/action name being fixed.)
 4. **Frontend button** — shared enable predicate + both panels + i18n + post-verify/offline states. (Depends on the server action.)
 5. **Integration checkpoint** — end-to-end: answer rounds → click verify → idea elaborated → agent woken with write-proposal prompt (or queued when offline). (Depends on 1–4.)
-6. **design.pen + skill-doc note.**
+6. **Design + skill-doc note.** The design changes as `docs/design/README.md` describes; `docs/design.pen` is a read-only archive.
