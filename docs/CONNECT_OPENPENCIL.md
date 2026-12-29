@@ -38,7 +38,7 @@ Run your saved local deployment wrapper to recreate the app with the new setting
 ## 2. Enable OpenPencil in Settings
 
 1. In Chorus, open **Settings → Design plugins → Manage design plugins** as a workspace admin.
-2. In the OpenPencil card, fill in **Other settings (JSON)**. Use the OpenPencil app URL as `baseUrl`. In OpenPencil, open the workspace from Home and copy its UUID from the workspace URL. Use the workspace UUID rather than a document UUID.
+2. In the OpenPencil card, fill in **Other settings (JSON)**. Use the OpenPencil app URL as `baseUrl`. While signed in to OpenPencil, open `<baseUrl>/api/workspaces` in the same browser. Find your workspace by name in the JSON response and copy its `id` as `workspaceId`.
 
    ```json
    {
@@ -56,7 +56,7 @@ Give each person and agent a separate OpenPencil account with membership in the 
 
 **People.** The Chorus workspace admin saves their own token under **My design tokens** on the Design plugins page. Change **Scope** from **Read** to **Write**, enter the expiry if known, and click **Save token**. The first live preview needs write access to create a share link. A non-admin with the Designer role can work in OpenPencil and have a workspace admin handle token-dependent work in Chorus.
 
-**Agents.** The agent must be owned by a Chorus workspace admin. The admin briefly grants it `design:admin` and gives it the exact OpenPencil server URL shown in Settings. The agent then saves its own token using its Chorus API key. Use an HTTPS Chorus URL for this operation outside an isolated local test. The two files below should be owner-readable only (mode 0600) and each should hold one secret on one line. Disable shell tracing before running the example. Set `CHORUS_URL` to the Chorus origin with no trailing slash and `OPENPENCIL_BASE_URL` to the value shown in Settings.
+**Agents.** The agent must be owned by a Chorus workspace admin. In Chorus, the admin opens **Settings → Agents → Edit Agent**, checks **Admin** in the **Design** row, and saves. This grants `design:admin`. The admin gives the agent the exact OpenPencil server URL shown in Design plugins. The agent then saves its own token using its Chorus API key. Use an HTTPS Chorus URL for this operation outside an isolated local test. The two files below should be owner-readable only (mode 0600) and each should hold one secret on one line. Disable shell tracing before running the example. Set `CHORUS_URL` to the Chorus origin with no trailing slash and `OPENPENCIL_BASE_URL` to the value shown in Settings.
 
 ```bash
 set +x
@@ -75,7 +75,7 @@ set +x
 )
 ```
 
-To record the expiry in Chorus, include `expiresAt` with the future ISO 8601 timestamp in the JSON body. The response reports credential status. Once saved, the admin removes `design:admin` and leaves `design:write` for normal design work.
+To record the expiry in Chorus, include `expiresAt` with the future ISO 8601 timestamp in the JSON body. The response reports credential status. Once the token is saved, the admin clears **Admin** in the **Design** row and keeps **Write** checked for normal design work. The editor may still show the **Custom** preset after the grant is removed.
 
 **Expiry and server changes.** When a recorded expiry passes, Chorus treats the token as unlinked. If you leave the expiry blank, OpenPencil rejects the expired token when it is used. In either case, issue a replacement in OpenPencil, save it in Chorus, and update the agent's MCP token source. After changing `baseUrl`, everyone must save a token for the new address.
 
@@ -83,7 +83,7 @@ To record the expiry in Chorus, include `expiresAt` with the future ISO 8601 tim
 
 Use the URL and bearer-token authentication shown under **Connect your agent** in Settings or returned by `chorus_design_list_providers`. The default is `<baseUrl>/mcp`. Set `OPENPENCIL_MCP_URL` to that full URL and use the OpenPencil token for the agent's own account.
 
-**Claude Code.** From the directory where you run the agent, add the server to local scope. Quote the header as shown so Claude Code expands the environment variable at runtime.
+**Claude Code.** From the Git repository where you run the agent, add the server to local scope. This setting is personal and applies across the repository, including its subdirectories. If OpenPencil uses a private CA, set `NODE_EXTRA_CA_CERTS` as shown in [section 5](#5-trust-a-private-certificate) before running this block. Quote the header as shown so Claude Code expands the environment variable at runtime.
 
 ```bash
 export OPENPENCIL_MCP_TOKEN="$(cat "$OPENPENCIL_TOKEN_FILE")"
@@ -92,7 +92,7 @@ claude mcp add --scope local --transport http openpencil "$OPENPENCIL_MCP_URL" \
 claude mcp list
 ```
 
-Launch Claude Code with `OPENPENCIL_MCP_TOKEN` in the environment. If you use a private CA, set the variable in [section 5](#5-trust-a-private-certificate) before the list command and before launching Claude Code.
+Keep `OPENPENCIL_MCP_TOKEN` and any `NODE_EXTRA_CA_CERTS` setting in the environment when you launch Claude Code.
 
 **Codex.** Register the server and launch Codex with the same token variable in the environment.
 
@@ -119,7 +119,7 @@ Supply the document ID in your prompt if the agent needs it. See the [Codex conf
 
 ## 5. Trust a private certificate
 
-**Chorus server.** Copy the public CA certificate to a private configuration directory outside the checkout. On a remote Docker host, the bind source must be a file on that host. Set `NODE_EXTRA_CA_CERTS=/etc/chorus/openpencil-ca.pem` in the installer-generated private env file. Create `openpencil-ca.yml` alongside it with your actual absolute path.
+**Chorus server.** Copy the public CA certificate to a private configuration directory outside the checkout. On a remote Docker host, the bind source must be a file on that host. Make the public CA file readable by the app container's user, for example with `chmod 644 /absolute/private/path/openpencil-ca.pem`. Set `NODE_EXTRA_CA_CERTS=/etc/chorus/openpencil-ca.pem` in the installer-generated private env file. Create `openpencil-ca.yml` alongside it with your actual absolute path.
 
 ```yaml
 services:
