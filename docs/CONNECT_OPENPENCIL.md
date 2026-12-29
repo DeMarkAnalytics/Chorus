@@ -102,6 +102,17 @@ codex mcp add openpencil --url "$OPENPENCIL_MCP_URL" \
   --bearer-token-env-var OPENPENCIL_MCP_TOKEN
 ```
 
+**Headless Codex.** If an OpenPencil tool requires approval, `codex exec` has no interactive prompt. For a trusted OpenPencil server, pre-approve only the tools the run needs. With the server registered as `openpencil`, this example exposes and pre-approves the single tool needed to draw a frame. Set the token and private CA variables before launching.
+
+```bash
+codex exec \
+  -c 'mcp_servers.openpencil.enabled_tools=["render"]' \
+  -c 'mcp_servers.openpencil.default_tools_approval_mode="approve"' \
+  'Draw the test frame in the open OpenPencil document.'
+```
+
+Supply the document ID in your prompt if the agent needs it. See the [Codex configuration reference](https://developers.openai.com/codex/config-reference/).
+
 **Other agents.** Configure streamable HTTP at the advertised URL with an `Authorization: Bearer` header containing the OpenPencil token.
 
 **Editor tab.** OpenPencil editing tools need an open editor signed in as the same OpenPencil account. For a headless agent, install the fork's Chorus CLI from the [README Quick Start](../README.md#quick-start) and install Chrome. The npm registry build does not provide this fork's `design-tab` command. Install the browser driver and matching saved-file parser once, using the versions in the [Chorus development skill](../plugins/chorus/skills/develop/SKILL.md#live-editing-in-openpencil-cloud).
