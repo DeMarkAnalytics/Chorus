@@ -4,7 +4,7 @@ description: 'Read-only Chorus proposal reviewer for Hermes. Loads for direct re
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.9"
+  version: "0.25.0-demark.10"
   category: project-management
   mcp_server: chorus
 ---
