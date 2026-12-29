@@ -36,6 +36,7 @@ vi.mock("@hello-pangea/dnd", () => ({
   Draggable: ({ children }: { children: (p: unknown, s: unknown) => React.ReactNode }) =>
     <>{children({ draggableProps: {}, dragHandleProps: {} }, { isDragging: false })}</>,
 }));
+vi.mock("next/link", () => import("@/__test-utils__/next-link"));
 vi.mock("sonner", () => ({ toast: { error: mocks.toastError, info: mocks.toastInfo, success: vi.fn() } }));
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string, values?: { count: number }) =>
@@ -87,6 +88,34 @@ async function drag(to: string, from = "in_progress", status = task.status) {
 describe("KanbanBoard — refused move", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(cleanup);
+
+  it("renders guarded verification Markdown when unresolved criteria refuse a move", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    const image = "https://shots.example/receipt.png";
+    try {
+      mocks.move.mockResolvedValue({
+        success: false,
+        gateBlocked: true,
+        unresolvedCriteria: [{
+          uuid: "criterion-1", description: "Show **literal** marks", required: true, status: "failed",
+          evidence: `#### Receipt check\n\n- **Order lines** match the \`receipt\`.\n\n![Receipt](${image})\n\n| Order |\n| --- |\n| 1042 |`,
+        }],
+      });
+      await drag("to_verify");
+      const dialog = screen.getByRole("dialog");
+      const evidence = within(dialog);
+      expect(evidence.getByText("Show **literal** marks").children).toHaveLength(0);
+      expect(evidence.getByRole("heading", { level: 4 }).textContent).toBe("Receipt check");
+      expect(evidence.getByRole("listitem").querySelector("[data-streamdown=strong]")?.textContent).toBe("Order lines");
+      expect(evidence.getByRole("listitem").querySelector("code")?.textContent).toBe("receipt");
+      expect(evidence.getByRole("table").textContent).toContain("1042");
+      expect(evidence.getByTestId("outside-host").textContent).toContain("shots.example");
+      expect(evidence.getByRole("button", { name: "imageNotLoaded" }).dataset.streamdown).toBe("link");
+      expect(dialog.querySelector("[src], [srcset]")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("keeps a reorder of an assigned card inside To Do local", async () => {
     await drag("todo", "todo", "assigned");
