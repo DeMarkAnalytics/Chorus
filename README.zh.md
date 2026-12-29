@@ -129,6 +129,8 @@ Kanban 看板随 Agent 工作进度自动更新，任务卡片在 To Do → In P
 
 要在想法和任务上显示 PR 的真实状态，请由工作区管理员或运行服务器的人员连接 GitHub：[docs/CONNECT_GITHUB.md](docs/CONNECT_GITHUB.md)（英文）。
 
+要在 Slack 中接收并回复 agent 的消息，请连接 Slack 应用：[docs/CONNECT_SLACK.md](docs/CONNECT_SLACK.md)（英文）。
+
 如需实时预览设计并保存快照，请参阅[连接 OpenPencil](docs/CONNECT_OPENPENCIL.md)（英文）。
 
 ---

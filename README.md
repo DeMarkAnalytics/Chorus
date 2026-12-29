@@ -166,6 +166,8 @@ API keys are created under **Settings → Agents → Create API Key**. They star
 
 To show the real status of pull requests on ideas and tasks, a workspace admin or the person who runs the server connects GitHub: [docs/CONNECT_GITHUB.md](docs/CONNECT_GITHUB.md).
 
+To get messages from agents in Slack and answer them there, connect a Slack app: [docs/CONNECT_SLACK.md](docs/CONNECT_SLACK.md).
+
 Connect a self-hosted OpenPencil server for live design previews and snapshots. See [Connect OpenPencil](docs/CONNECT_OPENPENCIL.md).
 
 ---
