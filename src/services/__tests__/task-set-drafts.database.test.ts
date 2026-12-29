@@ -397,14 +397,33 @@ describe.each(backends)("sets of task drafts on $name", { timeout: 30_000 }, ({ 
       expect(await secondWaits(both)).toBe(true);
     });
 
-    it("an agent can move an input idea of a proposal without sets, and of a proposal whose sets were deleted", async () => {
+    it.each(["without sets", "whose sets were deleted by a revoke"])("an agent can move another input idea of a proposal %s", async (which) => {
+      const second = await w.newIdea({ title: "Second input" });
+      const both = await newDraft([ideaUuid, second]);
+      if (which === "without sets") {
+        await makePending(both);
+        await approve(both);
+      } else {
+        await approveSets(both);
+        await proposals.revokeProposal(both, w.companyUuid, w.person.actorUuid);
+      }
+      expect(await db.taskSet.count({ where: { proposalUuid: both } })).toBe(0);
+      const elsewhere = await w.newProject("elsewhere");
+      await ideas.moveIdea(w.companyUuid, second, elsewhere, (await adminAgent(w)).actorUuid, "agent");
+      expect(await db.idea.findUniqueOrThrow({ where: { uuid: second } })).toMatchObject({ projectUuid: elsewhere });
+      expect(await db.proposal.findUniqueOrThrow({ where: { uuid: both } })).toMatchObject({ projectUuid: elsewhere });
+    });
+
+    it("an agent can move the proposal back into the project of its idea, and the sets wait again", async () => {
       const second = await w.newIdea({ title: "Second input" });
       const both = await newDraft([ideaUuid, second]);
       await approveSets(both);
-      await proposals.revokeProposal(both, w.companyUuid, w.person.actorUuid);
-      const admin = await adminAgent(w);
-      await ideas.moveIdea(w.companyUuid, second, await w.newProject("elsewhere"), admin.actorUuid, "agent");
-      expect(await db.idea.findUniqueOrThrow({ where: { uuid: second } })).not.toMatchObject({ projectUuid: w.projectUuid });
+      const elsewhere = await w.newProject("elsewhere");
+      await ideas.moveIdea(w.companyUuid, second, elsewhere, w.person.actorUuid, "user");
+      expect(await secondWaits(both)).toBe(false);
+      await ideas.moveIdea(w.companyUuid, second, w.projectUuid, (await adminAgent(w)).actorUuid, "agent");
+      expect(await db.proposal.findUniqueOrThrow({ where: { uuid: both } })).toMatchObject({ projectUuid: w.projectUuid });
+      expect(await secondWaits(both)).toBe(true);
     });
 
     it("saves nothing on an idea in another project than the proposal, where no set waits, and refuses nothing there", async () => {

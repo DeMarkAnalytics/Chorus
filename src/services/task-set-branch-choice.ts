@@ -54,28 +54,36 @@ export async function assertBranchKeptForSets(
 }
 
 /**
- * Throws 409 when anybody but a person moves ideas in a way that takes a proposal with active sets to another project than
- * its own idea, the first input: a set waits only while the two are in one project. `proposals` are the proposals that
- * follow the move, which a move of any of their input ideas takes along. Call it in the move's transaction, after the
- * proposals and their ideas are locked.
+ * Throws 409 when anybody but a person moves ideas in a way that takes a proposal with active sets out of the project of
+ * its own idea, the first input: a set waits only while the two are in one project. `proposals` are the proposals of
+ * `fromProjectUuid` that follow the move, which a move of any of their input ideas takes along. A proposal whose own idea
+ * moves too, or is not in that project now, loses nothing. Call it in the move's transaction, after the proposals and their
+ * ideas are locked.
  */
 export async function assertSetsStayWithIdea(
-  db: Pick<Db, "taskSet">,
+  db: Pick<Db, "idea" | "taskSet">,
   companyUuid: string,
+  fromProjectUuid: string,
   proposals: { uuid: string; inputUuids: unknown }[],
   movedIdeaUuids: string[],
   actorType: string | undefined,
 ): Promise<void> {
   if (actorType === "user") return;
-  const leaving = proposals.filter(({ inputUuids }) => {
+  const ownIdeas = proposals.flatMap(({ uuid, inputUuids }) => {
     const ideaUuid = directIdeaUuidOfProposal({ inputType: "idea", inputUuids });
-    return ideaUuid !== null && !movedIdeaUuids.includes(ideaUuid);
+    return ideaUuid !== null && !movedIdeaUuids.includes(ideaUuid) ? [{ uuid, ideaUuid }] : [];
   });
+  if (!ownIdeas.length) return;
+  const staying = await db.idea.findMany({
+    where: { companyUuid, projectUuid: fromProjectUuid, uuid: { in: ownIdeas.map(({ ideaUuid }) => ideaUuid) } },
+    select: { uuid: true },
+  });
+  const leaving = ownIdeas.filter(({ ideaUuid }) => staying.some((idea) => idea.uuid === ideaUuid));
   if (!leaving.length) return;
   if (!await db.taskSet.count({ where: { companyUuid, proposalUuid: { in: leaving.map(({ uuid }) => uuid) }, status: "active" } })) return;
   throw new ApiError(
     "CONFLICT",
-    "This move would take a proposal with sets of tasks to another project than its idea, and its sets would stop waiting. Ask a person to move this idea",
+    "This move would take a proposal with sets of tasks out of the project of its idea, and its sets would stop waiting. Ask a person to move this idea",
     409,
     { reason: TASK_SETS_LEAVE_IDEA },
   );

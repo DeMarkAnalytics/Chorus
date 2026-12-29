@@ -1344,7 +1344,7 @@ export async function moveIdea(
         AND "uuid" = ANY(${affectedIdeaUuids}::text[])
       ORDER BY "uuid" FOR UPDATE`;
     // The proposals and all their input ideas are locked, as an approval that makes sets active locks them.
-    await assertSetsStayWithIdea(tx, companyUuid, lockedProposals, movedIdeaUuids, actorType);
+    await assertSetsStayWithIdea(tx, companyUuid, fromProjectUuid, lockedProposals, movedIdeaUuids, actorType);
     // Listed as the preview lists them: the root, then its descendants.
     const lockedByUuid = new Map(lockedIdeas.map((locked) => [locked.uuid, locked]));
     const ideaRows = ideaAssigneeRows(movedIdeaUuids.flatMap((uuid) => lockedByUuid.get(uuid) ?? []));
