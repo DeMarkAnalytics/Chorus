@@ -868,7 +868,10 @@ describe("Blockers to clear against an isolated database", () => {
     const ideaUuid = await newIdea("Shared idea");
     const ownWork = await newTask("Works through idea", { status: "in_progress", assigneeUuid: otherAgentUuid, ideaUuid });
     const checkedIn = await newTask("Checked in", { status: "in_progress", assigneeUuid: otherAgentUuid });
-    const review = await newTask("Awaiting review", { status: "to_verify" });
+    const review = await newTask("Awaiting review", {
+      status: "to_verify", blockedAt: ago(10), blockedReason: "Manual review reminder",
+      blockedByType: "user", blockedByUuid: owner.actorUuid,
+    });
     const visibleWork = await newTask("Depends on three tasks");
     await db.taskDependency.createMany({
       data: [ownWork, checkedIn, review].map((dependsOnUuid) => ({ taskUuid: visibleWork, dependsOnUuid, createdAt: ago(20) })),
@@ -877,6 +880,7 @@ describe("Blockers to clear against an isolated database", () => {
     await checkIn(checkedIn, { agent: otherAgentUuid });
     await checkIn(review); // Its submitter can still be checked in.
     const queue = await read();
+    expect(queue.now.find((entry) => entry.taskUuid === review)?.blockers).toMatchObject([{ kind: "manual_block" }]);
     const gate = queue.waiting.find((item) => item.kind === "verification")!;
     const rows = (await getBlockersToClear(owner, queue)).flatMap((group) => group.blockers);
     expect(rows).toEqual([expect.objectContaining({
