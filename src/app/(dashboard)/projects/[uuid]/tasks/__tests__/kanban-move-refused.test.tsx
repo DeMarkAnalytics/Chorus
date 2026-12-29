@@ -133,14 +133,16 @@ describe("KanbanBoard — refused move", () => {
       const link = within(dialog).getByRole("button", { name: "Receipt" });
       link.focus();
       fireEvent.click(link);
-      const confirmation = '[data-streamdown="link-safety-modal"]';
-      expect(document.querySelector(confirmation)).not.toBeNull();
+      const confirmation = document.querySelector<HTMLElement>('[data-streamdown="link-safety-modal"]')!;
+      const cancel = within(confirmation).getByRole("button", { name: "Close" });
+      cancel.focus();
+      expect(document.activeElement).toBe(cancel);
 
-      fireEvent.keyDown(link, { key: "Escape" });
-      expect(document.querySelector(confirmation)).toBeNull();
+      fireEvent.keyDown(cancel, { key: "Escape" });
+      expect(document.body.contains(confirmation)).toBe(false);
       expect(screen.getByRole("dialog")).toBe(dialog);
 
-      fireEvent.keyDown(link, { key: "Escape" });
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
       expect(screen.queryByRole("dialog")).toBeNull();
     } finally {
       vi.unstubAllGlobals();

@@ -135,6 +135,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     ? workerSnapshot.counts : {};
   const [blockedMove, setBlockedMove] = useState<BlockedStart | null>(null);
   const [gateDialogOpen, setGateDialogOpen] = useState(false);
+  const gateDialogContent = useRef<HTMLDivElement>(null);
   const [gateDialogCriteria, setGateDialogCriteria] = useState<Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>>([]);
   const [isDragging, setIsDragging] = useState(false);
   // Drops that need a confirmation, asked one after another.
@@ -696,11 +697,14 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     {/* Acceptance Criteria Gate Dialog */}
     <Dialog open={loadedScopeKey === scopeKey && gateDialogOpen} onOpenChange={setGateDialogOpen}>
       <DialogContent
+        ref={gateDialogContent}
         className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[520px] flex-col gap-0 rounded-2xl p-0"
         onEscapeKeyDown={event => {
-          // Streamdown's link confirmation handles the same Escape event.
-          if (document.querySelector('[data-streamdown="link-safety-modal"]')) {
+          const confirmation = gateDialogContent.current?.querySelector<HTMLElement>('[data-streamdown="link-safety-modal"]');
+          if (confirmation) {
             event.preventDefault();
+            // The inner confirmation panel stops keydown propagation. Its backdrop cancels the link.
+            confirmation.click();
           }
         }}
       >
