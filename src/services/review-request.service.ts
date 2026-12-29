@@ -108,7 +108,9 @@ async function settledRequests(target: { companyUuid: string; targetType: Review
  * True when the reviewer's turn is over and nothing goes on with the review. A turn that is not found counts as
  * still going: a missing wake is easier to repair than two reviews.
  */
-async function reviewStopped(companyUuid: string, turnUuid: string | null): Promise<boolean> {
+async function reviewStopped(
+  { companyUuid, targetType, targetUuid }: { companyUuid: string; targetType: ReviewTargetType; targetUuid: string }, turnUuid: string | null,
+): Promise<boolean> {
   if (!turnUuid) return false;
   const turn = await prisma.daemonSessionTurn.findFirst({
     where: { uuid: turnUuid, session: { companyUuid } },
@@ -121,8 +123,12 @@ async function reviewStopped(companyUuid: string, turnUuid: string | null): Prom
     where: { sessionUuid, status: { in: ["pending", "running"] }, ...(turn.status !== MERGED_TURN_STATUS && { seq: { gt: turn.seq } }) },
     select: { uuid: true },
   });
-  // A resumed run has no turn of its own for most clients.
-  return !goesOn && (await findLiveRuns(companyUuid, { agentUuid, sessionId })).length === 0;
+  if (goesOn) return false;
+  // For most clients a resumed run has no turn in this session. Some report their runs without the session.
+  const runs = await findLiveRuns(companyUuid, {
+    agentUuid, OR: [{ sessionId }, { sessionId: "", entityType: targetType, entityUuid: targetUuid }],
+  });
+  return runs.length === 0;
 }
 
 export async function requestReview(params: RequestReviewParams): Promise<RequestReviewResult> {
@@ -186,11 +192,11 @@ async function requestReviewOnce(params: RequestReviewParams): Promise<RequestRe
     }
     reviewer = named;
     const existing = open.find((request) => sameWork(request) && request.reviewerUuid === named.uuid);
-    if (existing && !(await reviewStopped(companyUuid, existing.turnUuid)) && await isOnline(companyUuid, named)) return alreadyRequested(existing);
+    if (existing && !(await reviewStopped(reviewTarget, existing.turnUuid)) && await isOnline(companyUuid, named)) return alreadyRequested(existing);
   } else {
     const { candidates, reason } = await reviewCandidates(reviewTarget, { projectUuid: target.projectUuid, callerUuid: actorUuid });
     const existing = open.find((request) => sameWork(request) && candidates.some(({ agentUuid }) => agentUuid === request.reviewerUuid));
-    if (existing && !(await reviewStopped(companyUuid, existing.turnUuid))) return alreadyRequested(existing);
+    if (existing && !(await reviewStopped(reviewTarget, existing.turnUuid))) return alreadyRequested(existing);
     if (reason) {
       // Nobody waits for a request whose reviewer is gone, whose review has stopped, or whose work has changed.
       if (open.length) {

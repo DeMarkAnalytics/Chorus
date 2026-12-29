@@ -561,11 +561,12 @@ describe.each(backends)("review routing on $name", { timeout: 30_000 }, ({ start
         expect(await turnsOf(first.sessionId)).toHaveLength(2);
       });
 
-      it("returns the same request while a resumed run goes on, which has no turn of its own", async () => {
+      // OpenClaw and Hermes report their runs without the session.
+      it.each([["with", true], ["without", false]] as const)("returns the same request while a resumed run goes on that is reported %s its session", async (_label, withSession) => {
         const { picked, taskUuid, again, first } = await sentRequest(named);
         await setTurn(first.turnUuid, "interrupted");
         const { uuid: connectionUuid } = await db.daemonConnection.findFirstOrThrow({ where: { agentUuid: picked.actorUuid } });
-        const run = { companyUuid: world.companyUuid, agentUuid: picked.actorUuid, connectionUuid, entityType: "task", entityUuid: taskUuid, sessionId: first.sessionId! } as const;
+        const run = { companyUuid: world.companyUuid, agentUuid: picked.actorUuid, connectionUuid, entityType: "task", entityUuid: taskUuid, sessionId: withSession ? first.sessionId! : "" } as const;
         const { uuid } = await db.daemonExecution.create({ data: { ...run, status: "interrupted", interruptedReason: "crash" } });
         expect(await resumeInterruptedRun(run)).toEqual({ ok: true });
         expect(await again()).toEqual(first);
