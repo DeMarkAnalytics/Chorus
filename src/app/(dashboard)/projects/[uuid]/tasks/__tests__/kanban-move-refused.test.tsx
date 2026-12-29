@@ -112,7 +112,7 @@ describe("KanbanBoard — refused move", () => {
       expect(evidence.getByRole("listitem").querySelector("code")?.textContent).toBe("receipt");
       expect(evidence.getByRole("table").textContent).toContain("1042");
       const fullscreen = evidence.getByTitle("View fullscreen");
-      expect(fullscreen.closest("[data-streamdown=table-wrapper]")).toBeTruthy();
+      expect(fullscreen.matches('[data-streamdown="table-wrapper"] button[title="View fullscreen"]')).toBe(true);
       expect(fullscreen.closest("[class*='View_fullscreen']")).toHaveClass(
         "[&_[data-streamdown=table-wrapper]_button[title='View_fullscreen']]:hidden",
       );

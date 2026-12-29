@@ -45,8 +45,12 @@ export function CollapsibleMarkdown({ content, className, guardOutside }: Collap
     const el = contentRef.current;
     if (!el) return;
 
-    const measure = () =>
-      setOverflowing(el.scrollHeight > COLLAPSED_MAX_HEIGHT);
+    const measure = () => {
+      const contentBottom = el.lastElementChild?.getBoundingClientRect().bottom;
+      const cutoff = el.getBoundingClientRect().top + COLLAPSED_MAX_HEIGHT;
+      // scrollHeight rounds to whole pixels, but focus uses the actual clip edge.
+      setOverflowing(el.scrollHeight > COLLAPSED_MAX_HEIGHT || (contentBottom !== undefined && contentBottom > cutoff));
+    };
 
     measure();
     const observer = new ResizeObserver(measure);
@@ -74,7 +78,7 @@ export function CollapsibleMarkdown({ content, className, guardOutside }: Collap
       >
         <MarkdownContent guardOutside={guardOutside}>{content}</MarkdownContent>
       </div>
-      {(overflowing || expanded) && (
+      {overflowing && (
         <Button
           variant="link"
           size="sm"

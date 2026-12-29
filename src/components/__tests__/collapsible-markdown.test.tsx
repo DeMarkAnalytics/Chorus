@@ -17,9 +17,16 @@ function setup() {
   return { viewport, link, tableButton };
 }
 
+const resizeCallbacks = new Map<Element, () => void>();
+
 describe("CollapsibleMarkdown focus", () => {
   beforeEach(() => {
-    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    resizeCallbacks.clear();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private readonly measure: () => void) {}
+      observe(element: Element) { resizeCallbacks.set(element, this.measure); }
+      disconnect() {}
+    });
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(160);
   });
 
@@ -62,6 +69,34 @@ describe("CollapsibleMarkdown focus", () => {
     expect(viewport.style.maxHeight).toBe("80px");
     expect(screen.getByRole("button", { name: "common.showMore" })).toBe(toggle);
     expect(document.activeElement).toBe(toggle);
+  });
+
+  it("keeps the toggle when the content exceeds the cutoff by a fraction of a pixel", async () => {
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(80);
+    const user = userEvent.setup();
+    const { link, viewport } = setup();
+    vi.spyOn(viewport.lastElementChild!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 80.25));
+    vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 56.25, 100, 24));
+    Object.defineProperty(link, "scrollIntoView", { value: vi.fn() });
+
+    act(() => resizeCallbacks.get(viewport)!());
+    act(() => link.focus());
+    const toggle = screen.getByRole("button", { name: "common.showLess" });
+    await user.click(toggle);
+    expect(screen.getByRole("button", { name: "common.showMore" })).toBe(toggle);
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it("removes the toggle if expanded content fits after a resize", async () => {
+    const user = userEvent.setup();
+    const { viewport } = setup();
+    await user.click(screen.getByRole("button", { name: "common.showMore" }));
+    expect(screen.getByRole("button", { name: "common.showLess" })).toBeTruthy();
+
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(60);
+    act(() => resizeCallbacks.get(viewport)!());
+
+    expect(screen.queryByRole("button", { name: "common.showLess" })).toBeNull();
   });
 
   it("keeps a visible link collapsed on focus and click and preserves the toggle", async () => {
