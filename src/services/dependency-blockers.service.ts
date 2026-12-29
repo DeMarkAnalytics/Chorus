@@ -2,10 +2,12 @@
 // The unfinished tasks that keep the tasks of a queue from starting, and the tasks to clear first.
 
 import type { Prisma } from "@/generated/prisma/client";
+import { isAgent } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { HIDDEN_TASK_LINK, type HiddenTaskLink } from "@/lib/task-links";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { assigneeForViewer, loadAssigneeInstances } from "@/services/assignee-access.service";
+import { getTaskReviewers, verificationTaskSelect, type HumanGate, type LoadTaskReviewers } from "@/services/human-gates.service";
 import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
 import type { AuthContext } from "@/types/auth";
 
@@ -16,6 +18,8 @@ export interface BlockingTask {
   projectUuid: string;
   title: string;
   state: BlockerState;
+  /** Present for tasks waiting for verification. */
+  reviewers?: HumanGate["waitingFor"];
   /** Set when the task has the blocked flag. `state` looks at dependencies only. */
   blocked?: true;
   /** Null when nobody has the task. */
@@ -74,13 +78,9 @@ export function tasksToClearFirst(graph: DependencyGraph, taskUuid: string): Gra
 }
 
 const STORED_TASK_SELECT = {
-  uuid: true,
+  ...verificationTaskSelect,
   companyUuid: true,
-  projectUuid: true,
-  title: true,
   status: true,
-  assigneeType: true,
-  assigneeUuid: true,
   blockedAt: true,
 } satisfies Prisma.TaskSelect;
 
@@ -138,6 +138,7 @@ export async function getDependencyBlockers(
   viewer: AuthContext,
   tasks: { uuid: string; projectUuid: string }[],
   visibleProjects: ReadonlySet<string>,
+  loadReviewers: LoadTaskReviewers = (reviewTasks) => getTaskReviewers(viewer.companyUuid, reviewTasks, visibleProjects),
 ): Promise<Map<string, DependencyBlocker[]>> {
   const { companyUuid } = viewer;
   const uuidsWhere = (visible: boolean) =>
@@ -163,12 +164,14 @@ export async function getDependencyBlockers(
   }
   const shown = [...new Set([...direct, ...[...clearFirstOf.values()].flat()])]
     .flatMap((link) => (typeof link === "string" ? [stored.get(link)!] : []));
-  const [owners, instances] = await Promise.all([
+  const canReadReviewers = !isAgent(viewer) || viewer.permissions?.includes("task:read");
+  const [owners, instances, reviewers] = await Promise.all([
     batchResolveActorIdentities(
       companyUuid,
       shown.flatMap((task) => (task.assigneeType && task.assigneeUuid ? [{ type: task.assigneeType, uuid: task.assigneeUuid }] : [])),
     ),
     loadAssigneeInstances(companyUuid, viewer, shown),
+    canReadReviewers ? loadReviewers(shown.filter((task) => task.status === "to_verify")) : null,
   ]);
 
   const describe = (link: GraphLink): BlockingTask | HiddenTaskLink => {
@@ -180,6 +183,7 @@ export async function getDependencyBlockers(
       projectUuid: task.projectUuid,
       title: task.title,
       state: blockerState(graph, task.uuid),
+      ...(reviewers && task.status === "to_verify" && { reviewers: reviewers.get(task.uuid) ?? [] }),
       ...(task.blockedAt && { blocked: true as const }),
       assignee: owner ? assigneeForViewer(owner, instances) : null,
     };
