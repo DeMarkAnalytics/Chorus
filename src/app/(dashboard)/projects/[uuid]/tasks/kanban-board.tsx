@@ -136,6 +136,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   const [blockedMove, setBlockedMove] = useState<BlockedStart | null>(null);
   const [gateDialogOpen, setGateDialogOpen] = useState(false);
   const gateDialogContent = useRef<HTMLDivElement>(null);
+  const gateDialogDismiss = useRef<HTMLButtonElement>(null);
   const [gateDialogCriteria, setGateDialogCriteria] = useState<Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>>([]);
   const [isDragging, setIsDragging] = useState(false);
   // Drops that need a confirmation, asked one after another.
@@ -698,6 +699,10 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     <Dialog open={loadedScopeKey === scopeKey && gateDialogOpen} onOpenChange={setGateDialogOpen}>
       <DialogContent
         ref={gateDialogContent}
+        onOpenAutoFocus={event => {
+          event.preventDefault();
+          gateDialogDismiss.current?.focus({ preventScroll: true });
+        }}
         className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[520px] flex-col gap-0 rounded-2xl p-0"
         onEscapeKeyDown={event => {
           const confirmations = gateDialogContent.current?.querySelectorAll<HTMLElement>('[data-streamdown="link-safety-modal"]');
@@ -764,7 +769,11 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         </div>
 
         <DialogFooter className="shrink-0 border-t border-[#E5E2DC] dark:border-[#2a2a2e] px-6 py-4">
-          <Button className="rounded-lg bg-[#C4574C] hover:bg-[#A3433A] text-white" onClick={() => setGateDialogOpen(false)}>
+          <Button
+            ref={gateDialogDismiss}
+            className="rounded-lg bg-[#C4574C] hover:bg-[#A3433A] text-white"
+            onClick={() => setGateDialogOpen(false)}
+          >
             {t("acceptanceCriteria.dismiss")}
           </Button>
         </DialogFooter>
