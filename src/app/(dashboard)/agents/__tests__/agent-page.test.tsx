@@ -272,6 +272,10 @@ describe("Agent detail", () => {
     const list = screen.getByRole("tablist");
     expect(list.scrollLeft).toBe(0);
 
+    // LocaleContext publishes the new locale before the translations finish loading.
+    rerender(await page(search, "en", ja));
+    expect(list.scrollLeft).toBe(0);
+
     rerender(await page(search));
     expect(screen.getByRole("tab", { selected: true })).toHaveTextContent(en.agentPage.limits);
     expect(screen.getByRole("tablist")).toBe(list);
