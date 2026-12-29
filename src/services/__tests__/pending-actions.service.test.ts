@@ -103,11 +103,6 @@ vi.mock("@/services/project-access.service", () => ({
   },
 }));
 
-vi.mock("@/services/daemon-connection.service", () => ({
-  isEffectivelyOnline: (status: string, lastSeenAt: Date, now: number) =>
-    status === "online" && now - lastSeenAt.getTime() <= 60_000,
-}));
-
 const mockLoadContexts = vi.hoisted(() => vi.fn());
 vi.mock("@/services/idea-task-context.service", () => ({
   loadIdeaTaskContexts: (...a: unknown[]) => mockLoadContexts(...a),
