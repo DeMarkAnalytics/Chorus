@@ -159,10 +159,12 @@ describe("design plugins settings page", () => {
     await waitFor(() => expect(toastError).toHaveBeenCalledTimes(2));
 
     authFetch.mockImplementation(respond);
+    const actorRequests = () => authFetch.mock.calls.filter(([url]) => String(url).endsWith("actors=all"));
     firstRetry();
+    expect(actorRequests()).toHaveLength(3);
     toastError.mock.calls[1][1].action.onClick();
     expect(await screen.findByRole("button", { name: "Revoke Workspace admin" })).toBeInTheDocument();
-    expect(authFetch.mock.calls.filter(([url]) => String(url).endsWith("actors=all"))).toHaveLength(4);
+    expect(actorRequests()).toHaveLength(4);
   });
 
   it("removes the admin's token from Linked tokens after revoking it in My design tokens", async () => {
