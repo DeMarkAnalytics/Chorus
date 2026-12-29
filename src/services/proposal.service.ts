@@ -1138,7 +1138,7 @@ export async function approveProposal(
     const taskDrafts = updated.taskDrafts as TaskDraft[] | null;
     assertUniqueDraftUuids(taskDrafts ?? []);
 
-    const setOfDraft = await createTaskSets(tx, updated, taskDrafts ?? []);
+    const setOfDraft = await createTaskSets(tx, updated, taskDrafts ?? [], reviewerType ?? "user");
 
     // Before the tasks: every path locks the idea first.
     const changedIdeaUuid = await copyRepositoriesToIdea(tx, updated, { type: reviewerType ?? "user", uuid: reviewedByUuid });

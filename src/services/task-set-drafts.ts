@@ -4,6 +4,7 @@ import { ApiError } from "@/lib/api-handler";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
 import { validationFailureMessage } from "@/services/design-plugins/design-gate.service";
 import { branchOfIdea } from "@/services/idea-branches/idea-branch";
+import { keepBranchForSets } from "@/services/task-set-branch-choice";
 import { directIdeaUuidOfProposal } from "@/services/lineage.service";
 import type { TaskDraft, ValidationIssue } from "@/services/proposal.service";
 import { MAX_SET_REASON, MAX_SET_TITLE, MAX_TASK_SETS, type TaskSetDraft } from "@/types/task-set";
@@ -132,6 +133,7 @@ export async function createTaskSets(
   tx: ExtendedTransactionClient,
   proposal: SetProposal & { taskSetDrafts: unknown },
   taskDrafts: TaskDraft[],
+  approverType: string | undefined,
 ): Promise<Map<string, string>> {
   const sets = storedTaskSets(proposal.taskSetDrafts);
   if (!sets.length) return new Map();
@@ -144,6 +146,9 @@ export async function createTaskSets(
   if (errors.length) throw new TaskSetCheckError(errors);
   const rows = sets.map(({ title, reason, taskDraftUuids }, index) => ({ uuid: randomUUID(), title, reason, position: index + 1, taskDraftUuids }));
   await tx.taskSet.createMany({ data: rows.map(({ uuid, title, reason, position }) => ({ uuid, companyUuid, proposalUuid, title, reason, position })) });
+  // The idea's row is locked above. From here on only a person switches the idea's own branch off.
+  const ideaUuid = directIdeaUuidOfProposal(proposal);
+  if (ideaUuid) await keepBranchForSets(tx, companyUuid, ideaUuid, approverType);
   return new Map(rows.flatMap(({ uuid, taskDraftUuids }) => taskDraftUuids.map((draftUuid) => [draftUuid, uuid] as const)));
 }
 

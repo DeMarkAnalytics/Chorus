@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { PrismaClient } from "../../generated/prisma/client";
 import en from "../../../messages/en.json";
 import {
-  adminAgent, createWorld, isOperation, mcpTools, migrationSql, overlapCalls, startDatabase, startPostgresDatabase, type World,
+  adminAgent, callRoute, createWorld, isOperation, mcpTools, migrationSql, overlapCalls, startDatabase, startPostgresDatabase, type World,
 } from "../design-plugins/__tests__/design-database-kit";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({ db: null as unknown, auth: null as object | nu
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitProjectAccessChanged: vi.fn(), on: vi.fn(), off: vi.fn() }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus }));
+vi.mock("@/lib/auth", async (original) => ({ ...(await original<object>()), getAuthContext: async () => state.auth && { ...state.auth } }));
 vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.auth && { ...state.auth } }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next-intl/server", () => ({ getTranslations: async (namespace: "proposalValidation") => createTranslator({ locale: "en", messages: en, namespace }) }));
@@ -42,6 +43,9 @@ describe.each(backends)("sets of task drafts on $name", { timeout: 30_000 }, ({ 
   let proposals: typeof import("../proposal.service");
   let actions: typeof import("@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions");
   let registerPmTools: typeof import("@/mcp/tools/pm").registerPmTools;
+  let ideas: typeof import("../idea.service");
+  let evaluateSets: typeof import("../task-set.service").evaluateSets;
+  let patchIdea: unknown;
 
   beforeAll(async () => {
     backend = start();
@@ -50,6 +54,9 @@ describe.each(backends)("sets of task drafts on $name", { timeout: 30_000 }, ({ 
     proposals = await import("../proposal.service");
     actions = await import("@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions");
     ({ registerPmTools } = await import("@/mcp/tools/pm"));
+    ideas = await import("../idea.service");
+    ({ evaluateSets } = await import("../task-set.service"));
+    ({ PATCH: patchIdea } = await import("@/app/api/ideas/[uuid]/route"));
   }, 60_000);
   afterAll(async () => { await (await backend?.catch(() => undefined))?.stop(); }, 60_000);
 
@@ -277,6 +284,130 @@ describe.each(backends)("sets of task drafts on $name", { timeout: 30_000 }, ({ 
       expect(first.error).toBeUndefined();
       expect(second.error).toMatchObject({ code: "TASK_SET_CHECK_FAILED" });
       expect([(await rows()).length, (await rows(other)).length]).toEqual([2, 0]);
+    });
+  });
+
+  describe("keeping the idea's own branch on", () => {
+    const choice = async (uuid = ideaUuid) => {
+      const { useFeatureBranch, useFeatureBranchSetByType } = await db.idea.findUniqueOrThrow({ where: { uuid } });
+      return [useFeatureBranch, useFeatureBranchSetByType];
+    };
+    /** The idea has no choice of its own and uses a branch because its project says so. */
+    const inherit = async (uuid = ideaUuid) => {
+      await db.project.update({ where: { uuid: w.projectUuid }, data: { featureBranchPerIdea: true } });
+      await db.idea.update({ where: { uuid }, data: { useFeatureBranch: null, useFeatureBranchSetByType: null } });
+    };
+    const approveSets = async (proposalUuid = draft, approver = { uuid: w.person.actorUuid, type: "user" }) => {
+      await set(TWO, proposalUuid);
+      await makePending(proposalUuid);
+      await proposals.approveProposal(proposalUuid, w.companyUuid, approver.uuid, null, approver.type);
+    };
+    const secondWaits = async (proposalUuid = draft) => (await evaluateSets(db as never, proposalUuid))[1]?.state === "waiting";
+    const byAgent = (agent: { actorUuid: string }) => ({ actorType: "agent", actorUuid: agent.actorUuid });
+    const newTheme = async (useFeatureBranch: boolean | null = null) => {
+      const uuid = await w.newIdea({ title: "Theme" });
+      await db.idea.update({ where: { uuid }, data: { isContainer: true, useFeatureBranch } });
+      return uuid;
+    };
+    const KEPT = { status: 409, code: "CONFLICT", details: { reason: "feature_branch_kept_for_sets" } };
+
+    it("approval saves the choice of an idea that only inherits it, as the choice of the person who approved", async () => {
+      await inherit();
+      await approveSets();
+      expect(await choice()).toEqual([true, "user"]);
+      expect(await secondWaits()).toBe(true);
+    });
+
+    it("an agent that approves is saved as the one who set it", async () => {
+      await inherit();
+      const admin = await adminAgent(w);
+      await approveSets(draft, { uuid: admin.actorUuid, type: "agent" });
+      expect(await choice()).toEqual([true, "agent"]);
+    });
+
+    it("leaves a stored choice, an idea whose branch is off, and an idea whose proposal has no sets as they are", async () => {
+      await approveSets();
+      expect(await choice()).toEqual([true, null]);
+
+      const off = await w.newIdea({ title: "Off" });
+      await approveSets(await newDraft([off]));
+      expect(await choice(off)).toEqual([null, null]);
+
+      const plainIdea = await w.newIdea({ title: "Plain" });
+      await inherit(plainIdea);
+      const plain = await newDraft([plainIdea]);
+      await makePending(plain);
+      await approve(plain);
+      expect(await choice(plainIdea)).toEqual([null, null]);
+    });
+
+    it.each<[string, (agent: { actorUuid: string }) => Promise<unknown>]>([
+      ["a parent whose default is off", async (agent) =>
+        ideas.setIdeaParent(ideaUuid, await newTheme(false), w.companyUuid, byAgent(agent))],
+      ["a move to a project whose default is off", async (agent) =>
+        ideas.moveIdea(w.companyUuid, ideaUuid, await w.newProject("elsewhere"), agent.actorUuid, "agent")],
+    ])("after that, %s leaves the second set waiting", async (_name, change) => {
+      await inherit();
+      await approveSets();
+      await change(await adminAgent(w));
+      expect(await secondWaits()).toBe(true);
+    });
+
+    it.each<[string, { useFeatureBranch?: boolean | null; isContainer?: boolean }]>([
+      ["turn the option off", { useFeatureBranch: false }],
+      ["clear the choice", { useFeatureBranch: null }],
+      ["make the idea a theme", { isContainer: true }],
+    ])("an agent can't %s while the sets are active, also when an agent approved them", async (_name, change) => {
+      const admin = await adminAgent(w);
+      await approveSets(draft, { uuid: admin.actorUuid, type: "agent" });
+      const theme = await newTheme();
+      const { call } = await tools();
+      // Over MCP it is refused before the new parent is saved.
+      expect(await call("chorus_edit_idea", { ideaUuid, parentUuid: theme, ...change })).toEqual({ isError: true, text: expect.stringContaining("Ask a person") });
+      await expect(ideas.updateIdea(ideaUuid, w.companyUuid, change, byAgent(admin))).rejects.toMatchObject(KEPT);
+      expect(await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } }))
+        .toMatchObject({ parentUuid: null, isContainer: false, useFeatureBranch: true, useFeatureBranchSetByType: null });
+      expect(await secondWaits()).toBe(true);
+    });
+
+    it("the refusal reaches REST, and the stored values are accepted", async () => {
+      await approveSets();
+      const admin = await adminAgent(w);
+      state.auth = admin;
+      expect(await callRoute(patchIdea, { uuid: ideaUuid }, { useFeatureBranch: false }, "PATCH"))
+        .toMatchObject({ status: 409, body: { success: false, error: { code: "CONFLICT", details: KEPT.details } } });
+      expect(await callRoute(patchIdea, { uuid: ideaUuid }, { useFeatureBranch: true }, "PATCH")).toMatchObject({ status: 200 });
+      const { call } = await tools();
+      expect((await call("chorus_edit_idea", { ideaUuid, useFeatureBranch: true, isContainer: false })).isError).toBe(false);
+      expect(await secondWaits()).toBe(true);
+    });
+
+    it("a person can still change both before work starts", async () => {
+      await approveSets();
+      const person = { actorType: "user", actorUuid: w.person.actorUuid };
+      await ideas.updateIdea(ideaUuid, w.companyUuid, { useFeatureBranch: false }, person);
+      expect(await choice()).toEqual([false, "user"]);
+      expect(await secondWaits()).toBe(false);
+      await ideas.updateIdea(ideaUuid, w.companyUuid, { useFeatureBranch: true, isContainer: true }, person);
+      expect(await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } })).toMatchObject({ isContainer: true, useFeatureBranch: true });
+    });
+
+    it("after a revoke the refusal ends, and an idea without sets behaves as before", async () => {
+      await approveSets();
+      const admin = await adminAgent(w);
+      await expect(ideas.updateIdea(ideaUuid, w.companyUuid, { useFeatureBranch: false }, byAgent(admin))).rejects.toMatchObject(KEPT);
+      await proposals.revokeProposal(draft, w.companyUuid, w.person.actorUuid);
+      await ideas.updateIdea(ideaUuid, w.companyUuid, { useFeatureBranch: false }, byAgent(admin));
+      expect(await choice()).toEqual([false, "agent"]);
+
+      const plainIdea = await w.newIdea({ title: "Plain" });
+      const plain = await newDraft([plainIdea]);
+      await makePending(plain);
+      await approve(plain);
+      const { call } = await tools();
+      expect((await call("chorus_edit_idea", { ideaUuid: plainIdea, useFeatureBranch: true })).isError).toBe(false);
+      expect((await call("chorus_edit_idea", { ideaUuid: plainIdea, useFeatureBranch: null, isContainer: true })).isError).toBe(false);
+      expect(await db.idea.findUniqueOrThrow({ where: { uuid: plainIdea } })).toMatchObject({ isContainer: true, useFeatureBranch: null });
     });
   });
 

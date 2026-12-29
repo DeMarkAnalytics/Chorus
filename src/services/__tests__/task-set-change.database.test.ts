@@ -814,6 +814,40 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
       expect(await setOf(low)).not.toBe(taskSet.uuid);
     });
 
+    describe("for an idea that uses its own branch only because its project says so", () => {
+      const choice = async () => {
+        const { useFeatureBranch, useFeatureBranchSetByType } = await db.idea.findUniqueOrThrow({ where: { uuid: otherIdea } });
+        return [useFeatureBranch, useFeatureBranchSetByType];
+      };
+      beforeEach(async () => {
+        await db.project.update({ where: { uuid: w.projectUuid }, data: { featureBranchPerIdea: true } });
+        await db.idea.update({ where: { uuid: otherIdea }, data: { useFeatureBranch: null } });
+      });
+
+      it("approving the first set saves the choice as the choice of the person who answered; declining saves none", async () => {
+        await answer((await askPlain()).request.uuid, "decline");
+        expect(await choice()).toEqual([null, null]);
+        await answer((await askPlain()).request.uuid);
+        expect(await choice()).toEqual([true, "user"]);
+        // The first set holds a finished task and an open one.
+        expect(await states(plain)).toEqual(["in_progress", "waiting"]);
+      });
+
+      it.runIf(concurrent)("two approvals at the same moment don't wait for each other in a circle", async () => {
+        const first = await askPlain();
+        const second = await ask({ proposalUuid: plain, title: "Later still", taskUuids: [stay[1]] });
+        const [one, two] = await overlapCalls(
+          db, APP, (client) => { state.db = client; }, () => answer(first.request.uuid),
+          // The first answer is about to save the idea's choice.
+          { before: isOperation("Idea", "updateMany") }, () => answer(second.request.uuid),
+        ).finally(() => { state.db = db; });
+        expect(one.error).toBeUndefined();
+        expect(two.error).toBeUndefined();
+        expect(await choice()).toEqual([true, "user"]);
+        expect((await listTaskSets(w.companyUuid, plain)).map(({ status, position }) => [status, position])).toEqual([["active", 1], ["active", 2], ["active", 3]]);
+      });
+    });
+
     it("is declined when another proposal of the idea got sets before the answer", async () => {
       const { request } = await askPlain();
       const rival = await w.newProposal([otherIdea], { status: "approved" });

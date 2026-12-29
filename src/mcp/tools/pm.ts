@@ -10,6 +10,7 @@ import { projectExists } from "@/services/project.service";
 import * as ideaService from "@/services/idea.service";
 import { assertFeatureBranchNameEditable } from "@/services/idea-branches/feature-branch-name";
 import { assertFeatureBranchEditable } from "@/services/idea-feature-branch.service";
+import { assertBranchKeptForSets } from "@/services/task-set-branch-choice";
 import * as proposalService from "@/services/proposal.service";
 import { TASK_DRAFT_KINDS } from "@/types/task-draft";
 import { MAX_SET_REASON, MAX_SET_TITLE, MAX_TASK_SETS } from "@/types/task-set";
@@ -1517,9 +1518,9 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         title: z.string().optional().describe("New title (omit to leave unchanged)"),
         content: z.string().optional().describe("New description (omit to leave unchanged)"),
         parentUuid: z.string().nullable().optional().describe("Same-project parent Idea to reparent under; null detaches to top-level; omit to leave unchanged"),
-        isContainer: z.boolean().optional().describe("Mark/unmark as a theme (groups derived children; may elaborate but MUST NOT create a proposal). Freely reversible; omit to leave unchanged."),
+        isContainer: z.boolean().optional().describe("Mark/unmark as a theme (groups derived children; may elaborate but MUST NOT create a proposal). Reversible; omit to leave unchanged. Marking is refused while the idea's tasks are in sets: ask a person."),
         includesUi: z.boolean().nullable().optional().describe("Whether the idea adds or changes UI; null clears it; omit to leave unchanged. Refused when a person set a different value: ask a person to change it."),
-        useFeatureBranch: z.boolean().nullable().optional().describe("Whether this idea uses its own feature branch; on a theme, the default for its child ideas. null uses the default of its theme or project; omit to leave unchanged. Refused when a person set a different value, and after work on the idea has started. Turning it on allows agents to push to the idea's branch and open its draft pull request without asking, never to merge."),
+        useFeatureBranch: z.boolean().nullable().optional().describe("Whether this idea uses its own feature branch; on a theme, the default for its child ideas. null uses the default of its theme or project; omit to leave unchanged. Refused when a person set a different value, after work on the idea has started, and while the idea's tasks are in sets (`taskSets[]` of chorus_get_proposal): ask a person then. Turning it on allows agents to push to the idea's branch and open its draft pull request without asking, never to merge."),
         featureBranchName: z.string().nullable().optional().describe("Name of the idea's feature branch: letters, digits, `.`, `_`, `-` and `/`, and valid for git. Not `main`, `master`, `trunk`, `develop`, `idea`, `release`, `chorus-task`, `release/…` or `chorus-task/…`, in upper or lower case; names under `idea/` are allowed. null goes back to the suggested name; omit to leave unchanged. Used only while `featureBranch.enabled` is true. Refused when a person set the name, and after work on the idea has started or a branch was recorded while its name was in use."),
       }),
     },
@@ -1541,6 +1542,8 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         ideaService.assertUiMarkEditable(existing, includesUi, "agent");
         assertFeatureBranchEditable({ ...existing, isContainer: isContainer ?? existing.isContainer }, useFeatureBranch, "agent");
         assertFeatureBranchNameEditable(existing, featureBranchName, "agent");
+        // The service checks this again under the idea's row lock when it writes.
+        await assertBranchKeptForSets({ ...existing, companyUuid: auth.companyUuid }, { useFeatureBranch, isContainer }, "agent");
         // Lineage parent change goes through setIdeaParent so the cycle +
         // same-project guards apply (a bare update would let a cyclic edge in).
         // Only invoked when parentUuid is explicitly present (null = detach).

@@ -16,6 +16,7 @@ import { branchOfIdea } from "@/services/idea-branches/idea-branch";
 import { directIdeaUuidOfProposal } from "@/services/lineage.service";
 import { requireEntityAccess } from "@/services/project-access.service";
 import { findStartedTasks, lockResearchProject, type ResearchDb } from "@/services/research-eligibility.service";
+import { keepBranchForSets } from "@/services/task-set-branch-choice";
 import { otherProposalHasSets } from "@/services/task-set-drafts";
 import { startSetRefresh } from "@/services/task-set-notice.service";
 import { findStartedInProjects, loadSetsForChange, lockSets, type SetRef } from "@/services/task-set.service";
@@ -422,6 +423,9 @@ export async function applyTaskSetAnswer(
     await tx.$executeRaw`UPDATE "Task" SET "taskSetUuid" = ${first.uuid}
       WHERE "companyUuid" = ${companyUuid} AND "proposalUuid" = ${proposal.uuid} AND "isDesign" = false AND "taskSetUuid" IS NULL`;
     sets[0] = { ...sets[0], uuid: first.uuid };
+    // The first sets of the proposal: from here on only a person switches the idea's own branch off. `planNewSet` has
+    // found the idea, and the answer holds its row lock.
+    await keepBranchForSets(tx, companyUuid, directIdeaUuidOfProposal(proposal)!, request.answeredByUuid ? "user" : undefined);
   }
   await tx.taskSet.update({ where: { uuid: set.uuid }, data: { status: "active", position, plannedTaskUuids: Prisma.DbNull } });
   await tx.task.updateMany({ where: { companyUuid, uuid: { in: movingUuids } }, data: { taskSetUuid: set.uuid } });

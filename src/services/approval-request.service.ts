@@ -169,8 +169,9 @@ async function resolveAddressees(
 }
 
 /** Loads the item again under a lock. It must still be in the project the caller was checked against. */
-async function lockTarget(tx: ExtendedTransactionClient, companyUuid: string, ref: ApprovalTargetRef, projectUuid: string) {
-  await LOCK_TARGET[ref.targetType as ApprovalTargetType](tx, ref.targetUuid);
+async function lockTarget(tx: ExtendedTransactionClient, companyUuid: string, ref: ApprovalTargetRef, projectUuid: string, forWrite = false) {
+  if (forWrite && ref.targetType === "idea") await tx.$queryRaw`SELECT 1 AS locked FROM "Idea" WHERE "uuid" = ${ref.targetUuid} FOR UPDATE`;
+  else await LOCK_TARGET[ref.targetType as ApprovalTargetType](tx, ref.targetUuid);
   const target = await loadTarget(companyUuid, ref, tx);
   if (target && target.projectUuid !== projectUuid) {
     throw new ApprovalRequestError("CONFLICT", "This item was moved to another project. Try again.");
@@ -495,7 +496,9 @@ async function answerOnce({ auth, requestUuid, optionId, note }: AnswerParams): 
     const { stored, ...committed } = await prisma.$transaction(async (tx) => {
       // The agent's deletion locks it first too, then removes the session that this answer writes. A request can outlive its agent.
       await tryLockLiveAgent(tx, companyUuid, request.createdByUuid);
-      requireAvailable(await lockTarget(tx, companyUuid, request, target.projectUuid), request.targetType);
+      // For writing when the item is an idea: approving the first sets of its tasks saves the idea's feature branch choice,
+      // and two answers that each hold a shared lock on the idea would wait for each other there.
+      requireAvailable(await lockTarget(tx, companyUuid, request, target.projectUuid, true), request.targetType);
       if (await lockOpenRequest(tx, requestUuid) !== request.createdByUuid) throw new AskerChanged();
       const answered = await tx.approvalRequest.update({
         where: { uuid: requestUuid },
