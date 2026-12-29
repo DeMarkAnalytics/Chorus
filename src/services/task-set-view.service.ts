@@ -209,5 +209,8 @@ export async function describeMoveRefusal(auth: AuthContext, taskUuid: string, e
       position: sets.find((set) => set.uuid === task?.taskSetUuid)?.position ?? null,
     };
   });
-  return new ApiError(error.code, error.message, error.status, { dependencies: pairs, breaks });
+  const described = new ApiError(error.code, error.message, error.status, { dependencies: pairs, breaks });
+  // Keep titles out of logs that print an error's enumerable fields, as `TaskSetWaitingError` does.
+  Object.defineProperty(described, "details", { enumerable: false });
+  return described;
 }

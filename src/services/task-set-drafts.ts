@@ -3,7 +3,7 @@ import { randomUUID } from "crypto";
 import { ApiError } from "@/lib/api-handler";
 import type { ExtendedTransactionClient } from "@/lib/prisma";
 import { validationFailureMessage } from "@/services/design-plugins/design-gate.service";
-import { getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
+import { branchOfIdea } from "@/services/idea-branches/idea-branch";
 import { directIdeaUuidOfProposal } from "@/services/lineage.service";
 import type { TaskDraft, ValidationIssue } from "@/services/proposal.service";
 import { MAX_SET_REASON, MAX_SET_TITLE, MAX_TASK_SETS, type TaskSetDraft } from "@/types/task-set";
@@ -103,13 +103,14 @@ const otherSetsIssue: ValidationIssue = {
 };
 
 /** Every issue with a draft's sets. A proposal without sets has none and needs no query. */
-export async function taskSetIssues(db: SetDb, proposal: SetProposal & { taskSetDrafts: unknown }, taskDrafts: TaskDraft[]): Promise<ValidationIssue[]> {
+export async function taskSetIssues(db: SetDb, proposal: SetProposal & { projectUuid: string; taskSetDrafts: unknown }, taskDrafts: TaskDraft[]): Promise<ValidationIssue[]> {
   const sets = storedTaskSets(proposal.taskSetDrafts);
   if (!sets.length) return [];
   const issues = groupingIssues(sets, taskDrafts);
   if (await otherProposalHasSets(db, proposal, ["pending", "approved"])) issues.push(otherSetsIssue);
   const ideaUuid = directIdeaUuidOfProposal(proposal);
-  if (!(ideaUuid && (await getIdeaFeatureBranch(proposal.companyUuid, ideaUuid, db))?.enabled)) {
+  // The rule of `loadSets`: an idea in another project than the proposal counts as one without its own branch.
+  if (!(ideaUuid && await branchOfIdea(db, proposal.companyUuid, ideaUuid, proposal.projectUuid))) {
     issues.push({ id: "W-SET-OFF", level: "warning", message: "The idea doesn't use its own feature branch, so the sets have no effect" });
   }
   return issues;
@@ -161,7 +162,7 @@ export async function deleteTaskSets(tx: ExtendedTransactionClient, companyUuid:
     where: { companyUuid, uuid: { in: asked.map((set) => set.approvalRequestUuid!) }, status: "open" }, data: { status: "withdrawn", withdrawnAt: new Date() },
   }) : { count: 0 };
   // Raw, so that a closed task keeps its `updatedAt`.
-  await tx.$queryRaw`WITH gone AS (DELETE FROM "TaskSet" WHERE "proposalUuid" = ${proposalUuid} RETURNING "uuid")
-    UPDATE "Task" SET "taskSetUuid" = NULL WHERE "taskSetUuid" IN (SELECT "uuid" FROM gone)`;
+  await tx.$queryRaw`WITH gone AS (DELETE FROM "TaskSet" WHERE "proposalUuid" = ${proposalUuid} AND "companyUuid" = ${companyUuid} RETURNING "uuid")
+    UPDATE "Task" SET "taskSetUuid" = NULL WHERE "companyUuid" = ${companyUuid} AND "taskSetUuid" IN (SELECT "uuid" FROM gone)`;
   return withdrawn.count > 0;
 }

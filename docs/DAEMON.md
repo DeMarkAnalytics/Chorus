@@ -595,6 +595,14 @@ The daemon then adds one block after the event text:
   Without a repository the block says "PRs so far: none yet".
 - **A wake for the Idea** (Start Development, Yolo) speaks of each task instead of
   this task.
+- **A task in a set** (`delivery.taskSet`, see "Sets of tasks" in `docs/MCP_TOOLS.md`)
+  gets another first sentence: "This task is in set 2 of this idea's tasks, which
+  share one branch: `idea/3f9c2a1b-csv-export-set-2`." The branch is the one of that
+  set. The set's title is left out, because it is free text.
+- **A set that waits** (`delivery.taskSet.waiting` is true) adds, after the sentence
+  about the commits: "Do not start it yet: this set waits until the tasks of the
+  earlier sets are finished and their PRs are merged, and Chorus refuses the start
+  until then."
 - **A batch** of queued events shows the block under each event that has `delivery`,
   so two tasks of two Ideas each name their own branch.
 - **No `delivery`, no block.** A wake of a task that gets a pull request of its own,

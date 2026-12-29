@@ -29,7 +29,7 @@ import { recordBranch, removeBranchRecord, updateBranchRecord } from "@/services
 import { refreshSets } from "@/services/task-set-notice.service";
 import * as taskSetService from "@/services/task-set.service";
 import { allowSetToStart, evaluateSets } from "@/services/task-set.service";
-import { deleteTask, updateTask } from "@/services/task.service";
+import { createTask, createTaskBatch, deleteTask, updateTask } from "@/services/task.service";
 
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
 const APP = `task-set-notice-${process.pid}`;
@@ -551,6 +551,36 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       expect((await setRow(1)).openNotifiedAt).toBeNull();
       await removeBranchRecord(w.person, ideaUuid, open);
       await vi.waitFor(async () => expect(await messages()).toHaveLength(3));
+    });
+  });
+
+  describe("after a new task", () => {
+    const added = (title: string, index: number) => ({
+      companyUuid: w.companyUuid, projectUuid: w.projectUuid, proposalUuid, title, taskSetUuid: sets[index], createdByUuid: w.person.actorUuid,
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      ["one task", () => createTask(added("More", 0))],
+      ["a batch", () => createTaskBatch([{ ...added("More", 0), acceptanceCriteriaItems: [{ description: "Works" }] }])],
+    ])("%s in an earlier set makes the next set wait again at once, and it is told again when it can start", async (_name, add) => {
+      await finishFirst();
+      await tell();
+      expect((await setRow(1)).openNotifiedAt).not.toBeNull();
+      await add();
+      await vi.waitFor(async () => expect((await setRow(1)).openNotifiedAt).toBeNull());
+      await db.task.updateMany({ where: { proposalUuid, title: "More" }, data: { status: "closed" } });
+      await tell();
+      expect(await messages()).toEqual([CAN_START(2, "App"), CAN_START(2, "App")]);
+    });
+
+    it("only a task in a set starts the work for the sets: a design task and a quick task don't", async () => {
+      const refresh = vi.spyOn(taskSetService, "loadNotifiedSets");
+      await createTask(added("Last", 2));
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+      await createTask({ ...added("Design", 0), taskSetUuid: null, isDesign: true });
+      await createTask({ companyUuid: w.companyUuid, projectUuid: w.projectUuid, title: "Quick", createdByUuid: w.person.actorUuid });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(refresh).toHaveBeenCalledTimes(1);
     });
   });
 

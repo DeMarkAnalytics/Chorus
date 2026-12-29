@@ -12,7 +12,7 @@ import { MAX_SET_REASON, MAX_SET_TITLE, MAX_TASK_SETS } from "@/types/task-set";
 import { createActivityInTx } from "@/services/activity.service";
 import { createRequest } from "@/services/approval-request.service";
 import { changedMeanwhile } from "@/services/idea-branches/change";
-import { getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
+import { branchOfIdea } from "@/services/idea-branches/idea-branch";
 import { directIdeaUuidOfProposal } from "@/services/lineage.service";
 import { requireEntityAccess } from "@/services/project-access.service";
 import { findStartedTasks, lockResearchProject, type ResearchDb } from "@/services/research-eligibility.service";
@@ -40,6 +40,9 @@ const merged = (set: Pick<SetRef, "position">) =>
 type Db = ResearchDb;
 type SetsProposal = { uuid: string; companyUuid: string; projectUuid: string; title: string; status: string; inputType: string; inputUuids: unknown };
 const proposalFields = { uuid: true, companyUuid: true, projectUuid: true, title: true, status: true, inputType: true, inputUuids: true } as const;
+
+/** The sets that one transaction has loaded while it holds their lock, by proposal. */
+export type KnownSets = Map<string, Awaited<ReturnType<typeof loadSetsForChange>>>;
 
 /** A set as the checks see it. `uuid` is null for the first set of a proposal that has no sets yet. */
 interface CheckedSet { uuid: string | null; position: number; title: string; taskUuids: string[]; isMerged: boolean }
@@ -105,8 +108,9 @@ export async function moveTaskToSet(auth: AuthContext, taskUuid: string, setUuid
     ? await prisma.proposal.findFirst({ where: { uuid: task.proposalUuid, companyUuid }, select: proposalFields })
     : null;
   if (!proposal) throw invalid("This task is in no set, so it can't be moved to one");
-  if (auth.type === "user") await requireEntityAccess(auth, "task", taskUuid, "editor");
-  else if (!await ownsIdea(prisma, auth, proposal)) throw forbidden();
+  // Editor access for an agent too: the REST route asks only for viewer access, and the MCP tool asks for editor access itself.
+  await requireEntityAccess(auth, "task", taskUuid, "editor");
+  if (auth.type !== "user" && !await ownsIdea(prisma, auth, proposal)) throw forbidden();
 
   const { move, publish } = await prisma.$transaction(async (tx) => {
     // A task start takes the same lock, so a set can't be merged or a task started between the checks and the save.
@@ -151,19 +155,25 @@ export async function moveTaskToSet(auth: AuthContext, taskUuid: string, setUuid
  * A set that is finished and merged takes no new task, unless it is the last one: a proposal whose sets are all merged could
  * otherwise get no follow-up task, and no new set either, because a request names existing tasks. The delivery service gives
  * such a task a pull request of its own in every repository where the set's pull request is merged.
- * Call it in the transaction that creates the task.
+ * Call it in the transaction that creates the task. `known`: the sets that this transaction has loaded, by proposal. A new task
+ * changes no answer here: it makes a set unfinished, and a finished and merged set that is not the last one took no task anyway.
  */
 export async function setOfNewTask(
   tx: Db,
   { companyUuid, proposalUuid, isDesign, taskSetUuid }: { companyUuid: string; proposalUuid?: string | null; isDesign?: boolean; taskSetUuid?: string | null },
+  known?: KnownSets,
 ): Promise<string | null> {
   if (!proposalUuid || isDesign) {
     if (taskSetUuid) throw invalid(isDesign ? "A design task is in no set" : "Only a task of a proposal can be in a set");
     return null;
   }
   // An approved request for the first sets of this proposal waits here, or this task does: it can't end up without a set.
-  await lockSets(tx, proposalUuid);
-  const sets = await loadSetsForChange(tx, companyUuid, proposalUuid);
+  let sets = known?.get(proposalUuid);
+  if (!sets) {
+    await lockSets(tx, proposalUuid);
+    sets = await loadSetsForChange(tx, companyUuid, proposalUuid);
+    known?.set(proposalUuid, sets);
+  }
   if (!sets.length) {
     if (taskSetUuid) throw invalid("This proposal has no sets, so leave taskSetUuid out");
     return null;
@@ -246,7 +256,8 @@ async function planNewSet(tx: Db, proposal: SetsProposal, taskUuids: string[], w
   const { companyUuid } = proposal;
   if (proposal.status !== "approved") throw invalid("Only an approved proposal can get a new set this way. A draft proposal uses chorus_pm_set_task_sets");
   const ideaUuid = directIdeaUuidOfProposal(proposal);
-  if (!(ideaUuid && (await getIdeaFeatureBranch(companyUuid, ideaUuid, tx))?.enabled)) {
+  // The rule of `loadSets`: an idea in another project than the proposal counts as one without its own branch.
+  if (!(ideaUuid && await branchOfIdea(tx, companyUuid, ideaUuid, proposal.projectUuid))) {
     throw invalid("The idea doesn't use its own feature branch, so a set would have no effect");
   }
   if (await otherProposalHasSets(tx, proposal, whenApproved ? ["approved"] : ["pending", "approved"])) {

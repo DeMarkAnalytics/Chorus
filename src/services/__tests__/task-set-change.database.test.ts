@@ -150,6 +150,17 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
       expect(await moveTaskToSet({ ...viewer }, extra, sets[2])).toMatchObject({ moved: true });
     });
 
+    it("the agent that the idea is assigned to needs editor access too", async () => {
+      const viewer = await member("viewer");
+      const { uuid } = await db.agent.create({ data: { companyUuid: w.companyUuid, ownerUuid: viewer.actorUuid, name: "Lisa", roles: pam.roles, permissions: pam.permissions } });
+      const lisa: AgentAuthContext = { ...pam, actorUuid: uuid, ownerUuid: viewer.actorUuid, agentName: "Lisa" };
+      await ownedBy(ideaUuid, "agent", lisa.actorUuid);
+      await expect(moveTaskToSet(lisa, extra, sets[1])).rejects.toMatchObject({ name: "ProjectAccessDeniedError" });
+      expect(await setOf(extra)).toBe(sets[2]);
+      await db.projectMember.updateMany({ where: { userUuid: viewer.actorUuid }, data: { role: "editor" } });
+      expect(await moveTaskToSet({ ...lisa }, extra, sets[1])).toMatchObject({ moved: true });
+    });
+
     it("no other agent can, whatever its permissions, also one that works for the person the idea is assigned to", async () => {
       const admin = await adminAgent(w);
       for (const agent of [homer, admin]) {
@@ -321,6 +332,26 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
       expect(created.isError).toBe(false);
       const [{ uuid }] = JSON.parse(created.text).tasks;
       expect(await setOf(uuid)).toBe(sets[1]);
+    });
+
+    it("a batch loads the proposal's sets once, and a second task of the batch is still checked", async () => {
+      const item = (title: string, taskSetUuid = sets[1]) => ({ title, taskSetUuid, acceptanceCriteriaItems: [{ description: "Works" }] });
+      /** How often the records of the idea's branches are read, which only loading the sets does here. */
+      const recordReads = async (items: object[]) => {
+        const models: string[] = [];
+        state.db = db.$extends({ query: { $allOperations: ({ model, args, query }) => { models.push(model ?? "raw"); return query(args); } } });
+        try {
+          expect((await tools(pam).call("chorus_create_tasks", { projectUuid: w.projectUuid, proposalUuid, tasks: items })).isError).toBe(false);
+        } finally { state.db = db; }
+        return models.filter((model) => model === "IdeaBranch").length;
+      };
+      const one = await recordReads([item("One")]);
+      expect(one).toBeGreaterThan(0);
+      expect(await recordReads([item("Two"), item("Three", sets[2]), item("Four")])).toBe(one);
+
+      const refused = await tools(pam).call("chorus_create_tasks", { projectUuid: w.projectUuid, proposalUuid, tasks: [item("Five"), item("Six", MISSING)] });
+      expect(JSON.parse(refused.text)).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+      expect(await db.task.count({ where: { proposalUuid, title: { in: ["Five", "Six"] } } })).toBe(0);
     });
 
     it("a design task names no set and is in none", async () => {
@@ -506,6 +537,13 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
       await ownedBy(ideaUuid, "user", w.person.actorUuid);
       await expect(ask()).rejects.toMatchObject({ code: "FORBIDDEN" });
       expect(await requests()).toEqual([]);
+    });
+
+    it("is refused when the idea is in another project than the proposal, where no set waits", async () => {
+      await db.idea.update({ where: { uuid: ideaUuid }, data: { projectUuid: await w.newProject("elsewhere") } });
+      await expect(ask()).rejects.toMatchObject({ code: "VALIDATION_ERROR", message: expect.stringContaining("feature branch") });
+      expect(await requests()).toEqual([]);
+      expect(await requestedSets()).toEqual([]);
     });
 
     it("is refused for an idea without its own branch, a proposal that isn't approved, another proposal with sets, and an eleventh set", async () => {

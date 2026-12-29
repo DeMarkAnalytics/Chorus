@@ -198,6 +198,7 @@ describe.each(backends)("sets of task drafts on $name", { timeout: 30_000 }, ({ 
       ["no task in a later set depends on an earlier one", () => db.proposal.update({ where: { uuid: draft }, data: { taskDrafts: [task("a"), task("b", ["a"]), task("c")] } }), "W-SET-NO-DEP"],
       ["the idea doesn't use its own branch", () => db.idea.update({ where: { uuid: ideaUuid }, data: { useFeatureBranch: false } }), "W-SET-OFF"],
       ["the idea is gone", () => db.idea.delete({ where: { uuid: ideaUuid } }), "W-SET-OFF"],
+      ["the idea is in another project", async () => db.idea.update({ where: { uuid: ideaUuid }, data: { projectUuid: await w.newProject("elsewhere") } }), "W-SET-OFF"],
     ])("only warns when %s", async (_name, change, id) => {
       await set(TWO);
       await change();

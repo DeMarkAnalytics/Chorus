@@ -250,6 +250,13 @@ describe.each(backends)("the sets as the screens read them, on $name", { timeout
       expect((await db.task.findUniqueOrThrow({ where: { uuid: tasks[0] } })).taskSetUuid).toBe(sets[0]);
     });
 
+    it("keeps titles out of a logged error, and still returns them to the caller", async () => {
+      await db.taskDependency.create({ data: { taskUuid: tasks[1], dependsOnUuid: tasks[0] } });
+      const described = await describeMoveRefusal(w.person, tasks[0], order([{ taskUuid: tasks[1], dependsOnUuid: tasks[0] }])) as ApiError;
+      expect(described.details).toMatchObject({ breaks: [{ title: "Build App" }] });
+      expect(`${described.message}${JSON.stringify(described)}${Object.values(described).join()}`).not.toMatch(/Build App/);
+    });
+
     it("keeps the title of a task that the viewer can't open, and of a task that is gone, to itself", async () => {
       // The outsider can open only the project of the second task, which depends on the first.
       await moveSecondTaskElsewhere();

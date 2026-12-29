@@ -24,7 +24,7 @@ import { assertNoOpenRound } from "@/services/question-round-gate";
 import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInstanceOwner, tryLockLiveAgent, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
-import { assertDependencyOrder, setOfNewTask } from "@/services/task-set-change.service";
+import { assertDependencyOrder, setOfNewTask, type KnownSets } from "@/services/task-set-change.service";
 import { findWaitingSet, findWaitingTasks, type WaitingSet } from "@/services/task-set.service";
 import { startSetRefresh } from "@/services/task-set-notice.service";
 import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
@@ -936,7 +936,7 @@ export async function assertValidTaskIdeaLink(
 }
 
 // Call publish after the enclosing transaction commits.
-export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
+export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams, knownSets?: KnownSets) {
   assertValidDesignTaskLink(params);
   // A move or delete of the idea, or a delete of its project, waits for this lock, so the check holds until the task
   // is saved. Not limited to `projectUuid`: the idea may be moving there right now.
@@ -955,7 +955,7 @@ export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
       throw new ApiError("BAD_REQUEST", DESIGN_TASK_CLOSED_PROPOSAL_MESSAGE, 400);
     }
   }
-  const taskSetUuid = await setOfNewTask(db, params);
+  const taskSetUuid = await setOfNewTask(db, params, knownSets);
   const task = await db.task.create({
     data: {
       companyUuid: params.companyUuid,
@@ -998,6 +998,8 @@ export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
   });
   return {
     task,
+    /** The proposal whose sets this task changed, or null for a task in no set. */
+    setsOfProposalUuid: taskSetUuid ? params.proposalUuid ?? null : null,
     publish: () => eventBus.emitChange({
       companyUuid: params.companyUuid,
       projectUuid: params.projectUuid,
@@ -1010,11 +1012,17 @@ export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
 
 export async function createTask(params: TaskCreateParams): Promise<TaskResponse> {
   assertTaskStoryPoints(params.storyPoints);
-  const { task, publish } = params.proposalUuid || params.ideaUuid
+  const { task, publish, setsOfProposalUuid } = params.proposalUuid || params.ideaUuid
     ? await prisma.$transaction((tx) => createTaskInTx(tx, params))
     : await createTaskInTx(prisma, params);
   publish();
+  refreshSetsOfNewTasks([setsOfProposalUuid]);
   return formatTaskResponse(task);
+}
+
+/** A new unfinished task in a set makes the sets after it wait again, so what was said about them is worked out again. */
+function refreshSetsOfNewTasks(proposalUuids: (string | null)[]): void {
+  for (const proposalUuid of new Set(proposalUuids)) if (proposalUuid) startSetRefresh(proposalUuid);
 }
 
 /** Refuses criteria that `normalizeAcceptanceCriteria` cannot read. The dashboard actions pass a caller's criteria on unparsed. */
@@ -1051,13 +1059,16 @@ export async function createTaskBatch(
   }
   const created = await prisma.$transaction(async (tx) => {
     const batch: Awaited<ReturnType<typeof createTaskInTx>>[] = [];
-    for (const input of inputs) batch.push(await createTaskInTx(tx, input));
+    // The sets of a proposal are loaded once for the batch, not once per task.
+    const knownSets: KnownSets = new Map();
+    for (const input of inputs) batch.push(await createTaskInTx(tx, input, knownSets));
     await tx.acceptanceCriterion.createMany({
       data: batch.flatMap(({ task }, index) => criteria[index].map((item, sortOrder) => ({ taskUuid: task.uuid, ...item, sortOrder }))),
     });
     return batch;
   });
   for (const row of created) row.publish();
+  refreshSetsOfNewTasks(created.map(({ setsOfProposalUuid }) => setsOfProposalUuid));
   return created.map(({ task }) => ({ uuid: task.uuid, title: task.title }));
 }
 
