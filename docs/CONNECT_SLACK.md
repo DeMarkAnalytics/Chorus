@@ -109,7 +109,7 @@ You need this at least once. Where the values go and how to apply them depends o
 
 | Server | Where to set the values | Apply them |
 |---|---|---|
-| **Self-host installer** | The private file `$HOME/.config/chorus-self-host/<project>/env` | Run the saved deployment script, by default `bash ./default_deploy_local.sh` in the checkout. With `--image-source build`, it builds the current checkout again |
+| **Self-host installer** | The private file `$HOME/.config/chorus-self-host/<project>/env` | Run the saved deployment script, by default `bash ./default_deploy_local.sh` in the checkout. With `--image-source build`, it builds the current checkout again. If it contains `--image-source pull`, [change that first](#bring-an-existing-server-to-the-right-image) |
 | **Self-host files in tunnel mode, or without the installer** | The private `env` file that you use | `dc up -d --wait`, with your `dc` function from [the self-host guide](SELF_HOST.md#3-choose-exactly-one-exposure-mode). `CHORUS_IMAGE` must name [an image that you built](#bring-an-existing-server-to-the-right-image). Don't run `default_deploy_local.sh` in tunnel mode, because it starts local mode |
 | **`docker-compose.yml`** | The `.env` file next to it. Make it private with `chmod 600 .env`, because it will contain secrets | `docker compose up -d --build`. It builds the current checkout. Without `--build`, a new server gets the published image, which doesn't have Slack. If you use a private `pg17.yml`, see [below](#bring-an-existing-server-to-the-right-image) |
 | **Without Docker** | The environment of the server's process, for example `.env` | Restart Chorus |
