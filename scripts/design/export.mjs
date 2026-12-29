@@ -3,7 +3,7 @@
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { exportDocuments, leftBehind, readList, releaseNotes, serverOrigin, writeList } from "./lib/export.mjs";
+import { exportDocuments, leftBehind, readList, releaseNotes, resultLine, serverOrigin, writeList } from "./lib/export.mjs";
 import { reasons, repo, shown } from "./lib/report.mjs";
 
 const progress = { written: 0, recorded: 0 };
@@ -27,6 +27,7 @@ async function main() {
   if (!server) throw new Error("--server is the address of OpenPencil, such as https://design.example, with no user name or password in it");
   // Loaded here, so the two cases above need no OpenPencil packages.
   const { connect } = await import("./lib/cloud.mjs");
+  const { sameDesign } = await import("./lib/compare.mjs");
   const { downloadCloudDocument } = await import("@open-pencil/cloud/client");
   const { writeFileAtomic } = await import("@open-pencil/core/node/fs");
   // Before the token is sent anywhere, so whoever runs this sees where it goes.
@@ -34,11 +35,12 @@ async function main() {
   const cloud = await connect(server, values["token-file"]);
   const results = await exportDocuments(cloud, list, folder, {
     download: (saved) => downloadCloudDocument(saved, fetch),
+    sameDesign,
     write: writeFileAtomic,
-    onCopied: () => writeList(values.list, list, writeFileAtomic),
+    onChanged: () => writeList(values.list, list, writeFileAtomic),
     progress,
   });
-  for (const { title, file, copied } of results) console.log(`${title}: ${copied ? `wrote ${file}` : "unchanged, skipped"}`);
+  for (const result of results) console.log(resultLine(result));
   console.log(`\nFor the release notes:\n\n${notes()}`);
 }
 

@@ -7,6 +7,8 @@
   "dependencies": {
     "@open-pencil/cloud": "0.19.0",
     "@open-pencil/core": "0.19.0",
+    "@open-pencil/fig": "0.19.0",
+    "@open-pencil/kiwi": "0.19.0",
     "@open-pencil/pen": "0.19.0",
     "@open-pencil/scene-graph": "0.19.0"
   },
