@@ -73,6 +73,14 @@ export default async function AgentPage({ params, searchParams }: {
 
   const blockers = allowed && auth && queue ? await readBlockers(auth, queue) : null;
 
+  const queueList = queue && {
+    agent: { name: queue.agent.name },
+    now: queue.now,
+    inProgress: queue.inProgress,
+    nextUp: queue.nextUp,
+    totals: { now: queue.totals.now, inProgress: queue.totals.inProgress, nextUp: queue.totals.nextUp },
+  };
+
   return (
     <AgentDetail
       key={uuid}
@@ -82,7 +90,7 @@ export default async function AgentPage({ params, searchParams }: {
       capabilities={snapshot && <CapabilityDetail snapshot={snapshot} />}
       blockers={allowed && queue && <BlockersToClear groups={blockers} agentName={queue.agent.name}
         asOf={queue.generatedAt} viewerUuid={auth.actorUuid} />}
-      queue={allowed && <QueueList queue={queue} viewerUuid={auth.actorUuid} />}
+      queue={allowed && <QueueList queue={queueList} viewerUuid={auth.actorUuid} />}
     >
       <SessionLimits uuid={uuid} initial={initial} />
     </AgentDetail>

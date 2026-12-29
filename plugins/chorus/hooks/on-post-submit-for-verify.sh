@@ -5,7 +5,7 @@
 # (Codex spawn_agent vs TRAE Agent tool) and parses either tool_response shape.
 # Bash 3.2 compatible (CLAUDE.md pitfall #10).
 #
-# Reminds the main agent to spawn chorus-task-reviewer. A design task is verified
+# Reminds the main agent to request review through Chorus. A design task is verified
 # only after its proposal is approved, so until then the reminder says to check
 # the design and wait instead.
 
@@ -52,7 +52,7 @@ if [ -n "$TASK_UUID" ]; then
   read -r -t 6 DESIGN_WAITS < <(exec 2>/dev/null; design_waits) || DESIGN_WAITS=unknown
 fi
 
-PASS_LINES="- **VERDICT: PASS / PASS WITH NOTES** — Mark AC and call \`chorus_admin_verify_task\`."
+PASS_LINES="- **VERDICT: PASS / PASS WITH NOTES** — Follow the task verification gate. Only the authorized verifier marks AC and calls chorus_admin_verify_task."
 if [ "$DESIGN_WAITS" = "yes" ]; then
   PASS_LINES="- **VERDICT: PASS / PASS WITH NOTES** — Do NOT verify the task now: this is a design task, and its proposal is not approved yet. Check the design against the task: every screen and state it lists has a linked frame with a captured image, or a reason for leaving it out. Then leave the task submitted and wait for the proposal's approval."
 elif [ "$DESIGN_WAITS" = "unknown" ]; then
@@ -63,7 +63,9 @@ fi
 CTX="[Chorus — Task Submitted for Verification]
 Task ${TASK_UUID:-<uuid>} has been submitted for verification.
 
-ACTION REQUIRED: Spawn the \`chorus-task-reviewer\` sub-agent to verify implementation against AC before admin verification."
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=task, targetUuid=${TASK_UUID:-<uuid>}, and the current round (1–3). Before ending a managed last-task submission turn, request any due aggregate review too. Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person.
+
+Local reviewer fallback instructions:"
 
 if [ "$RUNTIME" = "trae" ]; then
   SPAWN="How to spawn (TRAE Agent tool; the sub-agent loads the reviewer skill first):
@@ -94,6 +96,6 @@ ${SPAWN}
 
 The reviewer is read-only (read-only sandbox) and posts its VERDICT as a comment. After it returns, read THIS round's \`VERDICT:\` comment on the task — the one posted after you dispatched the reviewer, not an older round's. Do not verify or reopen before you have read it:
 ${PASS_LINES}
-- **VERDICT: FAIL** — Do NOT verify. Call \`chorus_admin_reopen_task\`, fix BLOCKERs, resubmit."
+- **VERDICT: FAIL** — Leave verification pending. Send the findings to the actor authorized to reopen via chorus_admin_reopen_task and route fixes."
 
 hook_output "" "$CTX" "PostToolUse"

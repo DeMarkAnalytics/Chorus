@@ -16,7 +16,7 @@ import { BlockActorAvatar } from "./task-block-facts";
 
 export interface TaskBlockInput {
   reason: string;
-  waitingOn: { type: "user" | "agent"; uuid: string } | null;
+  waitingOn: { type: "user" | "agent"; uuid: string } | "unchanged" | null;
   until: string | null;
 }
 
@@ -46,7 +46,9 @@ export function TaskBlockForm({ taskUuid, block, saving, onSave, onCancel }: {
   const id = useId();
   const [loaded] = useState(() => ({ until: block?.until ?? null, field: toLocalField(block?.until) }));
   const [reason, setReason] = useState(block?.reason ?? "");
-  const [waitingOn, setWaitingOn] = useState<TaskBlockActor | null>(block?.waitingOn ?? null);
+  const [waitingOn, setWaitingOn] = useState<TaskBlockActor | "unchanged" | null>(
+    block?.waitingOnUnavailable ? "unchanged" : block?.waitingOn ?? null,
+  );
   const [endTime, setEndTime] = useState(loaded.field);
   const [reasonMissing, setReasonMissing] = useState(false);
   const [endTimeInvalid, setEndTimeInvalid] = useState(false);
@@ -65,7 +67,11 @@ export function TaskBlockForm({ taskUuid, block, saving, onSave, onCancel }: {
     setEndTimeInvalid(!!invalidUntil);
     if (!text) reasonRef.current?.focus();
     else if (invalidUntil) endTimeRef.current?.focus();
-    else onSave({ reason: text, waitingOn: waitingOn && { type: waitingOn.type, uuid: waitingOn.uuid }, until });
+    else onSave({
+      reason: text,
+      waitingOn: waitingOn && waitingOn !== "unchanged" ? { type: waitingOn.type, uuid: waitingOn.uuid } : waitingOn,
+      until,
+    });
   };
 
   const optional = <span className="text-xs font-normal text-muted-foreground">{t("common.optional")}</span>;
@@ -123,7 +129,7 @@ export function TaskBlockForm({ taskUuid, block, saving, onSave, onCancel }: {
 function WaitingOnField({ taskUuid, labelId, value, onChange }: {
   taskUuid: string;
   labelId: string;
-  value: TaskBlockActor | null;
+  value: TaskBlockActor | "unchanged" | null;
   onChange: (value: TaskBlockActor | null) => void;
 }) {
   const t = useTranslations();
@@ -171,11 +177,12 @@ function WaitingOnField({ taskUuid, labelId, value, onChange }: {
   };
 
   if (value) {
+    const name = value === "unchanged" ? t("tasks.block.waitingOnUnavailable") : value.name;
     return (
       <div ref={chosenRef} tabIndex={-1} role="group" aria-labelledby={labelId} className="mt-1.5 flex h-9 items-center gap-2 rounded-md border border-border pl-3 pr-1 outline-none dark:bg-input/30">
-        <BlockActorAvatar actor={value} size={18} />
-        <span className="min-w-0 flex-1 truncate text-[13px] text-foreground">{value.name}</span>
-        <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label={t("tasks.block.remove", { name: value.name })} onClick={() => choose(null)}>
+        {value !== "unchanged" && <BlockActorAvatar actor={value} size={18} />}
+        <span className="min-w-0 flex-1 truncate text-[13px] text-foreground">{name}</span>
+        <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label={t("tasks.block.remove", { name })} onClick={() => choose(null)}>
           <X className="h-3.5 w-3.5 text-muted-foreground" />
         </Button>
       </div>

@@ -12,6 +12,7 @@ const linkClass = "text-primary underline-offset-4 hover:underline";
 
 export function QueueBlockers({ entry, viewerUuid }: { entry: QueueEntry; viewerUuid?: string }) {
   const t = useTranslations("agentQueue.blockers");
+  const blockText = useTranslations("tasks.block");
   const format = useFormatter();
   const nameOf = (person: { uuid: string; name: string }) =>
     person.name && (person.uuid === viewerUuid ? t("you", { name: person.name }) : person.name);
@@ -27,13 +28,16 @@ export function QueueBlockers({ entry, viewerUuid }: { entry: QueueEntry; viewer
     return name ? t("owner", { name }) : t("noOwner");
   };
 
+  const taskDetails = (task: BlockingTask, details: string) =>
+    task.blocked ? t("markedAsBlocked", { details }) : details;
+
   function describe(blocker: QueueBlocker) {
     switch (blocker.kind) {
       case "dependency": {
         const { task } = blocker;
         if (!("uuid" in task)) return { Icon: ListTodo, text: t("hiddenDependency") };
         const names = namesOf(task.reviewers);
-        const detail = t.rich("dependency", { task: () => taskLink(task), owner: ownerOf(task) });
+        const detail = t.rich("dependency", { task: () => taskLink(task), owner: taskDetails(task, ownerOf(task)) });
         const tail = (() => {
           switch (task.state) {
             case "in_progress":
@@ -48,9 +52,9 @@ export function QueueBlockers({ entry, viewerUuid }: { entry: QueueEntry; viewer
                   {index > 0 && t("separator")}
                   {"uuid" in item ? t.rich("clearTask", {
                     task: () => taskLink(item),
-                    owner: item.state === "waits_for_review"
+                    owner: taskDetails(item, item.state === "waits_for_review"
                       ? t("clearReview", { names: namesOf(item.reviewers), named: namesOf(item.reviewers) ? "yes" : "no" })
-                      : ownerOf(item),
+                      : ownerOf(item)),
                   }) : t("hiddenTask")}
                 </Fragment>
               )) });
@@ -80,15 +84,17 @@ export function QueueBlockers({ entry, viewerUuid }: { entry: QueueEntry; viewer
       }
       case "manual_block": {
         if (!("block" in blocker) || entry.title === null) return null;
-        const { reason, waitingOn, until, setBy } = blocker.block;
+        const { reason, waitingOn, waitingOnUnavailable, until, setBy } = blocker.block;
         const recipient = waitingOn && nameOf(waitingOn);
         const setter = setBy && nameOf(setBy);
         const details = [
-          recipient ? t("waitingOn", { name: recipient }) : t("outside"),
+          waitingOn ? (recipient ? t("waitingOn", { name: recipient }) : blockText("waitingOnUnavailable"))
+            : waitingOnUnavailable ? blockText("waitingOnUnavailable") : t("outside"),
           until && t("until", { time: format.dateTime(new Date(until), { dateStyle: "medium", timeStyle: "short" }) }),
           setter && t("setBy", { name: setter }),
         ].filter(Boolean).join(t("detailSeparator"));
-        return { Icon: Ban, text: <>{t("manual", { reason, details })} {openEntry(t("openTask"))}</> };
+        const punctuated = /[.!?。！？…][\p{Pe}\p{Pf}"']*$/u.test(reason.trimEnd()) ? "yes" : "no";
+        return { Icon: Ban, text: <>{t("manual", { reason, details, punctuated })} {openEntry(t("openTask"))}</> };
       }
       default:
         return null;

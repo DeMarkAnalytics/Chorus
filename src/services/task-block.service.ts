@@ -143,7 +143,9 @@ async function resolveBlock(task: Task, tx: ExtendedTransactionClient) {
   return formatTaskBlock(task, names);
 }
 
-export async function setTaskBlock(auth: AuthContext, taskUuid: string, input: unknown): Promise<TaskBlock> {
+export async function setTaskBlock(
+  auth: AuthContext, taskUuid: string, input: unknown, { keepWaitingOn = false } = {},
+): Promise<TaskBlock> {
   const projectUuid = await authorize(auth, taskUuid);
   const parsed = taskBlockInput.safeParse(input);
   if (!parsed.success) throw new ApiError("BAD_REQUEST", "Provide a reason of 1–500 characters and, if set, a valid recipient and an end time with a time zone.", 400);
@@ -153,8 +155,8 @@ export async function setTaskBlock(auth: AuthContext, taskUuid: string, input: u
   return retryChange(async () => {
     const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid: auth.companyUuid, projectUuid } });
     if (!task) throw taskNotFound();
-    const waitingType = waitingOn?.type ?? null;
-    const waitingUuid = waitingOn?.uuid ?? null;
+    const waitingType = keepWaitingOn ? task.blockedWaitingType : waitingOn?.type ?? null;
+    const waitingUuid = keepWaitingOn ? task.blockedWaitingUuid : waitingOn?.uuid ?? null;
     const recipientChanged = waitingType !== task.blockedWaitingType || waitingUuid !== task.blockedWaitingUuid;
     const notify = waitingOn && recipientChanged && (waitingOn.type !== actor.type || waitingOn.uuid !== actor.uuid)
       ? await notification(task, waitingOn, actor, (name) => [
@@ -171,6 +173,9 @@ export async function setTaskBlock(auth: AuthContext, taskUuid: string, input: u
       }
       if (!sameBlock(task, current) || (notify && current.title !== task.title)) {
         throw new TaskChanged();
+      }
+      if (keepWaitingOn && !current.blockedAt) {
+        throw new ApiError("CONFLICT", "This task’s block was cleared.", 409);
       }
       if (until && !(until.getTime() > Date.now())) {
         throw new TaskBlockRefused("endTimePast", "BAD_REQUEST", "The end time must be in the future.", 400);

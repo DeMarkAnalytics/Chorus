@@ -9,7 +9,7 @@
 # envelope — that is the difference from the CC on-post-submit-proposal
 # hook this is ported from.)
 #
-# Behavior: emit a nudge to spawn the read-only `chorus-proposal-reviewer`
+# Behavior: request review through Chorus, with a local reviewer fallback
 # subagent before admin approval. If the event carries no parseable
 # proposalUuid -> exit 0 with NO output (no broken nudge).
 #
@@ -53,23 +53,29 @@ if command -v jq >/dev/null 2>&1; then
   fi
 fi
 
-# Max review rounds (0 = unlimited). Kiro analog of CC's
+# Max review rounds (0 leaves the three-round Chorus cap in effect). Kiro analog of CC's
 # CLAUDE_PLUGIN_OPTION_MAXPROPOSALREVIEWROUNDS.
 MAX_ROUNDS="${CHORUS_MAX_PROPOSAL_REVIEW_ROUNDS:-3}"
+case "$MAX_ROUNDS" in
+  1|2) ;;
+  *) MAX_ROUNDS=3 ;;
+esac
 
 printf '%s\n' "[Chorus Plugin — Proposal Submitted for Review]
 Proposal${TITLE_DISPLAY} (UUID: ${PROPOSAL_UUID}) has been submitted.
 
-Max review rounds: ${MAX_ROUNDS} (0 = unlimited).
+Max review rounds: ${MAX_ROUNDS} for both routed and local review.
 
-ACTION REQUIRED: spawn the read-only \`chorus-proposal-reviewer\` subagent to perform an independent quality review before admin approval.
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. If the round exceeds ${MAX_ROUNDS}, stop and ask a person before requesting or starting a reviewer. Call \`chorus_request_review\` with targetType=proposal, targetUuid=${PROPOSAL_UUID:-<uuid>}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once.
 
-In Kiro, hand the reviewer this task (it is auto-selected by its description; you can also invoke it as /chorus-proposal-reviewer): \"Review proposal ${PROPOSAL_UUID}. Max review rounds: ${MAX_ROUNDS}. First, read existing comments to count previous VERDICTs and determine your round number. If max > 0 and your round exceeds max, skip the review and post a comment saying the round limit was reached and a human decision is needed, and post no VERDICT (this tells the main agent to stop rather than substitute its own verdict). Otherwise, proceed with the review and post your VERDICT as a comment on the proposal.\"
+Local reviewer fallback instructions:
+
+In Kiro, hand the reviewer this task (it is auto-selected by its description; you can also invoke it as /chorus-proposal-reviewer): \"Review proposal ${PROPOSAL_UUID}. Max review rounds: ${MAX_ROUNDS}. First, read existing comments to count previous VERDICTs and determine your round number. If your round exceeds ${MAX_ROUNDS}, skip the review and post a comment saying the round limit was reached and a human decision is needed, and post no VERDICT (this tells the main agent to stop rather than substitute its own verdict). Otherwise, proceed with the review and post your VERDICT as a comment on the proposal.\"
 
 The reviewer is read-only (tools: read + @chorus) and posts its VERDICT as a comment on the proposal. Wait for the \`subagent\` call to return, then read this round's \`VERDICT:\` comment with chorus_get_comments — on THIS proposal, posted after you dispatched the reviewer. Do not settle for an older VERDICT from a previous round:
-- VERDICT: PASS — no issues. Proceed to approve (chorus_admin_approve_proposal).
-- VERDICT: PASS WITH NOTES — minor non-blocking notes. Still proceed to approve.
-- VERDICT: FAIL — BLOCKERs found. Do NOT approve. Reject (chorus_pm_reject_proposal), fix the BLOCKERs, and resubmit.
+- VERDICT: PASS — Follow the proposal approval gate. Use chorus_admin_approve_proposal only if that gate gives you authority to approve. Otherwise, leave approval to the human owner.
+- VERDICT: PASS WITH NOTES — Follow the same approval gate and include the notes.
+- VERDICT: FAIL — Send the findings to the actor authorized to reject and route fixes via chorus_pm_reject_proposal.
 
 IMPORTANT: the \`subagent\` call's own return value is not the verdict — base the decision on the comment. Do NOT approve or reject before you have read this round's VERDICT comment. If it is missing, check what the reviewer did post: a comment reporting the round limit was reached, or any other explicit refusal to review, is a deliberate escalation — STOP: do not respawn, do not self-review, do not post a VERDICT of your own; leave it pending the human's decision. If it posted nothing at all, respawn once and apply this same check again to what the retry posts — an explicit refusal still means STOP; only a second true silence lets you review the proposal yourself as a read-only pass and post the VERDICT. Absence is never a PASS."
 

@@ -88,7 +88,7 @@ chorus_submit_for_verify({ taskUuid: "<task-uuid>", summary: "<what you built + 
 
 === HARD LIMITS ===
 
-- Do **NOT** admin-verify or approve your own work. `chorus_admin_verify_task`, `chorus_mark_acceptance_criteria`, and proposal approval are the main agent's / orchestrator's job — after you submit, the main agent spawns `chorus-task-reviewer` and acts on its VERDICT.
+- Do **NOT** admin-verify or approve your own work. `chorus_admin_verify_task`, `chorus_mark_acceptance_criteria`, and proposal approval are the main agent's / orchestrator's job — after you submit, the authorized agent requests task review through Chorus and acts on the current VERDICT.
 - Do **NOT** call `chorus_create_session` or `chorus_close_session` — the chorus-pi extension owns session lifecycle (it created your session, and it closes it when the dispatch returns — a blocking implementation — or when the run settles under nicobailon `pi-subagents`).
 - Work on **ONE** task. If you cannot complete it (missing knowledge, hard blocker), `chorus_release_task` it, add a comment explaining why, and report that back — do not leave it half-claimed.
 

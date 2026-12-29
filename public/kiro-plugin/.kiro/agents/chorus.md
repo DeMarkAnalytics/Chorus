@@ -26,18 +26,20 @@ You carry hooks so you do not have to manage sessions by hand:
 - **`agentSpawn`** runs `chorus_checkin` and surfaces your persona, owner, permissions, and current assignments into your startup context. Read it — it tells you who you are and who to @mention.
 - **`stop`** performs a best-effort session heartbeat/checkout. It never blocks your turn.
 - **`postToolUse`** fires after the workflow MCP calls and injects a nudge:
-  - after `chorus_pm_submit_proposal` -> spawn the **`chorus-proposal-reviewer`** subagent.
-  - after `chorus_submit_for_verify` -> spawn the **`chorus-task-reviewer`** subagent.
-  - after `chorus_admin_verify_task` -> spawn the **`chorus-code-reviewer`** subagent when it is the last task of the idea.
+  - after `chorus_pm_submit_proposal` → the authorized caller requests proposal review.
+  - after `chorus_submit_for_verify` → the authorized caller requests task review.
+  - after `chorus_admin_verify_task` → the agent verifying the last task of an unmanaged Idea requests code review. For managed Ideas, only the active orchestrator requests reviews.
 
 These hooks degrade gracefully: if Chorus is unreachable or unconfigured, they emit a notice and exit successfully — they never abort the session.
 
 ## Reviewer subagents (read-only)
 
-No reviewer subagent is granted `write`. `chorus-task-reviewer` and `chorus-code-reviewer` therefore cannot mutate the repo at all; the proposal-reviewer's shell could, so there its prompt — not the tool list — is what forbids mutation. `chorus-proposal-reviewer` is scoped `tools: ["read", "shell", "@chorus"]`: its shell is READ-ONLY inspection only (list, read, grep, git history), so it can confirm a path exists before flagging it as missing. `chorus-task-reviewer` and `chorus-code-reviewer` are scoped `tools: ["read", "@chorus"]`. You have `subagent` in your tools, so you can spawn them. When a `postToolUse` nudge tells you to review, **spawn the named reviewer with the `subagent` tool, wait for that call to return, then read THIS round's `VERDICT:` comment on the entity under review with `chorus_get_comments` and act on what it says** — do not skip the reviewer, and do not decide from whatever the `subagent` call itself returned. Each reviewer posts a single comment ending in `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`:
+Call `chorus_request_review` without `reviewerUuid` first. On `requested`, end the turn. Use a local reviewer only on `self_review` or when an older server lacks automatic routing.
+
+No reviewer subagent is granted `write`. `chorus-task-reviewer` and `chorus-code-reviewer` therefore cannot mutate the repo at all; the proposal-reviewer's shell could, so there its prompt — not the tool list — is what forbids mutation. `chorus-proposal-reviewer` is scoped `tools: ["read", "shell", "@chorus"]`: its shell is READ-ONLY inspection only (list, read, grep, git history), so it can confirm a path exists before flagging it as missing. `chorus-task-reviewer` and `chorus-code-reviewer` are scoped `tools: ["read", "@chorus"]`. You have `subagent` in your tools, so you can spawn them. On local fallback, **spawn the named reviewer with the `subagent` tool, wait for that call to return, then read THIS round's `VERDICT:` comment on the entity under review with `chorus_get_comments` and act on what it says** — do not skip the reviewer, and do not decide from whatever the `subagent` call itself returned. Each reviewer posts a single comment ending in `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`:
 
 - **PASS** / **PASS WITH NOTES** -> proceed (notes are non-blocking).
-- **FAIL** -> do not approve/verify/ship. Fix the listed BLOCKERs, then re-run the reviewer.
+- **FAIL** -> do not approve/verify/ship. Fix the listed BLOCKERs, then request the next review round.
 
 Reviewer verdicts are **advisory** — they inform, but do not by themselves change, an entity's stored status. You (or the human in `/chorus-review`) act on them.
 

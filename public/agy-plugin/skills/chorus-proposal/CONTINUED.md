@@ -1,6 +1,8 @@
 <!-- agy-continued-from: SKILL.md (chorus-proposal); the first part of this skill is SKILL.md -->
 ### Step 5: Validate and Submit
 
+After submission, the current active orchestrator asks for a managed proposal review; otherwise the submitter asks. Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review.
+
 Before submitting, validate to preview issues:
 
 ```
@@ -50,7 +52,7 @@ chorus_add_comment({
 
 ### Step 6: Handle Feedback
 
-After submission, the plugin's `PostToolUse` hook queues a nudge (injected before your next model call) telling you to spawn the `chorus-proposal-reviewer` subagent, which posts a VERDICT comment. If the VERDICT is **FAIL**, or an Admin rejects the proposal, you need to revise and resubmit.
+Read the current review round’s VERDICT before advancing. If the VERDICT is **FAIL**, or an Admin rejects the proposal, you need to revise and resubmit.
 
 **IMPORTANT:** A proposal in `pending` status cannot be edited. You **must** reject it first to return it to `draft` status before editing any drafts.
 

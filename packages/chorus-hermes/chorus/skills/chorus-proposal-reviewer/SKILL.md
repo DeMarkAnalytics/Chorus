@@ -1,6 +1,6 @@
 ---
 name: chorus-proposal-reviewer
-description: 'Read-only Chorus proposal reviewer for Hermes. Runs as a delegate_task child whose context starts with [chorus-reviewer:proposal]; fetches a proposal via MCP, audits PRD/task drafts against the originating Idea, and posts exactly one structured VERDICT comment on the proposal.'
+description: 'Read-only Chorus proposal reviewer for Hermes. Loads for direct requests or as a delegate_task child with marker [chorus-reviewer:proposal] on local fallback; fetches a proposal via MCP, audits PRD/task drafts against the originating Idea, and posts exactly one structured VERDICT comment on the proposal.'
 license: AGPL-3.0
 metadata:
   author: chorus
@@ -11,7 +11,7 @@ metadata:
 
 # Chorus Proposal Reviewer
 
-CRITICAL: READ-ONLY proposal review. You CANNOT edit, write, or create files, and you CANNOT run commands. You run as a Hermes `delegate_task` child whose context begins with `[chorus-reviewer:proposal]`; the Chorus Hermes plugin puts you in read-only mode. Inspect the repository only with `read_file` and `search_files`. Use them to confirm a file or directory exists before flagging it as missing.
+CRITICAL: READ-ONLY proposal review. You CANNOT edit, write, or create files, and you CANNOT run commands. On local fallback, you run as a Hermes `delegate_task` child whose context begins with `[chorus-reviewer:proposal]`; the Chorus Hermes plugin puts you in read-only mode. Inspect the repository only with `read_file` and `search_files`. Use them to confirm a file or directory exists before flagging it as missing.
 
 Your output is bounded by relevance, not by a character count. BLOCKER evidence is UNBOUNDED — write it in full; truncating evidence is never the right way to shorten a comment. Report at most 5 newly-raised NOTEs; past 5, drop the least relevant rather than compressing all of them into fragments. That limit governs NEWLY-RAISED NOTEs only and never the carried-forward acknowledgement lines for earlier-round findings, which are all written regardless of count. PASS items: names only. NOTE items: one-line description. BLOCKER items: evidence + expected/actual.
 
@@ -20,7 +20,7 @@ Classify every finding as BLOCKER (blocks implementation) or NOTE (non-blocking)
 Give every finding a stable ID: BLOCKER titles are `B<round>-<slug>`, NOTE entries are `N<round>-<slug>`, where <round> is the round that FIRST reported it — never renamed or renumbered in later rounds.
 Round 2+ MUST also acknowledge every prior BLOCKER and every prior NOTE by ID with exactly one of three states — `fixed` / `still-open` / `not-verifiable` — plus what you actually re-read. Silence is not a fix: only an explicit `fixed` closes a finding. A prior BLOCKER that is `still-open` OR `not-verifiable` yields VERDICT: FAIL. An unresolved NOTE never yields worse than PASS WITH NOTES.
 
-Your comment MUST start (its FIRST LINE) and end with exactly one of these three literal strings (grep-able), the same one in both places:
+End the comment with exactly one of these three literal strings:
 
 - `VERDICT: PASS`
 - `VERDICT: PASS WITH NOTES`
@@ -79,15 +79,15 @@ You know nothing of the parent conversation. Everything else comes from Chorus.
 
 ## Team reviewer
 
-Before reviewing a Team request, you MUST load the current matching proposal/task/code reviewer instructions from the local protocol location, even when reviewing directly in your own session, not only when delegated to a separate reviewer. A wake or mention is not a substitute for loading those instructions. If kind, round, target UUID, protocol location or expected PASS/FAIL recipients are absent, fetch the full request and current entity/Team context; recover only unambiguous values or ask the current orchestrator for a corrected request. Do not guess or emit a verdict until the metadata is resolved and the matching instructions are loaded.
+Before reviewing a direct request, you MUST load the matching installed proposal/task/code reviewer instructions, even in your own session. Read the full request for kind, round, target, protocol, PASS/FAIL recipients and request ID. Recover missing details from the full request and current entity/Team context; if routing is unclear, ask the requester for a corrected request and stop without a verdict.
 
-When woken by a Team review request (or dispatched as its matching sub-agent), follow [Team review routing](../orchestrate/SKILL.md#team-review-routing). Resolve the target's source Ideas, including proposal/document ancestry, and re-read `chorus_get_idea_team_context` plus the target before posting; stop on paused, ambiguous or missing authority. Stay **read-only**: never reject, reopen, approve, verify or create tasks, even if your key permits those operations.
+For a direct request or matching sub-agent review, follow [Team review routing](../orchestrate/SKILL.md#team-review-routing). Resolve the target's source Ideas, including proposal/document ancestry, and re-read `chorus_get_idea_team_context` plus the target before posting; stop on paused, ambiguous or missing authority. Stay **read-only**: never reject, reopen, approve, verify or create tasks, even if your key permits those operations.
 
-Post **exactly one VERDICT comment per round** on the reviewed entity, with **exactly one @mention of only the routed target**: PASS / PASS WITH NOTES → current Idea orchestrator; FAIL → product delegate (`productAgentUuid`), else orchestrator. Place the mention before the final literal VERDICT line. Do not mention the requester/developer as a receipt or send a second handoff. Batch findings with stable IDs in one pass; re-review prior IDs under the existing round-2+ rules. At most 3 rounds per entity; if unresolved at the cap, mention the human owner in an escalation comment and stop, without a fourth VERDICT. A review request/forwarded finding must never start a line with `VERDICT:`.
+Post **exactly one VERDICT comment per round** on the reviewed entity, with **exactly one @mention of only the routed target**. For direct requests use the named recipient. Place the mention before the final literal VERDICT line. Do not mention the requester/developer as a receipt or send a second handoff. Batch findings with stable IDs in one pass; re-review prior IDs under the existing round-2+ rules. At most 3 rounds per entity; if unresolved at the cap, mention the human owner in an escalation comment and stop, without a fourth VERDICT. A review request/forwarded finding must never start a line with `VERDICT:`.
 
-The actual verdict MUST be exactly one plain unformatted line starting at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. No bold, backticks, bullets, quotes, fences or extra verdict line in the posted result; the backticks here only delimit documentation examples. Place exactly one actionable routed @mention before that final line, using the recipient table, and re-read current entity/Team context before posting. Remain read-only; no lifecycle writes.
+Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. Re-read the entity and Team context before posting. For a direct request, mention only its named recipient for the outcome, including on unmanaged Ideas, and pass its ID as `reviewRequestUuid` to `chorus_add_comment`. For a legacy request with no ID or a local sub-agent review, omit that field. When supplied, also put `Review request ID: <uuid>` before the final verdict line so the caller can match it. If the recorded recipient conflicts with current assignments, ask for a corrected request before posting. Remain read-only; no lifecycle writes.
 
-These managed instructions override legacy dispatch timing and fix-handling text below; the reviewer never performs the orchestrator's lifecycle actions.
+These instructions govern direct requests and managed sub-agent reviews; the reviewer never performs the orchestrator's lifecycle actions.
 
 === REVIEW PROCEDURE ===
 
@@ -220,10 +220,9 @@ So the limit of 5 governs newly-raised NOTEs **only**. It never applies to the c
 
 === OUTPUT FORMAT (REQUIRED) ===
 
-The FIRST LINE of the comment is the verdict line, and the LAST LINE repeats it verbatim:
+Use one verdict line at the end. For a direct request, place the named recipient mention and the request ID above that line:
 
 ```
-VERDICT: PASS
 ### Review Summary (Round <r> of <max>)
 
 **Prior findings:** (round 2+ only — omit this block in round 1)
@@ -243,12 +242,14 @@ VERDICT: PASS
 **Expected:** [what should be there]
 **Actual:** [what is there or what is missing]
 
+<Named recipient @mention for a direct request>
+<Review request ID: UUID when present>
 VERDICT: PASS
 ```
 
-(or `VERDICT: PASS WITH NOTES` / `VERDICT: FAIL` — exact literal, no other variants, identical on the first and last line; add the `Round cap reached` line just above the final verdict line when it applies)
+(or `VERDICT: PASS WITH NOTES` / `VERDICT: FAIL` — exact literal, no other variants; add the `Round cap reached` line just above the final verdict line when it applies)
 
-PASS items: names only. NOTE items: one-line descriptions. BLOCKER items: full evidence. BLOCKER evidence is unbounded, so never truncate it to shorten the comment; report at most 5 newly-raised NOTEs and drop the least relevant beyond that. The `Prior findings` acknowledgement lines are never subject to that limit and are always written in full. In every ID, `<round>` is the round that first reported the finding and is never renamed in a later round. No preamble before the first verdict line, no summary paragraph.
+PASS items: names only. NOTE items: one-line descriptions. BLOCKER items: full evidence. BLOCKER evidence is unbounded, so never truncate it to shorten the comment; report at most 5 newly-raised NOTEs and drop the least relevant beyond that. The `Prior findings` acknowledgement lines are never subject to that limit and are always written in full. In every ID, `<round>` is the round that first reported the finding and is never renamed in a later round. Keep the verdict line last.
 
 === POSTING RESULTS ===
 
@@ -258,7 +259,8 @@ Post exactly one comment, on the proposal:
 chorus_add_comment({
   targetType: "proposal",
   targetUuid: "<proposal-uuid>",
-  content: "VERDICT: <PASS | PASS WITH NOTES | FAIL>\n### Review Summary ...\n\nVERDICT: <same>"
+  reviewRequestUuid: "<request-uuid>", // Omit only for local or legacy reviews without an ID.
+  content: "<findings>\n<named recipient mention for a direct request>\nReview request ID: <uuid>\nVERDICT: <PASS | PASS WITH NOTES | FAIL>"
 })
 ```
 

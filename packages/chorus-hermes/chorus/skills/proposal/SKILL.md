@@ -1,6 +1,6 @@
 ---
 name: proposal
-description: Chorus Proposal workflow on Hermes — create proposals with document and task drafts, manage dependency DAG, validate, submit, and run the read-only proposal reviewer via delegate_task.
+description: Chorus Proposal workflow on Hermes — create proposals with document and task drafts, manage dependency DAG, validate, submit, and request independent proposal review through Chorus.
 license: AGPL-3.0
 metadata:
   author: chorus
@@ -294,6 +294,8 @@ For a private CA, set `NODE_EXTRA_CA_CERTS` to the CA file before starting a Nod
 
 ### Step 5: Validate and Submit
 
+After submission, the current active orchestrator asks for a managed proposal review; otherwise the submitter asks. Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review.
+
 Before submitting, validate to preview issues:
 
 ```
@@ -341,9 +343,9 @@ chorus_add_comment({
 })
 ```
 
-### Step 5.5: Run the Proposal Reviewer
+### Step 5.5: Local Proposal Reviewer Fallback
 
-The Chorus Hermes plugin's `transform_tool_result` hook appends a reminder to the `chorus_pm_submit_proposal` result: run the independent, read-only `chorus-proposal-reviewer` before admin approval. Run it as a `delegate_task` child:
+The Chorus Hermes plugin's `transform_tool_result` hook reminds the authorized dispatcher to request review through Chorus after `chorus_pm_submit_proposal`. On local fallback, run the read-only `chorus-proposal-reviewer` as a `delegate_task` child:
 
 ```
 delegate_task(
@@ -364,7 +366,7 @@ After it returns, read the comments with `chorus_get_comments({ targetType: "pro
 
 ### Step 6: Handle Feedback
 
-After submission, the `chorus-proposal-reviewer` (Step 5.5) posts a VERDICT comment. If the VERDICT is **FAIL**, or an Admin rejects the proposal, you need to revise and resubmit.
+Read the current review round’s VERDICT before advancing. If the VERDICT is **FAIL**, or an Admin rejects the proposal, you need to revise and resubmit.
 
 **IMPORTANT:** A proposal in `pending` status cannot be edited. You **must** reject it first to return it to `draft` status before editing any drafts.
 
@@ -394,7 +396,7 @@ After submission, the `chorus-proposal-reviewer` (Step 5.5) posts a VERDICT comm
    ```
    chorus_pm_submit_proposal({ proposalUuid: "<proposal-uuid>" })
    ```
-   Then run the reviewer again (Step 5.5) for the next round.
+   Then request the next review round.
 
 ### Step 7: Post-Approval
 

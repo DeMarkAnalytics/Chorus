@@ -768,6 +768,10 @@ export async function setTaskBlockAction(
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
   if (denied) return denied;
   try {
+    if (input && typeof input === "object" && "waitingOn" in input && input.waitingOn === "unchanged") {
+      const data = await setTaskBlock(auth, taskUuid, { ...input, waitingOn: undefined }, { keepWaitingOn: true });
+      return { success: true, data };
+    }
     if (input !== null) return { success: true, data: await setTaskBlock(auth, taskUuid, input) };
     await clearTaskBlock(auth, taskUuid);
     return { success: true, data: null };

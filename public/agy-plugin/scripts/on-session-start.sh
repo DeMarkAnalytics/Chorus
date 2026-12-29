@@ -101,7 +101,7 @@ When you finish and send your summary, you MUST end it with:
 \`\`\`
 [Chorus post-completion] Task '<TASK_TITLE>' (<TASK_UUID>) submitted for verify.
 Next steps for main agent:
-1. REVIEW — spawn the chorus-task-reviewer subagent (invoke_subagent TypeName \"chorus-task-reviewer\"), then read its VERDICT comment
+1. REVIEW — follow Team review routing to request task review through Chorus and act on the current VERDICT
 2. ACT ON VERDICT: PASS/PASS WITH NOTES → mark AC passed + verify task. FAIL → reopen task and fix BLOCKERs.
    For a design task (isDesign) whose proposal is not approved yet, do NOT verify after a PASS: check the design against the task, then wait for the proposal's approval.
 3. If you do not have the task:admin permission, stop and ask the user to review and verify this task
@@ -197,7 +197,7 @@ CONTEXT="${CONTEXT}
 - **Long-horizon work**: follow AI-DLC via the Chorus skills (/chorus, then idea → proposal → task → verify) rather than coding ad hoc, and use chorus_search to locate the specific work the user refers to across ideas/proposals/tasks/docs.
 - **Active Projects**: the checkin above shows activeProjects — which projects you're advancing ideas in, with an active-idea count per project (a location map, not a per-idea to-do list). Use chorus_search to find the specific work the user refers to, and chorus_get_my_assignments for the full per-idea list.
 - **Sessions**: auto-managed by the plugin. Do NOT call chorus_create_session/chorus_close_session for subagents; a worker spawned with invoke_subagent gets its own Chorus session injected at its SessionStart. See /chorus-develop.
-- **Reviewers**: after chorus_pm_submit_proposal / chorus_submit_for_verify / chorus_admin_verify_task, a reminder arrives before your next model call telling you to spawn the matching read-only reviewer subagent (invoke_subagent TypeName chorus-proposal-reviewer / chorus-task-reviewer / chorus-code-reviewer). See /chorus-review.
+- **Reviews**: lifecycle reminders direct the authorized caller to request review through Chorus. Use the host reviewer sub-agent on local fallback.
 - **Notifications**: chorus_get_notifications() fetches and auto-marks read. See /chorus-develop.
 - **Project Groups**: chorus_get_project_groups() before creating projects."
 

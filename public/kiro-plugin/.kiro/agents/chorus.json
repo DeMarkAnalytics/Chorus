@@ -1,6 +1,6 @@
 {
   "name": "chorus",
-  "description": "Chorus AI-DLC main agent. Drives the full Idea -> Proposal -> Execute -> Verify -> Done workflow against the Chorus MCP server, pre-loads every chorus-* stage skill and the Chorus steering context, spawns the read-only reviewer subagents, and automates session lifecycle (checkin on spawn, heartbeat/checkout on stop, reviewer nudges after workflow MCP calls).",
+  "description": "Chorus AI-DLC main agent. Drives the full Idea -> Proposal -> Execute -> Verify -> Done workflow against the Chorus MCP server, pre-loads every chorus-* stage skill and the Chorus steering context, requests review through Chorus and starts local reviewers on fallback, and automates session lifecycle (checkin on spawn, heartbeat/checkout on stop, reviewer nudges after workflow MCP calls).",
   "prompt": "file://./chorus.md",
   "includeMcpJson": true,
   "tools": [

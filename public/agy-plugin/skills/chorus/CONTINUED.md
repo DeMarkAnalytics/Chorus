@@ -172,9 +172,9 @@ The table below shows default tool availability for each preset (no custom permi
 
 ### 5. Review Subagent Configuration
 
-The plugin ships three reviewer subagents (`chorus-code-reviewer`, `chorus-proposal-reviewer`, `chorus-task-reviewer`). None is granted `write_file` or `edit_file`: each is scoped `tools: [read_file, run_command, call_mcp_tool]` (`send_message` is always present), so its shell could mutate the repo and its prompt — not the tool list — is what forbids mutation. The shell is READ-ONLY inspection (list, read, grep, git history) plus, for the task and code reviewers, the project's own test/build/lint commands, which lets a reviewer confirm a path exists before flagging it as missing. Spawn one with `invoke_subagent` using its name as `TypeName` (e.g. `TypeName: "chorus-task-reviewer"`); agy also selects them by their `description`. After proposal submission, task verification, or the last task of an idea-rooted proposal being verified, the plugin's `PostToolUse` hook queues a reminder (injected before your next model call) instructing you to spawn the corresponding reviewer. You spawn it yourself — it is NOT auto-launched.
+The plugin ships three reviewer subagents (`chorus-code-reviewer`, `chorus-proposal-reviewer`, `chorus-task-reviewer`). None is granted `write_file` or `edit_file`: each is scoped `tools: [read_file, run_command, call_mcp_tool]` (`send_message` is always present), so its shell could mutate the repo and its prompt — not the tool list — is what forbids mutation. The shell is READ-ONLY inspection (list, read, grep, git history) plus, for the task and code reviewers, the project's own test/build/lint commands, which lets a reviewer confirm a path exists before flagging it as missing. On local fallback, start one with `invoke_subagent` using its name as `TypeName` (e.g. `TypeName: "chorus-task-reviewer"`); agy also selects them by their `description`. The post-tool reminder directs the authorized caller to ask Chorus first.
 
-| Reviewer | Spawn after | Reviews |
+| Reviewer | Request after | Reviews |
 |----------|-------------|---------|
 | `chorus-proposal-reviewer` | `chorus_pm_submit_proposal` | Proposal draft quality (posts VERDICT on the proposal) |
 | `chorus-task-reviewer` | `chorus_submit_for_verify` | One task's implementation vs its AC (posts VERDICT on the task) |

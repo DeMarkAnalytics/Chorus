@@ -207,6 +207,22 @@ describe("Agent detail", () => {
     expect(window.location.search).toBe("?from=agents&tab=queue");
   });
 
+  it("keeps standalone waits available to the server list and out of the QueueList props", async () => {
+    const fullQueue = { ...queue, waiting: [{ uuid: "server-only" }], totals: { ...queue.totals, waiting: 1 } };
+    mocks.queue.mockResolvedValue(fullQueue);
+
+    const page = await AgentPage({ params: Promise.resolve({ uuid: "agent" }) });
+
+    expect(mocks.blockers).toHaveBeenCalledWith(auth, fullQueue);
+    expect(page.props.queue.props.queue).toEqual({
+      agent: { name: queue.agent.name },
+      now: queue.now,
+      inProgress: queue.inProgress,
+      nextUp: queue.nextUp,
+      totals: { now: 0, inProgress: 0, nextUp: 1 },
+    });
+  });
+
   it.each(["rejects", "finds no agent"])("shows the error text when the queue read %s, and keeps the rest", async (failure) => {
     const user = userEvent.setup();
     const error = new Error("queue lookup failed");

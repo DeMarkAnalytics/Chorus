@@ -45,18 +45,18 @@ The code-reviewer SHALL determine the aggregate change scope itself through read
 
 ### Requirement: Auto-trigger on last task verification
 
-The Claude Code plugin's `chorus_admin_verify_task` PostToolUse hook SHALL, when the verified task is the last terminal task of an idea-rooted proposal and the code-reviewer is enabled, inject an `additionalContext` reminder instructing the agent to spawn the code-reviewer for that idea.
+The Claude Code plugin's `chorus_admin_verify_task` PostToolUse hook SHALL, when an Idea-linked task is verified, all proposal tasks and Quick Tasks linked to the Idea are terminal, and the code reviewer is enabled, inject an `additionalContext` reminder instructing the authorized agent to request aggregate review through Chorus. The active orchestrator requests review for a managed Idea. For unmanaged work, the agent who verifies the last task requests review.
 
-This trigger branch SHALL be read-only (it injects a reminder only; it MUST NOT post comments or mutate any resource), SHALL be gated by the `enableCodeReviewer` plugin configuration option (default enabled), and SHALL only fire for proposals whose `inputType` is `idea`. When the toggle is off, or the proposal is not idea-rooted, or not every task of the proposal is terminal, the branch SHALL skip silently.
+This trigger branch SHALL be read-only (it injects a reminder only; it MUST NOT post comments or mutate any resource), SHALL be gated by the `enableCodeReviewer` plugin configuration option (default enabled), and SHALL support both tasks from idea-rooted proposals and Quick Tasks linked directly to an Idea. When the toggle is off, the task has no Idea, or another linked task remains open, the branch SHALL skip silently. A design task whose proposal is not approved does not trigger aggregate review.
 
-The injected reminder SHALL contain a stable literal substring identifying the spawn action, so it is machine-detectable by tests.
+The authorized agent SHALL call `chorus_request_review` with `targetType: "idea"`, the Idea UUID and the current round, omitting `reviewerUuid`. On `requested`, the agent SHALL end its turn without polling. On `self_review`, when the tool is unavailable, or when an older server requires `reviewerUuid`, the agent SHALL spawn the matching read-only code reviewer locally. A round-limit rejection SHALL escalate to a human.
 
 When the code-review reminder and the idea-completion-report reminder both fire on the same verification event, the combined reminder output SHALL place the code-review reminder before the completion-report reminder, and the workflow guidance SHALL direct the agent to run the code-review gateway before writing the idea-completion report.
 
 #### Scenario: Last task verified fires the code-review reminder
 
 - **WHEN** the last task of an idea-rooted proposal is admin-verified and `enableCodeReviewer` is enabled
-- **THEN** the hook injects an `additionalContext` reminder instructing the agent to spawn the code-reviewer for that idea
+- **THEN** the hook injects an `additionalContext` reminder instructing the authorized agent to request review for that Idea through Chorus
 
 #### Scenario: Toggle off skips silently
 
@@ -88,7 +88,7 @@ The orchestrator SHALL choose practical task granularity: related small BLOCKERs
 
 Every fix task SHALL complete the normal Quick Dev acceptance-criteria verification and independent task-review workflow. The orchestrator SHALL re-run the independent code reviewer as a subsequent aggregate review round only after every fix task is successfully completed and admin-verified. If any fix task fails or is cancelled, the workflow SHALL stop the automatic re-review loop and escalate the unresolved remediation.
 
-Re-review rounds SHALL be bounded by the `maxCodeReviewRounds` configuration option (default 3; 0 means unlimited), after which the workflow escalates to a human.
+The code review workflow SHALL stop and escalate to a human after at most three rounds, including local fallback. The `maxCodeReviewRounds` setting MAY lower the limit to one or two. A setting of zero or greater than three SHALL use the three-round ceiling.
 
 #### Scenario: FAIL starts orchestrator-owned Quick Dev remediation
 
@@ -117,7 +117,7 @@ Re-review rounds SHALL be bounded by the `maxCodeReviewRounds` configuration opt
 
 #### Scenario: Round cap escalates to human
 
-- **WHEN** the code reviewer keeps returning FAIL and the number of rounds reaches `maxCodeReviewRounds` (when non-zero)
+- **WHEN** the code reviewer keeps returning FAIL and the number of rounds reaches the effective limit
 - **THEN** the workflow stops the automatic loop and escalates the persisting BLOCKERs to a human
 
 ### Requirement: Round-aware re-review
@@ -135,7 +135,7 @@ The code-reviewer SHALL be defined on all four plugin surfaces — the Claude Co
 
 The Claude Code plugin configuration SHALL expose an `enableCodeReviewer` boolean option (default true) and a `maxCodeReviewRounds` number option (default 3), parallel to the existing proposal- and task-reviewer options.
 
-The lifecycle workflow skills (yolo, develop, review) and the canonical Independent Review guidance SHALL document spawning the code-reviewer as the final pre-ship gateway, including the FAIL → add fix tasks → re-run loop, in YOLO as a full-auto closed loop and elsewhere as advisory guidance for the orchestrator.
+The lifecycle workflow skills (yolo, develop, review) and the canonical Independent Review guidance SHALL document requesting the final pre-ship review through Chorus and starting the local code reviewer only on fallback, including the FAIL → add fix tasks → re-run loop, in YOLO as a full-auto closed loop and elsewhere as advisory guidance for the orchestrator.
 
 #### Scenario: Gateway present on every surface
 

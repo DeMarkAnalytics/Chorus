@@ -12,37 +12,37 @@
     "enableProposalReviewer": {
       "type": "boolean",
       "title": "Enable Proposal Reviewer",
-      "description": "Prompt the agent to spawn chorus:proposal-reviewer after submitting a proposal. Adds independent quality review but increases token usage.",
+      "description": "Prompt the agent to request proposal review through Chorus after submission, with a local reviewer on fallback. Adds independent quality review but increases token usage.",
       "default": true
     },
     "enableTaskReviewer": {
       "type": "boolean",
       "title": "Enable Task Reviewer",
-      "description": "Prompt the agent to spawn chorus:task-reviewer after submitting a task for verification. Adds independent code review but increases token usage.",
+      "description": "Prompt the agent to request task review through Chorus after submission for verification, with a local reviewer on fallback. Adds independent code review but increases token usage.",
       "default": true
     },
     "maxProposalReviewRounds": {
       "type": "number",
       "title": "Max Proposal Review Rounds",
-      "description": "Maximum review rounds before escalating to human. Set to 0 for unlimited.",
+      "description": "Maximum review rounds before escalating to a person. A setting of 1 or 2 lowers the cap. All other values use the three-round ceiling.",
       "default": 3
     },
     "maxTaskReviewRounds": {
       "type": "number",
       "title": "Max Task Review Rounds",
-      "description": "Maximum review rounds before escalating to human. Set to 0 for unlimited.",
+      "description": "Maximum review rounds before escalating to a person. A setting of 1 or 2 lowers the cap. All other values use the three-round ceiling.",
       "default": 3
     },
     "enableCodeReviewer": {
       "type": "boolean",
       "title": "Enable Code Reviewer",
-      "description": "Prompt the agent to spawn chorus:code-reviewer after the last task of an idea-rooted proposal is verified — the final ship-time review of the idea's aggregate code change across all its tasks. Adds independent feature-level review but increases token usage.",
+      "description": "Prompt the agent to request whole-Idea code review through Chorus after the last task is verified, with a local reviewer on fallback. Adds independent feature-level review but increases token usage.",
       "default": true
     },
     "maxCodeReviewRounds": {
       "type": "number",
       "title": "Max Code Review Rounds",
-      "description": "Maximum code-review rounds before escalating to human. Set to 0 for unlimited.",
+      "description": "Maximum code-review rounds before escalating to a person. A setting of 1 or 2 lowers the cap. All other values use the three-round ceiling.",
       "default": 3
     },
     "enableOpenSpec": {

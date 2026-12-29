@@ -22,7 +22,7 @@ function target(uuid: string, state: BlockingTask["state"] = "ready"): BlockingT
 }
 
 function facts(overrides: Partial<Facts> = {}): Facts {
-  return { status: "assigned", isPrerequisite: true, owner: worker, requesters: [], workingAgents: [], ownerIdeaRun: false,
+  return { status: "assigned", isPrerequisite: true, owner: worker, ownerAgentUuid: worker.uuid, requesters: [], workingAgents: [], ownerIdeaRun: false,
     gates: [], reviewedSince: before, awaitsDesignApproval: false, ...overrides };
 }
 
@@ -127,18 +127,20 @@ describe("collectBlockers", () => {
     const waiting = [
       gate("proposal_approval", "approve", [you]), gate("approval_request", "ask", [other, worker]),
       gate("questions", "question", [worker, other]), gate("mention", "solo", [other]),
+      gate("questions", "orphan", []),
     ];
     const rows = collectBlockers(queue(held, waiting), {
       targets: new Map([["direct", facts()]]), visible: new Set(["visible"]),
       dependencySince: new Map([["one:direct", since], ["two:direct", before], ["three:direct", since]]),
     });
     const groups = groupBlockers(rows, { type: "user", actorUuid: you.uuid });
-    expect(groups.map(({ who }) => who)).toEqual(["you", "people", "people", "agent", "outside"]);
+    expect(groups.map(({ who }) => who)).toEqual(["you", "people", "people", "agent", "nobody", "outside"]);
     expect(groups[0].blockers.map(({ key }) => key)).toEqual(["mention:ping", "proposal_approval:approve"]);
     expect(groups[0].blockers[1]).toMatchObject({ highestPriority: null, holdsUp: [] });
     expect(groups[1].blockers.map(({ key }) => key)).toEqual(["approval_request:ask", "questions:question"]);
     expect(groups[3].blockers[0]).toMatchObject({ since: before, highestPriority: "high", holdsUp: { length: 3 } });
-    expect(groups[4].blockers[0].highestPriority).toBe("unknown");
+    expect(groups[4].blockers.map(({ key }) => key)).toEqual(["questions:orphan"]);
+    expect(groups[5].blockers[0].highestPriority).toBe("unknown");
   });
 });
 

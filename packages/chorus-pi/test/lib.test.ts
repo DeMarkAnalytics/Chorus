@@ -664,7 +664,7 @@ test("buildSessionBanner: not-configured wins over connection-failed (configured
 
 // ─── parseMaxCodeReviewRounds ─────────────────────────────────────────────
 // Mirrors the Claude plugin's `maxCodeReviewRounds` userConfig (default 3,
-// 0 = unlimited). Env: CHORUS_MAX_CODE_REVIEW_ROUNDS.
+// 0 = no lower cap). Env: CHORUS_MAX_CODE_REVIEW_ROUNDS.
 test("parseMaxCodeReviewRounds: undefined / empty → default (3)", () => {
   expect(parseMaxCodeReviewRounds(undefined)).toBe(DEFAULT_MAX_CODE_REVIEW_ROUNDS);
   expect(parseMaxCodeReviewRounds("")).toBe(3);
@@ -672,14 +672,14 @@ test("parseMaxCodeReviewRounds: undefined / empty → default (3)", () => {
 });
 
 test("parseMaxCodeReviewRounds: valid integers pass through", () => {
-  expect(parseMaxCodeReviewRounds("0")).toBe(0);   // unlimited
+  expect(parseMaxCodeReviewRounds("0")).toBe(0);   // no lower cap
   expect(parseMaxCodeReviewRounds("1")).toBe(1);
   expect(parseMaxCodeReviewRounds("3")).toBe(3);   // default
   expect(parseMaxCodeReviewRounds("5")).toBe(5);
   expect(parseMaxCodeReviewRounds("12")).toBe(12);
 });
 
-test("parseMaxCodeReviewRounds: 0 means unlimited", () => {
+test("parseMaxCodeReviewRounds: preserves zero for caller-side capping", () => {
   expect(parseMaxCodeReviewRounds("0")).toBe(0);
 });
 
