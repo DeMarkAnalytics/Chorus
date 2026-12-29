@@ -139,8 +139,9 @@ export function collectBlockers(queue: AgentQueue, { targets, visible, dependenc
   function add(uuid: string, draft: Draft, actors: Actor[], holding?: HeldTask) {
     if (!visible.has(draft.item.projectUuid)) return;
     const target = draft.item.type === "task" ? targets.get(draft.item.uuid) : undefined;
-    // A submitted prerequisite needs its review before any of its other waits can be cleared.
-    if (target?.isPrerequisite && target.status === "to_verify" && draft.kind !== "verification") return;
+    // Review takes precedence once a submitted prerequisite can actually be verified.
+    if (target?.isPrerequisite && target.status === "to_verify" && !target.awaitsDesignApproval &&
+      draft.kind !== "verification") return;
     const key = `${draft.kind}:${uuid}`;
     let current = rows.get(key);
     if (!current) {

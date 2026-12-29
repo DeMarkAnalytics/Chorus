@@ -794,6 +794,14 @@ describe("Blockers to clear against an isolated database", () => {
     });
     expect(await getBlockersToClear(owner, before)).toEqual([]);
 
+    await db.task.update({ where: { uuid: design }, data: {
+      blockedAt: ago(5), blockedReason: "Waiting for the design owner",
+      blockedByType: "user", blockedByUuid: owner.actorUuid,
+    } });
+    await checkIn(design);
+    const flagged = (await getBlockersToClear(owner, await read())).flatMap((group) => group.blockers);
+    expect(flagged).toMatchObject([{ kind: "manual_block", item: { uuid: design } }]);
+
     await db.proposal.update({ where: { uuid: proposalUuid }, data: { status: "approved" } });
     const rows = (await getBlockersToClear(owner, await read())).flatMap((group) => group.blockers);
     expect(rows).toMatchObject([{
