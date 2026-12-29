@@ -34,7 +34,7 @@ Edit the private Compose env file created by the installer. Omit optional variab
 | `OPENPENCIL_RENDER_CONCURRENCY` | Set to `1` if the container cannot hold two 1.5 GiB renderer processes alongside Chorus. |
 | `NODE_EXTRA_CA_CERTS` | Set only when using a private CA. Apply [the certificate override](#5-trust-a-private-certificate) before testing a private server. |
 
-Run your saved local deployment wrapper to recreate the app with the new settings. For a deployment with custom overrides, use the complete Compose command from [section 5](#5-trust-a-private-certificate).
+Run your saved local deployment wrapper to recreate the app with the new settings. If you already redeploy with a custom Compose command, keep the same project, env file, and complete list of Compose files. Apply the [certificate override](#5-trust-a-private-certificate) when OpenPencil uses a private CA.
 
 ## 2. Enable OpenPencil in Settings
 
@@ -143,7 +143,7 @@ services:
           create_host_path: false
 ```
 
-Set `REPO` to the Chorus checkout, `PROJECT` to the installer's project name, and `PRIVATE_DIR` to the directory that holds its `env` file. The example clears the same exported settings as the saved wrapper so Compose uses the private env file. Include the certificate override on every redeploy. The saved wrapper discovers its own standard overrides and skips this custom file. This Bash example keeps any standard overrides present in an installer-managed local deployment.
+Set `REPO` to the Chorus checkout, `PROJECT` to the installer's project name, and `PRIVATE_DIR` to the directory that holds its `env` file. The example clears the same exported settings as the saved wrapper so Compose uses the private env file. Include the certificate override on every redeploy. The saved wrapper discovers its own standard overrides and skips this custom file. This Bash example is for an installer-managed local deployment with standard overrides.
 
 ```bash
 (
@@ -165,7 +165,7 @@ Set `REPO` to the Chorus checkout, `PROJECT` to the installer's project name, an
 )
 ```
 
-When upgrading a build-based install, prepare the new app image before running this command. For another deployment mode, keep your usual project, env file and Compose files and append the CA override.
+When upgrading a build-based install, prepare the new app image before running this command. If you already use a custom Compose command, keep your usual project, env file, and all Compose files. Append the CA override to that existing file list and then recreate the app.
 
 **Agent machine.** Set `CA` to the local absolute path to the public CA certificate. Start Claude Code with `NODE_EXTRA_CA_CERTS="$CA"` and Codex with `CODEX_CA_CERTIFICATE="$CA"`. For the headless Chrome tab, add `--ca-file "$CA"` to `chorus design-tab start`. On Linux, install `certutil` from `libnss3-tools`. Set `URL` to the document’s `editorUrl`, `OPENPENCIL_EMAIL` to the agent’s OpenPencil account email, and `OPENPENCIL_PASSWORD_FILE` to the path of its password file (mode 0600). Then start the tab.
 
