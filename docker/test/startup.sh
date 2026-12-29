@@ -183,7 +183,11 @@ postgres() {
   local name="$prefix-postgres"
   docker run -d --label "$label" --name "$name" --network "$network" \
     -e POSTGRES_PASSWORD=test-password postgres:17-alpine >/dev/null || fail "start PostgreSQL"
-  start external --network "$network" -e "DATABASE_URL=postgresql://postgres:test-password@$name:5432/postgres"
+  volume external
+  with_volume external 'mkdir -m 700 /app/data/pglite' || fail "prepare root-only inactive PGlite directory"
+  start external --network "$network" --cap-drop CHOWN \
+    --mount "type=volume,source=$prefix-external,target=/app/data" \
+    -e "DATABASE_URL=postgresql://postgres:test-password@$name:5432/postgres?sslmode=disable"
   ready external
   processes external 1000 external
   start external-readonly --network "$network" -e "DATABASE_URL=postgresql://postgres:test-password@$name:5432/postgres" \

@@ -7,11 +7,11 @@ data_usable() {
     data=$1
     [ -r "$data" ] && [ -w "$data" ] && [ -x "$data" ] || exit 1
     [ "$2" = no ] || [ ! -e "$data/.secret" ] || [ -r "$data/.secret" ] || exit 1
-    [ ! -e "$data/pglite" ] || {
+    if [ "$3" = yes ] && [ -e "$data/pglite" ]; then
       [ -r "$data/pglite" ] && [ -w "$data/pglite" ] && [ -x "$data/pglite" ] &&
       { [ ! -e "$data/pglite/PG_VERSION" ] || [ -r "$data/pglite/PG_VERSION" ]; }
-    }
-  ' sh "$CHORUS_DATA_DIR" "$check_persisted_secret" 2>/dev/null
+    fi
+  ' sh "$CHORUS_DATA_DIR" "$check_persisted_secret" "$check_embedded_data" 2>/dev/null
 }
 
 can_write_data() {
@@ -24,7 +24,7 @@ root_can_use_data() {
   # even when the kernel denies the write.
   can_write_data "$data" || return 1
   [ "$check_persisted_secret" = no ] || [ ! -e "$data/.secret" ] || cat "$data/.secret" >/dev/null 2>&1 || return 1
-  [ -n "$DATABASE_URL$DB_HOST" ] || [ ! -e "$data/pglite" ] || can_write_data "$data/pglite"
+  [ "$check_embedded_data" = no ] || [ ! -e "$data/pglite" ] || can_write_data "$data/pglite"
 }
 
 warn_root() {
@@ -39,6 +39,11 @@ drop_root() {
   check_persisted_secret=yes
   if has_explicit_nextauth_secret; then
     check_persisted_secret=no
+  fi
+
+  check_embedded_data=yes
+  if [ -n "$DATABASE_URL$DB_HOST" ]; then
+    check_embedded_data=no
   fi
 
   # Confirm the switch before handing over any existing files.

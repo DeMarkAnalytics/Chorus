@@ -19,7 +19,9 @@ function start(settings: Record<string, string> = {}) {
         shift
         case "$1" in
           true) [ -z "$TEST_FAIL_SWITCH" ] ;;
-          sh) [ -z "$TEST_FAIL_DATA" ] && { [ -z "$TEST_UNREADABLE_SECRET" ] || [ "$6" = no ]; } ;;
+          sh) [ -z "$TEST_FAIL_DATA" ] &&
+              { [ -z "$TEST_UNREADABLE_SECRET" ] || [ "$6" = no ]; } &&
+              { [ -z "$TEST_UNREADABLE_PGLITE" ] || [ "$7" = no ]; } ;;
           test) exit 1 ;;
           *) TEST_UID=1000 exec "$@" ;;
         esac`,
@@ -112,6 +114,21 @@ describe.skipIf(!shAvailable)("Docker entrypoint privilege drop", () => {
       NEXTAUTH_SECRET: "chorus-local-secret",
       TEST_UNREADABLE_SECRET: "1",
     });
+    expect(stdout).toContain("started as 0");
+    expect(stderr).toContain("/app/data could not be handed over");
+  });
+
+  it.each(["DATABASE_URL", "DB_HOST"])("ignores inactive PGlite data with %s", (setting) => {
+    const { stdout, stderr } = start({
+      [setting]: "external-database",
+      TEST_UNREADABLE_PGLITE: "1",
+    });
+    expect(stdout).toContain("started as 1000");
+    expect(stderr).toBe("");
+  });
+
+  it("still checks active PGlite data", () => {
+    const { stdout, stderr } = start({ TEST_UNREADABLE_PGLITE: "1" });
     expect(stdout).toContain("started as 0");
     expect(stderr).toContain("/app/data could not be handed over");
   });
