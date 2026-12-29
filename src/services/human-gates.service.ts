@@ -251,7 +251,7 @@ export async function getHumanGates(
       select: proposalSelect,
     }),
     taskOnly ? [] : loadHumanMentions(companyUuid, agentUuid),
-    prisma.agent.findFirst({ where: { companyUuid, uuid: agentUuid }, select: { ownerUuid: true } }),
+    taskOnly ? null : prisma.agent.findFirst({ where: { companyUuid, uuid: agentUuid }, select: { ownerUuid: true } }),
   ]);
 
   const targetUuids = groupTargetUuids([...rounds, ...mentions]);
@@ -357,16 +357,22 @@ export async function getHumanGates(
     });
   }
 
+  const questionFallbackAgents = new Map<string, string[]>();
   for (const round of rounds) {
     const item = targets.get(approvalTargetKey(round));
     if (!item || item.status === "closed") continue;
     if (item.type === "idea") continue;
     const task = item.type === "task" ? taskByUuid.get(item.uuid) : undefined;
-    const recipients = questionRecipients(
-      round.addressees, round.createdByType === "agent" ? round.createdByUuid : undefined,
-      task && assigneeAgent(task, instances),
-    );
-    if (recipients) add("questions", round.uuid, item, round.createdAt, recipients);
+    const openerAgent = round.createdByType === "agent" ? round.createdByUuid : undefined;
+    const taskAgent = task && assigneeAgent(task, instances);
+    const recipients = questionRecipients(round.addressees, openerAgent, taskAgent);
+    if (!recipients) continue;
+    add("questions", round.uuid, item, round.createdAt, recipients);
+    // A task question belongs to its own work context, even when another agent is waiting on it.
+    if (taskOnly && item.type === "task") {
+      const candidates = [openerAgent, taskAgent].filter((uuid): uuid is string => uuid !== undefined);
+      if (candidates.length) questionFallbackAgents.set(round.uuid, candidates);
+    }
   }
   for (const request of approvals) {
     const target = approvalTargets.get(approvalTargetKey(request));
@@ -381,15 +387,23 @@ export async function getHumanGates(
       .map((draft) => draft.uuid),
     ...(options.visibleItemTypes?.has("idea") === false ? [] : latestIdeaRoundUuids),
   ];
-  const [openMentions, unanswered] = await Promise.all([
+  const fallbackProjects = [...new Set(drafts.flatMap((draft) => questionFallbackAgents.has(draft.uuid) ? [draft.item.projectUuid] : []))];
+  const [openMentions, unanswered, fallbackAgents, projectViewers] = await Promise.all([
     unresolvedHumanMentions(companyUuid, mentions, targets, ideaByUuid),
     countRounds.length ? prisma.question.groupBy({
       by: ["roundUuid"],
       where: { roundUuid: { in: countRounds }, answeredAt: null },
       _count: { _all: true },
     }) : [],
+    questionFallbackAgents.size ? prisma.agent.findMany({
+      where: { companyUuid, uuid: { in: [...new Set([...questionFallbackAgents.values()].flat())] } },
+      select: { uuid: true, ownerUuid: true },
+    }) : [],
+    privateProjectMembers(companyUuid, fallbackProjects),
   ]);
   const unansweredByRound = new Map(unanswered.map((round) => [round.roundUuid, round._count._all]));
+  const fallbackOwnerByAgent = new Map(fallbackAgents.map((agent) => [agent.uuid, agent.ownerUuid]));
+  const privateViewers = new Map([...projectViewers].map(([uuid, viewers]) => [uuid, new Set(viewers)]));
 
   const userUuids = new Set(drafts.flatMap((draft) => draft.kind === "approval_request"
     ? []
@@ -402,6 +416,7 @@ export async function getHumanGates(
   for (const doc of documents) userUuids.add(doc.createdByUuid);
   for (const mention of openMentions) userUuids.add(mention.mentionedUuid);
   if (agent?.ownerUuid) userUuids.add(agent.ownerUuid);
+  for (const ownerUuid of fallbackOwnerByAgent.values()) if (ownerUuid) userUuids.add(ownerUuid);
   const [users, agents, approvalRecipients] = await Promise.all([
     prisma.user.findMany({
       where: { companyUuid, uuid: { in: [...userUuids] }, deletedAt: null },
@@ -448,7 +463,18 @@ export async function getHumanGates(
         const person = (a.type === "user" ? userByUuid : agentByUuid).get(a.uuid);
         return person ? [[`${a.type}:${a.uuid}`, person] as const] : [];
       })).values()];
-    if (!waitingFor.length && owner && draft.kind !== "approval_request" && draft.kind !== "verification") waitingFor.push(owner);
+    if (!waitingFor.length && draft.kind !== "approval_request" && draft.kind !== "verification") {
+      if (taskOnly && draft.kind === "questions" && draft.item.type === "task") {
+        const viewers = privateViewers.get(draft.item.projectUuid);
+        const person = questionFallbackAgents.get(draft.uuid)?.map((uuid) => {
+          const ownerUuid = fallbackOwnerByAgent.get(uuid);
+          return ownerUuid ? userByUuid.get(ownerUuid) : undefined;
+        }).find((candidate) => candidate && viewers?.has(candidate.uuid) !== false);
+        if (person) waitingFor.push(person);
+      } else if (owner) {
+        waitingFor.push(owner);
+      }
+    }
     gates.push({
       ...draft,
       waitingFor,

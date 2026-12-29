@@ -768,6 +768,67 @@ describe("Blockers to clear against an isolated database", () => {
     expect((await measuredRead(owner)).rows.some(({ item }) => item.projectUuid === privateProject)).toBe(true);
   });
 
+  it("does not present a design task for verification until its proposal is approved", async () => {
+    const ideaUuid = await newIdea("Design idea");
+    const proposalUuid = await newProposal("idea", [ideaUuid]);
+    await db.proposal.update({ where: { uuid: proposalUuid }, data: { status: "draft" } });
+    const design = await newTask("Proposed design", { proposalUuid, isDesign: true, status: "to_verify" });
+    const holding = await newTask("Needs an approved design");
+    await db.taskDependency.create({ data: { taskUuid: holding, dependsOnUuid: design, createdAt: ago(20) } });
+
+    const before = await read();
+    expect(before.nextUp.find((task) => task.taskUuid === holding)?.ready).toBe(false);
+    expect(await getBlockersToClear(owner, before)).toEqual([]);
+
+    await db.proposal.update({ where: { uuid: proposalUuid }, data: { status: "approved" } });
+    const rows = (await getBlockersToClear(owner, await read())).flatMap((group) => group.blockers);
+    expect(rows).toMatchObject([{
+      kind: "verification", item: { uuid: design }, holdsUp: [{ uuid: holding }],
+    }]);
+  });
+
+  it("uses the prerequisite's own owner only when that owner can open the project", async () => {
+    await db.agent.update({ where: { uuid: otherAgentUuid }, data: { ownerUuid: stranger.actorUuid } });
+    const originalOwner = await db.user.create({ data: { companyUuid, name: "Original owner", oidcSub: randomUUID() } });
+    const opener = await db.agent.create({ data: { companyUuid, name: "Original assignee", ownerUuid: originalOwner.uuid } });
+    const membership = await db.projectMember.create({
+      data: { companyUuid, projectUuid: privateProject, userUuid: stranger.actorUuid, role: "editor" },
+    });
+    const prerequisite = await newTask("Private prerequisite", { projectUuid: privateProject, assigneeUuid: otherAgentUuid });
+    const holding = await newTask("Public dependent");
+    await db.taskDependency.create({ data: { taskUuid: holding, dependsOnUuid: prerequisite, createdAt: ago(20) } });
+    await db.questionRound.create({ data: {
+      companyUuid, targetType: "task", targetUuid: prerequisite, roundNumber: 1, createdByType: "agent", createdByUuid: opener.uuid,
+      addressees: [], questions: { create: { questionId: "scope", text: "Which scope?", category: "scope", options: [] } },
+    } });
+    const rows = async () => (await getBlockersToClear(owner, await read())).flatMap((group) => group.blockers);
+    expect(await rows()).toMatchObject([{
+      kind: "questions", item: { uuid: prerequisite }, actors: [{ type: "user", uuid: stranger.actorUuid }],
+    }]);
+
+    const originalMembership = await db.projectMember.create({
+      data: { companyUuid, projectUuid: privateProject, userUuid: originalOwner.uuid, role: "editor" },
+    });
+    expect(await rows()).toMatchObject([{ kind: "questions", actors: [{ type: "user", uuid: originalOwner.uuid }] }]);
+    await db.projectMember.deleteMany({ where: { id: { in: [membership.id, originalMembership.id] } } });
+    expect(await rows()).toMatchObject([{ kind: "questions", item: { uuid: prerequisite }, actors: [] }]);
+  });
+
+  it("uses the workspace display identity for an idea requester without a name", async () => {
+    const email = "requester@example.invalid";
+    const requester = await db.user.create({ data: { companyUuid, email, oidcSub: randomUUID() } });
+    const idea = await db.idea.create({ data: {
+      companyUuid, projectUuid: publicProject, title: "Unassigned prerequisite idea", createdByUuid: requester.uuid,
+    } });
+    const prerequisite = await newTask("Needs an owner", { ideaUuid: idea.uuid, assigneeUuid: null, assigneeType: null });
+    const holding = await newTask("Waits for an owner");
+    await db.taskDependency.create({ data: { taskUuid: holding, dependsOnUuid: prerequisite, createdAt: ago(20) } });
+    const rows = (await getBlockersToClear(owner, await read())).flatMap((group) => group.blockers);
+    expect(rows).toMatchObject([{
+      kind: "task", item: { uuid: prerequisite }, unassigned: true, actors: [{ type: "user", uuid: requester.uuid, name: email }],
+    }]);
+  });
+
   it("reports a stopped run until a newer run supersedes it", async () => {
     const task = await newTask("Waiting for an agent", { assigneeUuid: otherAgentUuid });
     const holding = await newTask("Held by a stopped run");

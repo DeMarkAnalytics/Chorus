@@ -3,6 +3,7 @@ import { isAgent } from "@/lib/auth";
 import { visibleTaskLinks } from "@/lib/task-links";
 import type { TaskBlock, TaskBlockActor } from "@/lib/task-block";
 import { compareTaskPriority } from "@/lib/task-pickup-order";
+import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import type { AuthContext } from "@/types/auth";
 import { findOwnerIdeaRunTasks, findTaskWorkers, type AgentQueue, type QueueEntry } from "./agent-queue.service";
 import { taskIdeaUuids } from "./agent-dashboard.service";
@@ -164,8 +165,8 @@ export function collectBlockers(queue: AgentQueue, { targets, visible, dependenc
     if (!facts || FINISHED_TASK_STATUSES.includes(facts.status)) return;
     const item: Item = { type: "task", uuid: target.uuid, projectUuid: target.projectUuid, title: target.title };
     if (facts.status === "to_verify") {
-      if (mode !== "gates_only" && !verificationIsActive(facts)) {
-        add(item.uuid, { kind: "verification", item, since: facts.reviewedSince }, target.reviewers ?? [], holding);
+      if (mode !== "gates_only" && target.reviewers !== undefined && !verificationIsActive(facts)) {
+        add(item.uuid, { kind: "verification", item, since: facts.reviewedSince }, target.reviewers, holding);
       }
       return;
     }
@@ -223,23 +224,20 @@ async function loadIdeaRequesters(
     where: { companyUuid, projectUuid: { in: [...visible] }, uuid: { in: uuids } },
     select: { uuid: true, createdByUuid: true, assignedByType: true, assignedByUuid: true },
   });
-  const users = await prisma.user.findMany({
-    where: {
-      companyUuid, deletedAt: null,
-      uuid: { in: [...new Set(ideas.flatMap((idea) => [idea.createdByUuid, ...(idea.assignedByUuid ? [idea.assignedByUuid] : [])]))] },
-    },
-    select: { uuid: true, name: true },
-  });
-  const userByUuid = new Map(users.map(({ uuid, name }): [string, Actor] => [uuid, { type: "user", uuid, name: name ?? "" }]));
+  const requesterUuids = [...new Set(ideas.flatMap((idea) => [
+    idea.createdByUuid, ...(idea.assignedByUuid ? [idea.assignedByUuid] : []),
+  ]))];
+  const identities = await batchResolveActorIdentities(companyUuid, requesterUuids.map((uuid) => ({ type: "user", uuid })),
+    false, prisma, true);
   const lookups = {
     ideaByUuid: new Map(ideas.map((idea) => [idea.uuid, idea])),
     docCreatorByUuid: new Map(),
-    isUserUuid: (uuid: string | null | undefined) => !!uuid && userByUuid.has(uuid),
+    isUserUuid: (uuid: string | null | undefined) => !!uuid && identities.has(`user:${uuid}`),
   };
   return new Map([...ideaUuids].map(([task, links]) => [
     task, links.flatMap((uuid) => ideaRequesterUuids(uuid, lookups)).flatMap((uuid) => {
-      const user = userByUuid.get(uuid);
-      return user ? [user] : [];
+      const user = identities.get(`user:${uuid}`);
+      return user ? [{ type: "user" as const, uuid, name: user.name }] : [];
     }),
   ]));
 }
