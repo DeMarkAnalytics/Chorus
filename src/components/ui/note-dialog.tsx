@@ -37,8 +37,8 @@ export function NoteDialogContent({ children, className, confirmRef, footer, ...
 }
 
 // Resizing a field-sizing textarea can clip its caret without changing scrollTop.
-function revealTextareaCaret(textarea: HTMLTextAreaElement) {
-  if (textarea.scrollHeight <= textarea.clientHeight) return;
+function revealTextareaCaret(textarea: HTMLTextAreaElement, area: HTMLDivElement) {
+  if (textarea.scrollHeight <= textarea.clientHeight && textarea.offsetHeight <= area.clientHeight) return;
 
   const computed = getComputedStyle(textarea);
   const mirror = document.createElement("div");
@@ -72,10 +72,18 @@ function revealTextareaCaret(textarea: HTMLTextAreaElement) {
   const lineTop = caret.getBoundingClientRect().top - mirror.getBoundingClientRect().top;
   mirror.remove();
 
-  const lineBottom = lineTop + parseFloat(computed.lineHeight);
+  const lineHeight = parseFloat(computed.lineHeight);
+  const lineBottom = lineTop + lineHeight;
   const bottom = textarea.scrollTop + textarea.clientHeight - parseFloat(computed.paddingBottom);
   if (lineBottom > bottom) textarea.scrollTop += lineBottom - bottom;
   else if (lineTop < textarea.scrollTop) textarea.scrollTop = lineTop;
+
+  // A landscape keyboard can leave less room than the textarea's minimum
+  // height. Reveal the line in the surrounding body as well as in the field.
+  const caretTop = textarea.getBoundingClientRect().top + textarea.clientTop + lineTop - textarea.scrollTop;
+  const bounds = area.getBoundingClientRect();
+  if (caretTop + lineHeight > bounds.bottom) area.scrollTop += caretTop + lineHeight - bounds.bottom;
+  else if (caretTop < bounds.top) area.scrollTop -= bounds.top - caretTop;
 }
 
 // Radix mounts this body for each opening, even when the parent dialog stays mounted.
@@ -104,7 +112,7 @@ function NoteDialogBody({ children, footer }: { children: ReactNode; footer: Rea
     const active = document.activeElement;
     if (active instanceof HTMLTextAreaElement && area.contains(active)) {
       active.scrollIntoView({ block: "nearest" });
-      revealTextareaCaret(active);
+      revealTextareaCaret(active, area);
     }
   }, [height]);
 
@@ -114,15 +122,18 @@ function NoteDialogBody({ children, footer }: { children: ReactNode; footer: Rea
     const content = area.parentElement;
     if (!content) return;
 
-    let fresh = false;
+    const activationKeysDown = new Set<string>();
     function guardOpeningKey(event: KeyboardEvent) {
-      if (event.type === "keydown" && !event.repeat) fresh = true;
-      const target = event.target;
-      if (target instanceof HTMLElement && (target.matches("textarea, input") || target.isContentEditable)) return;
+      const { key, target } = event;
+      if (key !== "Enter" && key !== " ") return;
 
-      if (!fresh && (event.key === "Enter" || event.key === " ")) {
-        event.preventDefault();
-      }
+      const editing = target instanceof HTMLElement &&
+        (target.matches("textarea, input") || target.isContentEditable);
+      // Only a fresh press of this exact key can activate a control. Other
+      // keys may scroll or move focus while the opening key is still held.
+      if (event.type === "keydown" && !event.repeat && !editing) activationKeysDown.add(key);
+      if (!editing && !activationKeysDown.has(key)) event.preventDefault();
+      if (event.type === "keyup") activationKeysDown.delete(key);
     }
 
     const scrollOnKey = (event: KeyboardEvent) => {

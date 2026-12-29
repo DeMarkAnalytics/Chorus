@@ -47,4 +47,12 @@ it.each([
 
   await user.keyboard("{Escape}");
   await waitFor(() => expect(document.activeElement).toBe(trigger));
+
+  if (reasonRequired) {
+    await user.click(trigger);
+    await user.click(screen.getByRole("menuitem", { name: action }));
+    const reopened = within(screen.getByRole("dialog"));
+    expect((reopened.getByRole("textbox") as HTMLTextAreaElement).value).toBe("A reason");
+    expect(document.activeElement).toBe(reopened.getByRole("button", { name: action }));
+  }
 });

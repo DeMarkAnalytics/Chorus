@@ -215,17 +215,11 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
                 <Check className="h-4 w-4 text-[#5A9E6F] dark:text-[#6FD19A]" />
                 {t("common.approve")}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => {
-                setRejectReason("");
-                setRejectDialogOpen(true);
-              }}>
+              <DropdownMenuItem onClick={() => setRejectDialogOpen(true)}>
                 <X className="h-4 w-4 text-[#D32F2F] dark:text-[#F08078]" />
                 {t("common.reject")}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => {
-                setCloseReason("");
-                setCloseDialogOpen(true);
-              }}>
+              <DropdownMenuItem onClick={() => setCloseDialogOpen(true)}>
                 <Archive className="h-4 w-4" />
                 {t("proposals.closeProposal")}
               </DropdownMenuItem>

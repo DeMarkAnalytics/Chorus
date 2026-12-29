@@ -30,6 +30,7 @@ function Example({ disabled = false }: { disabled?: boolean }) {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it("preserves the title, description, first Tab, focus trap and Escape", async () => {
@@ -63,7 +64,12 @@ it("guards the opening activation at each mount and preserves editing keys", () 
     expect(fireEvent.keyDown(textbox, { key: "Enter", repeat: true })).toBe(true);
     expect(fireEvent.keyUp(textbox, { key: "Enter" })).toBe(true);
     expect(fireEvent.keyDown(confirm, { key, repeat: true })).toBe(false);
+    fireEvent.keyDown(confirm, { key: "ArrowDown" });
+    const otherKey = key === "Enter" ? " " : "Enter";
+    expect(fireEvent.keyDown(confirm, { key: otherKey })).toBe(true);
+    expect(fireEvent.keyDown(confirm, { key, repeat: true })).toBe(false);
     expect(fireEvent.keyUp(confirm, { key })).toBe(false);
+    expect(fireEvent.keyUp(confirm, { key: otherKey })).toBe(true);
     expect(fireEvent.keyDown(confirm, { key: "Enter" })).toBe(true);
     expect(fireEvent.keyUp(confirm, { key: "Enter" })).toBe(true);
     fireEvent.keyDown(confirm, { key: "Escape" });
@@ -110,6 +116,35 @@ it("tracks viewport resize and scroll only while open, and falls back when zoome
     fireEvent.keyDown(textbox, { key: "Escape" });
     expect(remove).toHaveBeenCalledTimes(opening * 2);
   }
+});
+
+it("reveals the caret in both scroll areas when the keyboard leaves a shorter body", async () => {
+  const viewport = Object.assign(new EventTarget(), { height: 844, offsetTop: 0, scale: 1 });
+  vi.stubGlobal("visualViewport", viewport);
+  render(<Example />);
+  fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+  const textbox = screen.getByRole<HTMLTextAreaElement>("textbox");
+  const area = textbox.parentElement!.parentElement!;
+  const range = document.createRange();
+  Object.assign(range, { getBoundingClientRect: () => new DOMRect(0, 945, 0, 24) });
+  vi.spyOn(document, "createRange").mockReturnValue(range);
+  Object.assign(textbox.style, { lineHeight: "24px", padding: "8px" });
+  Object.defineProperties(textbox, {
+    clientHeight: { value: 80 },
+    clientTop: { value: 1 },
+    scrollHeight: { value: 976 },
+    getBoundingClientRect: { value: () => new DOMRect(0, 40, 300, 82) },
+    scrollIntoView: { value: vi.fn() },
+  });
+  Object.defineProperty(area, "getBoundingClientRect", { value: () => new DOMRect(0, 42, 300, 36) });
+  textbox.scrollTop = 880;
+  act(() => textbox.focus());
+
+  viewport.height = 130;
+  act(() => viewport.dispatchEvent(new Event("resize")));
+  await waitFor(() => expect(textbox.scrollTop).toBe(897));
+  expect(area.scrollTop).toBe(35);
 });
 
 it("opens without VisualViewport and scrolls the body from the footer", () => {
