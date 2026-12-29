@@ -228,11 +228,48 @@ Production Docker images always output JSON to stdout (ready for CloudWatch / EL
 
 ## Startup Behavior
 
-1. The entrypoint ensures a secure JWT signing secret: if `NEXTAUTH_SECRET` is unset or a known public placeholder, it reuses `/app/data/.secret` or generates a new one (see [JWT secret security](#jwt-secret-security)). Any failure here aborts startup before touching the database.
-2. If `DATABASE_URL` is not set and no `DB_*` variables are provided, the entrypoint starts an embedded PGlite instance on an internal port
-3. The entrypoint runs `prisma migrate deploy` to apply any pending database migrations
-4. If the database is not ready, it retries every 10 seconds (up to 30 attempts)
-5. Once migrations succeed, the Next.js server starts on port 8637
+1. If the container starts as root, the entrypoint hands over `/app/data` and switches to `node` (UID and GID 1000) before it reads the signing secret or starts the database.
+2. The entrypoint ensures a secure JWT signing secret. If `NEXTAUTH_SECRET` is unset or a known public placeholder, it reuses `/app/data/.secret` or generates a new one (see [JWT secret security](#jwt-secret-security)). A secret error aborts startup before the database starts.
+3. If neither `DATABASE_URL` nor `DB_HOST` is set, the entrypoint starts the embedded PGlite database on an internal port.
+4. The entrypoint runs `prisma migrate deploy`. If the database is still starting, it retries every 10 seconds, up to 30 attempts.
+5. Once migrations succeed, the Next.js server starts on port 8637.
+
+## The user Chorus runs as
+
+Chorus and its embedded database normally run as `node` (UID and GID 1000). A container that starts as root uses that brief startup step to hand over existing data before switching users. The signing key and database stay in place. If the container already starts as a non-root user, it keeps that user and needs writable data and cache mounts.
+
+Use Docker to see the actual server and database users. Set `CONTAINER` to your running container name. For containers that start as root, `docker exec` still opens a root shell by default. Pass `-u node` to open a shell as the application user.
+
+```sh
+docker top "$CONTAINER" -eo uid,pid,args
+docker exec -it "$CONTAINER" sh
+docker exec -it -u node "$CONTAINER" sh
+```
+
+- **Host folders.** If you bind-mount a host directory at `/app/data`, the directory and its files can change to UID and GID 1000 on the host. That includes separate mounts below `/app/data`. If another service shares the directory, check its access before the upgrade.
+- **Extra CA certificates.** The user running Chorus needs read access to the file named by `NODE_EXTRA_CA_CERTS`. For a mounted public CA certificate, grant read access with `chmod a+r ./ca.pem` on the host. Apply this only to the certificate file. Keep private keys under their existing protections.
+- **Host networking.** With `network_mode: host`, a `PORT` below 1024 can require privileges on the host. Set `PORT` to 1024 or higher and put a reverse proxy in front if you need a low port.
+- **Supplementary groups.** The automatic switch resets supplementary groups. If you rely on Compose `group_add` for access to another mount, hand over the data once and explicitly start the service as `user: "1000:1000"` so Docker applies the added groups to that user.
+
+### Startup warnings
+
+If the log says **Chorus keeps running as root**, check the reason and confirm the data mount can be written by UID 1000. If you set `cap_drop: [ALL]`, allow the three capabilities the startup needs under the app service:
+
+```yaml
+cap_drop: [ALL]
+cap_add: [CHOWN, SETUID, SETGID]
+```
+
+Alternatively, hand over a named volume once and then start Chorus directly as `user: "1000:1000"` with `cap_drop: [ALL]`. Stop the app first and set `DATA_VOLUME` to its actual volume name and `CHORUS_IMAGE` to the app image. For a bind mount, make the ownership change on the host instead.
+
+```sh
+docker volume inspect "$DATA_VOLUME" >/dev/null &&
+  docker run --rm --user 0:0 --entrypoint chown \
+    --mount "type=volume,source=$DATA_VOLUME,target=/app/data" \
+    "$CHORUS_IMAGE" -Rh 1000:1000 /app/data
+```
+
+If the log also says **root cannot use /app/data either**, a container without extra rights can no longer access data that already belongs to UID 1000. Start it as `user: "1000:1000"` to use that data.
 
 ## JWT secret security
 

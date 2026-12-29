@@ -336,7 +336,10 @@ describe.skipIf(!canRun)("docker/ensure-secret.sh", () => {
     const callIdx = src.indexOf("ensure_nextauth_secret || exit 1");
     const dbIdx = src.indexOf('if [ -z "$DATABASE_URL" ]');
     const migrateIdx = src.indexOf("prisma migrate deploy");
-    expect(sourceIdx).toBeGreaterThan(-1);
+    const dropIdx = src.indexOf('drop_root "$@"');
+    expect(dropIdx).toBeGreaterThan(src.indexOf(". /usr/local/bin/drop-root.sh"));
+    expect(dropIdx).toBeGreaterThan(-1);
+    expect(sourceIdx).toBeGreaterThan(dropIdx);
     expect(callIdx).toBeGreaterThan(sourceIdx);
     expect(dbIdx).toBeGreaterThan(callIdx);
     expect(migrateIdx).toBeGreaterThan(callIdx);
@@ -344,7 +347,7 @@ describe.skipIf(!canRun)("docker/ensure-secret.sh", () => {
 
   it("Dockerfile copies docker/ensure-secret.sh next to the entrypoint", () => {
     const src = fs.readFileSync(path.join(REPO_ROOT, "Dockerfile"), "utf8");
-    expect(src).toContain("COPY docker/ensure-secret.sh /usr/local/bin/");
+    expect(src).toContain("COPY docker/ensure-secret.sh docker/drop-root.sh /usr/local/bin/");
     expect(src).toContain("COPY docker-entrypoint.sh /usr/local/bin/");
   });
 

@@ -1,6 +1,9 @@
 #!/bin/sh
 set -e
 
+. /usr/local/bin/drop-root.sh
+drop_root "$@"
+
 # Ensure a secure JWT signing secret BEFORE any DB work (see GitHub issue #559).
 # Generates + persists to /app/data/.secret when NEXTAUTH_SECRET is unset or a
 # known public placeholder; fails closed (exit 1) on any error.

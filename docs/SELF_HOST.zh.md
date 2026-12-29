@@ -9,7 +9,7 @@
 - 一台持续维护的 Linux 主机（Docker Engine），或 macOS（Docker Desktop，运行 Linux 容器）；安装 Docker Compose v2（`docker compose`）、Bash 3.2 或更新版本、OpenSSL/LibreSSL、curl，并预留数据库增长及备份空间。可选脚本登录检查需要 `jq`。用 `docker version`、`docker compose version` 检查环境；Compose 需支持 `up --wait`。
 - macOS 上先启动 Docker Desktop，允许共享仓库及私有配置/备份路径，同时预留 Docker VM 磁盘和主机备份文件系统空间。可选 HTTPS 使用 OpenSSL 配置文件，不依赖部分版本才有的 `req -addext`。原生 macOS CI 用模拟 Docker 检查主机工具；尚未完成完整 Docker Desktop 部署/升级演练。Linux 容器集成证据在验收报告中单独记录。
 - 一份包含 `deploy/self-host/` 的仓库检出或发行源码，配置与所选应用版本相匹配。容器部署不要求服务端安装 Node.js 开发工具链；Agent CLI 检查在已安装 Chorus CLI 和对应 Agent 后端的客户端进行。
-- Docker 操作权限基本等同于主机 root 权限。保护 Docker socket，不要将其挂载进 Chorus。应用镜像可能以 root 运行，不能假定它提供非 root 隔离。
+- Docker 操作权限基本等同于主机 root 权限。保护 Docker socket，不要将其挂载进 Chorus。应用镜像通常在启动时切换到 UID 1000。主机挂载和回退警告见 [Chorus 的运行用户](DOCKER.md#the-user-chorus-runs-as)。
 - 能访问镜像仓库；Tunnel 模式还需要访问 Cloudflare 连接器网络。本地模式将应用绑定到 `0.0.0.0` 供局域网访问：应用端口仅允许可信网络访问，不要暴露到公网。Docker 发布的端口可能绕过 UFW 规则，需使用适用于 Docker 的防火墙规则或上游防火墙限制访问。Tunnel 模式不发布任何主机端口；数据库始终只在内部 `db:5432` 可用。
 - 选择独一无二的 Compose 项目名，不连接已有数据库/卷，不设置固定 `container_name`，不运行全主机 prune/清理命令。
 
@@ -183,7 +183,7 @@ unset POSTGRES_PASSWORD DEFAULT_PASSWORD
 | `CHORUS_PUBLIC_URL` | 仅 Tunnel 模式必填，实际外部 `https://` origin，不带末尾斜杠/路径；用于设置 `NEXTAUTH_URL`。 |
 | `CLOUDFLARED_IMAGE` | 仅 Tunnel 模式必填，支持 token-file 的固定版本/digest，版本须为 **2025.4.0 或更新**。 |
 | `CLOUDFLARED_TOKEN_FILE` | 仅 Tunnel 模式必填，主机私有文件的绝对路径，不是 token 内容。 |
-| `DESIGN_CREDENTIALS_KEY`、`DESIGN_PLUGIN_OPENPENCIL_ENABLED`、`DESIGN_PLUGIN_OPENPENCIL_BASE_URL`、`OPENPENCIL_RENDER_CONCURRENCY`、`OPENPENCIL_RENDER_STORAGE_ORIGINS`、`NODE_EXTRA_CA_CERTS` | 可选的 OpenPencil 设计插件，各项说明见根目录 `.env.example`。不用的项请不要写入：空的 `DESIGN_PLUGIN_OPENPENCIL_BASE_URL` 会拒绝所有服务器，空的 `OPENPENCIL_RENDER_STORAGE_ORIGINS` 只允许 OpenPencil 自身的 origin。请将 `DESIGN_CREDENTIALS_KEY` 与备份一起保存，缺少它就无法读取已存的设计 token。`NODE_EXTRA_CA_CERTS` 是 `app` 容器内的路径，还需用私有 override 文件把证书挂载进去；已保存的 wrapper 不会自动加载该文件，每次重新部署都要自行传入。 |
+| `DESIGN_CREDENTIALS_KEY`、`DESIGN_PLUGIN_OPENPENCIL_ENABLED`、`DESIGN_PLUGIN_OPENPENCIL_BASE_URL`、`OPENPENCIL_RENDER_CONCURRENCY`、`OPENPENCIL_RENDER_STORAGE_ORIGINS`、`NODE_EXTRA_CA_CERTS` | 可选的 OpenPencil 设计插件，各项说明见根目录 `.env.example`。不用的项请不要写入：空的 `DESIGN_PLUGIN_OPENPENCIL_BASE_URL` 会拒绝所有服务器，空的 `OPENPENCIL_RENDER_STORAGE_ORIGINS` 只允许 OpenPencil 自身的 origin。请将 `DESIGN_CREDENTIALS_KEY` 与备份一起保存，缺少它就无法读取已存的设计 token。`NODE_EXTRA_CA_CERTS` 是 `app` 容器内的路径，还需用私有 override 文件把证书挂载进去；已保存的 wrapper 不会自动加载该文件，每次重新部署都要自行传入。请确保 UID 1000 能读取挂载的证书。 |
 | `CHORUS_SECRETS_KEY` | 可选：用于加密工作区管理员在 **设置 → 集成** 中保存的令牌。使用 `openssl rand -base64 32` 生成。未设置时无法在该处保存令牌。请与备份一同保管，否则无法读取已保存的令牌。如果此前通过 `env_file` 将其传入容器，请移到此环境文件中：Compose 文件自身的条目优先。 |
 | `GIT_HOST_COMPANY_UUID`、`GIT_HOST_GITHUB_TOKEN` | 可选：供一个工作区使用的只读 GitHub 令牌，参见 [Connect GitHub](CONNECT_GITHUB.md)。 |
 

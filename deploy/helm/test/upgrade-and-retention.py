@@ -234,13 +234,20 @@ class ClusterTest:
                 return False
         return True
 
+    def local_image_options(self):
+        if self.options.mode == "recurring" or not self.options.image:
+            return ()
+        repository, tag = self.options.image.rsplit(":", 1)
+        return ("--set-string", f"image.repository={repository}", "--set-string", f"image.tag={tag}",
+                "--set-string", "image.pullPolicy=Never")
+
     def expected_image(self, chart):
         render = self.helm("template", self.release, chart,
-                           "--show-only", "templates/deployment.yaml", timeout=120)
+                           "--show-only", "templates/deployment.yaml", *self.local_image_options(), timeout=120)
         match = re.search(r'^\s*image:\s*"([^"]+)"\s*$', render.stdout, re.MULTILINE)
         if render.returncode:
-            self.require_helm("render default Chorus image from chart", render)
-        require("read default Chorus image from chart", match)
+            self.require_helm("render Chorus image from chart", render)
+        require("read Chorus image from chart", match)
         return match[1]
 
     def pods(self):
@@ -248,6 +255,22 @@ class ClusterTest:
         return json.loads(reply.stdout)["items"] if reply.returncode == 0 else []
 
     def check_image(self, image):
+        # A side-loaded image can have a runtime-generated name in status,
+        # so use the declared image and the ready status from the same pod.
+        if self.local_image_options():
+            chorus = [
+                container
+                for pod in self.pods()
+                if not pod["metadata"].get("deletionTimestamp")
+                for container in pod["spec"]["containers"]
+                if container["name"] == "chorus"
+                and any(status["name"] == "chorus" and status["ready"]
+                        for status in pod.get("status", {}).get("containerStatuses", []))
+            ]
+            require("ready Chorus container uses the side-loaded image",
+                    len(chorus) == 1 and chorus[0]["image"] == image)
+            return
+
         chorus = [
             container
             for pod in self.pods()
@@ -255,7 +278,7 @@ class ClusterTest:
             for container in pod.get("status", {}).get("containerStatuses", [])
             if container["name"] == "chorus" and container["ready"]
         ]
-        require("running Chorus image matches chart default",
+        require("running Chorus image matches the chart values",
                 len(chorus) == 1
                 and chorus[0]["image"].removeprefix("docker.io/") == image.removeprefix("docker.io/"))
 
@@ -268,7 +291,7 @@ class ClusterTest:
         image = self.expected_image(chart)
         deadline = time.monotonic() + WAIT_SECONDS
         install = self.helm("install", self.release, chart, "--wait", "--timeout",
-                            f"{WAIT_SECONDS}s", timeout=WAIT_SECONDS + 2)
+                            f"{WAIT_SECONDS}s", *self.local_image_options(), timeout=WAIT_SECONDS + 2)
         if install.returncode:
             self.require_helm(label, install)
         require(label, self.workloads_ready(deadline))
@@ -393,7 +416,7 @@ class ClusterTest:
         wait_options = ("--wait", "--timeout", f"{WAIT_SECONDS}s") if wait else ()
         reply = self.helm(action, release or self.release, self.options.chart,
                           *(argument for file in files for argument in ("-f", str(file))),
-                          "-f", "-", *wait_options, payload=json.dumps(values),
+                          "-f", "-", *wait_options, *self.local_image_options(), payload=json.dumps(values),
                           timeout=WAIT_SECONDS + 2 if wait else 120)
         self.require_helm(label, reply)
         self.read_secret(release or self.release)
@@ -835,7 +858,7 @@ def main(argv):
     parser.add_argument("--from", dest="previous", metavar="CHART")
     parser.add_argument("--chart", default=str(TEST_DIR.parent / "chorus"), metavar="CHART")
     parser.add_argument("--image", metavar="REPOSITORY:TAG",
-                        help="image with recurring tasks, already loaded into the cluster")
+                        help="image already loaded into the cluster (install, root-volumes, or recurring)")
     parser.add_argument("--allow-non-kind", action="store_true",
                         help="allow the current context on another disposable cluster")
     # Keep the earlier proof's two-chart invocation.
@@ -845,8 +868,10 @@ def main(argv):
     if bool(options.previous) != (options.mode in {"upgrade", "retention", "service-switch"}):
         parser.error("--from CHART is required for upgrade, retention, and service-switch only")
 
-    if bool(options.image) != (options.mode == "recurring"):
-        parser.error("--image REPOSITORY:TAG is required for recurring only")
+    if options.mode == "recurring" and not options.image:
+        parser.error("--image REPOSITORY:TAG is required for recurring")
+    if options.image and options.mode not in {"install", "root-volumes", "recurring"}:
+        parser.error("--image is supported for install, root-volumes, and recurring")
     if options.image and not re.fullmatch(r"[^@]+:[A-Za-z0-9_][A-Za-z0-9_.-]*", options.image):
         parser.error("--image needs a tag, and no digest")
 

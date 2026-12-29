@@ -160,9 +160,12 @@ class RootVolumesTest:
         states = {}
         for name, part in (("switch", switch), ("Debian image", debian)):
             states[part] = part.prepare(True)
-            self.require(f"{name}: the volumes belong to root, and no group has them",
-                         self.volume_group(part, "app-data") == self.volume_group(part, "database") == "0:0")
-        self.root_file(switch, 1, "switch: Chorus runs as root and writes a file that only root can read")
+            # The chart leaves both volumes alone with protection off. The app
+            # image may hand its own volume over to node during startup.
+            self.require(f"{name}: the database volume belongs to root and the app volume has its image owner",
+                         self.volume_group(part, "app-data") in {"0:0", "1000:1000"}
+                         and self.volume_group(part, "database") == "0:0")
+        self.root_file(switch, 1, "switch: a root exec writes a file that only root can read")
 
         self.step("5. From root to non-root")
         for part in (switch, debian):
@@ -179,9 +182,9 @@ class RootVolumesTest:
         self.step("6. Back to root")
         switch.restrict(False)
         self.apply(switch, "upgrade", "switch: turn the protection off", PROTECTION_OFF)
-        self.ready("ready as root", switch)
-        self.require_api(switch.verify_state("switch, as root again", *states[switch]))
-        self.root_file(switch, 2, "switch: Chorus runs as root again and writes a second file that only root can read")
+        self.ready("ready with chart protection off", switch)
+        self.require_api(switch.verify_state("switch, with chart protection off again", *states[switch]))
+        self.root_file(switch, 2, "switch: a root exec writes a second file that only root can read")
 
         self.step("7. To non-root once more")
         switch.restrict()
