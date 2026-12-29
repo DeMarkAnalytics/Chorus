@@ -99,9 +99,10 @@ whose token to use (`.claude/skills/release/SKILL.md`, step 4.1).
 
 - A document whose saved version is the one already copied is skipped, without downloading it.
 - A document with a new version is downloaded and compared with the copy in the folder. When the design is the same,
-  the copy stays as it is: opening a document in a browser can save a new version that changes nothing. Three
+  the copy stays as it is: opening a document in a browser can save a new version that changes nothing. These
   differences don't count: the order of a layer's plugin data, which the editor changes by itself, the preview
-  picture, and `meta.json`, which describes that preview. Anything else does.
+  picture, `meta.json`, which holds the preview's size and the document's name, and the version of the file format.
+  Anything else does.
 - When the two can't be compared, the document is copied, and its line in the output says why.
 - Each new copy is recorded in the list, with its revision and the day (UTC), as soon as it is written. A run that
   stops halfway can be run again.

@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { readList } from "../lib/export.mjs";
 import { repo } from "../lib/report.mjs";
 import { skipWithoutOpenPencil } from "./helpers.mjs";
 
@@ -52,7 +53,7 @@ describe.skipIf(skipWithoutOpenPencil)("sameDesign", { timeout: 60_000 }, () => 
   it("ignores the order of a layer's plugin data", async () => {
     const saved = await withPluginData((entries) => entries.toReversed());
     expect(Buffer.compare(saved, original)).not.toBe(0);
-    expect(await sameDesign(original, saved)).toBe(true);
+    expect(await sameDesign(Buffer.from(original), saved)).toBe(true);
   });
 
   it("sees a plugin data entry that changed, went away, or no longer comes first of its key", async () => {
@@ -95,10 +96,15 @@ describe.skipIf(skipWithoutOpenPencil)("sameDesign", { timeout: 60_000 }, () => 
     expect(await sameDesign(original, zipSync({ ...files, [name]: new Uint8Array([7]) }))).toBe(false);
   });
 
-  it("finds each copy in the repo the same as itself, and different from the others", async () => {
-    const [kit, schedules] = await Promise.all(["ui-kit", "schedules"].map((name) => readFile(join(repo, `docs/design/${name}.fig`))));
-    expect(await sameDesign(kit, Buffer.from(kit))).toBe(true);
-    expect(await sameDesign(kit, schedules)).toBe(false);
+  it("finds each copy in the repo the same as itself, and different from the next one", async () => {
+    const { documents } = await readList(join(repo, "docs/design/documents.json"));
+    const copied = documents.filter((d) => d.copiedAt);
+    const copies = await Promise.all(copied.map((d) => readFile(join(repo, "docs/design", d.file))));
+    for (const [index, copy] of copies.entries()) {
+      // As in the export: the copy is read as a Buffer, and the download is a Uint8Array.
+      expect(await sameDesign(copy, new Uint8Array(copy)), copied[index].file).toBe(true);
+      expect(await sameDesign(copy, new Uint8Array(copies[(index + 1) % copies.length])), copied[index].file).toBe(false);
+    }
   });
 
   it("says which file can't be read", async () => {

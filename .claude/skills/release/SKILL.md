@@ -163,8 +163,9 @@ git add 'docs/design/*.fig'    # leave this line out while no document is listed
 to `demark/main`, and the release is tagged on `demark/main` afterwards. Run the export on the branch of that pull
 request, before its version commit. If the tag comes later than the bump, run the export again just before tagging.
 When it copies anything, merge that in a small pull request of its own first, so the tagged commit holds the designs
-as they are then. The fork's release notes are written by hand, so paste the "Design copies" block into the notes you
-pass to `gh release create`.
+as they are then. When it changes only `documents.json`, discard that change: the next export compares again. The
+fork's release notes are written by hand, so paste the "Design copies" block into the notes you pass to
+`gh release create`.
 
 ### 5. Commit to develop and open PR to main
 

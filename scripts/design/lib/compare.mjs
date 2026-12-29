@@ -3,17 +3,19 @@ import { isDeepStrictEqual } from "node:util";
 import { parseFigBuffer, readZipDirectory, zipEntryContents } from "@open-pencil/fig";
 import { loadFigDataDecompressor } from "@open-pencil/kiwi/fig/container";
 
-// The records are compared decoded. The preview is drawn from them, and meta.json describes that preview.
+// The records are compared decoded. The preview is drawn from them; meta.json has its size and the document's name.
 const NOT_COMPARED = new Set(["canvas.fig", "thumbnail.png", "meta.json"]);
 
 // The editor reorders a layer's plugin data when it saves. Grouped, only the order within one key counts: the first wins.
 const pluginKey = ({ pluginID, key }) => `${pluginID}\0${key}`;
 
 /** Everything in a .fig that is the design. Throws when any of it can't be read. */
-function designIn(bytes) {
+function designIn(file) {
+  // A Buffer, which readFile gives, never equals a Uint8Array with the same bytes.
+  const bytes = new Uint8Array(file);
   const entries = readZipDirectory(bytes);
   if (!entries) throw new Error("not a .fig archive");
-  const { nodeChanges, blobs, kind } = parseFigBuffer(new Uint8Array(bytes).buffer);
+  const { nodeChanges, blobs, kind } = parseFigBuffer(bytes.buffer);
   const files = entries.filter(({ name }) => !NOT_COMPARED.has(name));
   return {
     kind,
@@ -25,7 +27,7 @@ function designIn(bytes) {
 
 /**
  * Whether two .fig files hold the same design, for the bytes of each. Only the order of a layer's plugin data, the
- * preview and meta.json may differ; anything else counts as a change. Throws when either file can't be read.
+ * preview, meta.json and the file format's version may differ; anything else counts as a change. Throws when either file can't be read.
  */
 export async function sameDesign(copy, saved) {
   await loadFigDataDecompressor();
