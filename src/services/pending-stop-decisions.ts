@@ -36,6 +36,11 @@ export async function loadDecisions(companyUuid: string, itemKeys: string[]): Pr
 
 export const decisionId = (itemKey: string, itemVersion: string) => `${itemKey}@${itemVersion}`;
 
+/** The original stop time survives an attempted wake that never started. */
+export function runStoppedAt(run: { updatedAt: Date }, decision?: Pick<PendingStopDecision, "stoppedAt">): Date {
+  return decision?.stoppedAt ?? run.updatedAt;
+}
+
 /** Whether the list leaves the item out. A due wake shows only while its agent is offline. */
 export function isHidden(decision: PendingStopDecision | undefined, agentOnline: boolean, now: Date): boolean {
   if (!decision) return false;

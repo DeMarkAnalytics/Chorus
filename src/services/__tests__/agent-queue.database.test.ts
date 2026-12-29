@@ -9,6 +9,7 @@ vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 
 import { getAgentQueue, type AgentQueue } from "../agent-queue.service";
+import { getBlockersToClear } from "../blockers-to-clear.service";
 import { startDatabase } from "../design-plugins/__tests__/design-database-kit";
 import { clearTaskBlock, setTaskBlock } from "../task-block.service";
 import { updateTask } from "../task.service";
@@ -698,5 +699,81 @@ describe("getAgentQueue against an isolated database", () => {
     // ago(100) was assigned first; the cut removes the end of the order.
     expect(queue.nextUp[0].title).toBe("assigned 100");
     expect(queue.nextUp.map((e) => e.title)).not.toContain("assigned 0");
+  });
+});
+
+describe("Blockers to clear against an isolated database", () => {
+  it("scopes all rows to the viewer's projects and reads 50 blocked tasks in the same number of queries as 2", async () => {
+    const person = { assigneeType: "user", assigneeUuid: owner.actorUuid };
+    const publicDependency = await newTask("Visible prerequisite", { ...person });
+    const visibleWork = await newTask("Visible work", { priority: "high" });
+    const publicManual = await newTask("Visible manual flag", {
+      blockedAt: ago(10), blockedReason: "Visible reason", blockedByType: "user", blockedByUuid: owner.actorUuid,
+    });
+    const hiddenWork = await newTask("Hidden requested work", { projectUuid: privateProject, blockedAt: ago(15), blockedReason: "Hidden reason",
+      blockedByType: "user", blockedByUuid: owner.actorUuid });
+    const hiddenDependency = await newTask("Hidden prerequisite", { ...person, projectUuid: privateProject });
+    const addEdge = (taskUuid: string, dependsOnUuid: string) => ({ taskUuid, dependsOnUuid, createdAt: ago(20) });
+    await db.taskDependency.createMany({ data: [addEdge(visibleWork, publicDependency), addEdge(visibleWork, hiddenDependency)] });
+    const idea = await newIdea("Visible idea");
+    for (const projectUuid of [publicProject, privateProject]) {
+      const taskUuid = projectUuid === publicProject ? visibleWork : hiddenWork;
+      await db.questionRound.create({ data: {
+        companyUuid, targetType: "task", targetUuid: taskUuid, roundNumber: 1, createdByType: "agent", createdByUuid: agentUuid,
+        addressees: [{ type: "user", uuid: owner.actorUuid }],
+        questions: { create: { questionId: "scope", text: "Which scope?", category: "scope", options: [] } },
+      } });
+      await db.proposal.create({ data: {
+        companyUuid, projectUuid, title: projectUuid === publicProject ? "Visible proposal" : "Hidden proposal",
+        inputType: "idea", inputUuids: [idea], status: "pending", createdByUuid: agentUuid, createdByType: "agent",
+      } });
+    }
+
+    async function measuredRead(viewer = stranger) {
+      const queue = await read(viewer);
+      const before = queries;
+      const blockers = await getBlockersToClear(viewer, queue);
+      return { rows: blockers.flatMap((group) => group.blockers), count: queries - before };
+    }
+    const initial = await measuredRead();
+    expect(initial.rows.map((row) => row.kind).sort()).toEqual(["manual_block", "proposal_approval", "questions", "task"]);
+    expect(initial.rows.find((row) => row.kind === "questions")).toMatchObject({ questionCount: 1 });
+    expect(initial.rows.find((row) => row.kind === "manual_block")).toMatchObject({
+      item: { uuid: publicManual }, reason: "Visible reason",
+    });
+    expect(JSON.stringify(initial.rows)).not.toMatch(/Hidden/);
+    expect(JSON.stringify(initial.rows)).not.toContain(privateProject);
+    const more = await Promise.all(Array.from({ length: 48 }, (_, index) => newTask(`Extra work ${index}`)));
+    await db.taskDependency.createMany({ data: more.map((uuid) => addEdge(uuid, publicDependency)) });
+    const expanded = await measuredRead();
+    expect(expanded.count).toBe(initial.count);
+    expect(expanded.rows.find(({ kind }) => kind === "task")).toMatchObject({
+      since: ago(20).toISOString(), highestPriority: "high", holdsUp: { length: 49 },
+    });
+    expect((await measuredRead(owner)).rows.some(({ item }) => item.projectUuid === privateProject)).toBe(true);
+  });
+
+  it("uses the same worker and reviewer rules as the queue, including work through an idea", async () => {
+    const ideaUuid = await newIdea("Shared idea");
+    const ownWork = await newTask("Works through idea", { status: "in_progress", assigneeUuid: otherAgentUuid, ideaUuid });
+    const checkedIn = await newTask("Checked in", { status: "in_progress", assigneeUuid: otherAgentUuid });
+    const review = await newTask("Awaiting review", { status: "to_verify" });
+    const visibleWork = await newTask("Depends on three tasks");
+    await db.taskDependency.createMany({
+      data: [ownWork, checkedIn, review].map((dependsOnUuid) => ({ taskUuid: visibleWork, dependsOnUuid, createdAt: ago(20) })),
+    });
+    await run("idea", ideaUuid, { agent: otherAgentUuid });
+    await checkIn(checkedIn, { agent: otherAgentUuid });
+    await checkIn(review); // Its submitter can still be checked in.
+    const queue = await read();
+    const gate = queue.waiting.find((item) => item.kind === "verification")!;
+    const rows = (await getBlockersToClear(owner, queue)).flatMap((group) => group.blockers);
+    expect(rows).toEqual([expect.objectContaining({
+      key: `verification:${review}`, since: gate.since,
+      actors: gate.waitingFor.map((actor) => ({ ...actor, note: null })),
+      holdsUp: [expect.objectContaining({ uuid: visibleWork })],
+    })]);
+    await checkIn(review, { agent: otherAgentUuid });
+    expect(await getBlockersToClear(owner, await read())).toEqual([]);
   });
 });

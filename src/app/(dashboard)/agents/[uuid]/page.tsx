@@ -4,8 +4,10 @@ import logger from "@/lib/logger";
 import { readCapabilities } from "@/services/agent-capabilities.service";
 import { getAgentDashboard } from "@/services/agent-dashboard.service";
 import { getAgentQueue, type AgentQueue } from "@/services/agent-queue.service";
+import { getBlockersToClear } from "@/services/blockers-to-clear.service";
 import type { AuthContext } from "@/types/auth";
 import { notFound } from "next/navigation";
+import { BlockersToClear } from "../blockers-to-clear";
 import { CapabilityDetail } from "../capabilities";
 import { getAgentBackLink, type AgentSearchParams } from "../navigation";
 import { QueueList } from "../queue-list";
@@ -47,6 +49,15 @@ async function readQueue(auth: AuthContext, uuid: string): Promise<AgentQueue | 
   }
 }
 
+async function readBlockers(auth: AuthContext, queue: AgentQueue) {
+  try {
+    return await getBlockersToClear(auth, queue);
+  } catch (error) {
+    logger.error({ err: error, agentUuid: queue.agent.uuid }, "Failed to read blockers to clear");
+    return null;
+  }
+}
+
 export default async function AgentPage({ params, searchParams }: {
   params: Promise<{ uuid: string }>;
   searchParams?: Promise<AgentSearchParams>;
@@ -60,6 +71,8 @@ export default async function AgentPage({ params, searchParams }: {
     ? await Promise.all([readCapabilities(auth.companyUuid, uuid), readSummary(auth, uuid), readQueue(auth, uuid)])
     : [null, null, null];
 
+  const blockers = allowed && auth && queue ? await readBlockers(auth, queue) : null;
+
   return (
     <AgentDetail
       key={uuid}
@@ -67,6 +80,8 @@ export default async function AgentPage({ params, searchParams }: {
       summary={summary}
       backLink={getAgentBackLink(query, allowed)}
       capabilities={snapshot && <CapabilityDetail snapshot={snapshot} />}
+      blockers={allowed && queue && <BlockersToClear groups={blockers} agentName={queue.agent.name}
+        asOf={queue.generatedAt} viewerUuid={auth.actorUuid} />}
       queue={allowed && <QueueList queue={queue} viewerUuid={auth.actorUuid} />}
     >
       <SessionLimits uuid={uuid} initial={initial} />

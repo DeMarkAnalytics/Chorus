@@ -204,6 +204,15 @@ export async function getTaskReviewers(
   return result;
 }
 
+/** The same question and approval rules used for queue entries, scoped to prerequisite tasks. */
+export async function getTaskQuestionAndApprovalGates(
+  companyUuid: string, agentUuid: string, tasks: { uuid: string; status: string }[],
+  visibleProjects: ReadonlySet<string>,
+): Promise<Map<string, HumanGate[]>> {
+  if (!tasks.length) return new Map();
+  return (await getHumanGates(companyUuid, agentUuid, tasks, { visibleProjects, taskQuestionsAndApprovalsOnly: true })).byTask;
+}
+
 /** Gates on the given tasks and other waits initiated by this agent. */
 export async function getHumanGates(
   companyUuid: string,
@@ -211,6 +220,7 @@ export async function getHumanGates(
   tasks: { uuid: string; status: string }[],
   options: {
     visibleProjects: ReadonlySet<string>;
+    taskQuestionsAndApprovalsOnly?: boolean;
     visibleItemTypes?: ReadonlySet<QuestionTargetType>;
     loadReviewers?: LoadTaskReviewers;
     projectUuids?: string[];
@@ -222,24 +232,25 @@ export async function getHumanGates(
   const taskUuids = [...new Set(tasks.map((task) => task.uuid))];
   const inVisibleProjects = { in: [...options.visibleProjects] };
   const onGivenTasks = { targetType: "task", targetUuid: { in: taskUuids } };
+  const taskOnly = options.taskQuestionsAndApprovalsOnly;
   const [ownedInstances, rounds, approvals, proposals, mentions, agent] = await Promise.all([
-    prisma.agentInstance.findMany({ where: { companyUuid, agentUuid }, select: { uuid: true } }),
+    taskOnly ? [] : prisma.agentInstance.findMany({ where: { companyUuid, agentUuid }, select: { uuid: true } }),
     prisma.questionRound.findMany({
       where: {
         companyUuid, status: "pending_answers",
-        OR: [onGivenTasks, { createdByType: "agent", createdByUuid: agentUuid }],
+        ...(taskOnly ? onGivenTasks : { OR: [onGivenTasks, { createdByType: "agent", createdByUuid: agentUuid }] }),
       },
       select: questionSelect,
     }),
     prisma.approvalRequest.findMany({
-      where: { companyUuid, status: "open", OR: [onGivenTasks, { createdByUuid: agentUuid }] },
+      where: { companyUuid, status: "open", ...(taskOnly ? onGivenTasks : { OR: [onGivenTasks, { createdByUuid: agentUuid }] }) },
       select: approvalSelect,
     }),
-    prisma.proposal.findMany({
+    taskOnly ? [] : prisma.proposal.findMany({
       where: { companyUuid, projectUuid: inVisibleProjects, status: "pending", createdByType: "agent", createdByUuid: agentUuid },
       select: proposalSelect,
     }),
-    loadHumanMentions(companyUuid, agentUuid),
+    taskOnly ? [] : loadHumanMentions(companyUuid, agentUuid),
     prisma.agent.findFirst({ where: { companyUuid, uuid: agentUuid }, select: { ownerUuid: true } }),
   ]);
 
@@ -255,7 +266,7 @@ export async function getHumanGates(
         companyUuid, projectUuid: inVisibleProjects,
         OR: [
           { uuid: { in: [...new Set([...targetUuids("task"), ...groupTargetUuids(approvals)("task")])] } },
-          { status: "to_verify", OR: verificationAssignees },
+          ...(taskOnly ? [] : [{ status: "to_verify", OR: verificationAssignees }]),
         ],
       },
       select: {
@@ -263,18 +274,18 @@ export async function getHumanGates(
       },
     }),
     loadApprovalTargets(companyUuid, approvals),
-    prisma.questionRound.findMany({
+    taskOnly ? [] : prisma.questionRound.findMany({
       where: { companyUuid, targetType: "idea", targetUuid: { in: ideaRoundUuids } },
       select: { uuid: true, targetUuid: true, status: true, roundNumber: true },
     }),
   ]);
   const ownedInstanceUuids = new Set(ownedInstances.map((i) => i.uuid));
-  const toVerify = taskRows.filter((t) => t.status === "to_verify" &&
+  const toVerify = taskOnly ? [] : taskRows.filter((t) => t.status === "to_verify" &&
     ((t.assigneeType === "agent" && t.assigneeUuid === agentUuid) ||
       (t.assigneeType === "agent_instance" && !!t.assigneeUuid && ownedInstanceUuids.has(t.assigneeUuid))));
 
   const proposalUuids = targetUuids("proposal");
-  const proposalRows = await prisma.proposal.findMany({
+  const proposalRows = taskOnly ? [] : await prisma.proposal.findMany({
     where: { companyUuid, uuid: { in: [...new Set(proposalUuids)] } },
     select: proposalSelect,
   });
@@ -284,7 +295,7 @@ export async function getHumanGates(
   const proposalInputs = (type: string) => [...proposalByUuid.values()]
     .filter((p) => p.inputType === type).flatMap((p) => stringArray(p.inputUuids));
   const [ideas, documents, activities, reviewers] = await Promise.all([
-    prisma.idea.findMany({
+    taskOnly ? [] : prisma.idea.findMany({
       where: {
         companyUuid, projectUuid: inVisibleProjects,
         uuid: { in: [...new Set([
@@ -293,14 +304,14 @@ export async function getHumanGates(
       },
       select: { ...itemSelect, ...assigneeSelect, ...requesterSelect, status: true, elaborationStatus: true },
     }),
-    prisma.document.findMany({
+    taskOnly ? [] : prisma.document.findMany({
       where: {
         companyUuid, projectUuid: inVisibleProjects,
         uuid: { in: [...new Set([...targetUuids("document"), ...proposalInputs("document")])] },
       },
       select: { ...itemSelect, createdByUuid: true },
     }),
-    prisma.activity.findMany({
+    taskOnly ? [] : prisma.activity.findMany({
       where: {
         companyUuid,
         OR: [

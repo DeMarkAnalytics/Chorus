@@ -66,13 +66,14 @@ function SummaryMetrics({ summary }: { summary: AgentSummary }) {
   );
 }
 
-export function AgentDetail({ name, summary, backLink, capabilities, queue, children }: {
+export function AgentDetail({ name, summary, backLink, capabilities, queue, blockers, children }: {
   name: string;
   summary: AgentSummary | null;
   backLink: ReturnType<typeof getAgentBackLink>;
   capabilities: ReactNode;
   /** Empty when the viewer may not see the queue. */
   queue: ReactNode;
+  blockers?: ReactNode;
   children: ReactNode;
 }) {
   const t = useTranslations("agentPage");
@@ -140,7 +141,8 @@ export function AgentDetail({ name, summary, backLink, capabilities, queue, chil
           </TabsList>
           <TabsContent value="capabilities">{capabilities}</TabsContent>
           {queue && (
-            <TabsContent value="queue">
+            <TabsContent value="queue" className="min-w-0 space-y-4">
+              {blockers}
               <Card className="py-4">
                 <CardContent className="px-4">{queue}</CardContent>
               </Card>

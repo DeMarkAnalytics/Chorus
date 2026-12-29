@@ -237,6 +237,15 @@ export function isEffectivelyOnline(status: string, lastSeenAt: Date, now: numbe
   return status === "online" && now - lastSeenAt.getTime() <= STALE_THRESHOLD_MS;
 }
 
+/** An agent can be called offline only after it has connected at least once. */
+export function connectionAvailability<T extends { status: string; lastSeenAt: Date }>(connections: T[], now: number) {
+  const live = connections.filter((connection) => isEffectivelyOnline(connection.status, connection.lastSeenAt, now));
+  const offlineSince = !live.length && connections.length
+    ? connections.reduce((latest, connection) => connection.lastSeenAt > latest ? connection.lastSeenAt : latest, connections[0].lastSeenAt)
+    : null;
+  return { live, offlineSince };
+}
+
 function toConnectionView(row: DaemonConnectionRow): ConnectionView {
   const effectiveStatus = isEffectivelyOnline(row.status, row.lastSeenAt) ? "online" : "offline";
 
