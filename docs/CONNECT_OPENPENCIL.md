@@ -94,6 +94,15 @@ claude mcp list
 
 Keep `OPENPENCIL_MCP_TOKEN` and any `NODE_EXTRA_CA_CERTS` setting in the environment when you launch Claude Code.
 
+**Headless Claude Code.** Use `--allowedTools` to pre-approve only the tools needed for the run. This example allows drawing a frame and running the Chorus editor commands.
+
+```bash
+claude -p 'Draw the test frame in the open OpenPencil document.' \
+  --allowedTools "mcp__openpencil__render" "Bash(chorus design-tab:*)"
+```
+
+Include the document ID in your prompt. If Claude Code needs to start or save the tab and refuses shell variables in the command, give it the actual editor URL, account email, and absolute file paths. Keep the password in its protected file.
+
 **Codex.** Register the server and launch Codex with the same token variable in the environment.
 
 ```bash
@@ -157,6 +166,8 @@ chorus design-tab start --url "$URL" --email "$OPENPENCIL_EMAIL" \
   --password-file "$OPENPENCIL_PASSWORD_FILE" --ca-file "$CA"
 ```
 
+If Chrome cannot create its sandbox in a container, set `CHORUS_DESIGN_TAB_CONTAINER=1` before starting the tab. This disables Chrome's sandbox. Use it only on an isolated devbox and with a trusted OpenPencil server.
+
 **Browsers and storage.** The browsers viewing the preview must also trust the OpenPencil CA. The object storage endpoint needs a trusted certificate too. A storage certificate failure has a specific code in the renderer log and a general render error in the snapshot.
 
 ## 6. Test the connection
@@ -165,7 +176,7 @@ Use a draft proposal in a project where your test agent has Editor access. The a
 
 1. Open Chorus at the origin you added to OpenPencil's `allowed_origins`. Use the real host name or LAN IP. A loopback address such as `localhost` can let OpenPencil's service worker intercept the preview.
 2. As the workspace admin, open the proposal's **Designs → Link design** dialog, select **OpenPencil**, enter a title, and click **Create new file**.
-3. As the agent, call `chorus_design_open_session` on the file link, then start the editor tab using the returned `editorUrl`. Through the OpenPencil MCP server, draw a clearly named frame directly on the page. Save it with `chorus design-tab save --url "$URL" --expect "$NODE_ID"`, using the new frame's node ID. Wait for the command to verify the saved revision.
+3. As the agent, call `chorus_design_open_session` on the file link, then start the editor tab using the returned `editorUrl`. Through the OpenPencil MCP server, draw a clearly named frame directly on the page. Save it with `chorus design-tab save --url "$URL" --expect "$NODE_ID"`, using the `id` returned by `render` as the node ID. Wait for the command to verify the saved revision.
 4. On the proposal's file card, check that the frame is visible in the live preview. If someone else created the design and Chorus offers **Share a view-only link for 90 days**, click it as the admin with a Write token. The design must have been saved.
 5. As the agent, call `chorus_design_list_assets` with the file link UUID. Use the frame's `externalId` as `urlOrId` in `chorus_design_link` with `providerId: "openpencil"` and the proposal UUID. Call `chorus_design_snapshot` with the resulting **frame link** UUID. Open the resulting image and confirm it shows the same frame. Check the saved time against your edit. A missing time means the provider did not report it.
 6. Close the agent's tab with `chorus design-tab stop --url "$URL"`.
