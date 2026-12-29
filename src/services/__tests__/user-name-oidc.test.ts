@@ -40,7 +40,11 @@ beforeEach(() => {
 
 describe.each(["subject", "email-link"])("OIDC %s display names", path => {
   beforeEach(() => {
-    if (path === "email-link") mockPrisma.user.findFirst.mockResolvedValueOnce(null);
+    if (path === "email-link") {
+      stored.email = input.email;
+      stored.oidcSub = "";
+      mockPrisma.user.findFirst.mockResolvedValueOnce(null);
+    }
   });
 
   it("continues synchronizing uncustomized provider names without self-service restrictions", async () => {

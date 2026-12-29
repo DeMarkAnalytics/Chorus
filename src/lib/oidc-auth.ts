@@ -31,6 +31,50 @@ export interface OidcTokenPayload extends JWTPayload {
   token_use?: string;
 }
 
+// Verify a new sign-in against server-owned company settings before a user exists.
+export async function verifyOidcCallbackTokens(
+  idToken: string,
+  accessToken: string,
+  issuer: string,
+  clientId: string,
+): Promise<{ sub: string; email: string; emailVerified?: boolean; name?: string } | null> {
+  try {
+    if (idToken === accessToken) return null;
+    const jwks = getJwks(issuer);
+    const { payload: identity } = await jwtVerify(idToken, jwks, {
+      issuer,
+      audience: clientId,
+      requiredClaims: ["sub", "exp", "iat"],
+    });
+    if (identity.token_use !== undefined && identity.token_use !== "id") return null;
+    if ((identity.azp !== undefined || (Array.isArray(identity.aud) && identity.aud.length > 1))
+      && identity.azp !== clientId) return null;
+    if (!identity.sub?.trim() || typeof identity.email !== "string" || !identity.email.trim()) return null;
+    if (identity.email_verified !== undefined && typeof identity.email_verified !== "boolean") return null;
+
+    const { payload: access } = await jwtVerify(accessToken, jwks, {
+      issuer,
+      subject: identity.sub,
+      requiredClaims: ["exp"],
+    });
+    if (access.token_use !== undefined && access.token_use !== "access") return null;
+
+    // Cognito uses client_id. Other issuers may use azp or the client as audience.
+    const accessClient = access.client_id ?? access.azp;
+    const audiences = typeof access.aud === "string" ? [access.aud] : access.aud;
+    if (accessClient !== undefined ? accessClient !== clientId : !audiences?.includes(clientId)) return null;
+
+    return {
+      sub: identity.sub,
+      email: identity.email,
+      emailVerified: identity.email_verified,
+      name: typeof identity.name === "string" ? identity.name : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 // Verify OIDC access token and return user context
 export async function verifyOidcAccessToken(
   token: string
