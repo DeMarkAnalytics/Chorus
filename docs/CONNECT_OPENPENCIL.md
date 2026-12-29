@@ -5,6 +5,7 @@ Connect OpenPencil to Chorus to create and link designs from proposals, show a l
 ## Before you start
 
 - **Build Chorus from this repository.** Follow the [local self-host installer](SELF_HOST.md#installer-shortcut-choose-pull-or-build) using `bash install.sh --target local --image-source build`. The published upstream image lacks this integration. The two root Compose files default to the upstream image and omit `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD_HASH`, which the super admin needs to create a workspace with local accounts.
+- **Serve Chorus over trusted HTTPS.** Use that origin for sign-in, token entry, and the connection test. See the [HTTPS setup in the self-host guide](SELF_HOST.md#optional-self-signed-lan-https-trial). Restrict any remaining HTTP listener to an isolated test network.
 - **Use a Chorus workspace with local accounts.** Follow [Workspace local users](WORKSPACE_LOCAL_USERS.md) and sign in as its workspace admin. Only workspace admins can enable the provider and save their own design token. Workspaces that use only SSO or the default user cannot configure this integration.
 - **Have a running OpenPencil Cloud server** with HTTPS for the app and its object storage. The Chorus renderer requires HTTPS except for literal loopback IP addresses. See [Install and Configure](https://openpencil.dev/cloud/self-hosting/).
 
@@ -47,16 +48,16 @@ Run your saved local deployment wrapper to recreate the app with the new setting
    }
    ```
 
-3. If the agent MCP server has a different URL, enter it under **MCP URL override (optional)**. It changes the connection hint for agents. Chorus keeps using `baseUrl` for its own requests and token storage. The agents must trust the override address separately.
+3. If the agent MCP server has a different URL, enter it under **MCP URL override (optional)**. It changes the connection hint for agents. Chorus keeps using `baseUrl` for its own requests and token storage. Use an HTTPS URL that the agent can verify before sending its bearer token.
 4. Click **Save settings**, then **Enable**. Chorus requires a valid saved configuration before you can enable the provider.
 
 ## 3. Create and save access tokens
 
-Give each person and agent a separate OpenPencil account with membership in the workspace. In the account's **Access tokens** page, create a token with read and write access. OpenPencil offers 30 days, 90 days, or one year and shows the token once. See [Your Cloud Account](https://openpencil.dev/cloud/account#make-an-access-token).
+Give each person and agent a separate OpenPencil account with membership in the workspace. Give the accounts that will create or edit designs Editor access or higher in OpenPencil and accept their workspace invitations. In the account's **Access tokens** page, create a token with read and write access. OpenPencil offers 30 days, 90 days, or one year and shows the token once. See [Your Cloud Account](https://openpencil.dev/cloud/account#make-an-access-token).
 
 **People.** The Chorus workspace admin saves their own token under **My design tokens** on the Design plugins page. Change **Scope** from **Read** to **Write**, enter the expiry if known, and click **Save token**. The first live preview needs write access to create a share link. A non-admin with the Designer role can work in OpenPencil and have a workspace admin handle token-dependent work in Chorus.
 
-**Agents.** The agent must be owned by a Chorus workspace admin. In Chorus, the admin opens **Settings → Agents → Edit Agent**, checks **Admin** in the **Design** row, and saves. This grants `design:admin`. The admin gives the agent the exact OpenPencil server URL shown in Design plugins. The agent then saves its own token using its Chorus API key. Use an HTTPS Chorus URL for this operation outside an isolated local test. The two files below should be owner-readable only (mode 0600) and each should hold one secret on one line. Disable shell tracing before running the example. Set `CHORUS_URL` to the Chorus origin with no trailing slash and `OPENPENCIL_BASE_URL` to the value shown in Settings.
+**Agents.** The agent must be owned by a Chorus workspace admin. In Chorus, the admin opens **Settings → Agents → Edit Agent**, checks **Admin** in the **Design** row, and saves. This grants `design:admin`. The admin gives the agent the exact OpenPencil server URL shown in Design plugins. The agent then saves its own token using its Chorus API key. Use an HTTPS Chorus URL outside an isolated local test. If Chorus uses a private CA, make sure the browser, curl, and agent MCP client trust that CA. The two files below should be owner-readable only (mode 0600) and each should hold one secret on one line. Disable shell tracing before running the example. Set `CHORUS_URL` to the Chorus origin with no trailing slash and `OPENPENCIL_BASE_URL` to the value shown in Settings.
 
 ```bash
 set +x
@@ -81,7 +82,7 @@ To record the expiry in Chorus, include `expiresAt` with the future ISO 8601 tim
 
 ## 4. Connect an agent
 
-Use the URL and bearer-token authentication shown under **Connect your agent** in Settings or returned by `chorus_design_list_providers`. The default is `<baseUrl>/mcp`. Set `OPENPENCIL_MCP_URL` to that full URL and use the OpenPencil token for the agent's own account.
+First [connect the agent to Chorus](../README.md#connect-an-agent) so it can call the `chorus_design_*` tools. Then add OpenPencil as a second MCP server. Use the URL and bearer-token authentication shown under **Connect your agent** in Settings or returned by `chorus_design_list_providers`. The default is `<baseUrl>/mcp`. Set `OPENPENCIL_MCP_URL` to that full URL and use the OpenPencil token for the agent's own account.
 
 **Claude Code.** From the Git repository where you run the agent, add the server to local scope. This setting is personal and applies across the repository, including its subdirectories. If OpenPencil uses a private CA, set `NODE_EXTRA_CA_CERTS` as shown in [section 5](#5-trust-a-private-certificate) before running this block. Quote the header as shown so Claude Code expands the environment variable at runtime.
 
@@ -97,11 +98,11 @@ Keep `OPENPENCIL_MCP_TOKEN` and any `NODE_EXTRA_CA_CERTS` setting in the environ
 **Headless Claude Code.** Use `--allowedTools` to pre-approve only the tools needed for the run. This example allows drawing a frame and running the Chorus editor commands.
 
 ```bash
-claude -p 'Draw the test frame in the open OpenPencil document.' \
+claude -p 'Draw the test frame in the open OpenPencil document <document UUID>.' \
   --allowedTools "mcp__openpencil__render" "Bash(chorus design-tab:*)"
 ```
 
-Include the document ID in your prompt. If Claude Code needs to start or save the tab and refuses shell variables in the command, give it the actual editor URL, account email, and absolute file paths. Keep the password in its protected file.
+Replace `<document UUID>` with the open document’s ID. If Claude Code needs to start or save the tab and refuses shell variables in the command, give it the actual editor URL, account email, and absolute file paths. Keep the password in its protected file.
 
 **Codex.** Register the server and launch Codex with the same token variable in the environment.
 
@@ -117,14 +118,14 @@ codex mcp add openpencil --url "$OPENPENCIL_MCP_URL" \
 codex exec \
   -c 'mcp_servers.openpencil.enabled_tools=["render"]' \
   -c 'mcp_servers.openpencil.default_tools_approval_mode="approve"' \
-  'Draw the test frame in the open OpenPencil document.'
+  'Draw the test frame in the open OpenPencil document <document UUID>.'
 ```
 
-Supply the document ID in your prompt if the agent needs it. See the [Codex configuration reference](https://developers.openai.com/codex/config-reference/).
+Replace `<document UUID>` with the open document’s ID. See the [Codex configuration reference](https://developers.openai.com/codex/config-reference/).
 
 **Other agents.** Configure streamable HTTP at the advertised URL with an `Authorization: Bearer` header containing the OpenPencil token.
 
-**Editor tab.** OpenPencil editing tools need an open editor signed in as the same OpenPencil account. For a headless agent, install the fork's Chorus CLI from the [README Quick Start](../README.md#quick-start) and install Chrome. The npm registry build does not provide this fork's `design-tab` command. Install the browser driver and matching saved-file parser once, using the versions in the [Chorus development skill](../plugins/chorus/skills/develop/SKILL.md#live-editing-in-openpencil-cloud).
+**Editor tab.** OpenPencil editing tools need an open editor signed in as the same OpenPencil account. For a headless agent on a root-level OpenPencil deployment, install the fork's Chorus CLI from the [README Quick Start](../README.md#quick-start) and install Chrome. The npm registry build does not provide this fork's `design-tab` command. If the editor URL has a path prefix before `/documents/`, use a signed-in browser tab and save in the editor. Install the browser driver and matching saved-file parser once, using the versions in the [Chorus development skill](../plugins/chorus/skills/develop/SKILL.md#live-editing-in-openpencil-cloud).
 
 ## 5. Trust a private certificate
 
@@ -172,14 +173,14 @@ If Chrome cannot create its sandbox in a container, set `CHORUS_DESIGN_TAB_CONTA
 
 ## 6. Test the connection
 
-Use a draft proposal in a project where your test agent has Editor access. The agent needs `design:write` to create and link designs and `document:write` to snapshot them.
+Use a draft proposal in a Chorus project where both the workspace admin and the test agent have Editor access. The agent needs `design:write` to create and link designs and `document:write` to snapshot them.
 
-1. Open Chorus at the origin you added to OpenPencil's `allowed_origins`. Use the real host name or LAN IP. A loopback address such as `localhost` can let OpenPencil's service worker intercept the preview.
+1. Open Chorus at the origin you added to OpenPencil's `allowed_origins`. Outside an isolated test, use the trusted HTTPS origin. A loopback address such as `localhost` can let OpenPencil's service worker intercept the preview.
 2. As the workspace admin, open the proposal's **Designs → Link design** dialog, select **OpenPencil**, enter a title, and click **Create new file**.
-3. As the agent, call `chorus_design_open_session` on the file link, then start the editor tab using the returned `editorUrl`. Through the OpenPencil MCP server, draw a clearly named frame directly on the page. Save it with `chorus design-tab save --url "$URL" --expect "$NODE_ID"`, using the `id` returned by `render` as the node ID. Wait for the command to verify the saved revision.
-4. On the proposal's file card, check that the frame is visible in the live preview. If someone else created the design and Chorus offers **Share a view-only link for 90 days**, click it as the admin with a Write token. The design must have been saved.
+3. As the agent, call `chorus_design_open_session` on the file link, then start the editor tab using the returned `editorUrl`. Through the OpenPencil MCP server, draw a clearly named frame directly on the page. If you opened the tab manually, save in the editor. If you started it with the CLI, run `chorus design-tab save --url "$URL" --expect "$NODE_ID"`, using the `id` returned by `render` as the node ID. Wait for the command to verify the saved revision.
+4. On the proposal's file card, check that the frame is visible in the live preview. If someone else created the design and Chorus offers **Share a view-only link for 90 days**, click it as the admin with a Write token. The design must have been saved. Reload the proposal if the card still asks you to save the file.
 5. As the agent, call `chorus_design_list_assets` with the file link UUID. Use the frame's `externalId` as `urlOrId` in `chorus_design_link` with `providerId: "openpencil"` and the proposal UUID. Call `chorus_design_snapshot` with the resulting **frame link** UUID. Open the resulting image and confirm it shows the same frame. Check the saved time against your edit. A missing time means the provider did not report it.
-6. Close the agent's tab with `chorus design-tab stop --url "$URL"`.
+6. Close the editor tab. If you started it with the CLI, run `chorus design-tab stop --url "$URL"`.
 
 For regular editing, follow the [Chorus development skill](../plugins/chorus/skills/develop/SKILL.md#live-editing-in-openpencil-cloud).
 
