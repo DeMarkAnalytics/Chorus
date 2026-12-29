@@ -19,6 +19,7 @@ vi.mock("@/lib/event-bus", () => ({
 import { eventBus } from "@/lib/event-bus";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { createComment } from "../comment.service";
+import { resumeInterruptedRun } from "../daemon-resume.service";
 import { requestReview, type RequestReviewResult } from "../review-request.service";
 import { getReviewStatus } from "../review-status.service";
 
@@ -558,6 +559,40 @@ describe.each(backends)("review routing on $name", { timeout: 30_000 }, ({ start
         await db.daemonSessionTurn.create({ data: { sessionUuid: stopped.sessionUuid, seq: stopped.seq + 1, trigger: "resume", status } });
         expect(await again()).toEqual(first);
         expect(await turnsOf(first.sessionId)).toHaveLength(2);
+      });
+
+      it("returns the same request while a resumed run goes on, which has no turn of its own", async () => {
+        const { picked, taskUuid, again, first } = await sentRequest(named);
+        await setTurn(first.turnUuid, "interrupted");
+        const { uuid: connectionUuid } = await db.daemonConnection.findFirstOrThrow({ where: { agentUuid: picked.actorUuid } });
+        const run = { companyUuid: world.companyUuid, agentUuid: picked.actorUuid, connectionUuid, entityType: "task", entityUuid: taskUuid, sessionId: first.sessionId! } as const;
+        const { uuid } = await db.daemonExecution.create({ data: { ...run, status: "interrupted", interruptedReason: "crash" } });
+        expect(await resumeInterruptedRun(run)).toEqual({ ok: true });
+        expect(await again()).toEqual(first);
+        expect(await turnsOf(first.sessionId)).toHaveLength(1);
+
+        await db.daemonExecution.update({ where: { uuid }, data: { status: "ended" } });
+        expect((await requested(again())).reviewRequestUuid).not.toBe(first.reviewRequestUuid);
+      });
+
+      it("starts the review again although a turn of an earlier round never finished", async () => {
+        const { taskUuid, again, first } = await sentRequest(named);
+        await setTurn(first.turnUuid, "running");
+        await submit(taskUuid);
+        const second = await requested(again());
+        await setTurn(second.turnUuid, "ended");
+        const third = await requested(again());
+        expect(third.turnUuid).not.toBe(second.turnUuid);
+        expect(await turnsOf(first.sessionId)).toMatchObject([{ status: "running" }, { status: "ended" }, { uuid: third.turnUuid, status: "pending" }]);
+      });
+
+      it("returns the same request while the older turn that a merged one joined is running", async () => {
+        const { taskUuid, again, first } = await sentRequest(named);
+        await setTurn(first.turnUuid, "running");
+        await submit(taskUuid);
+        const second = await requested(again());
+        await setTurn(second.turnUuid, "merged");
+        expect(await again()).toEqual(second);
       });
 
       it("returns the same request when its turn can't be found", async () => {

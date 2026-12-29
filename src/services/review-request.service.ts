@@ -14,6 +14,8 @@ import * as activityService from "@/services/activity.service";
 import { resolveDirectIdeaUuid } from "@/services/lineage.service";
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { getIdeaTeamProductDelegate } from "@/services/idea-team.service";
+import { findLiveRuns } from "@/services/daemon-execution.service";
+import { MERGED_TURN_STATUS } from "@/services/daemon-session.service";
 import { enrichAgentLiveness, type Mentionable } from "@/services/mention.service";
 import { computeProjectAccess, filterRecipientsByProjectAccess, levelAtLeast } from "@/services/project-access.service";
 
@@ -103,15 +105,24 @@ async function settledRequests(target: { companyUuid: string; targetType: Review
 }
 
 /**
- * True when no turn of the review session waits or runs any more: neither the one that woke the reviewer nor another,
- * such as a resumed one. A turn that is not found counts as still going: a missing wake is easier to repair than two reviews.
+ * True when the reviewer's turn is over and nothing goes on with the review. A turn that is not found counts as
+ * still going: a missing wake is easier to repair than two reviews.
  */
 async function reviewStopped(companyUuid: string, turnUuid: string | null): Promise<boolean> {
   if (!turnUuid) return false;
-  return !!await prisma.daemonSessionTurn.findFirst({
-    where: { uuid: turnUuid, session: { companyUuid, turns: { none: { status: { in: ["pending", "running"] } } } } },
+  const turn = await prisma.daemonSessionTurn.findFirst({
+    where: { uuid: turnUuid, session: { companyUuid } },
+    select: { seq: true, status: true, session: { select: { uuid: true, agentUuid: true, sessionId: true } } },
+  });
+  if (!turn || turn.status === "pending" || turn.status === "running") return false;
+  const { uuid: sessionUuid, agentUuid, sessionId } = turn.session;
+  // An older turn is one of an earlier round, unless this turn was merged into it.
+  const goesOn = await prisma.daemonSessionTurn.findFirst({
+    where: { sessionUuid, status: { in: ["pending", "running"] }, ...(turn.status !== MERGED_TURN_STATUS && { seq: { gt: turn.seq } }) },
     select: { uuid: true },
   });
+  // A resumed run has no turn of its own for most clients.
+  return !goesOn && (await findLiveRuns(companyUuid, { agentUuid, sessionId })).length === 0;
 }
 
 export async function requestReview(params: RequestReviewParams): Promise<RequestReviewResult> {

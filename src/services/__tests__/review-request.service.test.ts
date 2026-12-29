@@ -67,7 +67,7 @@ beforeEach(() => {
   mockVerdicts.resolveWorkAuthors.mockResolvedValue([{ type: "agent", uuid: DEV }]);
   mockPicker.reviewRequestsOf.mockResolvedValue([]);
   mockPrisma.$executeRaw.mockResolvedValue(1);
-  mockPrisma.daemonSessionTurn.findFirst.mockResolvedValue(null); // no stopped review
+  mockPrisma.daemonSessionTurn.findFirst.mockResolvedValue({ status: "running" });
   mockPrisma.task.findFirst.mockResolvedValue({ projectUuid: PROJECT, title: "T1", assigneeType: "agent", assigneeUuid: DEV });
   mockPrisma.proposal.findFirst.mockResolvedValue({ projectUuid: PROJECT, title: "P1" });
   mockPrisma.idea.findFirst.mockResolvedValue({ projectUuid: PROJECT, title: "I1", assigneeType: "agent", assigneeUuid: ORCH });
