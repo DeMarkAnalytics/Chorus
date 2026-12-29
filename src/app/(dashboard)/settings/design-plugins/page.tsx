@@ -83,7 +83,7 @@ function ProviderAdminCard({ provider, credentialRevision, onChanged, onCredenti
         if (!ignore) setActors(data.credentials);
       } catch {
         if (!ignore) {
-          retryToast = toast.error(t("linkedTokens"), {
+          const toastId = toast.error(t("linkedTokens"), {
             description: t("requestFailed"),
             duration: Infinity,
             dismissible: false,
@@ -91,12 +91,13 @@ function ProviderAdminCard({ provider, credentialRevision, onChanged, onCredenti
             action: {
               label: t("retry"),
               onClick: () => {
-                if (retryToast === undefined) return;
+                if (retryToast !== toastId) return;
                 retryToast = undefined;
                 void loadActors();
               },
             },
           });
+          retryToast = toastId;
         }
       }
     }
