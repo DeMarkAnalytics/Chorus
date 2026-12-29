@@ -412,7 +412,7 @@ delegate_task(
           Proposal UUID: <uuid>"
    ```
 
-4. **No new VERDICT for this round?** Apply step 3 of the **Reviewer contract**, reviewing the proposal yourself if the reviewer stays silent.
+4. **No new VERDICT for this round?** End the turn if remote delivery is confirmed. For a local reviewer, apply step 3 of the **Reviewer contract**.
 
 ---
 
@@ -533,7 +533,6 @@ for each task in wave_tasks:
     continue
 
   # 2. On local fallback, build the evidence bundle (terminal) and start the task reviewer
-  #    (the plugin's reminder tells you to; you must spawn it yourself)
   #    /tmp/chorus-review/<task-uuid>/diff.patch  <- git diff $BASE (scoped to
   #        the files the worker reported) + git status --short
   #    /tmp/chorus-review/<task-uuid>/log.txt     <- git log --oneline $BASE..HEAD

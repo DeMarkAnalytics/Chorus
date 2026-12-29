@@ -401,7 +401,7 @@ Then:
           Proposal UUID: <uuid>"
    ```
 
-4. **No new VERDICT for this round?** Apply step 3 of the **Reviewer contract**, reviewing the proposal yourself if the reviewer stays silent.
+4. **No new VERDICT for this round?** End the turn if remote delivery is confirmed. For a local reviewer, apply step 3 of the **Reviewer contract**.
 
 ---
 

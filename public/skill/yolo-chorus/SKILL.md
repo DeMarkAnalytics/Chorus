@@ -364,7 +364,7 @@ Request review at each gate. On a remote verdict wake, match the comment to the 
 
 > **Design gate:** in a project that requires a design, a person approves a proposal that includes UI, even under YOLO; never try to waive a design. For such a proposal, replace the approve call below with the stop in Step 1.25, item 4.
 
-Run an adversarial review on the submitted proposal using the **Independent Review pattern** (see below). Loop until the verdict allows approval or you exhaust `maxProposalReviewRounds`.
+Ask Chorus to review the submitted proposal if you own dispatch. Use the local reviewer pattern below only on fallback. Loop until the verdict allows approval or you exhaust `maxProposalReviewRounds`.
 
 > **Local reviewer fallback (framework-neutral).** Spawn a **read-only** sub-agent and have it load the `proposal-reviewer-chorus` skill (`<BASE_URL>/skill/proposal-reviewer-chorus/SKILL.md`), pass it the `proposalUuid` and the current review round number, and instruct it to post exactly one `VERDICT` comment on the proposal. The reviewer's only side effect is that comment; it makes no writes to your project. After it returns, read the verdict via `chorus_get_comments`.
 >
@@ -423,7 +423,7 @@ loop:
           Human review needed. Proposal UUID: <proposal-uuid>."
    ```
 
-4. **No new VERDICT for this round?** Apply step 3 of the **Reviewer contract**, reviewing the proposal yourself if the reviewer stays silent.
+4. **No new VERDICT for this round?** End the turn if remote delivery is confirmed. For a local reviewer, apply step 3 of the **Reviewer contract**.
 
 ---
 

@@ -500,7 +500,7 @@ The table below shows default tool availability for each preset (no custom permi
 
 ### 7. Review Agent Configuration
 
-The plugin ships three independent, read-only reviewer skills. After proposal submission, task submission, or the last task of an idea-rooted proposal being verified, the Chorus Hermes plugin's `transform_tool_result` hook appends a reminder to the tool result telling you to run the reviewer as a `delegate_task` child. You must delegate it yourself — it is NOT auto-launched.
+The plugin ships three read-only reviewer skills for local fallback. Post-tool reminders direct the authorized caller to request review through Chorus first.
 
 | Reminder fires after | Reviewer skill | Toggle |
 |----------------------|----------------|--------|
