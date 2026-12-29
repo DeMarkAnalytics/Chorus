@@ -127,7 +127,7 @@ declare module "openclaw/plugin-sdk/plugin-entry" {
    */
   export type RunEmbeddedAgentParams = {
     sessionId: string;
-    sessionFile: string;
+    sessionFile?: string;
     workspaceDir: string;
     prompt: string;
     timeoutMs: number;
@@ -224,7 +224,8 @@ declare module "openclaw/plugin-sdk/plugin-entry" {
         storePath?: string;
       }) => OpenClawSessionEntry | undefined;
       /** paths.ts:267 — `(sessionId, entry?, opts?) => string`. */
-      resolveSessionFilePath: (
+      /** Older hosts only; removed from newer OpenClaw releases. */
+      resolveSessionFilePath?: (
         sessionId: string,
         entry?: { sessionFile?: string },
         opts?: { agentId?: string; sessionsDir?: string },

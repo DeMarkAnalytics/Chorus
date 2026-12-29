@@ -39,6 +39,7 @@ import type {
   DaemonPendingTurn,
 } from "./daemon-rest-client.js";
 import { createWakeError, type WakeError } from "./wake-error.js";
+import { sessionFileParams } from "./wake.js";
 
 export interface DaemonClientLogger {
   info: (msg: string) => void;
@@ -396,7 +397,7 @@ export class OpenClawDaemonClient {
     // same key and getSessionEntry returns the same sessionId/sessionFile.
     const sessionKey = deriveSessionKey(reportSessionId, ctx.sessionKey);
     let sessionId: string;
-    let sessionFile: string;
+    let sessionFile: { sessionFile?: string };
     try {
       const sessionEntry = ctx.agent.session.getSessionEntry({ sessionKey, agentId: ctx.agentId });
       // No existing OpenClaw session for this key (the FIRST wake on the business key):
@@ -409,11 +410,7 @@ export class OpenClawDaemonClient {
       // keeps continuity: a later resume re-derives the SAME sessionKey, and once this
       // first run has persisted the session, getSessionEntry returns this same id.
       sessionId = sessionEntry?.sessionId ?? reportSessionId;
-      sessionFile = ctx.agent.session.resolveSessionFilePath(
-        sessionId,
-        sessionEntry?.sessionFile ? { sessionFile: sessionEntry.sessionFile } : undefined,
-        { agentId: ctx.agentId },
-      );
+      sessionFile = sessionFileParams(ctx.agent, sessionId, sessionEntry, ctx.agentId);
     } catch (err) {
       this.logger.warn(`[Chorus] Wake DROPPED — session resolution failed (${contextKey}): ${err}`);
       await this.failStartup(reportSessionId, entity, req.turnUuid ?? null, err);
@@ -453,7 +450,7 @@ export class OpenClawDaemonClient {
         sessionKey,
         agentId: ctx.agentId,
         trigger: "manual",
-        sessionFile,
+        ...sessionFile,
         ...(ctx.agentDir ? { agentDir: ctx.agentDir } : {}),
         workspaceDir: ctx.workspaceDir,
         config: ctx.config,

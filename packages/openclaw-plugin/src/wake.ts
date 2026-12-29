@@ -163,12 +163,32 @@ function getRuntimeAgent(api: OpenClawPluginApi): OpenClawRuntimeAgent | null {
     typeof agent.resolveAgentDir !== "function" ||
     typeof agent.resolveAgentWorkspaceDir !== "function" ||
     typeof agent.resolveAgentTimeoutMs !== "function" ||
-    typeof agent.session?.getSessionEntry !== "function" ||
-    typeof agent.session?.resolveSessionFilePath !== "function"
+    typeof agent.session?.getSessionEntry !== "function"
   ) {
     return null;
   }
   return agent as OpenClawRuntimeAgent;
+}
+
+/**
+ * The transcript path for a run, only on hosts that still use one. Newer OpenClaw
+ * releases removed `resolveSessionFilePath` and identify a session by
+ * sessionId/sessionKey/agentId alone, so there the field is left out.
+ */
+export function sessionFileParams(
+  agent: OpenClawRuntimeAgent,
+  sessionId: string,
+  entry: { sessionFile?: string } | undefined,
+  agentId: string,
+): { sessionFile?: string } {
+  if (typeof agent.session.resolveSessionFilePath !== "function") return {};
+  return {
+    sessionFile: agent.session.resolveSessionFilePath(
+      sessionId,
+      entry?.sessionFile ? { sessionFile: entry.sessionFile } : undefined,
+      { agentId },
+    ),
+  };
 }
 
 /**
@@ -279,15 +299,12 @@ export function createWake(
     // real conversation (context + MCP tools). If none exists yet, fall back to
     // a fresh session id — runEmbeddedAgent creates the transcript file.
     let sessionId: string;
-    let sessionFile: string;
+    let sessionFile: { sessionFile?: string };
     try {
       const entry = agent.session.getSessionEntry({ sessionKey, agentId });
-      sessionId = entry?.sessionId ?? nextRunId(contextKey);
-      sessionFile = agent.session.resolveSessionFilePath(
-        sessionId,
-        entry?.sessionFile ? { sessionFile: entry.sessionFile } : undefined,
-        { agentId },
-      );
+      // A run id embeds the colon-laden contextKey, which is not a valid session id.
+      sessionId = entry?.sessionId ?? nextRunId(contextKey).replace(/[^a-zA-Z0-9._-]/g, "-").slice(0, 128);
+      sessionFile = sessionFileParams(agent, sessionId, entry, agentId);
     } catch (err) {
       logger.warn(`[Chorus] Wake DROPPED — session resolution failed (contextKey=${contextKey}): ${err}`);
       return;
@@ -330,7 +347,7 @@ export function createWake(
           sessionKey,
           agentId,
           trigger: "manual",
-          sessionFile,
+          ...sessionFile,
           ...(agentDir ? { agentDir } : {}),
           workspaceDir,
           config: cfg,
