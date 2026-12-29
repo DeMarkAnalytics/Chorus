@@ -86,7 +86,7 @@ Tests the pure helpers extracted to `lib/lib.ts` (no Pi runtime, no live MCP):
 - `sessionWorkflow` — UUID appears in every chorus_* step; contains the "do not manage lifecycle" line; starts with a blank separator line
 - `resolveSpecMode` — the 13-case contract matrix (explicit `lite`/`openspec`/`off`/invalid/unset × OpenSpec usable / no dir / dir-but-no-CLI / disabled), plus the reason-precedence and short-circuit cases: `enableOpenSpec=false` outranks `CHORUS_OPENSPEC_MODE=off`, the CLI is probed only when the dir exists and OpenSpec isn't disabled, and `specFail` is set only when an explicit `openspec` cannot be honored (never a silent downgrade)
 - `buildSessionBanner` — the banner states: not-configured / connection-failed / connected × each resolved spec mode (`openspec` / `lite` / `off`) / connected + unhonorable explicit `openspec`; not-configured is checked before connection-failed
-- `parseMaxCodeReviewRounds` — default 3, 0 = unlimited, negatives/non-integers fall back to default
+- `parseMaxCodeReviewRounds` — default 3, 0 leaves the caller’s three-round ceiling in effect, negatives/non-integers fall back to default
 - `resolveChorusBin` — resolves `bin/chorus-mcp-call.sh` relative to the extension for local-path installs
 - `parseChorusServerFromMcpJson` / `resolveChorusConfigFromMcpJson` — read the chorus server entry out of `.mcp.json` (the env-fallback path); the resolver only accepts a COMPLETE candidate (both url + apiKey) so a partial project config cannot shadow a complete global one
 - `normalizeChorusToolName` / `resolveChorusToolName` — strip the chorus server prefix in MCP gateway mode

@@ -268,7 +268,7 @@ def test_submit_for_verify_looks_up_the_design_task():
 
     replies["chorus_get_proposal"]["status"] = "approved"
     out = hooks.transform_tool_result(**call)
-    assert "Mark AC and call `chorus_admin_verify_task`" in out and "design task" not in out
+    assert "Only the authorized verifier marks AC and calls `chorus_admin_verify_task`" in out and "design task" not in out
 
 
 def test_submit_for_verify_still_reminds_when_chorus_fails():

@@ -262,7 +262,7 @@ When you finish and return your summary, you MUST end it with:
 \`\`\`
 [Chorus post-completion] Task '<TASK_TITLE>' (<TASK_UUID>) submitted for verify.
 Next steps for main agent:
-1. REVIEW — spawn chorus:task-reviewer agent, then read its VERDICT comment
+1. REVIEW — follow Team review routing to request task review through Chorus and act on the current VERDICT
 2. ACT ON VERDICT: PASS/PASS WITH NOTES → mark AC passed + verify task. FAIL → reopen task and fix BLOCKERs.
    For a design task (isDesign) whose proposal is not approved yet, do NOT verify after a PASS: check the design against the task, then wait for the proposal's approval.
 3. If you do not have the task:admin permission, stop and ask the user to review and verify this task

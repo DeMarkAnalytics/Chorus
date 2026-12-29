@@ -1,3 +1,4 @@
+import re
 import subprocess
 
 import pytest
@@ -5,6 +6,15 @@ import pytest
 from chorus_hermes import reminders as r
 
 P, T, PRJ, IDEA = "prop-1", "task-1", "proj-1", "idea-1"
+
+
+@pytest.mark.parametrize(("setting", "expected"), [("0", 3), ("1", 1), ("2", 2), ("5", 3)])
+def test_aggregate_review_uses_effective_cap(monkeypatch, setting, expected):
+    monkeypatch.setenv("CHORUS_MAX_CODE_REVIEW_ROUNDS", setting)
+    reminder = r.code_review(P, IDEA)
+    assert [str(expected)] == re.findall(r"If the round exceeds (\d+), stop", reminder)
+    assert "Stop at the 3-round cap" not in reminder
+    assert f"Max review rounds: {expected}." in reminder
 
 
 class FakeChorus:
@@ -80,6 +90,9 @@ def test_match_operation(name, op):
 def test_proposal_reminder_uses_delegate_task_and_marker():
     text = r.proposal_submitted(P)
     assert text.startswith("[Chorus — Proposal Submitted for Review]\nProposal prop-1 has been submitted.")
+    assert "Call `chorus_request_review` with targetType=proposal" in text
+    assert "On `requested`, end the turn" in text
+    assert "older server requires `reviewerUuid`" in text
     assert "delegate_task(" in text and "spawn_agent" not in text
     assert 'goal="[chorus-reviewer:proposal] Review Chorus proposal prop-1' in text
     assert 'context="[chorus-reviewer:proposal]\\nFirst call skill_view(\\"chorus:chorus-proposal-reviewer\\")' in text
@@ -96,7 +109,7 @@ def test_task_reminder_evidence_bundle():
 
 # --- Task submitted: a design task waits for its proposal's approval -------------
 
-VERIFY_LINE = "- **VERDICT: PASS / PASS WITH NOTES** — Mark AC and call `chorus_admin_verify_task`.\n"
+VERIFY_LINE = "- **VERDICT: PASS / PASS WITH NOTES** — Follow the task verification gate. Only the authorized verifier marks AC and calls `chorus_admin_verify_task`.\n"
 
 
 @pytest.mark.parametrize("status", ["draft", "pending"])

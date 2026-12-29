@@ -442,7 +442,7 @@ Product and development recommendations require eligible, online candidates. Pro
 
 Product and development empty/ineligible and offline cases retain manual handling (`role_empty_or_ineligible`, `role_offline`) or their eligible-online orchestrator fallback; do not apply the review fallback to those roles.
 
-**Dispatch protocol:** `chorus_request_review` without a `reviewerUuid` picks the reviewer and sends the request in one call, and never returns a tie. With a recommendation: self → fresh matching reviewer sub-agent now; another agent → one review-request comment on the target mentioning the reviewer, then end the turn. Requests/forwarded findings never start a line with `VERDICT:`. For VERDICT mention recipients, current-round approval/verification gates, last-task aggregate review, stable finding IDs, the 3-round cap and no acknowledgement-only mentions, see [Team review routing](../public/chorus-plugin/skills/orchestrate/SKILL.md#team-review-routing).
+**Dispatch protocol:** `chorus_request_review` without a `reviewerUuid` picks the reviewer and sends the request in one call, and never returns a tie. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires a reviewer UUID, take that local fallback once. Requests/forwarded findings never start a line with `VERDICT:`. For VERDICT mention recipients, current-round approval/verification gates, last-task aggregate review, stable finding IDs, the 3-round cap and no acknowledgement-only mentions, see [Team review routing](../public/chorus-plugin/skills/orchestrate/SKILL.md#team-review-routing).
 
 #### chorus_delegate_team_product
 **Input**: `{ ideaUuid, agentUuid }`. The current orchestrator (or the Team owner) delegates elaboration and proposal authoring to an eligible product member and @mentions it. The delegate may start elaboration and create/submit the Idea's proposal; it cannot claim/release/reassign the Idea, resolve elaboration, approve or verify. Reassigning the Idea revokes the delegation.
@@ -1313,6 +1313,8 @@ activity timestamp as a fallback.
 
 **Description**: Ask for a review of a task, a proposal or a whole Idea. Leave `reviewerUuid` out and Chorus picks the reviewer, or answers that the caller reviews with its own sub-agent. With `reviewerUuid` the request goes to that agent.
 
+
+For managed Ideas, only the current active orchestrator requests reviews. For unmanaged work, the submitter requests proposal/task review and the agent who verifies the last task requests whole-Idea code review. A remote reviewer mentions the recipient named in the request for the outcome and supplies the request ID as `reviewRequestUuid` in `chorus_add_comment`. This also applies on unmanaged Ideas.
 For a request, the server posts a `Team review request — <kind>, round N` comment on the target. The comment lists the target, the request ID, the reviewer protocol, one reviewer @mention, and who receives the result on PASS and on FAIL. Only that reviewer is woken, in an isolated review session (`review:<type>:<uuid>`); a re-review of the same target resumes that session. This is the only way to open a review session: plain comments never do, whatever their text. A `review_requested` activity is logged, with the round and the version of the work that the review covers. Uses the same permission gate as `chorus_add_comment`.
 
 **Input**:

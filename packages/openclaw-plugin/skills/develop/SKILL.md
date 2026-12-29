@@ -402,6 +402,8 @@ chorus_report_criteria_self_check({
 
 ### Step 8: Submit for Verification
 
+Follow [Team review routing](../orchestrate/SKILL.md#team-review-routing). Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for whole-Idea review. Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review.
+
 > **Close open question rounds first.** While any round on the task is open, every move into
 > `to_verify` is refused with `OPEN_QUESTION_ROUND` and the round's UUID. Resolve or withdraw a round
 > you opened; ask the opener to close one you did not.
@@ -421,9 +423,11 @@ chorus_submit_for_verify({
 
 > `to_verify` does NOT unblock downstream tasks — only `done` (after admin verification) does.
 
-### Step 8.5: Run the Task Reviewer (inline — no hook on OpenClaw)
+### Step 8.5: Task reviewer fallback (OpenClaw)
 
-> **OpenClaw difference:** the Claude Code plugin relies on a PostToolUse hook to inject a "spawn the reviewer" reminder after `chorus_submit_for_verify`. **OpenClaw has no such hook.** Run the reviewer step **inline**, right here, immediately after submitting. Do not wait for an injected reminder.
+Use the local reviewer steps here only after `self_review` or an older-server fallback.
+
+> Follow the request-first workflow after submitting the task.
 
 Obtain an independent VERDICT before the task is verified:
 
@@ -443,7 +447,9 @@ Obtain an independent VERDICT before the task is verified:
 
 If no new `VERDICT:` comment appears after the reviewer returns, check what it *did* post. A comment reporting that the round limit was reached, or any other explicit refusal to review, is a deliberate escalation to a human: STOP — do not respawn, do not self-review, do not post a VERDICT of your own. If it posted nothing at all, respawn it ONCE, telling it to stay within its turn budget and reserve its last turns for the VERDICT, then apply this same check again to what the retry posts. An explicit refusal from the retry still means STOP; only a second true silence lets you fall back to reviewing manually (Step 8.5 fallback) and post the VERDICT yourself. **Absence is never a PASS.**
 
-> **Final code-review gateway (after the Idea's LAST task is verified):** when the task you just verified is the **last** task of its idea-rooted proposal, the feature is about to ship — run the ship-time code-review gateway before declaring the Idea done. Inline (no hook on OpenClaw), same mechanism as Step 8.5: spawn a sub-agent via `sessions_spawn` whose `task` tells it to **invoke the `/code-reviewer` skill** against the idea (pass the `ideaUuid` + round number), and wait for it; fallback is a read-only self-review following the `/code-reviewer` procedure. It reviews the Idea's **aggregate** code change (cross-task integration, architecture, security, regression, feature-level coverage) and posts one `VERDICT:` comment on the **idea**. `PASS` / `PASS WITH NOTES` → ship; `FAIL` → fix via the **quick-dev** workflow (`/quick-dev`): `chorus_create_tasks` with `proposalUuid` set to the **current approved proposal** so the fix tasks attach to it (do not reopen old tasks). Group related small BLOCKERs into one cohesive task by default; split only materially large or independently testable fixes. Each fix task must self-check its acceptance criteria and pass independent task review plus admin verification. Re-run the gateway only after every fix task is successfully `done`; if there is a failed or cancelled fix task, stop and escalate instead. Advisory/behavioral. Run it **before** any idea-completion report.
+> **Final code-review gateway (after the Idea's LAST task is verified):** For an unmanaged Idea, the agent who verifies its last task asks Chorus for `targetType: "idea"` before writing a report or shipping. For managed Ideas, the orchestrator uses the aggregate review from the submission stage.
+
+> **On local fallback:** Inline (no hook on OpenClaw), same mechanism as Step 8.5: spawn a sub-agent via `sessions_spawn` whose `task` tells it to **invoke the `/code-reviewer` skill** against the idea (pass the `ideaUuid` + round number), and wait for it; fallback is a read-only self-review following the `/code-reviewer` procedure. It reviews the Idea's **aggregate** code change (cross-task integration, architecture, security, regression, feature-level coverage) and posts one `VERDICT:` comment on the **idea**. `PASS` / `PASS WITH NOTES` → ship; `FAIL` → fix via the **quick-dev** workflow (`/quick-dev`): `chorus_create_tasks` with `proposalUuid` set to the **current approved proposal** so the fix tasks attach to it (do not reopen old tasks). Group related small BLOCKERs into one cohesive task by default; split only materially large or independently testable fixes. Each fix task must self-check its acceptance criteria and pass independent task review plus admin verification. Re-run the gateway only after every fix task is successfully `done`; if there is a failed or cancelled fix task, stop and escalate instead. Advisory/behavioral. Run it **before** any idea-completion report.
 >
 > **Quick Tasks linked to an Idea (`ideaUuid`):** a Quick Task created with `ideaUuid` (and no `proposalUuid`) counts toward that Idea — the Idea completes when all its linked Quick Tasks (plus any approved-proposal tasks) are `done`/`closed`. Run the same gateway inline (no hook on OpenClaw) when the verified task is the **last** Quick Task linked to a proposal-less Idea (check with `chorus_list_tasks({ projectUuid, ideaUuid })`), and for a proposal-rooted Idea it waits until the Idea's linked Quick Tasks are terminal too. On `FAIL` for a proposal-less Idea, create the fix tasks as Quick Tasks with the same `ideaUuid` (no `proposalUuid`); no idea-completion report applies, because `chorus_create_report` needs a proposal.
 
@@ -459,7 +465,7 @@ If the reviewer returns **FAIL**, or the task is reopened after verification:
    chorus_get_comments({ targetType: "task", targetUuid: "<task-uuid>" })
    ```
 2. Fix every BLOCKER listed in the reviewer's FAIL comment.
-3. Checkin again (sub-agent), fix issues, report fixes, resubmit, and re-run the reviewer (Step 8.5).
+3. Checkin again (sub-agent), fix issues, report fixes, resubmit, and request the new review round.
 
 ### Step 10: Task Complete
 
@@ -513,7 +519,7 @@ loop:
     chorus_report_work({ taskUuid: task.uuid, report: "..." })
     chorus_report_criteria_self_check({ taskUuid: task.uuid, criteria: [...] })
     chorus_submit_for_verify({ taskUuid: task.uuid, summary: "..." })
-    # Step 8.5: run the task-reviewer inline; act on its VERDICT
+    # Request task review per Step 8; act on the current VERDICT
     # If you have task:admin, verify the task to "done" (this unblocks dependents)
 
   # 3. Loop — chorus_get_unblocked_tasks now returns the next wave
@@ -776,7 +782,7 @@ Acceptance criteria:
 - **Use `commentCount`** — skip fetching comments on entities with count 0
 - Report progress frequently — include file paths, commits, and PRs
 - Write detailed submit summaries — Admin needs them to verify
-- Always run the reviewer inline after submit (Step 8.5) — OpenClaw has no hook to remind you
+- Request task review after submitting where you own dispatch. Use the local reviewer on fallback.
 - Sessions are manual on OpenClaw — create, checkin/checkout, and close your own session as a sub-agent
 - If the task waits for something outside Chorus, flag it as blocked (see "Blocked by Something Outside Chorus"). If you can't complete it, add a comment and consider releasing it
 - One task at a time: finish or release before claiming another

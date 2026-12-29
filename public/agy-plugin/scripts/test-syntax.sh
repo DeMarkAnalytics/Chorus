@@ -257,7 +257,7 @@ submit_reminder() { # <file>
   run_hook on-pre-invocation.sh "$PREINV" >"$1"
   sysmsg "$1"
 }
-says_verify() { case "$1" in *"call chorus_admin_verify_task"*"Still proceed to verify"*) return 0;; esac; return 1; }
+says_verify() { case "$1" in *"Only the authorized verifier marks AC and calls chorus_admin_verify_task"*"Follow the same verification gate"*) return 0;; esac; return 1; }
 says_wait() { case "$1" in *"Do NOT verify the task now"*"wait for the proposal's approval"*) return 0;; esac; return 1; }
 names_design() { case "$1" in *"design task"*) return 0;; esac; return 1; }
 not() { ! "$@"; }
@@ -287,6 +287,28 @@ run_hook on-pre-invocation.sh "$PREINV" >"$WORK/rem3.json"
 V=$(sysmsg "$WORK/rem3.json")
 check "admin_verify_task (last task): code-review gateway via chorus-code-reviewer" sh -c 'case "$1" in *"Code-Review Gateway Trigger"*"'"$IDEA"'"*chorus-code-reviewer*) exit 0;; esac; exit 1' _ "$V"
 check "admin_verify_task (last task): idea-completion report reminder" sh -c 'case "$1" in *"Idea-Completion Report Trigger"*) exit 0;; esac; exit 1' _ "$V"
+# Both the routed instructions and the local reviewer prompt use the effective cap.
+for setting in 0 2 5; do
+  expected=3
+  [ "$setting" != 2 ] || expected=2
+  for event in prop sfv verify; do
+    run_hook on-post-tool.sh "$WORK/post-$event.json" \
+      CHORUS_MAX_PROPOSAL_REVIEW_ROUNDS="$setting" \
+      CHORUS_MAX_TASK_REVIEW_ROUNDS="$setting" \
+      CHORUS_MAX_CODE_REVIEW_ROUNDS="$setting" >/dev/null
+    run_hook on-pre-invocation.sh "$PREINV" >"$WORK/rem-rounds.json"
+    reminder=$(sysmsg "$WORK/rem-rounds.json")
+    check "$event reminder: review setting $setting renders cap $expected" \
+      sh -c 'case "$1" in *"If the round exceeds $2"*) exit 0;; esac; exit 1' _ "$reminder" "$expected"
+    if [ "$event" = verify ]; then
+      fallback="maximum of $expected rounds"
+    else
+      fallback="Max review rounds: $expected."
+    fi
+    check "$event reminder: local fallback uses cap $expected for setting $setting" \
+      sh -c 'case "$1" in *"$2"*) exit 0;; esac; exit 1' _ "$reminder" "$fallback"
+  done
+done
 # A design task verified early is the only task of a draft or pending proposal: no reminder,
 # even while the server still reports the idea "done".
 mock_task true

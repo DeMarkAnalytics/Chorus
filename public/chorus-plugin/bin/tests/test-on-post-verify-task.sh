@@ -1118,6 +1118,8 @@ run_one() {
         CHORUS_OPENSPEC_MODE="$MODE_VAR_FOR_RUN" \
         CLAUDE_PLUGIN_OPTION_ENABLECODEREVIEWER="$CODEREVIEW_OPT_FOR_RUN" \
         CHORUS_ENABLE_CODE_REVIEWER="${CODEREVIEW_OPT_FOR_RUN:-true}" \
+        CLAUDE_PLUGIN_OPTION_MAXCODEREVIEWROUNDS="${CODE_REVIEW_ROUNDS_FOR_TEST:-3}" \
+        CHORUS_MAX_CODE_REVIEW_ROUNDS="${CODE_REVIEW_ROUNDS_FOR_TEST:-3}" \
         /bin/bash -c "cd \"$PROJECT_DIR_FOR_RUN\" && /bin/bash \"$hook_dir/on-post-verify-task.sh\"" \
         >"$stdout_file" 2>"$stderr_file" || rc=$?
 
@@ -1291,6 +1293,14 @@ run_one "codereview-ordering"   "codereview-ordering"   "codex"  "must-precede" 
 
 # ===== Kiro: Branch C (its only branch) on the existing gateway fixtures =====
 run_one "codereview-positive"   "codereview-positive"   "kiro" "must-contain" "spawn the read-only"
+for variant in claude kiro; do
+  for configured in 0 2 5; do
+    expected=3
+    if [ "$configured" = 2 ]; then expected=2; fi
+    CODE_REVIEW_ROUNDS_FOR_TEST="$configured" run_one "codereview-limit-$configured" \
+      "codereview-positive" "$variant" "must-contain" "If the round exceeds $expected, stop"
+  done
+done
 run_one "codereview-toggle-off" "codereview-toggle-off" "kiro" "must-not-contain" "" "Code-Review Gateway"
 run_one "codereview-not-idea"   "codereview-not-idea"   "kiro" "must-not-contain" "" "Code-Review Gateway"
 run_one "codereview-not-last"   "codereview-not-last"   "kiro" "must-not-contain" "" "Code-Review Gateway"

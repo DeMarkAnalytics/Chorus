@@ -80,13 +80,27 @@ def _delegate_block(kind: str, uuid: str, goal: str, child_text: str) -> str:
     )
 
 
+def _review_request(target_type: str, target_uuid: str, authority: str, *, max_rounds: int = 3) -> str:
+    return (
+        f"{authority} If the round exceeds {max_rounds}, stop and ask a person before requesting or starting a reviewer. "
+        f"Call `chorus_request_review` with targetType={target_type}, targetUuid={target_uuid}, "
+        "and the current round. Omit `reviewerUuid`. "
+        "Give the work head and review evidence accessible to the reviewer in the note where available. "
+        "On `requested`, end the turn without polling. On `self_review`, start the matching read-only "
+        "reviewer sub-agent. If the tool is missing or an older server requires `reviewerUuid`, "
+        "take that local fallback once. Escalate a round-limit rejection to a person."
+    )
+
+
 def proposal_submitted(proposal_uuid: Optional[str]) -> str:
     uuid = proposal_uuid or "<uuid>"
     return (
         "[Chorus — Proposal Submitted for Review]\n"
         f"Proposal {uuid} has been submitted.\n\n"
-        "ACTION REQUIRED: Spawn the `chorus-proposal-reviewer` sub-agent to perform an independent quality "
-        "review before admin approval.\n\n"
+        + _review_request("proposal", uuid,
+                          "For managed Ideas, only the active orchestrator asks; the developer or product delegate "
+                          "submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks.")
+        + "\n\nLocal reviewer fallback instructions:\n\n"
         + _delegate_block(
             "proposal", uuid,
             f"Review Chorus proposal {uuid} and post one VERDICT comment",
@@ -97,10 +111,11 @@ def proposal_submitted(proposal_uuid: Optional[str]) -> str:
         "The reviewer is read-only and posts its VERDICT as a comment on the proposal. Read comments after it "
         "returns and find THIS round's `VERDICT:` line — the comment posted after you dispatched the reviewer, "
         "not an older round's:\n"
-        "- **VERDICT: PASS** — No issues. Proceed to `chorus_admin_approve_proposal`.\n"
-        "- **VERDICT: PASS WITH NOTES** — Minor notes. Still approve.\n"
-        "- **VERDICT: FAIL** — BLOCKERs found. Do NOT approve. Reject with `chorus_pm_reject_proposal`, fix, "
-        "resubmit."
+        "- **VERDICT: PASS** — Follow the proposal approval gate. Use `chorus_admin_approve_proposal` only if "
+        "that gate gives you authority to approve. Otherwise, leave approval to the human owner.\n"
+        "- **VERDICT: PASS WITH NOTES** — Follow the same approval gate and include the notes.\n"
+        "- **VERDICT: FAIL** — Send the findings to the actor authorized to reject and route fixes via "
+        "`chorus_pm_reject_proposal`."
     )
 
 
@@ -124,7 +139,8 @@ def design_task_waits(task_uuid: Optional[str], call: CallTool) -> Optional[bool
 def task_submitted(task_uuid: Optional[str], design_waits: Optional[bool] = None) -> str:
     """Reviewer reminder; ``design_waits`` is the :func:`design_task_waits` answer (``None`` = unknown)."""
     uuid = task_uuid or "<uuid>"
-    pass_lines = "- **VERDICT: PASS / PASS WITH NOTES** — Mark AC and call `chorus_admin_verify_task`.\n"
+    pass_lines = ("- **VERDICT: PASS / PASS WITH NOTES** — Follow the task verification gate. Only the authorized verifier "
+                  "marks AC and calls `chorus_admin_verify_task`.\n")
     if design_waits:
         pass_lines = (
             "- **VERDICT: PASS / PASS WITH NOTES** — Do NOT verify the task now: this is a design task, and its "
@@ -138,8 +154,11 @@ def task_submitted(task_uuid: Optional[str], design_waits: Optional[bool] = None
     return (
         "[Chorus — Task Submitted for Verification]\n"
         f"Task {uuid} has been submitted for verification.\n\n"
-        "ACTION REQUIRED: Spawn the `chorus-task-reviewer` sub-agent to verify implementation against AC "
-        "before admin verification.\n\n"
+        + _review_request("task", uuid,
+                          "For managed Ideas, only the active orchestrator asks; submitters leave dispatch to that agent. "
+                          "Before ending a managed last-task submission turn, request any due aggregate review too. "
+                          "For unmanaged work, the submitter asks.")
+        + "\n\nLocal reviewer fallback instructions:\n\n"
         + _EVIDENCE.format(tests=" and the project test command output", uuid=uuid)
         + "\n\n"
         + _delegate_block(
@@ -152,7 +171,8 @@ def task_submitted(task_uuid: Optional[str], design_waits: Optional[bool] = None
         "`VERDICT:` comment on the task — the one posted after you dispatched the reviewer, not an older "
         "round's. Do not verify or reopen before you have read it:\n"
         + pass_lines +
-        "- **VERDICT: FAIL** — Do NOT verify. Call `chorus_admin_reopen_task`, fix BLOCKERs, resubmit."
+        "- **VERDICT: FAIL** — Leave verification pending. Send the findings to the actor authorized "
+        "to reopen via `chorus_admin_reopen_task` and route fixes."
     )
 
 
@@ -188,6 +208,8 @@ def openspec_archive(proposal_uuid: str, slug: str, project_uuid: str) -> str:
 def code_review(proposal_uuid: Optional[str], idea_uuid: str) -> str:
     """Gateway reminder; ``proposal_uuid=None`` means a linked Quick Task (no proposal) closed the idea."""
     marker = reviewer_marker("code")
+    configured_limit = os.getenv("CHORUS_MAX_CODE_REVIEW_ROUNDS", "").strip()
+    max_rounds = int(configured_limit) if configured_limit in ("1", "2") else 3
     if proposal_uuid:
         headline = (f"All tasks of idea-rooted proposal {proposal_uuid} (and any Quick Tasks linked to the idea) "
                     "are now done.")
@@ -204,13 +226,17 @@ def code_review(proposal_uuid: Optional[str], idea_uuid: str) -> str:
     return (
         "[Chorus — Code-Review Gateway Trigger]\n"
         f"{headline} This is the final ship-time gateway for idea {idea_uuid}.\n\n"
-        "ACTION REQUESTED: spawn code-reviewer for this idea — an independent, read-only review of the idea's "
+        + _review_request("idea", idea_uuid,
+                          "For a managed Idea, only its active orchestrator routes aggregate review; avoid a duplicate. "
+                          "For an unmanaged Idea, the agent who verified the last task asks.",
+                          max_rounds=max_rounds)
+        + "\n\nOn local fallback, spawn code-reviewer for this idea — an independent, read-only review of the idea's "
         "AGGREGATE code change (the whole feature across all its tasks), not a single task. "
         + _EVIDENCE.format(tests=" across all of the idea's tasks and the project test command output",
                            uuid=idea_uuid)
         + f" Then call delegate_task(goal=\"{marker} Review aggregate code for idea {idea_uuid} and post one "
         f"VERDICT comment\", context=\"{marker}\\nFirst call skill_view(\\\"chorus:chorus-code-reviewer\\\") and "
-        f"follow it. Review aggregate code for idea {idea_uuid}. Round: <N>. Post VERDICT.\\nEvidence: <paths>\"), "
+        f"follow it. Review aggregate code for idea {idea_uuid}. Round: <N>. Max review rounds: {max_rounds}. Post VERDICT.\\nEvidence: <paths>\"), "
         "keeping the marker on the first line of `context`; the round number comes from prior code-review "
         "verdict comments on the idea. It reviews cross-task integration, architecture/convention consistency, "
         "security, regression/performance, feature-level test coverage, and overall code soundness, then posts "
@@ -220,8 +246,8 @@ def code_review(proposal_uuid: Optional[str], idea_uuid: str) -> str:
         f"orchestrator must invoke Quick Dev to {fix_target} (group related small BLOCKERs; "
         "split only materially large or independently testable work; never reopen completed tasks or apply "
         "untracked fixes). Re-run only after every fix task passes AC self-check, independent task review, and "
-        "admin verification to `done`; failed or cancelled fixes stop and escalate. Keep the maxCodeReviewRounds "
-        f"cap. {report_line}"
+        "admin verification to `done`; failed or cancelled fixes stop and escalate. Honor the effective maxCodeReviewRounds "
+        f"of {max_rounds}. {report_line}"
     )
 
 

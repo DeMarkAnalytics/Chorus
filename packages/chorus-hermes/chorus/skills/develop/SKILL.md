@@ -393,6 +393,8 @@ chorus_report_criteria_self_check({
 
 ### Step 8: Submit for Verification
 
+Follow [Team review routing](../orchestrate/SKILL.md#team-review-routing). Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for whole-Idea review. Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review.
+
 > **Close open question rounds first.** While any round on the task is open, every move into
 > `to_verify` is refused with `OPEN_QUESTION_ROUND` and the round's UUID. Resolve or withdraw a round
 > you opened; ask the opener to close one you did not.
@@ -412,7 +414,7 @@ chorus_submit_for_verify({
 
 > `to_verify` does NOT unblock downstream tasks — only `done` (after admin verification) does.
 
-> **Review Agent:** After `chorus_submit_for_verify`, the Chorus Hermes plugin appends a reminder to the tool result telling you to run the `chorus-task-reviewer` — an independent, read-only reviewer. You MUST run it yourself (it is NOT auto-launched). Workers skip this: the Team Lead reviews after the worker batch returns. The reviewer runs as a `delegate_task` child under the read-only guard, so it cannot run `terminal`; build the evidence bundle first, then delegate. `delegate_task` blocks until the reviewer finishes. The verdict is the comment the reviewer posts on the task, not the call's return value.
+> **Local reviewer fallback:** Use the instructions below after Chorus returns `self_review` or on an older server that lacks automatic routing.
 
 **Build the evidence bundle** (parent, via `terminal`; `<base>` is the branch point, e.g. `main`):
 
@@ -423,7 +425,7 @@ git log --oneline <base>..HEAD > /tmp/chorus-review/<task-uuid>/log.txt
 <project test/build command> > /tmp/chorus-review/<task-uuid>/tests.txt 2>&1
 ```
 
-**Run the task reviewer:**
+**Start the local task reviewer:**
 
 ```
 delegate_task(
@@ -446,7 +448,9 @@ Find THIS round's `VERDICT:` comment — the one posted after your dispatch, not
 
 If no new `VERDICT:` comment appears after the reviewer returns, check what it *did* post. A comment reporting that the round limit was reached, or any other explicit refusal to review, is a deliberate escalation to a human: STOP — do not respawn, do not self-review, do not post a VERDICT of your own. If it posted nothing at all, respawn it ONCE, telling it to stay within its turn budget and reserve its last turns for the VERDICT, then apply this same check again to what the retry posts. An explicit refusal from the retry still means STOP; only a second true silence lets you review the task yourself as a read-only pass using the checklist and POST the VERDICT comment. **Absence is never a PASS.**
 
-> **Final code-review gateway (after the Idea's LAST task is verified):** when the task you just verified is the **last** task of its idea-rooted proposal, the feature is about to ship — the Chorus Hermes plugin appends a reminder to the `chorus_admin_verify_task` result to run `chorus-code-reviewer` (gated by `CHORUS_ENABLE_CODE_REVIEWER`, default on). Run it yourself as a `delegate_task` child with the `[chorus-reviewer:code]` marker (full example in `skill_view("chorus:review")`), passing the `ideaUuid` + round number and an evidence bundle covering the whole feature (aggregate diff, log, and test output across all of the idea's tasks). It reviews the Idea's **aggregate** code change across all its tasks (cross-task integration, architecture, security, regression, feature-level coverage) and posts one `VERDICT` comment on the **idea**. `PASS` / `PASS WITH NOTES` → ship; `FAIL` → fix via the quick-dev skill (`skill_view("chorus:quick-dev")`): `chorus_create_tasks` with `proposalUuid` set to the current approved proposal so the fix tasks attach to it — do NOT reopen the verified tasks. Group related small BLOCKERs by default; split only materially large or independently testable fixes. Require AC self-check, independent task review, and admin verification for every fix task. Re-run aggregate review only after every fix is successfully `done`; a failed or cancelled fix stops the loop and escalates, bounded by `CHORUS_MAX_CODE_REVIEW_ROUNDS` (env, default 3; 0 = unlimited). Advisory/behavioral, like the other reviewers. Run it **before** any idea-completion report.
+> **Final code-review gateway (after the Idea's LAST task is verified):** For an unmanaged Idea, the agent who verifies its last task asks Chorus for `targetType: "idea"` before writing a report or shipping. For managed Ideas, the orchestrator uses the aggregate review from the submission stage.
+
+> **On local fallback:** Run the code reviewer as a `delegate_task` child with the `[chorus-reviewer:code]` marker (full example in `skill_view("chorus:review")`), passing the `ideaUuid` + round number and an evidence bundle covering the whole feature (aggregate diff, log, and test output across all of the idea's tasks). It reviews the Idea's **aggregate** code change across all its tasks (cross-task integration, architecture, security, regression, feature-level coverage) and posts one `VERDICT` comment on the **idea**. `PASS` / `PASS WITH NOTES` → ship; `FAIL` → fix via the quick-dev skill (`skill_view("chorus:quick-dev")`): `chorus_create_tasks` with `proposalUuid` set to the current approved proposal so the fix tasks attach to it — do NOT reopen the verified tasks. Group related small BLOCKERs by default; split only materially large or independently testable fixes. Require AC self-check, independent task review, and admin verification for every fix task. Re-run aggregate review only after every fix is successfully `done`; a failed or cancelled fix stops the loop and escalates, bounded by `CHORUS_MAX_CODE_REVIEW_ROUNDS` (env, default 3; 0 leaves the three-round Chorus cap in effect). Advisory/behavioral, like the other reviewers. Run it **before** any idea-completion report.
 >
 > **Quick Tasks linked to an Idea (`ideaUuid`):** a Quick Task created with `ideaUuid` (and no `proposalUuid`) counts toward that Idea — the Idea completes when all its linked Quick Tasks (plus any approved-proposal tasks) are `done`/`closed`. The plugin appends the same gateway reminder when the verified task is the **last** Quick Task linked to a proposal-less Idea (check with `chorus_list_tasks({ projectUuid, ideaUuid })`), and for a proposal-rooted Idea it waits until the Idea's linked Quick Tasks are terminal too. On `FAIL` for a proposal-less Idea, create the fix tasks as Quick Tasks with the same `ideaUuid` (no `proposalUuid`); no idea-completion report applies, because `chorus_create_report` needs a proposal.
 
@@ -537,7 +541,7 @@ delegate_task(tasks=[
 chorus_close_session({ sessionUuid: s1.uuid })
 chorus_close_session({ sessionUuid: s2.uuid })
 
-# 5. Review + verify each task (task reviewer, then chorus_admin_verify_task), then next wave
+# 5. Follow the request-first review and verification rules for each task before the next wave.
 ```
 
 **What the worker context needs:**
@@ -573,7 +577,7 @@ Worker loop (pass sessionUuid to every call that accepts it):
 
 Rules:
 - Do NOT call chorus_create_session or chorus_close_session; the Team Lead owns the session.
-- Do NOT run the task reviewer and do NOT verify; the Team Lead does both after you return.
+- Follow the task review routing rules after submission. The active orchestrator requests review for managed work. For unmanaged work, the submitter requests review. Leave verification to the authorized verifier.
 - Notes from the Team Lead: <decisions from the conversation, constraints, files to avoid>.
 - Your final message is returned to the Team Lead: list files changed, commits, test results, and AC status.
 ```
@@ -610,7 +614,7 @@ chorus_submit_for_verify({ taskUuid: "<my-task-uuid>", summary: "..." })
 1. `chorus_get_unblocked_tasks` — find ready tasks
 2. Create (or reopen) one Chorus session per ready task, then run the wave as one `delegate_task(tasks=[...])` batch (split into several calls above `delegation.max_concurrent_children`). The call returns when every worker has finished (each task at `to_verify`).
 3. Close each worker session (`chorus_close_session`).
-4. **Verify each task** — build its evidence bundle, run `chorus-task-reviewer` (Step 8), act on its VERDICT, then `chorus_admin_verify_task` → `done`.
+4. **Verify each task** — follow Step 8 for request-first review. The authorized verifier acts on the current verdict before the next wave.
 5. `chorus_get_unblocked_tasks` — find newly unblocked tasks (Wave 2)
 6. Repeat until all tasks done
 
