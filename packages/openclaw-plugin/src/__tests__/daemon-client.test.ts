@@ -414,6 +414,20 @@ describe("runWake — interrupt (user) vs crash + controller lifecycle", () => {
     }));
   });
 
+  it("runs on a host without resolveSessionFilePath, omitting sessionFile", async () => {
+    const runEmbeddedAgent = vi.fn(async (_params: Record<string, unknown>) => ({ meta: {} }));
+    const ctx = makeRunContext({ runEmbeddedAgent });
+    delete (ctx.agent.session as { resolveSessionFilePath?: unknown }).resolveSessionFilePath;
+    const { client, rest } = build({ runContext: ctx });
+
+    await client.runWake({ prompt: "p", contextKey: "ctx", entityType: "task", entityUuid: "task-3", directIdeaUuid: "idea-9" });
+
+    expect(runEmbeddedAgent).toHaveBeenCalledOnce();
+    expect(runEmbeddedAgent.mock.calls[0][0]).not.toHaveProperty("sessionFile");
+    expect(runEmbeddedAgent.mock.calls[0][0].sessionId).toBe("sid-existing");
+    expect(rest.reportInterrupt).not.toHaveBeenCalled();
+  });
+
   it("a clean completion reports NO interrupt", async () => {
     const rest = makeRestClient();
     const runEmbeddedAgent = vi.fn(async () => ({ meta: {} }));
