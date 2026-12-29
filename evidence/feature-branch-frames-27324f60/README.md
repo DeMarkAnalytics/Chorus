@@ -2,8 +2,10 @@
 
 Pictures for Chorus task 27324f60. Not for merge.
 
-The frames were drawn from a local build of `demark/main` at `9ad65d8a9`. The branch head is now `7b913e883`; the one
-commit in between (#333) changes only documentation, so the screens and `messages/en.json` are the same.
+The frames were drawn from a local build of `demark/main` at `9ad65d8a9`. When the pictures were posted the branch
+head was `56de27967`, two commits later: #333 changes only documentation, and #341 changes other parts (the task board,
+the task panel, the criterion evidence and MCP tool texts). Neither changes `messages/`, the project settings dialog, the idea panel, the Feature
+branch card, the shared UI components or `globals.css`, so the two screens are the same.
 
 ## New frames (`frames/`)
 
@@ -33,3 +35,5 @@ Browser captures of the local build with made-up data, to compare with the frame
   font, so some lines break at a different word.
 - Agents have a letter avatar in the frames and a pixel avatar in the app.
 - The idea panel in the frames ends after Lineage. The app goes on with References and Branches and PRs.
+- In the Dark settings frame the Delete button of the Danger zone is `#C4574C`, as in the Design section frame beside
+  it. The app's dark button is `#8A2C28`. Found by the task review; not changed.
