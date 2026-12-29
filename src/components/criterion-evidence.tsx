@@ -13,7 +13,9 @@ export function CriterionEvidence({ label, content, className }: CriterionEviden
   return (
     <div className={cn("min-w-0 p-2", className)}>
       <span className="text-[10px] font-medium text-muted-foreground">{label}</span>
+      {/* Remount Streamdown when an evidence edit preserves the same source positions. */}
       <CollapsibleMarkdown
+        key={content}
         content={content}
         guardOutside
         className={cn(

@@ -59,8 +59,8 @@ const markdown = [
   "| Order |\n| --- |\n| 1042 |",
 ].join("\n\n");
 
-async function renderEvidence(devEvidence: string | null, evidence: string | null) {
-  await act(async () => render(
+function panel(devEvidence: string | null, evidence: string | null) {
+  return (
     <NextIntlClientProvider locale="en" messages={en}>
       <TaskDetailPanel
         task={{
@@ -75,8 +75,12 @@ async function renderEvidence(devEvidence: string | null, evidence: string | nul
         currentUserUuid="user-1"
         onClose={vi.fn()}
       />
-    </NextIntlClientProvider>,
-  ));
+    </NextIntlClientProvider>
+  );
+}
+
+async function renderEvidence(devEvidence: string | null, evidence: string | null) {
+  return act(async () => render(panel(devEvidence, evidence)));
 }
 
 beforeEach(() => {
@@ -105,6 +109,16 @@ it("renders guarded Markdown in both evidence boxes and leaves the criterion tex
     expect(evidence.getByRole("button", { name: /image not loaded/i }).dataset.streamdown).toBe("link");
     expect(box.querySelector("[src], [srcset]")).toBeNull();
   }
+});
+
+it("refreshes formatted evidence after a same-length edit", async () => {
+  const view = await renderEvidence("**All tests pass.**", "**All cases pass.**");
+  await act(async () => view.rerender(panel("**One test fails.**", "**One case fails.**")));
+
+  expect(screen.queryByText("All tests pass.")).toBeNull();
+  expect(screen.queryByText("All cases pass.")).toBeNull();
+  expect(screen.getByText("One test fails.").dataset.streamdown).toBe("strong");
+  expect(screen.getByText("One case fails.").dataset.streamdown).toBe("strong");
 });
 
 it("expands and collapses each long evidence independently", async () => {
