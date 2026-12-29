@@ -149,8 +149,11 @@ persistent() {
   remove persistent
 
   # Seed both old root ownership and a file with the right UID but wrong GID.
-  with_volume persistent 'chown -Rh 0:0 /app/data; chown -h 1000:0 /app/data/.secret' \
-    || fail "prepare root-owned volume"
+  with_volume persistent '
+    chown -Rh 0:0 /app/data
+    chown -h 1000:0 /app/data/.secret
+    chmod 444 /app/data/pglite/PG_VERSION
+  ' || fail "prepare root-owned volume with a read-only database version marker"
   start persistent --mount "$mount"
   ready persistent
   processes persistent 1000
@@ -158,6 +161,8 @@ persistent() {
   project persistent "$project_id" || fail "project missing after handover"
   [[ $(docker exec "$prefix-persistent" stat -c '%u:%g' /app/data/.secret) == 1000:1000 ]] \
     || fail "the stored secret kept its old group"
+  [[ $(docker exec "$prefix-persistent" stat -c '%a' /app/data/pglite/PG_VERSION) == 444 ]] \
+    || fail "the database version marker lost its read-only mode"
 }
 
 unmounted() {

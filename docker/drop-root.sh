@@ -17,8 +17,12 @@ data_usable() {
   [ "$check_embedded_data" = no ] || [ ! -e "$CHORUS_DATA_DIR/pglite" ] ||
     su-exec "$CHORUS_RUN_USER" find "$CHORUS_DATA_DIR/pglite" -exec sh -c '
       for path do
-        [ -r "$path" ] && [ -w "$path" ] || exit 1
-        [ ! -d "$path" ] || [ -x "$path" ] || exit 1
+        [ -r "$path" ] || exit 1
+        if [ -d "$path" ]; then
+          [ -w "$path" ] && [ -x "$path" ] || exit 1
+        elif [ "${path##*/}" != PG_VERSION ]; then
+          [ -w "$path" ] || exit 1
+        fi
       done
     ' sh {} + 2>/dev/null
 }
