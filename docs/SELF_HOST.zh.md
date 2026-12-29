@@ -413,7 +413,7 @@ sed 's/^CHORUS_PORT=.*/CHORUS_PORT=18637/' "$BACKUP_DIR/env" > "$RESTORE_ENV"
 printf '\nEXTERNAL_COMMS_SLACK_ENABLED=false\n' >> "$RESTORE_ENV"
 chmod 600 "$RESTORE_ENV"
 restore_dc() {
-  docker compose --project-name "$RESTORE_PROJECT" --env-file "$RESTORE_ENV" \
+  EXTERNAL_COMMS_SLACK_ENABLED=false docker compose --project-name "$RESTORE_PROJECT" --env-file "$RESTORE_ENV" \
     -f "$REPO/deploy/self-host/compose.yml" \
     -f "$REPO/deploy/self-host/compose.local.yml" "$@"
 }
@@ -426,7 +426,7 @@ restore_dc run --rm --no-deps -T --entrypoint tar app \
 restore_dc up -d --wait app
 ```
 
-保持恢复实例隔离：不启动 cloudflared，不连接正式 daemon，不切换公网 DNS。写入 `restore.env` 的那一行会关闭 Slack：否则副本会截走正式服务器的消息。如果正式实例使用 OIDC-only 覆盖，也要追加到 `restore_dc`；恢复后的 IdP 跳转可能需要另行批准本地 callback。否则可以用复制的强随机初始化凭据做本地检查。每次演练换用新的 env 文件路径/项目名，不要在已有恢复库上重复运行导入命令。
+保持恢复实例隔离：不启动 cloudflared，不连接正式 daemon，不切换公网 DNS。写入 `restore.env` 的那一行会关闭 Slack：否则副本会截走正式服务器的消息。若之后用副本替换正式服务器，请先停止旧服务器，再删除该行。如果正式实例使用 OIDC-only 覆盖，也要追加到 `restore_dc`；恢复后的 IdP 跳转可能需要另行批准本地 callback。否则可以用复制的强随机初始化凭据做本地检查。每次演练换用新的 env 文件路径/项目名，不要在已有恢复库上重复运行导入命令。
 
 检查 `http://localhost:18637/api/health`、登录、已知临时记录/数量和签名密钥校验和（**不暴露内容**），对照原备份确认一致性。保留签名密钥可用于恢复会话，但身份提供方过期/吊销规则仍生效。使用独立浏览器 profile 或清除 localhost cookie，因为 cookie 不按端口隔离。用 `restore_dc down` 停止演练实例；保留或在确认准确项目后仅删除自己的临时卷，绝不删除正式卷。
 

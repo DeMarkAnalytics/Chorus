@@ -288,18 +288,20 @@ but it is answered on the **Pending** page in Chorus. An answer in its thread on
    next to the file:
 
    ```bash
-   umask 077
-   BACKUP_DIR="$HOME/chorus-backups/$(date -u +%Y%m%dT%H%M%SZ)"
-   mkdir -p "$BACKUP_DIR"
-   docker compose stop app
-   docker compose exec -T db pg_dump -U chorus -d chorus -Fc > "$BACKUP_DIR/database.dump"
-   docker compose run --rm --no-deps -T --entrypoint tar app -C /app/data -czf - . > "$BACKUP_DIR/app-data.tar.gz"
-   if [ -f .env ]; then cp .env "$BACKUP_DIR/env"; fi
-   docker compose start app
+   (
+     umask 077
+     BACKUP_DIR="$HOME/chorus-backups/$(date -u +%Y%m%dT%H%M%SZ)"
+     mkdir -p "$BACKUP_DIR"
+     docker compose stop app
+     docker compose exec -T db pg_dump -U chorus -d chorus -Fc > "$BACKUP_DIR/database.dump"
+     docker compose run --rm --no-deps -T --entrypoint tar app -C /app/data -czf - . > "$BACKUP_DIR/app-data.tar.gz"
+     if [ -f .env ]; then cp .env "$BACKUP_DIR/env"; fi
+     docker compose start app
+   )
    ```
 
-2. **Check the version of PostgreSQL** with `docker-compose.yml`: run `docker compose exec db postgres --version`. If it says 16, follow [the migration guide](POSTGRES_UPGRADE.md) before
-   you start the new version, because PostgreSQL 17 can't open the old data. If you use a private `pg17.yml`, add the same `-f` options to every `docker compose` command in this guide.
+2. **Check the version of PostgreSQL** with `docker-compose.yml`: run `docker compose exec db postgres --version`. The new version uses PostgreSQL 17,
+   which can't open the data of version 16. So if it says 16, follow [the migration guide](POSTGRES_UPGRADE.md) after step 4 and before step 5. Its script comes with the update. If you use a private `pg17.yml`, add the same `-f` options to every `docker compose` command in this guide.
    Docker Compose then no longer reads `docker-compose.override.yml` by itself, so add that file with `-f` too if you have it.
 3. **Read the three points** about `.env`, `env_file` and your shell in [section 2](#change-the-servers-environment). They apply from the next start.
 4. **Update the checkout** with `git pull`. It must be a checkout of this repository, not of the upstream project.
