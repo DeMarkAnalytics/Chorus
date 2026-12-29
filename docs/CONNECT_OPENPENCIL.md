@@ -143,19 +143,26 @@ services:
           create_host_path: false
 ```
 
-Set `REPO` to the Chorus checkout, `PROJECT` to the installer's project name, and `PRIVATE_DIR` to the directory that holds its `env` file. Clear any exported `NODE_EXTRA_CA_CERTS` from the deployment shell so Compose uses the container path in the env file. Include the certificate override on every redeploy. The saved wrapper discovers its own standard overrides and skips this custom file. This Bash example keeps any standard overrides present in an installer-managed local deployment.
+Set `REPO` to the Chorus checkout, `PROJECT` to the installer's project name, and `PRIVATE_DIR` to the directory that holds its `env` file. The example clears the same exported settings as the saved wrapper so Compose uses the private env file. Include the certificate override on every redeploy. The saved wrapper discovers its own standard overrides and skips this custom file. This Bash example keeps any standard overrides present in an installer-managed local deployment.
 
 ```bash
-unset NODE_EXTRA_CA_CERTS
-files=(-f "$REPO/deploy/self-host/compose.yml" -f "$REPO/deploy/self-host/compose.local.yml")
-for override in https.yml pg17.yml lan-https.yml; do
-  if [ -f "$PRIVATE_DIR/$override" ]; then
-    files+=(-f "$PRIVATE_DIR/$override")
-  fi
-done
-files+=(-f "$PRIVATE_DIR/openpencil-ca.yml")
-docker compose --project-name "$PROJECT" --env-file "$PRIVATE_DIR/env" \
-  "${files[@]}" up -d --wait
+(
+  unset CHORUS_IMAGE POSTGRES_IMAGE POSTGRES_PASSWORD DEFAULT_USER DEFAULT_PASSWORD
+  unset CHORUS_PORT NEXTAUTH_SECRET SUPER_ADMIN_EMAIL SUPER_ADMIN_PASSWORD SUPER_ADMIN_PASSWORD_HASH COMPOSE_FILE COMPOSE_PROJECT_NAME
+  unset CHORUS_HTTPS_PORT CHORUS_HTTPS_IMAGE CHORUS_TLS_CERT_FILE CHORUS_TLS_KEY_FILE
+  unset CHORUS_SECRETS_KEY GIT_HOST_COMPANY_UUID GIT_HOST_GITHUB_TOKEN
+  unset DESIGN_CREDENTIALS_KEY DESIGN_PLUGIN_OPENPENCIL_ENABLED DESIGN_PLUGIN_OPENPENCIL_BASE_URL
+  unset OPENPENCIL_RENDER_CONCURRENCY OPENPENCIL_RENDER_STORAGE_ORIGINS NODE_EXTRA_CA_CERTS
+  files=(-f "$REPO/deploy/self-host/compose.yml" -f "$REPO/deploy/self-host/compose.local.yml")
+  for override in https.yml pg17.yml lan-https.yml; do
+    if [ -f "$PRIVATE_DIR/$override" ]; then
+      files+=(-f "$PRIVATE_DIR/$override")
+    fi
+  done
+  files+=(-f "$PRIVATE_DIR/openpencil-ca.yml")
+  docker compose --project-name "$PROJECT" --env-file "$PRIVATE_DIR/env" \
+    "${files[@]}" up -d --wait
+)
 ```
 
 When upgrading a build-based install, prepare the new app image before running this command. For another deployment mode, keep your usual project, env file and Compose files and append the CA override.
