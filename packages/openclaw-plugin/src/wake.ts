@@ -25,11 +25,11 @@ import type { WakeRunContext } from "./daemon-client.js";
  * types `api.runtime` permissively, so we narrow the slice we use inline —
  * mirroring `mcp-registration.ts` (api.runtime.config). Verified signatures:
  *   - runEmbeddedAgent(RunEmbeddedAgentParams) — required: sessionId,
- *     sessionFile, workspaceDir, prompt, timeoutMs, runId (params.ts:39+).
+ *     workspaceDir, prompt, timeoutMs, runId (params.ts:39+).
  *   - agent.session.getSessionEntry({ sessionKey, agentId }) → SessionEntry?
  *     (store.ts:210); SessionEntry has sessionId + optional sessionFile.
  *   - agent.session.resolveSessionFilePath(sessionId, { sessionFile }, { agentId })
- *     (paths.ts:267).
+ *     (paths.ts:267). Older hosts only; optional, as is sessionFile.
  *   - agent.resolveAgentWorkspaceDir(cfg, agentId) / resolveAgentDir(cfg, agentId)
  *     — positional (agent-scope-config.ts:170/195).
  *   - agent.resolveAgentTimeoutMs({ cfg }) → number (timeout.ts:15).

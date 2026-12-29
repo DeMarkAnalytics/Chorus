@@ -118,7 +118,9 @@ declare module "openclaw/plugin-sdk/plugin-entry" {
    * consume, and keep an index signature for the untouched remainder so the
    * type stays a faithful subset rather than a closed shape.
    *
-   * Required-field cites (params.ts): sessionId:40, sessionFile:104,
+   * `sessionFile` is optional: only hosts that still expose
+   * `resolveSessionFilePath` are given one.
+   * Required-field cites (params.ts): sessionId:40,
    * workspaceDir:105, prompt:111, timeoutMs:155, runId:166.
    * Optional-field cites: sessionKey:41, agentId:46, trigger:51, agentDir:108,
    * config:109, provider:122, model:123, disableMessageTool:91,
@@ -223,8 +225,10 @@ declare module "openclaw/plugin-sdk/plugin-entry" {
         env?: NodeJS.ProcessEnv;
         storePath?: string;
       }) => OpenClawSessionEntry | undefined;
-      /** paths.ts:267 — `(sessionId, entry?, opts?) => string`. */
-      /** Older hosts only; removed from newer OpenClaw releases. */
+      /**
+       * paths.ts:267 — `(sessionId, entry?, opts?) => string`.
+       * Older hosts only; removed from newer OpenClaw releases.
+       */
       resolveSessionFilePath?: (
         sessionId: string,
         entry?: { sessionFile?: string },

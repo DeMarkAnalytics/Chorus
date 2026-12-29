@@ -25,7 +25,7 @@
 //   - onReasoningStream?: (...)                              params.ts:195 (thinking — NOT transcript)
 //   - result.meta.aborted?: boolean                          types.ts:140 (user-abort marker)
 //   - getSessionEntry({sessionKey,agentId}) → SessionEntry?  store.ts:210
-//   - resolveSessionFilePath(sessionId, entry?, opts?)       paths.ts:267
+//   - resolveSessionFilePath(sessionId, entry?, opts?)       paths.ts:267 (older hosts only)
 
 import type {
   OpenClawRuntimeAgent,
