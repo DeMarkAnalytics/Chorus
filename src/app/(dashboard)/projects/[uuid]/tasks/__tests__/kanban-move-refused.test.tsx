@@ -117,7 +117,7 @@ describe("KanbanBoard — refused move", () => {
     }
   });
 
-  it("dismisses the evidence link confirmation before the criteria dialog on Escape", async () => {
+  it.each([1, 2])("dismisses %i evidence link confirmations before the criteria dialog on Escape", async (count) => {
     vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
     try {
       mocks.move.mockResolvedValue({
@@ -125,21 +125,25 @@ describe("KanbanBoard — refused move", () => {
         gateBlocked: true,
         unresolvedCriteria: [{
           uuid: "criterion-1", description: "Check the receipt", required: true, status: "failed",
-          evidence: "[Receipt](https://example.com/receipt)",
+          evidence: Array.from({ length: count }, (_, i) => `[Receipt ${i + 1}](https://example.com/receipt/${i + 1})`).join("\n\n"),
         }],
       });
       await drag("to_verify");
       const dialog = screen.getByRole("dialog");
-      const link = within(dialog).getByRole("button", { name: "Receipt" });
-      link.focus();
-      fireEvent.click(link);
-      const confirmation = document.querySelector<HTMLElement>('[data-streamdown="link-safety-modal"]')!;
-      const cancel = within(confirmation).getByRole("button", { name: "Close" });
+      const links = within(dialog).getAllByRole("button", { name: /^Receipt / });
+      for (const link of links) {
+        link.focus();
+        fireEvent.click(link);
+      }
+      const selector = '[data-streamdown="link-safety-modal"]';
+      const confirmations = dialog.querySelectorAll<HTMLElement>(selector);
+      expect(confirmations).toHaveLength(count);
+      const cancel = within(confirmations[count - 1]).getByRole("button", { name: "Close" });
       cancel.focus();
       expect(document.activeElement).toBe(cancel);
 
       fireEvent.keyDown(cancel, { key: "Escape" });
-      expect(document.body.contains(confirmation)).toBe(false);
+      expect(dialog.querySelectorAll(selector)).toHaveLength(0);
       expect(screen.getByRole("dialog")).toBe(dialog);
 
       fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });

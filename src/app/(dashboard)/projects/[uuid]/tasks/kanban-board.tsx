@@ -700,11 +700,11 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         ref={gateDialogContent}
         className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[520px] flex-col gap-0 rounded-2xl p-0"
         onEscapeKeyDown={event => {
-          const confirmation = gateDialogContent.current?.querySelector<HTMLElement>('[data-streamdown="link-safety-modal"]');
-          if (confirmation) {
+          const confirmations = gateDialogContent.current?.querySelectorAll<HTMLElement>('[data-streamdown="link-safety-modal"]');
+          if (confirmations?.length) {
             event.preventDefault();
-            // The inner confirmation panel stops keydown propagation. Its backdrop cancels the link.
-            confirmation.click();
+            // Confirmation panels stop keydown propagation. Clicking their backdrops cancels the links.
+            confirmations.forEach(confirmation => confirmation.click());
           }
         }}
       >
