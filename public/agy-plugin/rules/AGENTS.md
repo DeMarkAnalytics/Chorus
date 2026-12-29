@@ -14,11 +14,11 @@ is the **Reversed Conversation**: AI proposes, humans verify.
   `chorus_get_task`.
 - **Hooks do the bookkeeping.** The `SessionStart` hook checks you in and injects your Chorus identity
   and the resolved `## Spec Mode`. After `chorus_pm_submit_proposal`, `chorus_submit_for_verify` and
-  `chorus_admin_verify_task`, a reminder to spawn the matching read-only reviewer
-  (`chorus-proposal-reviewer` / `chorus-task-reviewer` / `chorus-code-reviewer`, via `invoke_subagent`)
-  arrives before your next model call. Worker subagents get their own Chorus session injected at their
+  `chorus_admin_verify_task`, the hook directs the authorized caller to request review without `reviewerUuid`.
+  End the turn on `requested`. Start the matching read-only reviewer via `invoke_subagent` only on
+  `self_review` or an older-server fallback. Worker subagents get their own Chorus session at their
   `SessionStart`. Never call `chorus_create_session` or `chorus_close_session` yourself.
-- **Reviewers are asynchronous.** `invoke_subagent` returns immediately; wait for the subagent's
+- **Local reviewers are asynchronous.** `invoke_subagent` returns immediately; wait for the subagent's
   completion message, then read THIS round's `VERDICT:` comment with `chorus_get_comments`. The
   completion message is not the verdict, and absence is never a PASS.
 - **Stay in your permission set.** Chorus enforces permissions server-side from the API key's preset.

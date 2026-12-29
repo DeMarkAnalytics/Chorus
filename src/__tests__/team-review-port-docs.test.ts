@@ -139,6 +139,17 @@ describe("Team review protocol host parity", () => {
     expect(read("packages/chorus-pi/bin/chorus-mcp-call.sh")).toContain(`"version":"${piVersion}"`);
   });
 
+  it.each([
+    "public/kiro-plugin/.kiro/agents/chorus.md",
+    "public/kiro-plugin/.kiro/steering/chorus.md",
+    "public/agy-plugin/rules/AGENTS.md",
+    "public/skill/chorus/SKILL.md",
+  ])("%s directs agents to Chorus before local fallback", (file) => {
+    const text = read(file);
+    expect(text).toContain("without `reviewerUuid`");
+    expect(text).not.toMatch(/-> spawn|reminder to spawn|you spawn it yourself|nudge tells you to review,? .*spawn/i);
+  });
+
   it("removes hook-only wording from the standalone yolo skill", () => {
     expect(read("public/skill/yolo-chorus/SKILL.md")).toContain("Use the local reviewer steps below only on `self_review`");
     expect(read("public/skill/yolo-chorus/SKILL.md")).not.toContain("Generic hook reminders below");

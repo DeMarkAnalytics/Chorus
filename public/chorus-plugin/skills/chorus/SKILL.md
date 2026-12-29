@@ -496,7 +496,7 @@ The plugin ships three read-only sub-agents for local fallback. Lifecycle remind
 | `enableProposalReviewer` | Remind the caller to request proposal review | `true` (enabled) |
 | `enableTaskReviewer` | Remind the caller to request task review | `true` (enabled) |
 | `enableCodeReviewer` | Remind the caller to request code review | `true` (enabled) |
-| `maxCodeReviewRounds` | Max code-review rounds before escalating to a human (0 = unlimited) | `3` |
+| `maxCodeReviewRounds` | Max code-review rounds before escalating to a human (0 leaves the three-round Chorus cap in effect) | `3` |
 
 To disable, reconfigure the plugin via `/plugin` settings or manually edit `~/.claude/settings.json`:
 

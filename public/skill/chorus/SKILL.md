@@ -622,9 +622,9 @@ This is the **single canonical description** of the reviewer pattern. The `devel
 
 ### The Pattern
 
-For **unmanaged** work, use the configuration/pattern below. Managed review routing, gates and round limits come from [Team review routing](../orchestrate-chorus/SKILL.md#team-review-routing); do not spawn duplicate reviewers from generic reminders.
+Ask Chorus first using [Team review routing](../orchestrate-chorus/SKILL.md#team-review-routing). On `requested`, end the turn and use the routed verdict when woken. The local pattern below applies on `self_review` or when an older server lacks automatic routing.
 
-1. **Spawn a read-only sub-agent** that loads one of the three reviewer skills:
+1. **On local fallback, start a read-only sub-agent** that loads one of the three reviewer skills:
    - `proposal-reviewer-chorus` (`<BASE_URL>/skill/proposal-reviewer-chorus/SKILL.md`) — for reviewing a **proposal** before approval. Pass it the `proposalUuid`.
    - `task-reviewer-chorus` (`<BASE_URL>/skill/task-reviewer-chorus/SKILL.md`) — for reviewing a **task** before verification. Pass it the `taskUuid`.
    - `code-reviewer-chorus` (`<BASE_URL>/skill/code-reviewer-chorus/SKILL.md`) — the **final ship-time gateway**: reviews an **Idea's aggregate code change** (the whole feature across all its tasks) after its last task is verified, before the code ships. Pass it the `ideaUuid` and the review round number. Posts its VERDICT on the **Idea**.
@@ -647,7 +647,7 @@ Any drift is a **BLOCKER → `VERDICT: FAIL` / reject** — **unless** it is tra
 
 ### Spawn Mechanism Is Harness-Specific
 
-How you spawn the read-only sub-agent depends on your agent harness — give it the reviewer skill plus the target UUID and instruct it to post a single VERDICT comment. Then wait for it using your harness's own waiting mechanism, and read THIS round's `VERDICT:` comment for the entity under review with `chorus_get_comments` — the comment posted after your dispatch, not an older round's. Do not advance the pipeline before you have read that comment. Concrete examples:
+On local fallback, how you start the read-only sub-agent depends on your agent harness — give it the reviewer skill plus the target UUID and instruct it to post a single VERDICT comment. Then wait for it using your harness's own waiting mechanism, and read THIS round's `VERDICT:` comment for the entity under review with `chorus_get_comments` — the comment posted after your dispatch, not an older round's. Do not advance the pipeline before you have read that comment. Concrete examples:
 
 - **Claude Code** — use the Task / Agent tool to launch a sub-agent that loads `task-reviewer-chorus` (or `proposal-reviewer-chorus` / `code-reviewer-chorus`) and pass the `taskUuid` / `proposalUuid` / `ideaUuid`.
 - **Codex** — use `spawn_agent` with the reviewer skill and the target UUID.

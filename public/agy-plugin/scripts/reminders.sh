@@ -25,7 +25,7 @@ reminder_submit_proposal() {
 [Chorus Plugin — Proposal Submitted for Review]
 Proposal${title_display} (UUID: ${uuid}) has been submitted.
 
-Max review rounds: ${max} (0 = unlimited).
+Local round setting: ${max} (0 leaves the three-round Chorus cap in effect).
 
 ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=proposal, targetUuid=${uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person.
 
@@ -84,7 +84,7 @@ reminder_submit_for_verify() {
 [Chorus Plugin — Task Submitted for Verification]
 Task${title_display} (UUID: ${uuid}) has been submitted for verification.
 
-Max review rounds: ${max} (0 = unlimited).
+Local round setting: ${max} (0 leaves the three-round Chorus cap in effect).
 
 ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=task, targetUuid=${uuid}, and the current round (1–3). Before ending a managed last-task submission turn, request any due aggregate review too. Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person.
 

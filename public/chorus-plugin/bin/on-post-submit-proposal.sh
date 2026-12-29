@@ -37,13 +37,13 @@ if [ -n "$PROPOSAL_TITLE" ]; then
   TITLE_DISPLAY=" '${PROPOSAL_TITLE}'"
 fi
 
-# Max rounds config (0 = unlimited)
+# Max rounds config (0 leaves the three-round Chorus cap in effect)
 MAX_ROUNDS="${CLAUDE_PLUGIN_OPTION_MAXPROPOSALREVIEWROUNDS:-3}"
 
 CONTEXT="[Chorus Plugin — Proposal Submitted for Review]
 Proposal${TITLE_DISPLAY} (UUID: ${PROPOSAL_UUID}) has been submitted.
 
-Max review rounds: ${MAX_ROUNDS} (0 = unlimited).
+Local round setting: ${MAX_ROUNDS} (0 leaves the three-round Chorus cap in effect).
 
 ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=proposal, targetUuid=${PROPOSAL_UUID:-<uuid>}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person.
 
