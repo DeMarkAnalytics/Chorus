@@ -97,9 +97,23 @@ Copies each document listed in `docs/design/documents.json` from the OpenPencil 
 as a `.fig` file. The list names no server, because the repository is public. The release steps say when to run it and
 whose token to use (`.claude/skills/release/SKILL.md`, step 4.1).
 
-- A document whose saved version is the one already copied is skipped.
+- A document whose saved version is the one already copied is skipped, without downloading it.
+- A document with a new version is downloaded and compared with the copy in the folder. When the design is the same,
+  the copy stays as it is: opening a document in a browser can save a new version that changes nothing. These
+  differences don't count: the order of a layer's plugin data, which the editor changes by itself, the preview
+  picture, `meta.json`, which holds the preview's size and the document's name, and the version of the file format.
+  Anything else does.
+- When the two can't be compared, the document is copied, and its line in the output says why.
 - Each new copy is recorded in the list, with its revision and the day (UTC), as soon as it is written. A run that
   stops halfway can be run again.
+- `documents.json` records, for each document:
+  - `revisionId`: the newest version known to have the design in the copy. For a document skipped because its design is
+    the same, this becomes the new version, so the next export doesn't download it again.
+  - `copiedAt`: the day the file was last written. A skipped document keeps its day, and so do the release notes.
+  - While a copy is being replaced, `revisionId` is `null`. If a run stops there, the next one copies the document
+    without comparing.
+- A list with a key the export doesn't know, in the list or in a document's entry, is refused, because the key could
+  hold a server's address.
 - It prints `Copying from <url>` before it sends the token, and sends it only to that address. The line shows the
   scheme, host and port the export read from `--server`, without a path, and without the port when it is the default
   one. An address with a user name or password in it is refused.

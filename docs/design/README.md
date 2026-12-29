@@ -108,6 +108,7 @@ them, and nothing reads them back into OpenPencil.
 ```
 
 Whoever adds a document fills in the first three and leaves the last two as `null`. The export sets them to the
-revision it copied and the day (UTC) it copied it. The copy of every document listed there is linked from this page,
+revision it copied and the day (UTC) it copied it. A later revision with the same design changes only `revisionId`:
+the copy and its day stay (`scripts/design/README.md`, "Export"). The copy of every document listed there is linked from this page,
 and a test keeps the two in step. A document added since the last export has no copy yet, so its link opens only
 after the next one.

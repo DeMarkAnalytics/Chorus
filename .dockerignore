@@ -6,6 +6,7 @@ packages
 !packages/openpencil-render/
 packages/openpencil-render/node_modules
 *.md
+docs/design/*.fig
 .env
 .env.*
 default_deploy.sh

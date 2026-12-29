@@ -144,7 +144,8 @@ git add 'docs/design/*.fig'    # leave this line out while no document is listed
   `Copying from <address>`: the scheme, host and port it read from `--server`, without a path, and without the port
   when it is the default one. If that is not the server of the `baseUrl`, stop and revoke the token.
 - **What it does:** copies each document in `docs/design/documents.json` whose design changed since its last copy to
-  `docs/design/<area>.fig`, and records the copy in `documents.json`. `scripts/design/README.md` has the details.
+  `docs/design/<area>.fig`, and records the copy in `documents.json`. A document that was only saved again, with the
+  same design, changes `documents.json` but not its copy. `scripts/design/README.md` has the details.
 - **Commit:** the staged list and copies go into the version commit (Step 5).
 - **Release notes:** the export ends by printing a "Design copies" block that says when each copy was last updated.
   Put that block at the end of the new CHANGELOG section, so it is part of the release notes in Step 6. Copy only that
@@ -162,8 +163,9 @@ git add 'docs/design/*.fig'    # leave this line out while no document is listed
 to `demark/main`, and the release is tagged on `demark/main` afterwards. Run the export on the branch of that pull
 request, before its version commit. If the tag comes later than the bump, run the export again just before tagging.
 When it copies anything, merge that in a small pull request of its own first, so the tagged commit holds the designs
-as they are then. The fork's release notes are written by hand, so paste the "Design copies" block into the notes you
-pass to `gh release create`.
+as they are then. When it changes only `documents.json`, discard that change: the next export compares again. The
+fork's release notes are written by hand, so paste the "Design copies" block into the notes you pass to
+`gh release create`.
 
 ### 5. Commit to develop and open PR to main
 
