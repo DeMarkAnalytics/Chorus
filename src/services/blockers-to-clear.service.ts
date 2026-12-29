@@ -51,6 +51,7 @@ export interface BlockerGroup {
 
 interface TargetFacts {
   status: string;
+  isPrerequisite: boolean;
   owner: Actor | null;
   requesters: Actor[];
   workingAgents: string[];
@@ -156,7 +157,7 @@ export function collectBlockers(queue: AgentQueue, { targets, visible, dependenc
     const { kind, item, since, questionCount } = gate;
     const target = item.type === "task" ? targets.get(item.uuid) : undefined;
     // A submitted prerequisite needs its review before any of its other waits can be cleared.
-    if (target?.status === "to_verify" && kind !== "verification") return;
+    if (target?.isPrerequisite && target.status === "to_verify" && kind !== "verification") return;
     const resolved = kind === "questions"
       ? target?.gates.find((candidate) => candidate.uuid === gate.uuid && candidate.kind === kind)
       : undefined;
@@ -308,7 +309,7 @@ async function loadTargets(companyUuid: string, queue: AgentQueue, visible: Read
       : task.assigneeType === "user" && task.assigneeUuid ? { type: "user", uuid: task.assigneeUuid, name } : null;
     const flag = flags.get(task.uuid)?.[0];
     return [task.uuid, {
-      status: task.status, owner, workingAgents: workers.get(task.uuid)?.map((worker) => worker.uuid) ?? [],
+      status: task.status, isPrerequisite: targetByUuid.has(task.uuid), owner, workingAgents: workers.get(task.uuid)?.map((worker) => worker.uuid) ?? [],
       ownerIdeaRun: ideaRuns.has(task.uuid), gates: gates.get(task.uuid) ?? [],
       block: flag && "block" in flag ? flag.block : undefined, requesters: requesters.get(task.uuid) ?? [],
       reviewedSince: (submitted.get(`task:${task.uuid}`) ?? task.updatedAt).toISOString(),

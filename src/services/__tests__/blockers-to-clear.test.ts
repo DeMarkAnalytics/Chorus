@@ -22,7 +22,7 @@ function target(uuid: string, state: BlockingTask["state"] = "ready"): BlockingT
 }
 
 function facts(overrides: Partial<Facts> = {}): Facts {
-  return { status: "assigned", owner: worker, requesters: [], workingAgents: [], ownerIdeaRun: false,
+  return { status: "assigned", isPrerequisite: true, owner: worker, requesters: [], workingAgents: [], ownerIdeaRun: false,
     gates: [], reviewedSince: before, awaitsDesignApproval: false, ...overrides };
 }
 
@@ -63,6 +63,18 @@ describe("collectBlockers", () => {
       expect.objectContaining({ key: "verification:direct", since: before, holdsUp: [expect.objectContaining({ uuid: "held" })] }),
     ]);
     expect(read({ direct: { ...pending, workingAgents: [agent.uuid] } }, { direct: reviewing, waiting })).toEqual([]);
+  });
+
+  it("retains standalone waits on a submitted task when no queued task depends on it", () => {
+    const waiting = [gate("verification", "direct"), gate("questions", "standalone question")];
+    const rows = collectBlockers(queue([], waiting), {
+      targets: new Map([["direct", facts({ status: "to_verify", isPrerequisite: false })]]),
+      visible: new Set(["visible"]), dependencySince: new Map(),
+    });
+    expect(rows).toMatchObject([
+      { kind: "verification", holdsUp: [] },
+      { kind: "questions", holdsUp: [] },
+    ]);
   });
 
   it("replaces a task row with separate questions, approval requests, and a manual flag", () => {

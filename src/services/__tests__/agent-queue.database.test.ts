@@ -768,6 +768,18 @@ describe("Blockers to clear against an isolated database", () => {
     expect((await measuredRead(owner)).rows.some(({ item }) => item.projectUuid === privateProject)).toBe(true);
   });
 
+  it("includes standalone questions and review for a submitted task that is not a prerequisite", async () => {
+    const taskUuid = await newTask("Independent review", { status: "to_verify" });
+    await db.questionRound.create({ data: {
+      companyUuid, targetType: "task", targetUuid: taskUuid, roundNumber: 1, createdByType: "agent", createdByUuid: agentUuid,
+      addressees: [{ type: "user", uuid: owner.actorUuid }],
+      questions: { create: { questionId: "scope", text: "Which scope?", category: "scope", options: [] } },
+    } });
+    const rows = (await getBlockersToClear(owner, await read())).flatMap((group) => group.blockers);
+    expect(rows.map(({ kind }) => kind).sort()).toEqual(["questions", "verification"]);
+    expect(rows.every(({ holdsUp, item }) => holdsUp.length === 0 && item.uuid === taskUuid)).toBe(true);
+  });
+
   it("does not present a design task for verification until its proposal is approved", async () => {
     const ideaUuid = await newIdea("Design idea");
     const proposalUuid = await newProposal("idea", [ideaUuid]);
