@@ -1,0 +1,14 @@
+01|proposal|pass|self|f|
+02|proposal|pass_with_notes|independent|f|
+03|proposal|fail|self|f|
+04|task|fail|self|f|8-01
+05|task|pass|independent|f|8-02
+06|task|pass|self|f|
+07|task|pass|independent|f|
+08|task|pass|self|f|
+09|task|pass|unknown|f|
+10|task|pass|independent|t|8-04
+11|task|pass|independent|f|
+12|idea|pass|self|f|
+13|idea|fail|independent|f|
+14|idea|pass|unknown|f|

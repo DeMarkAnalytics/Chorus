@@ -1,0 +1,14 @@
+import { execFileSync } from "node:child_process";
+import { approve, ask, badges, newProposal, submitTask, verdict, verify } from "./flow.mjs"; import { as, done, log, rest, state, step } from "./lib.mjs";
+await ask("Author", "L1", "idea"); await verdict("Author", "L1", "idea"); await badges("Author", "L1", "idea");
+log("Quinn reports 5%", await rest("POST", "/api/agent-report/plan-limits", { credentialKind: "daemon", source: "claude_code", observedAt: new Date().toISOString(), windows: [{ window: "five_hour", usedPercent: 5, resetsAt: new Date(Date.now() + 36e5).toISOString() }] }, state.keys.Quinn));
+await newProposal("B", "X1");
+const r1 = await ask("Author", "X1", "proposal"); const again = await ask("Author", "X1", "proposal"); log("same request returned", r1.reviewRequestUuid === again.reviewRequestUuid);
+console.log(execFileSync("bash", ["scripts/daemon.sh", "stop"]).toString().trim());
+await ask("Author", "X1", "proposal");
+await verdict("Author", "X1", "proposal"); 
+await verdict("Quinn", "X1", "proposal", "PASS", { reviewRequestUuid: r1.reviewRequestUuid }); await badges("Author", "X1", "proposal"); await approve("Author", "X1");
+await submitTask("X1"); await ask("Author", "X1", "task"); await verdict("Author", "X1", "task"); await verify("Author", "X1");
+await ask("Author", "X1", "idea", 4);
+await step("naming the author as reviewer", as("Coordinator", "chorus_request_review", { targetType: "task", targetUuid: state.items.X1.task, round: 1, reviewerUuid: state.agents.Author }));
+await newProposal("B", "Y1"); await verdict("Author", "Y1", "proposal"); await done();

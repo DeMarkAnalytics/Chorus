@@ -1,0 +1,4 @@
+import { ask } from "./flow.mjs"; import { as, done, state } from "./lib.mjs";
+await as("Author", "chorus_get_proposal", { proposalUuid: state.items.B1.proposal, section: "full" }).then(async (p) => { const d = p.documentDrafts[0];
+ await as("Author", "chorus_pm_update_document_draft", { proposalUuid: p.uuid, draftUuid: d.uuid, content: d.content + "\n\nOnly ASCII letters and digits are kept.\n" }).catch(async (e) => { console.log(e.message); await as("Author", "chorus_pm_reject_proposal", { proposalUuid: p.uuid, reviewNote: "Say which letters are kept" }); await as("Author", "chorus_pm_update_document_draft", { proposalUuid: p.uuid, draftUuid: d.uuid, content: d.content + "\n\nOnly ASCII letters and digits are kept.\n" }); await as("Author", "chorus_pm_submit_proposal", { proposalUuid: p.uuid }); }); });
+await ask("Author", "B1", "proposal"); await done();

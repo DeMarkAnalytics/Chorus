@@ -1,0 +1,236 @@
+[Chorus] credentials resolved from: env
+[Chorus] authenticated as Quinn (cb5ca94f-a795-4627-81a4-e19fb92c1748)
+Chorus daemon
+  Version: chorus v0.25.0-demark.9
+  Server: http://localhost:8693
+  Agent: Quinn (cb5ca94f-a795-4627-81a4-e19fb92c1748)
+  Agent type: claude-code
+  Permission: chorus-only (Chorus MCP tools only)
+  Credentials: source: env
+  Connection: connecting…
+  claude CLI: found: /tmp/riker-c3a2d267/claude-stub.mjs
+  Config: /tmp/riker-c3a2d267/home-quinn/.chorus/daemon.json (not found — using flags/env/defaults)
+
+[Chorus] serving path: /tmp/riker-c3a2d267/demo
+[Chorus] browse roots: /tmp/riker-c3a2d267/home-quinn (discovery only; no connections created)
+[Chorus] daemon starting — subscribing to http://localhost:8693/api/events/notifications
+[Chorus] SSE connection established
+[Chorus] daemon running. Waiting for task dispatches (Ctrl+C to stop).
+[Chorus] registered as connection 2dd4c542-a220-4af4-810c-c9bd0db7e8ad (cwd=/tmp/riker-c3a2d267/demo)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: deliver_turn for connection 2dd4c542-a220-4af4-810c-c9bd0db7e8ad (turn 33961978-19ca-469e-9d66-ef7a8e04b2d1)
+[Chorus] lineage: proposal:462f3c8f-c3cd-4b74-9b1e-fe6ef1d59f06 → root 04e929ed-ea49-4fc5-afc9-626ace763dfa, direct 04e929ed-ea49-4fc5-afc9-626ace763dfa (root_idea)
+[Chorus] ▶ wake: mentioned → proposal:462f3c8f-c3cd-4b74-9b1e-fe6ef1d59f06
+[Chorus] wake failed for session:review:proposal:462f3c8f-c3cd-4b74-9b1e-fe6ef1d59f06: DirectoryDiscoveryError: OUTSIDE_ROOT
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session review:proposal:462f3c8f-c3cd-4b74-9b1e-fe6ef1d59f06 → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session review:proposal:462f3c8f-c3cd-4b74-9b1e-fe6ef1d59f06 → interrupted
+[Chorus] execution-state uploaded (0 active)
+[Chorus] credentials resolved from: env
+[Chorus] authenticated as Quinn (cb5ca94f-a795-4627-81a4-e19fb92c1748)
+Chorus daemon
+  Version: chorus v0.25.0-demark.9
+  Server: http://localhost:8693
+  Agent: Quinn (cb5ca94f-a795-4627-81a4-e19fb92c1748)
+  Agent type: claude-code
+  Permission: chorus-only (Chorus MCP tools only)
+  Credentials: source: env
+  Connection: connecting…
+  claude CLI: found: /tmp/riker-c3a2d267/claude-stub.mjs
+  Config: /tmp/riker-c3a2d267/home-quinn/.chorus/daemon.json (not found — using flags/env/defaults)
+
+[Chorus] serving path: /tmp/riker-c3a2d267/demo
+[Chorus] browse roots: /tmp/riker-c3a2d267/demo (discovery only; no connections created)
+[Chorus] daemon starting — subscribing to http://localhost:8693/api/events/notifications
+[Chorus] SSE connection established
+[Chorus] daemon running. Waiting for task dispatches (Ctrl+C to stop).
+[Chorus] ⚠ connection conflict: a live daemon already serves (host=riker-devbox, cwd=/tmp/riker-c3a2d267/demo) — skipping this path. Stop the other daemon (or wait for it to go offline) and restart to take it over.
+[Chorus] SSE connection closed
+[Chorus] all 1 declared path is already served by a live daemon — nothing to do. Stop the other daemon(s) or remove the conflicting path(s), then restart.
+[Chorus] SSE connection closed
+[Chorus] credentials resolved from: env
+[Chorus] authenticated as Quinn (cb5ca94f-a795-4627-81a4-e19fb92c1748)
+Chorus daemon
+  Version: chorus v0.25.0-demark.9
+  Server: http://localhost:8693
+  Agent: Quinn (cb5ca94f-a795-4627-81a4-e19fb92c1748)
+  Agent type: claude-code
+  Permission: chorus-only (Chorus MCP tools only)
+  Credentials: source: env
+  Connection: connecting…
+  claude CLI: found: /tmp/riker-c3a2d267/claude-stub.mjs
+  Config: /tmp/riker-c3a2d267/home-quinn/.chorus/daemon.json (not found — using flags/env/defaults)
+
+[Chorus] serving path: /tmp/riker-c3a2d267/demo
+[Chorus] browse roots: /tmp/riker-c3a2d267/demo (discovery only; no connections created)
+[Chorus] daemon starting — subscribing to http://localhost:8693/api/events/notifications
+[Chorus] SSE connection established
+[Chorus] daemon running. Waiting for task dispatches (Ctrl+C to stop).
+[Chorus] ⚠ connection conflict: a live daemon already serves (host=riker-devbox, cwd=/tmp/riker-c3a2d267/demo) — skipping this path. Stop the other daemon (or wait for it to go offline) and restart to take it over.
+[Chorus] SSE connection closed
+[Chorus] all 1 declared path is already served by a live daemon — nothing to do. Stop the other daemon(s) or remove the conflicting path(s), then restart.
+[Chorus] SSE connection closed
+[Chorus] shutting down daemon...
+[Chorus] SSE connection closed
+[Chorus] credentials resolved from: env
+[Chorus] authenticated as Quinn (cb5ca94f-a795-4627-81a4-e19fb92c1748)
+Chorus daemon
+  Version: chorus v0.25.0-demark.9
+  Server: http://localhost:8693
+  Agent: Quinn (cb5ca94f-a795-4627-81a4-e19fb92c1748)
+  Agent type: claude-code
+  Permission: chorus-only (Chorus MCP tools only)
+  Credentials: source: env
+  Connection: connecting…
+  claude CLI: found: /tmp/riker-c3a2d267/claude-stub.mjs
+  Config: /tmp/riker-c3a2d267/home-quinn/.chorus/daemon.json (not found — using flags/env/defaults)
+
+[Chorus] serving path: /tmp/riker-c3a2d267/demo
+[Chorus] browse roots: /tmp/riker-c3a2d267/demo (discovery only; no connections created)
+[Chorus] daemon starting — subscribing to http://localhost:8693/api/events/notifications
+[Chorus] SSE connection established
+[Chorus] daemon running. Waiting for task dispatches (Ctrl+C to stop).
+[Chorus] registered as connection 2dd4c542-a220-4af4-810c-c9bd0db7e8ad (cwd=/tmp/riker-c3a2d267/demo)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: deliver_turn for connection 2dd4c542-a220-4af4-810c-c9bd0db7e8ad (turn ab3cc7ee-549b-4b02-8bb4-0f05f44a7ce8)
+[Chorus] lineage: proposal:462f3c8f-c3cd-4b74-9b1e-fe6ef1d59f06 → root 04e929ed-ea49-4fc5-afc9-626ace763dfa, direct 04e929ed-ea49-4fc5-afc9-626ace763dfa (root_idea)
+[Chorus] ▶ wake: mentioned → proposal:462f3c8f-c3cd-4b74-9b1e-fe6ef1d59f06
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] spawning new session ca5618b8-d106-5d80-a6c9-3c8a501c9f58 (Chorus anchor review:proposal:462f3c8f-c3cd-4b74-9b1e-fe6ef1d59f06) — take over with: claude --resume ca5618b8-d106-5d80-a6c9-3c8a501c9f58
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session review:proposal:462f3c8f-c3cd-4b74-9b1e-fe6ef1d59f06 → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] transcript uploaded (1 msg) for session review:proposal:462f3c8f-c3cd-4b74-9b1e-fe6ef1d59f06
+[Chorus] advanced turn for session review:proposal:462f3c8f-c3cd-4b74-9b1e-fe6ef1d59f06 → ended
+[Chorus] ✓ wake done: proposal:462f3c8f-c3cd-4b74-9b1e-fe6ef1d59f06 (exit=0, 225ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: deliver_turn for connection 2dd4c542-a220-4af4-810c-c9bd0db7e8ad (turn 4e86d612-c9d6-4293-8f96-d0b34d0a6cc7)
+[Chorus] lineage: task:0d5af4bc-e018-4a74-8200-89de21cb5f20 → root 04e929ed-ea49-4fc5-afc9-626ace763dfa, direct 04e929ed-ea49-4fc5-afc9-626ace763dfa (via_proposal)
+[Chorus] ▶ wake: mentioned → task:0d5af4bc-e018-4a74-8200-89de21cb5f20
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] spawning new session 6bb25ffa-475f-50ad-9703-efb5c639717a (Chorus anchor review:task:0d5af4bc-e018-4a74-8200-89de21cb5f20) — take over with: claude --resume 6bb25ffa-475f-50ad-9703-efb5c639717a
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session review:task:0d5af4bc-e018-4a74-8200-89de21cb5f20 → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] transcript uploaded (1 msg) for session review:task:0d5af4bc-e018-4a74-8200-89de21cb5f20
+[Chorus] advanced turn for session review:task:0d5af4bc-e018-4a74-8200-89de21cb5f20 → ended
+[Chorus] ✓ wake done: task:0d5af4bc-e018-4a74-8200-89de21cb5f20 (exit=0, 146ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: deliver_turn for connection 2dd4c542-a220-4af4-810c-c9bd0db7e8ad (turn 56aa4672-ec0e-48ef-8af3-f4808430ca18)
+[Chorus] lineage: idea:04e929ed-ea49-4fc5-afc9-626ace763dfa → root 04e929ed-ea49-4fc5-afc9-626ace763dfa, direct 04e929ed-ea49-4fc5-afc9-626ace763dfa (root_idea)
+[Chorus] ▶ wake: mentioned → idea:04e929ed-ea49-4fc5-afc9-626ace763dfa
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] spawning new session f107e2dc-d704-547e-b03f-b9c5e9cf41f1 (Chorus anchor review:idea:04e929ed-ea49-4fc5-afc9-626ace763dfa) — take over with: claude --resume f107e2dc-d704-547e-b03f-b9c5e9cf41f1
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session review:idea:04e929ed-ea49-4fc5-afc9-626ace763dfa → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] control: deliver_turn for connection 2dd4c542-a220-4af4-810c-c9bd0db7e8ad (turn bddda62f-f5b4-446e-83ec-3fca8412c97d)
+[Chorus] transcript uploaded (1 msg) for session review:idea:04e929ed-ea49-4fc5-afc9-626ace763dfa
+[Chorus] lineage: proposal:756547d6-8ac5-4f6d-a187-3ecdb64eb525 → root dab2bf17-f0f9-45c3-8305-5bfec816ae0b, direct dab2bf17-f0f9-45c3-8305-5bfec816ae0b (root_idea)
+[Chorus] ▶ wake: mentioned → proposal:756547d6-8ac5-4f6d-a187-3ecdb64eb525
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] spawning new session 4985cb6f-7435-50d6-aca2-b3086f3e8f78 (Chorus anchor review:proposal:756547d6-8ac5-4f6d-a187-3ecdb64eb525) — take over with: claude --resume 4985cb6f-7435-50d6-aca2-b3086f3e8f78
+[Chorus] advanced turn for session review:idea:04e929ed-ea49-4fc5-afc9-626ace763dfa → ended
+[Chorus] ✓ wake done: idea:04e929ed-ea49-4fc5-afc9-626ace763dfa (exit=0, 206ms)
+[Chorus] advanced turn for session review:proposal:756547d6-8ac5-4f6d-a187-3ecdb64eb525 → running
+[Chorus] execution-state uploaded (2 active)
+[Chorus] execution-state uploaded (2 active)
+[Chorus] execution-state uploaded (1 active)
+[Chorus] transcript uploaded (1 msg) for session review:proposal:756547d6-8ac5-4f6d-a187-3ecdb64eb525
+[Chorus] advanced turn for session review:proposal:756547d6-8ac5-4f6d-a187-3ecdb64eb525 → ended
+[Chorus] ✓ wake done: proposal:756547d6-8ac5-4f6d-a187-3ecdb64eb525 (exit=0, 131ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] shutting down daemon...
+[Chorus] SSE connection closed
+[Chorus] credentials resolved from: env
+[Chorus] authenticated as Quinn (cb5ca94f-a795-4627-81a4-e19fb92c1748)
+Chorus daemon
+  Version: chorus v0.25.0-demark.9
+  Server: http://localhost:8693
+  Agent: Quinn (cb5ca94f-a795-4627-81a4-e19fb92c1748)
+  Agent type: claude-code
+  Permission: chorus-only (Chorus MCP tools only)
+  Credentials: source: env
+  Connection: connecting…
+  claude CLI: found: /tmp/riker-c3a2d267/claude-stub.mjs
+  Config: /tmp/riker-c3a2d267/home-quinn/.chorus/daemon.json (not found — using flags/env/defaults)
+
+[Chorus] serving path: /tmp/riker-c3a2d267/demo
+[Chorus] browse roots: /tmp/riker-c3a2d267/demo (discovery only; no connections created)
+[Chorus] daemon starting — subscribing to http://localhost:8693/api/events/notifications
+[Chorus] SSE connection established
+[Chorus] daemon running. Waiting for task dispatches (Ctrl+C to stop).
+[Chorus] registered as connection 2dd4c542-a220-4af4-810c-c9bd0db7e8ad (cwd=/tmp/riker-c3a2d267/demo)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: deliver_turn for connection 2dd4c542-a220-4af4-810c-c9bd0db7e8ad (turn 7e07f7de-605d-4dd5-97e0-16ff9a1a9751)
+[Chorus] lineage: proposal:9d54252a-8730-41dd-9538-211578354ae0 → root 703d81ef-5de6-490c-9521-8b65da822130, direct 703d81ef-5de6-490c-9521-8b65da822130 (root_idea)
+[Chorus] ▶ wake: mentioned → proposal:9d54252a-8730-41dd-9538-211578354ae0
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] spawning new session c6f59b15-0083-5b5d-8b66-95eb382e134d (Chorus anchor review:proposal:9d54252a-8730-41dd-9538-211578354ae0) — take over with: claude --resume c6f59b15-0083-5b5d-8b66-95eb382e134d
+[Chorus] execution-state uploaded (1 active)
+[Chorus] shutting down daemon...
+[Chorus] SSE connection closed
+[Chorus] turn-advance request failed: AbortError
+[Chorus] exact admission turn=7e07f7de-605d-4dd5-97e0-16ff9a1a9751 attempt=1: AbortError
+[Chorus] exact admission cancelled turn=7e07f7de-605d-4dd5-97e0-16ff9a1a9751; no subprocess started
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session review:proposal:9d54252a-8730-41dd-9538-211578354ae0 → interrupted
+[Chorus] execution-state uploaded (0 active)
+[Chorus] credentials resolved from: env
+[Chorus] authenticated as Quinn (cb5ca94f-a795-4627-81a4-e19fb92c1748)
+Chorus daemon
+  Version: chorus v0.25.0-demark.9
+  Server: http://localhost:8693
+  Agent: Quinn (cb5ca94f-a795-4627-81a4-e19fb92c1748)
+  Agent type: claude-code
+  Permission: chorus-only (Chorus MCP tools only)
+  Credentials: source: env
+  Connection: connecting…
+  claude CLI: found: /tmp/riker-c3a2d267/claude-stub.mjs
+  Config: /tmp/riker-c3a2d267/home-quinn/.chorus/daemon.json (not found — using flags/env/defaults)
+
+[Chorus] serving path: /tmp/riker-c3a2d267/demo
+[Chorus] browse roots: /tmp/riker-c3a2d267/demo (discovery only; no connections created)
+[Chorus] daemon starting — subscribing to http://localhost:8693/api/events/notifications
+[Chorus] SSE connection established
+[Chorus] daemon running. Waiting for task dispatches (Ctrl+C to stop).
+[Chorus] registered as connection 2dd4c542-a220-4af4-810c-c9bd0db7e8ad (cwd=/tmp/riker-c3a2d267/demo)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: deliver_turn for connection 2dd4c542-a220-4af4-810c-c9bd0db7e8ad (turn 0f559bf7-465f-40e1-86bd-73832ee996bc)
+[Chorus] shutting down daemon...
+[Chorus] SSE connection closed
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] pending recovery connection=2dd4c542-a220-4af4-810c-c9bd0db7e8ad: AbortError
+[Chorus] credentials resolved from: env
+[Chorus] authenticated as Quinn (cb5ca94f-a795-4627-81a4-e19fb92c1748)
+Chorus daemon
+  Version: chorus v0.25.0-demark.9
+  Server: http://localhost:8693
+  Agent: Quinn (cb5ca94f-a795-4627-81a4-e19fb92c1748)
+  Agent type: claude-code
+  Permission: chorus-only (Chorus MCP tools only)
+  Credentials: source: env
+  Connection: connecting…
+  claude CLI: found: /tmp/riker-c3a2d267/claude-stub.mjs
+  Config: /tmp/riker-c3a2d267/home-quinn/.chorus/daemon.json (not found — using flags/env/defaults)
+
+[Chorus] serving path: /tmp/riker-c3a2d267/demo
+[Chorus] browse roots: /tmp/riker-c3a2d267/demo (discovery only; no connections created)
+[Chorus] daemon starting — subscribing to http://localhost:8693/api/events/notifications
+[Chorus] SSE connection established
+[Chorus] daemon running. Waiting for task dispatches (Ctrl+C to stop).
+[Chorus] registered as connection 2dd4c542-a220-4af4-810c-c9bd0db7e8ad (cwd=/tmp/riker-c3a2d267/demo)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] lineage: proposal:14bdf373-9079-44e5-b33e-ac10639abf9f → root 97e751b2-7ed4-4189-ad5a-525436c4ecfb, direct 97e751b2-7ed4-4189-ad5a-525436c4ecfb (root_idea)
+[Chorus] ▶ wake: mentioned → proposal:14bdf373-9079-44e5-b33e-ac10639abf9f
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] spawning new session 54aa4ca0-79ed-5c27-a10b-373d9937921f (Chorus anchor review:proposal:14bdf373-9079-44e5-b33e-ac10639abf9f) — take over with: claude --resume 54aa4ca0-79ed-5c27-a10b-373d9937921f
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session review:proposal:14bdf373-9079-44e5-b33e-ac10639abf9f → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] transcript uploaded (1 msg) for session review:proposal:14bdf373-9079-44e5-b33e-ac10639abf9f
+[Chorus] advanced turn for session review:proposal:14bdf373-9079-44e5-b33e-ac10639abf9f → ended
+[Chorus] ✓ wake done: proposal:14bdf373-9079-44e5-b33e-ac10639abf9f (exit=0, 287ms)
+[Chorus] execution-state uploaded (0 active)

@@ -1,0 +1,39 @@
+## Chorus Session (Auto-injected by plugin)
+
+Your Chorus session UUID is: 57084548-a0fd-447a-8971-1bfa8a242f25
+Your session name is: chorus:code-reviewer
+The plugin manages session lifecycle (heartbeat, close). Do NOT call chorus_create_session or chorus_close_session.
+
+### Workflow — follow these steps for each task:
+
+**Before starting:**
+1. Check in: chorus_session_checkin_task({ sessionUuid: "57084548-a0fd-447a-8971-1bfa8a242f25", taskUuid: "<TASK_UUID>" })
+2. Start work: chorus_update_task({ taskUuid: "<TASK_UUID>", status: "in_progress", sessionUuid: "57084548-a0fd-447a-8971-1bfa8a242f25" })
+
+**While working:**
+3. First read delivery in chorus_get_task. When its mode is idea_branch, the work goes to the idea's shared branch: follow "Deliver to the idea's branch" in the develop skill instead of opening a pull request of your own.
+   Otherwise, when the task changes a repository, record your branch when you create it, your pull request when you open it, and its status when it changes (no pullRequestUrl or status before there is a pull request):
+   chorus_record_branch({ taskUuid: "<TASK_UUID>", repository: "<Owner/Name>", branch: "<branch>", pullRequestUrl: "<link>", status: "draft" })
+4. Report progress: chorus_report_work({ taskUuid: "<TASK_UUID>", report: "...", sessionUuid: "57084548-a0fd-447a-8971-1bfa8a242f25" })
+
+**After completing:**
+5. Self-check acceptance criteria (if the task has structured criteria):
+   Call chorus_get_task to see acceptanceCriteriaItems, then self-check each criterion as passed.
+   For required criteria, keep working until all pass. Only mark optional criteria as failed if out of scope.
+   chorus_report_criteria_self_check({ taskUuid: "<TASK_UUID>", criteria: [{ uuid: "<CRITERION_UUID>", devStatus: "passed", devEvidence: "..." }] })
+6. Check out: chorus_session_checkout_task({ sessionUuid: "57084548-a0fd-447a-8971-1bfa8a242f25", taskUuid: "<TASK_UUID>" })
+7. Submit: chorus_submit_for_verify({ taskUuid: "<TASK_UUID>", summary: "..." })
+
+**IMPORTANT — include this in your final response to the main agent:**
+When you finish and return your summary, you MUST end it with:
+```
+[Chorus post-completion] Task '<TASK_TITLE>' (<TASK_UUID>) submitted for verify.
+Next steps for main agent:
+1. REVIEW — follow Team review routing to request task review through Chorus and act on the current VERDICT
+2. ACT ON VERDICT: PASS/PASS WITH NOTES → mark AC passed + verify task. FAIL → reopen task and fix BLOCKERs.
+   For a design task (isDesign) whose proposal is not approved yet, do NOT verify after a PASS: check the design against the task, then wait for the proposal's approval.
+3. If you do not have the task:admin permission, stop and ask the user to review and verify this task
+```
+This ensures the main agent knows to run review and verification.
+
+Replace <TASK_UUID> with the actual Chorus task UUID from your prompt.

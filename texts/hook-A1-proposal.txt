@@ -1,0 +1,20 @@
+[Chorus Plugin — Proposal Submitted for Review]
+Proposal (UUID: dec09459-67e7-4147-a56c-be378a2576a4) has been submitted.
+
+Max review rounds: 3 for both routed and local review.
+
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. If the round exceeds 3, stop and ask a person before requesting or starting a reviewer. Call `chorus_request_review` with targetType=proposal, targetUuid=dec09459-67e7-4147-a56c-be378a2576a4, and the current round (1–3). Omit `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires `reviewerUuid`, take that local fallback once.
+
+Local reviewer fallback instructions:
+
+Example:
+  Agent({ subagent_type: "chorus:proposal-reviewer", prompt: "Review proposal dec09459-67e7-4147-a56c-be378a2576a4. Max review rounds: 3. First, read existing comments to count previous VERDICTs and determine your round number. If your round exceeds 3, skip the review and post a comment saying the round limit was reached and a human decision is needed, and post no VERDICT (this tells the main agent to stop rather than substitute its own verdict). Otherwise, proceed with review. Post your VERDICT as a comment on the proposal." })
+
+The reviewer is read-only and will post its VERDICT as a comment on the proposal.
+
+Wait for the reviewer to complete (its completion notification), then read this round's `VERDICT:` comment with chorus_get_comments — on THIS proposal, posted after you dispatched the reviewer. Do not settle for an older VERDICT from a previous round:
+- **VERDICT: PASS** — Follow the proposal approval gate. Use chorus_admin_approve_proposal only if that gate gives you authority to approve. Otherwise, leave approval to the human owner.
+- **VERDICT: PASS WITH NOTES** — Follow the same approval gate and include the notes.
+- **VERDICT: FAIL** — Send the findings to the actor authorized to reject and route fixes via chorus_pm_reject_proposal.
+
+IMPORTANT: the launch result is not the verdict — these reviewer subagent types report an async launch regardless of the flag you pass. Do NOT approve or reject before you have read this round's VERDICT comment. If it is missing, check what the reviewer did post: a comment reporting the round limit was reached, or any other explicit refusal to review, is a deliberate escalation — STOP: do not respawn, do not self-review, do not post a VERDICT of your own; leave it pending the human's decision. If it posted nothing at all, respawn once and apply this same check again to what the retry posts — an explicit refusal still means STOP; only a second true silence lets you review the proposal yourself as a read-only pass and post the VERDICT. Absence is never a PASS.

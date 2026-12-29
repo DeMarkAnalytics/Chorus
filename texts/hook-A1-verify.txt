@@ -1,0 +1,19 @@
+[Chorus Plugin — Code-Review Gateway Trigger]
+All tasks of idea-rooted proposal dec09459-67e7-4147-a56c-be378a2576a4 (and any Quick Tasks linked to the idea) are now done. This is the final ship-time gateway for idea 1565f9a8-874a-4405-b7b6-72abb886fec3.
+
+ACTION REQUESTED: request the whole-Idea code review. For a managed Idea, only its active orchestrator routes aggregate review through the Team protocol; do not start a duplicate. For an unmanaged Idea, the agent who verified the last task asks. If the round exceeds 3, stop and ask a person before requesting or starting a reviewer. Call `chorus_request_review` with targetType=idea, targetUuid=1565f9a8-874a-4405-b7b6-72abb886fec3, and the current round (1–3). Omit `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires `reviewerUuid`, take that local fallback once. Run it before any completion report.
+
+On local fallback, spawn code-reviewer for this idea — an independent, read-only review of the idea's AGGREGATE code change (the whole feature across all its tasks), not a single task.
+
+1. Spawn the code-reviewer and wait for its completion notification, passing it ideaUuid="1565f9a8-874a-4405-b7b6-72abb886fec3" and the review round number and maximum of 3 rounds (read prior code-review verdict comments on the idea to determine it). It reviews cross-task integration, architecture/convention consistency, security, regression/performance, feature-level test coverage, and overall code soundness, then posts ONE VERDICT comment on the idea.
+2. Read THIS round's VERDICT on the idea (chorus_get_comments targetType="idea") — the comment posted after your dispatch, not an earlier round's. The launch result is not the verdict; do not declare the feature shippable before you have read that comment. If it is missing, check what the reviewer did post: a comment reporting the round limit was reached, or any other explicit refusal to review, is a deliberate escalation — STOP: do not respawn, do not self-review, do not post a VERDICT of your own; leave it pending the human's decision. If it posted nothing at all, respawn once and apply this same check again to what the retry posts — an explicit refusal still means STOP; only a second true silence lets you review the idea's aggregate change yourself as a read-only pass and post the VERDICT. Absence is never a PASS.
+3. PASS / PASS WITH NOTES -> the feature may ship.
+4. FAIL -> the orchestrator invokes Quick Dev to create new tasks on the original approved proposal; never reopen completed tasks or apply untracked fixes. Group related small BLOCKERs by default and split only materially large or independently testable fixes.
+5. Re-run only after every fix task passes AC self-check, independent task review, and admin verification to done. A failed or cancelled fix stops the loop and escalates. Honor the effective maxCodeReviewRounds of 3.
+
+Run the code-review gateway BEFORE writing any idea-completion report — the report must not be written while a FAIL verdict is outstanding.
+
+[Chorus Plugin — Idea-Completion Report Trigger]
+All tasks of proposal dec09459-67e7-4147-a56c-be378a2576a4 are now done; no completion report yet.
+
+ACTION REQUESTED: create idea-completion report for this Idea. Call `chorus_create_report` with proposalUuid="dec09459-67e7-4147-a56c-be378a2576a4". The `content` parameter's description carries the Summary / Decisions / Follow-ups template.
