@@ -777,7 +777,9 @@ describe("Blockers to clear against an isolated database", () => {
     await db.taskDependency.create({ data: { taskUuid: holding, dependsOnUuid: design, createdAt: ago(20) } });
 
     const before = await read();
-    expect(before.nextUp.find((task) => task.taskUuid === holding)?.ready).toBe(false);
+    expect(before.nextUp.find((task) => task.taskUuid === holding)).toMatchObject({
+      ready: false, blockers: [{ kind: "dependency", task: { uuid: design, reviewers: [] } }],
+    });
     expect(await getBlockersToClear(owner, before)).toEqual([]);
 
     await db.proposal.update({ where: { uuid: proposalUuid }, data: { status: "approved" } });
@@ -807,8 +809,10 @@ describe("Blockers to clear against an isolated database", () => {
     }]);
 
     const originalMembership = await db.projectMember.create({
-      data: { companyUuid, projectUuid: privateProject, userUuid: originalOwner.uuid, role: "editor" },
+      data: { companyUuid, projectUuid: privateProject, userUuid: originalOwner.uuid, role: "viewer" },
     });
+    expect(await rows()).toMatchObject([{ kind: "questions", actors: [{ type: "user", uuid: stranger.actorUuid }] }]);
+    await db.projectMember.update({ where: { id: originalMembership.id }, data: { role: "editor" } });
     expect(await rows()).toMatchObject([{ kind: "questions", actors: [{ type: "user", uuid: originalOwner.uuid }] }]);
     await db.projectMember.deleteMany({ where: { id: { in: [membership.id, originalMembership.id] } } });
     expect(await rows()).toMatchObject([{ kind: "questions", item: { uuid: prerequisite }, actors: [] }]);

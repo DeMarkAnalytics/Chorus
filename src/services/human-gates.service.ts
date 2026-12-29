@@ -388,7 +388,7 @@ export async function getHumanGates(
     ...(options.visibleItemTypes?.has("idea") === false ? [] : latestIdeaRoundUuids),
   ];
   const fallbackProjects = [...new Set(drafts.flatMap((draft) => questionFallbackAgents.has(draft.uuid) ? [draft.item.projectUuid] : []))];
-  const [openMentions, unanswered, fallbackAgents, projectViewers] = await Promise.all([
+  const [openMentions, unanswered, fallbackAgents, projectEditors] = await Promise.all([
     unresolvedHumanMentions(companyUuid, mentions, targets, ideaByUuid),
     countRounds.length ? prisma.question.groupBy({
       by: ["roundUuid"],
@@ -399,11 +399,11 @@ export async function getHumanGates(
       where: { companyUuid, uuid: { in: [...new Set([...questionFallbackAgents.values()].flat())] } },
       select: { uuid: true, ownerUuid: true },
     }) : [],
-    privateProjectMembers(companyUuid, fallbackProjects),
+    privateProjectMembers(companyUuid, fallbackProjects, "editor"),
   ]);
   const unansweredByRound = new Map(unanswered.map((round) => [round.roundUuid, round._count._all]));
   const fallbackOwnerByAgent = new Map(fallbackAgents.map((agent) => [agent.uuid, agent.ownerUuid]));
-  const privateViewers = new Map([...projectViewers].map(([uuid, viewers]) => [uuid, new Set(viewers)]));
+  const privateEditors = new Map([...projectEditors].map(([uuid, editors]) => [uuid, new Set(editors)]));
 
   const userUuids = new Set(drafts.flatMap((draft) => draft.kind === "approval_request"
     ? []
@@ -465,11 +465,11 @@ export async function getHumanGates(
       })).values()];
     if (!waitingFor.length && draft.kind !== "approval_request" && draft.kind !== "verification") {
       if (taskOnly && draft.kind === "questions" && draft.item.type === "task") {
-        const viewers = privateViewers.get(draft.item.projectUuid);
+        const editors = privateEditors.get(draft.item.projectUuid);
         const person = questionFallbackAgents.get(draft.uuid)?.map((uuid) => {
           const ownerUuid = fallbackOwnerByAgent.get(uuid);
           return ownerUuid ? userByUuid.get(ownerUuid) : undefined;
-        }).find((candidate) => candidate && viewers?.has(candidate.uuid) !== false);
+        }).find((candidate) => candidate && editors?.has(candidate.uuid) !== false);
         if (person) waitingFor.push(person);
       } else if (owner) {
         waitingFor.push(owner);

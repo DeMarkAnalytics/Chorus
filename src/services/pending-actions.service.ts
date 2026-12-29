@@ -1,4 +1,3 @@
-import { documentHref, ideaHref, taskHref, proposalHref, itemHrefs } from "@/lib/item-hrefs";
 // src/services/pending-actions.service.ts
 // Pending Actions read model (openspec change add-pending-actions-view, D1–D5b).
 //
@@ -35,6 +34,7 @@ import { documentHref, ideaHref, taskHref, proposalHref, itemHrefs } from "@/lib
 // Query budget: a fixed number of batched queries regardless of item count
 // (plus one memoised access lookup per distinct project for action gating).
 
+import { documentHref, ideaHref, taskHref, proposalHref, itemHrefs } from "@/lib/item-hrefs";
 import { prisma } from "@/lib/prisma";
 import { Prisma, type PendingStopDecision } from "@/generated/prisma/client";
 import type { AuthContext } from "@/types/auth";

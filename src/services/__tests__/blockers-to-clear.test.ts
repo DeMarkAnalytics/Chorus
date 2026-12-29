@@ -23,7 +23,7 @@ function target(uuid: string, state: BlockingTask["state"] = "ready"): BlockingT
 
 function facts(overrides: Partial<Facts> = {}): Facts {
   return { status: "assigned", owner: worker, requesters: [], workingAgents: [], ownerIdeaRun: false,
-    gates: [], reviewedSince: before, ...overrides };
+    gates: [], reviewedSince: before, awaitsDesignApproval: false, ...overrides };
 }
 
 function gate(kind: HumanGate["kind"], uuid: string, waitingFor: HumanGate["waitingFor"] = [you], itemUuid = "direct"): HumanGate {
@@ -58,7 +58,7 @@ describe("collectBlockers", () => {
   it("shows only verification and treats check-ins by the submitter differently from other workers", () => {
     const reviewing = { ...target("direct", "waits_for_review"), reviewers: [you] };
     const pending = facts({ status: "to_verify", workingAgents: [worker.uuid], block: flag, gates: [gate("questions", "ask")] });
-    const waiting = [gate("verification", "direct")];
+    const waiting = [gate("verification", "direct"), gate("questions", "standalone question")];
     expect(read({ direct: pending }, { direct: reviewing, waiting })).toEqual([
       expect.objectContaining({ key: "verification:direct", since: before, holdsUp: [expect.objectContaining({ uuid: "held" })] }),
     ]);
@@ -87,6 +87,22 @@ describe("collectBlockers", () => {
     expect(read({ direct: facts({ owner: null, requesters: [other] }) })).toMatchObject([
       { unassigned: true, actors: [{ ...other, note: null }] },
     ]);
+  });
+
+  it.each([true, false])("routes a question consistently across both sources (prerequisite listed first: %s)", (first) => {
+    const queuedGate = gate("questions", "ask", [you]);
+    const prereqGate = gate("questions", "ask", [other]);
+    const direct = entry("direct", [queuedGate]);
+    const dependent = entry("held", [{ kind: "dependency", task: target("direct"), clearFirst: [] }]);
+    const rows = collectBlockers(queue(first ? [direct, dependent] : [dependent, direct]), {
+      targets: new Map([["direct", facts({ gates: [prereqGate] })]]), visible: new Set(["visible"]),
+      dependencySince: new Map([["held:direct", since]]),
+    });
+    expect(rows).toEqual([expect.objectContaining({
+      key: "questions:ask", actors: [{ ...other, note: null }], holdsUp: expect.arrayContaining([
+        expect.objectContaining({ uuid: "direct" }), expect.objectContaining({ uuid: "held" }),
+      ]),
+    })]);
   });
 
   it("deduplicates rows and held tasks, uses earliest wait and highest priority, and orders every group", () => {

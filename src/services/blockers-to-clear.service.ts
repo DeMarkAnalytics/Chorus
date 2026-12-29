@@ -10,7 +10,7 @@ import { taskIdeaUuids } from "./agent-dashboard.service";
 import { loadAssigneeInstances } from "./assignee-access.service";
 import type { BlockingTask } from "./dependency-blockers.service";
 import { getTaskQuestionAndApprovalGates, type HumanGate, type HumanGateKind } from "./human-gates.service";
-import { ideaRequesterUuids, submissionTimes } from "./human-gate-rules";
+import { awaitsDesignApproval, ideaRequesterUuids, submissionTimes } from "./human-gate-rules";
 import { getManualBlockers } from "./manual-blockers.service";
 import { accessibleProjectUuids } from "./project-access.service";
 import { taskBlockSelect } from "./task-block-fields";
@@ -58,6 +58,7 @@ interface TargetFacts {
   gates: HumanGate[];
   block?: TaskBlock;
   reviewedSince: string;
+  awaitsDesignApproval: boolean;
 }
 
 interface LoadedBlockers {
@@ -153,7 +154,13 @@ export function collectBlockers(queue: AgentQueue, { targets, visible, dependenc
 
   function addGate(gate: HumanGate, holding?: HeldTask) {
     const { kind, item, since, questionCount } = gate;
-    add(gate.uuid, { kind, item, since, questionCount }, gate.waitingFor, holding);
+    const target = item.type === "task" ? targets.get(item.uuid) : undefined;
+    // A submitted prerequisite needs its review before any of its other waits can be cleared.
+    if (target?.status === "to_verify" && kind !== "verification") return;
+    const resolved = kind === "questions"
+      ? target?.gates.find((candidate) => candidate.uuid === gate.uuid && candidate.kind === kind)
+      : undefined;
+    add(gate.uuid, { kind, item, since, questionCount }, resolved?.waitingFor ?? gate.waitingFor, holding);
   }
 
   function addFlag(item: Item, { waitingOn, reason, since, until, setBy }: TaskBlock, holding: HeldTask) {
@@ -165,8 +172,8 @@ export function collectBlockers(queue: AgentQueue, { targets, visible, dependenc
     if (!facts || FINISHED_TASK_STATUSES.includes(facts.status)) return;
     const item: Item = { type: "task", uuid: target.uuid, projectUuid: target.projectUuid, title: target.title };
     if (facts.status === "to_verify") {
-      if (mode !== "gates_only" && target.reviewers !== undefined && !verificationIsActive(facts)) {
-        add(item.uuid, { kind: "verification", item, since: facts.reviewedSince }, target.reviewers, holding);
+      if (mode !== "gates_only" && !facts.awaitsDesignApproval && !verificationIsActive(facts)) {
+        add(item.uuid, { kind: "verification", item, since: facts.reviewedSince }, target.reviewers ?? [], holding);
       }
       return;
     }
@@ -201,7 +208,7 @@ export function collectBlockers(queue: AgentQueue, { targets, visible, dependenc
   for (const gate of queue.waiting) {
     if (gate.kind === "verification") {
       const facts = targets.get(gate.item.uuid);
-      if (!facts || facts.status !== "to_verify" || verificationIsActive(facts)) continue;
+      if (!facts || facts.status !== "to_verify" || facts.awaitsDesignApproval || verificationIsActive(facts)) continue;
     }
     addGate(gate);
   }
@@ -254,7 +261,7 @@ async function loadTargets(companyUuid: string, queue: AgentQueue, visible: Read
     targetUuids.length ? prisma.task.findMany({
       where: { companyUuid, projectUuid: { in: [...visible] }, uuid: { in: targetUuids } },
       select: { uuid: true, projectUuid: true, status: true, assigneeType: true, assigneeUuid: true,
-        updatedAt: true, ideaUuid: true, proposalUuid: true, ...taskBlockSelect },
+        updatedAt: true, ideaUuid: true, proposalUuid: true, isDesign: true, ...taskBlockSelect },
     }) : [],
     dependencies.length ? prisma.taskDependency.findMany({
       where: { taskUuid: { in: entries.map((task) => task.taskUuid) }, dependsOnUuid: { in: targetUuids },
@@ -273,7 +280,10 @@ async function loadTargets(companyUuid: string, queue: AgentQueue, visible: Read
   }));
   const nonReview = tasks.filter((task) => task.status !== "to_verify");
   const reviewUuids = tasks.filter((task) => task.status === "to_verify").map((task) => task.uuid);
-  const [workers, ideaRuns, gates, flags, requesters, activity] = await Promise.all([
+  const designProposals = [...new Set(tasks.flatMap((task) =>
+    task.status === "to_verify" && task.isDesign && task.proposalUuid ? [task.proposalUuid] : [],
+  ))];
+  const [workers, ideaRuns, gates, flags, requesters, activity, proposals] = await Promise.all([
     findTaskWorkers(companyUuid, tasks.map((task) => task.uuid), now),
     findOwnerIdeaRunTasks(companyUuid, nonReview, agentOwners, now),
     getTaskQuestionAndApprovalGates(companyUuid, queue.agent.uuid, nonReview, visible),
@@ -284,8 +294,13 @@ async function loadTargets(companyUuid: string, queue: AgentQueue, visible: Read
       orderBy: { createdAt: "desc" },
       select: { targetType: true, targetUuid: true, action: true, value: true, createdAt: true },
     }) : [],
+    designProposals.length ? prisma.proposal.findMany({
+      where: { companyUuid, uuid: { in: designProposals } },
+      select: { uuid: true, status: true },
+    }) : [],
   ]);
   const submitted = submissionTimes(activity);
+  const proposalStatus = new Map(proposals.map(({ uuid, status }) => [uuid, status]));
   const targets = new Map(tasks.map((task): [string, TargetFacts] => {
     const agent = agentOwners.get(task.uuid);
     const name = targetByUuid.get(task.uuid)?.assignee?.name ?? "";
@@ -297,6 +312,7 @@ async function loadTargets(companyUuid: string, queue: AgentQueue, visible: Read
       ownerIdeaRun: ideaRuns.has(task.uuid), gates: gates.get(task.uuid) ?? [],
       block: flag && "block" in flag ? flag.block : undefined, requesters: requesters.get(task.uuid) ?? [],
       reviewedSince: (submitted.get(`task:${task.uuid}`) ?? task.updatedAt).toISOString(),
+      awaitsDesignApproval: !!task.proposalUuid && awaitsDesignApproval(task.isDesign, proposalStatus.get(task.proposalUuid)),
     }];
   }));
   return { targets, dependencySince, visible };

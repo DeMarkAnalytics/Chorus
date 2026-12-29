@@ -18,7 +18,7 @@ export interface BlockingTask {
   projectUuid: string;
   title: string;
   state: BlockerState;
-  /** Present when verification is available and the viewer can read reviewers. */
+  /** Present for tasks waiting for verification. */
   reviewers?: HumanGate["waitingFor"];
   /** Set when the task has the blocked flag. `state` looks at dependencies only. */
   blocked?: true;
@@ -178,13 +178,12 @@ export async function getDependencyBlockers(
     if (typeof link !== "string") return HIDDEN_TASK_LINK;
     const task = stored.get(link)!;
     const owner = owners.get(`${task.assigneeType}:${task.assigneeUuid}`);
-    const taskReviewers = reviewers?.get(task.uuid);
     return {
       uuid: task.uuid,
       projectUuid: task.projectUuid,
       title: task.title,
       state: blockerState(graph, task.uuid),
-      ...(taskReviewers !== undefined && { reviewers: taskReviewers }),
+      ...(reviewers && task.status === "to_verify" && { reviewers: reviewers.get(task.uuid) ?? [] }),
       ...(task.blockedAt && { blocked: true as const }),
       assignee: owner ? assigneeForViewer(owner, instances) : null,
     };
