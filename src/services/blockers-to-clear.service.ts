@@ -288,7 +288,8 @@ async function loadTargets(companyUuid: string, queue: AgentQueue, visible: Read
   const targets = new Map(tasks.map((task): [string, TargetFacts] => {
     const agent = agentOwners.get(task.uuid);
     const assignee = targetByUuid.get(task.uuid)?.assignee;
-    const owner: Actor | null = assignee?.type === "user" ? assignee
+    const owner: Actor | null = assignee?.type === "user"
+      ? { type: "user", uuid: assignee.uuid, name: assignee.name }
       : assignee && agent ? { type: "agent", uuid: agent, name: assignee.name } : null;
     const flag = flags.get(task.uuid)?.[0];
     return [task.uuid, {
