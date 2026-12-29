@@ -26,6 +26,8 @@ export function NoteDialogContent({ children, className, confirmRef, footer, ...
       className={cn(
         "flex max-h-[calc(var(--visible-height,100dvh)-2rem)] flex-col gap-0 overflow-hidden p-0 transition-none",
         "top-[calc(var(--visible-top,0px)+var(--visible-height,100dvh)/2)]",
+        // Reclaim the viewport gutter before shrinking the body behind a stacked footer.
+        "max-sm:max-h-[calc(var(--visible-height,100dvh)-clamp(0px,calc(var(--visible-height,100dvh)-10rem),2rem))]",
         "[&>[data-slot=dialog-close]]:bg-background! [&>[data-slot=dialog-close]]:opacity-100",
         "[&>[data-slot=dialog-close]>svg]:opacity-70 [&>[data-slot=dialog-close]:hover>svg]:opacity-100",
         className,
@@ -173,7 +175,9 @@ function NoteDialogBody({ children, footer }: { children: ReactNode; footer: Rea
           {children}
         </div>
       </div>
-      <DialogFooter className="shrink-0 px-6 pb-6">{footer}</DialogFooter>
+      <DialogFooter className="shrink-0 px-6 pb-6 max-sm:pb-[clamp(0.25rem,calc(var(--visible-height,100dvh)-8rem),1.5rem)]">
+        {footer}
+      </DialogFooter>
     </>
   );
 }
