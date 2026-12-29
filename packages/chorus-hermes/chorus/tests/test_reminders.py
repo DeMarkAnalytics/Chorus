@@ -7,6 +7,14 @@ from chorus_hermes import reminders as r
 P, T, PRJ, IDEA = "prop-1", "task-1", "proj-1", "idea-1"
 
 
+@pytest.mark.parametrize(("setting", "expected"), [("0", 3), ("2", 2), ("5", 3)])
+def test_aggregate_review_uses_effective_cap(monkeypatch, setting, expected):
+    monkeypatch.setenv("CHORUS_MAX_CODE_REVIEW_ROUNDS", setting)
+    reminder = r.code_review(P, IDEA)
+    assert f"If the round exceeds {expected}, stop" in reminder
+    assert f"Max review rounds: {expected}." in reminder
+
+
 class FakeChorus:
     def __init__(self, *, tasks=None, total=None, desc="OpenSpec change slug: my-change", input_type="idea",
                  input_uuids=(IDEA,), docs=(), fail=(), linked=(), linked_total=None,

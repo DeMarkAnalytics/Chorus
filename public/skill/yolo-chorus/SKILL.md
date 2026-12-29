@@ -416,7 +416,7 @@ loop:
    # Re-run the Independent Review for the next round (pass round = current number).
    ```
 
-3. **Max rounds escalation.** Loop up to `maxProposalReviewRounds` (default **3**). If exhausted with unresolved BLOCKERs:
+3. **Max rounds escalation.** Loop up to the effective `maxProposalReviewRounds` (1 or 2 if configured, otherwise 3). If exhausted with unresolved BLOCKERs:
 
    ```
    STOP: "Proposal review failed after 3 rounds. Remaining BLOCKERs: <list>.
@@ -533,7 +533,7 @@ Act on the verdict — three outcomes:
                         content: "Reopened. BLOCKERs to fix: <list>" })
    ```
 
-**Max rounds escalation.** Track review rounds per task via `maxTaskReviewRounds` (default **3**). If a task has been reopened 3 times and still FAILs, skip it and flag for human escalation — do **not** halt the whole pipeline for one stuck task:
+**Max rounds escalation.** Use the effective `maxTaskReviewRounds` (1 or 2 if configured, otherwise 3). If the task still FAILs at that limit, skip it and flag for human escalation — do **not** halt the whole pipeline for one stuck task:
 
 ```
 ESCALATE: "Task '<title>' failed review after 3 rounds. Last BLOCKERs: <list>.
@@ -560,7 +560,7 @@ Before the completion report or shipping, read the current aggregate code-review
 Act on the verdict:
 
 - **`VERDICT: PASS` / `PASS WITH NOTES`** — the feature is cleared to ship. Proceed to Phase 5 / 5b.
-- **`VERDICT: FAIL`** — do NOT ship. Read the BLOCKERs, then fix them via the **quick-dev** workflow (`<BASE_URL>/skill/quick-dev-chorus/SKILL.md`): call `chorus_create_tasks` with `proposalUuid` set to the **current approved proposal** so the fix tasks attach to it (not standalone); for an Idea with no approved proposal, create them as Quick Tasks with the same top-level `ideaUuid` and no `proposalUuid` — do **not** reopen the already-verified tasks. Group related small BLOCKERs into one cohesive task by default; split only materially large or independently testable fixes. Drive every fix task through Phase 3 → Phase 4, including AC self-check, independent task review, and admin verification. Request the next aggregate review round only after every fix task is successfully `done`; a failed or cancelled fix task, stop the automatic loop and escalate. Loop bounded by `maxCodeReviewRounds` (default **3**; 0 means unlimited for local fallback).
+- **`VERDICT: FAIL`** — do NOT ship. Read the BLOCKERs, then fix them via the **quick-dev** workflow (`<BASE_URL>/skill/quick-dev-chorus/SKILL.md`): call `chorus_create_tasks` with `proposalUuid` set to the **current approved proposal** so the fix tasks attach to it (not standalone); for an Idea with no approved proposal, create them as Quick Tasks with the same top-level `ideaUuid` and no `proposalUuid` — do **not** reopen the already-verified tasks. Group related small BLOCKERs into one cohesive task by default; split only materially large or independently testable fixes. Drive every fix task through Phase 3 → Phase 4, including AC self-check, independent task review, and admin verification. Request the next aggregate review round only after every fix task is successfully `done`; a failed or cancelled fix task, stop the automatic loop and escalate. Loop bounded by the effective `maxCodeReviewRounds` (1 or 2 if configured, otherwise 3).
 
 ```
 ESCALATE: "Idea '<title>' failed code review after 3 rounds. Last BLOCKERs: <list>.

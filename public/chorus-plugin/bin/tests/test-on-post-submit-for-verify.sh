@@ -18,8 +18,9 @@ SANDBOX=$(mktemp -d)
 trap 'rm -rf "$SANDBOX"' EXIT
 mkdir -p "$SANDBOX/claude" "$SANDBOX/codex" "$SANDBOX/kiro"
 NAME=on-post-submit-for-verify.sh
-cp "$REPO_ROOT/public/chorus-plugin/bin/$NAME" "$SANDBOX/claude/"
-cp "$REPO_ROOT/public/kiro-plugin/bin/$NAME" "$SANDBOX/kiro/"
+SUBMIT_PROPOSAL=on-post-submit-proposal.sh
+cp "$REPO_ROOT/public/chorus-plugin/bin/$NAME" "$REPO_ROOT/public/chorus-plugin/bin/$SUBMIT_PROPOSAL" "$SANDBOX/claude/"
+cp "$REPO_ROOT/public/kiro-plugin/bin/$NAME" "$REPO_ROOT/public/kiro-plugin/bin/$SUBMIT_PROPOSAL" "$SANDBOX/kiro/"
 cp "$REPO_ROOT/plugins/chorus/hooks/$NAME" "$REPO_ROOT/plugins/chorus/hooks/hook-output.sh" \
   "$REPO_ROOT/plugins/chorus/hooks/hook-runtime.sh" "$SANDBOX/codex/"
 
@@ -65,13 +66,16 @@ check() { # <label> <has|lacks> <text> <reminder>
 }
 
 EVENT='{"session_id":"s1","tool_name":"chorus_submit_for_verify","tool_input":{"taskUuid":"task-1"},"tool_response":{"title":"Task 1"}}'
-reminder() { # <variant> <fixture> -> the text the agent sees
-  local dir="$1" runtime=codex out
+PROPOSAL_EVENT='{"session_id":"s1","tool_name":"chorus_pm_submit_proposal","tool_input":{"proposalUuid":"prop-1"},"tool_response":{"title":"Proposal 1"}}'
+reminder() { # <variant> <fixture> [round setting] [hook name] -> the text the agent sees
+  local dir="$1" runtime=codex out hook="${4:-$NAME}" event="$EVENT"
+  if [ "$hook" = "$SUBMIT_PROPOSAL" ]; then event="$PROPOSAL_EVENT"; fi
   if [ "$dir" = trae ]; then dir=codex; runtime=trae; fi
   : > "$SANDBOX/calls"
-  out=$(printf '%s' "$EVENT" | env -i HOME="$SANDBOX" PATH="$PATH" CHORUS_FIXTURE="$2" CHORUS_CALLS="$SANDBOX/calls" \
+  out=$(printf '%s' "$event" | env -i HOME="$SANDBOX" PATH="$PATH" CHORUS_FIXTURE="$2" CHORUS_CALLS="$SANDBOX/calls" \
     CLAUDE_PLUGIN_OPTION_MAXTASKREVIEWROUNDS="${3:-3}" CHORUS_MAX_TASK_REVIEW_ROUNDS="${3:-3}" \
-    CHORUS_HOOK_RUNTIME="$runtime" "$BASH" "$SANDBOX/$dir/$NAME")
+    CLAUDE_PLUGIN_OPTION_MAXPROPOSALREVIEWROUNDS="${3:-3}" CHORUS_MAX_PROPOSAL_REVIEW_ROUNDS="${3:-3}" \
+    CHORUS_HOOK_RUNTIME="$runtime" "$BASH" "$SANDBOX/$dir/$hook")
   if [ "$dir" = kiro ]; then printf '%s' "$out"; else printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext'; fi
 }
 
@@ -88,12 +92,6 @@ for v in claude codex trae kiro; do
   done
   usual=$(reminder "$v" build-approved)
   check "build-approved [$v]: requests review through Chorus" has "chorus_request_review" "$usual"
-  check "build-approved [$v]: routed cap is separate" has 'Chorus requests are capped at three rounds' "$usual"
-  if [ "$v" = claude ] || [ "$v" = kiro ]; then
-    unlimited=$(reminder "$v" build-approved 0)
-    check "unlimited [$v]: preserves zero for local fallback" has 'Local round setting: 0 (0 means unlimited for local fallback)' "$unlimited"
-    check "unlimited [$v]: keeps the Chorus cap" has 'Chorus requests are capped at three rounds' "$unlimited"
-  fi
   check "build-approved [$v]: ends the turn after remote delivery" has 'On `requested`, end the turn' "$usual"
   check "build-approved [$v]: documents older-server fallback" has 'older server requires `reviewerUuid`' "$usual"
   check "build-approved [$v]: names the verify call" has "chorus_admin_verify_task" "$usual"
@@ -106,6 +104,19 @@ for v in claude codex trae kiro; do
     text=$(reminder "$v" "$f")
     check "$f [$v]: names the verify call" has "chorus_admin_verify_task" "$text"
     check "$f [$v]: states the exception" has "whose proposal is not approved yet, do NOT verify it after a PASS" "$text"
+  done
+done
+
+for v in claude kiro; do
+  for hook in "$SUBMIT_PROPOSAL" "$NAME"; do
+    for configured in 0 2 5; do
+      expected=3
+      if [ "$configured" = 2 ]; then expected=2; fi
+      text=$(reminder "$v" build-approved "$configured" "$hook")
+      check "$hook [$v/$configured]: effective limit is shown and passed to the reviewer" has "Max review rounds: $expected." "$text"
+      check "$hook [$v/$configured]: routed and fallback cap" has "If the round exceeds $expected, stop" "$text"
+      check "$hook [$v/$configured]: local reviewer enforces the effective cap" has "If your round exceeds $expected" "$text"
+    done
   done
 done
 

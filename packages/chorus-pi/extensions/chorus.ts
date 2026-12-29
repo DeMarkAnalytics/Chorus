@@ -122,8 +122,7 @@ const ENABLE_CODE_REVIEWER = process.env.CHORUS_ENABLE_CODE_REVIEWER !== "false"
 // Local code-review ceiling. Chorus routing allows at most three rounds.
 // Mirrors the Claude plugin's `maxCodeReviewRounds` userConfig (default 3).
 // Parsed from CHORUS_MAX_CODE_REVIEW_ROUNDS; invalid/empty falls back to 3.
-const MAX_CODE_REVIEW_ROUNDS = parseMaxCodeReviewRounds(process.env.CHORUS_MAX_CODE_REVIEW_ROUNDS);
-const LOCAL_CODE_REVIEW_LIMIT = MAX_CODE_REVIEW_ROUNDS === 0 ? "unlimited" : String(MAX_CODE_REVIEW_ROUNDS);
+const MAX_CODE_REVIEW_ROUNDS = Math.min(3, parseMaxCodeReviewRounds(process.env.CHORUS_MAX_CODE_REVIEW_ROUNDS) || 3);
 
 // Resolve the bundled `bin/chorus-mcp-call.sh` wrapper relative to this extension's
 // install location. Local-path installs (`pi install ./packages/chorus-pi`) don't link the bin
@@ -313,7 +312,7 @@ export default function (pi: ExtensionAPI) {
         "- **Sessions**: auto-managed. When you dispatch a WORKER via the `subagent` tool (one child per call; the bundled subagent also takes `tasks`/`chain` composites — nicobailon `pi-subagents` rejects those top-level fields, so a wave there is one single dispatch per worker), the extension creates a Chorus session per worker task and injects its UUID + the session workflow into that task automatically; the extension closes that session when the dispatch returns (blocking implementations) or when the run settles — `subagent:async-complete` / `process-terminal` — under nicobailon `pi-subagents`, which is where Chorus agents run by default. Do NOT call chorus_create_session/close_session yourself.",
         "- **Notifications**: chorus_get_notifications() fetches and auto-marks read.",
         "- **Reviews**: request review through Chorus after submission, or after verifying the last task of an unmanaged Idea. Follow the installed orchestrate skill for authority and reviewer fallback.",
-        "- **Code-review gateway**: Chorus requests are capped at three rounds. Local fallback uses `CHORUS_MAX_CODE_REVIEW_ROUNDS` (current: " + LOCAL_CODE_REVIEW_LIMIT + "); on FAIL, fix via /skill:quick-dev and re-run — after the limit, escalate the Idea's feature-level BLOCKERs to a human instead of shipping.",
+        "- **Code-review gateway**: bounded by `CHORUS_MAX_CODE_REVIEW_ROUNDS` (current: " + MAX_CODE_REVIEW_ROUNDS + "); on FAIL, fix via /skill:quick-dev and re-run — after the limit, escalate the Idea's feature-level BLOCKERs to a human instead of shipping.",
         (CHORUS_BIN
           ? "- **OpenSpec wrapper**: `bin/chorus-mcp-call.sh` is at `" + CHORUS_BIN + "` — the CLI-absent fallback for OpenSpec-mode document mirrors. Prefer `chorus mcp call <tool> '<json>' --arg-file content=<file>` (chorus >= 0.17.0); use this wrapper only when `chorus` is not on PATH (a bare `chorus-mcp-call.sh` will NOT be on PATH for local-path installs). See /skill:openspec-aware §2."
           : "- **OpenSpec wrapper**: `bin/chorus-mcp-call.sh` was not resolved relative to the extension — it is the CLI-absent fallback for OpenSpec-mode document mirrors (prefer `chorus mcp call <tool> '<json>' --arg-file content=<file>`). If you need it, locate it with `find ~/.pi/agent/npm -path '*chorus-pi/bin/chorus-mcp-call.sh'`. See /skill:openspec-aware §2."),
@@ -479,7 +478,7 @@ export default function (pi: ExtensionAPI) {
     // The codemode parent is a non-target, so it cannot add a second reminder.
     const native = resolveChorusToolName(event);
     if (native && (NUDGE_TOOL_NAMES as readonly string[]).includes(native)) {
-      const routing = "Call chorus_request_review with targetType, targetUuid and the current round (1–3). Omit reviewerUuid. On requested, end the turn without polling. On self_review, use the local reviewer. If the tool is missing or an older server requires reviewerUuid, take the same local fallback once. Chorus requests are capped at three rounds. Escalate a round-limit rejection to a person.";
+      const routing = "Call chorus_request_review with targetType, targetUuid and the current round (1–3). Omit reviewerUuid. On requested, end the turn without polling. On self_review, use the local reviewer. If the tool is missing or an older server requires reviewerUuid, take the same local fallback once. Stop at the three-round Chorus cap and ask a person.";
       const submitter = "For managed Ideas only the active orchestrator asks; submitters leave dispatch to the orchestrator. For unmanaged work the submitter asks.";
       const nudges: Record<string, { message: string; enabled: boolean }> = {
         chorus_pm_submit_proposal: {
@@ -491,7 +490,7 @@ export default function (pi: ExtensionAPI) {
           enabled: ENABLE_TASK_REVIEWER,
         },
         chorus_admin_verify_task: {
-          message: `Unless this was a design task (isDesign) whose proposal is not approved yet: if this was the last task of an idea-rooted proposal (and any Quick Tasks linked to that idea via ideaUuid are also done/closed), or the last Quick Task linked to a proposal-less idea (chorus_list_tasks with ideaUuid), the verifier asks for targetType=idea on unmanaged work. For managed Ideas only the orchestrator routes the aggregate review; avoid a duplicate. ${routing} The local code-review limit is ${LOCAL_CODE_REVIEW_LIMIT}. On local fallback, spawn chorus-code-reviewer over the idea's aggregate change, wait for its VERDICT comment. After a passing aggregate verdict, archive the OpenSpec change where applicable, including when the verdict arrived from a remote reviewer`,
+          message: `Unless this was a design task (isDesign) whose proposal is not approved yet: if this was the last task of an idea-rooted proposal (and any Quick Tasks linked to that idea via ideaUuid are also done/closed), or the last Quick Task linked to a proposal-less idea (chorus_list_tasks with ideaUuid), the verifier asks for targetType=idea on unmanaged work. For managed Ideas only the orchestrator routes the aggregate review; avoid a duplicate. If the aggregate round exceeds ${MAX_CODE_REVIEW_ROUNDS}, stop and ask a person before requesting or starting a reviewer. ${routing} On local fallback, spawn chorus-code-reviewer over the idea's aggregate change, wait for its VERDICT comment. After a passing aggregate verdict, archive the OpenSpec change where applicable, including when the verdict arrived from a remote reviewer`,
           enabled: ENABLE_CODE_REVIEWER,
         },
       };

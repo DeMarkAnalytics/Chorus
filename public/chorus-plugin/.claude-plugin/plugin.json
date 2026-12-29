@@ -24,13 +24,13 @@
     "maxProposalReviewRounds": {
       "type": "number",
       "title": "Max Proposal Review Rounds",
-      "description": "Local fallback review rounds before escalating to a person. Set to 0 for unlimited local rounds. Chorus requests are capped at three rounds.",
+      "description": "Maximum review rounds before escalating to a person. A setting of 1 or 2 lowers the cap. All other values use the three-round ceiling.",
       "default": 3
     },
     "maxTaskReviewRounds": {
       "type": "number",
       "title": "Max Task Review Rounds",
-      "description": "Local fallback review rounds before escalating to a person. Set to 0 for unlimited local rounds. Chorus requests are capped at three rounds.",
+      "description": "Maximum review rounds before escalating to a person. A setting of 1 or 2 lowers the cap. All other values use the three-round ceiling.",
       "default": 3
     },
     "enableCodeReviewer": {
@@ -42,7 +42,7 @@
     "maxCodeReviewRounds": {
       "type": "number",
       "title": "Max Code Review Rounds",
-      "description": "Local fallback code-review rounds before escalating to a person. Set to 0 for unlimited local rounds. Chorus requests are capped at three rounds.",
+      "description": "Maximum code-review rounds before escalating to a person. A setting of 1 or 2 lowers the cap. All other values use the three-round ceiling.",
       "default": 3
     },
     "enableOpenSpec": {

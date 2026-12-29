@@ -26,7 +26,7 @@ PROPOSAL_UUID=$(chorus_event_uuid "$EVENT" proposalUuid)
 CTX="[Chorus — Proposal Submitted for Review]
 Proposal ${PROPOSAL_UUID:-<uuid>} has been submitted.
 
-ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=proposal, targetUuid=${PROPOSAL_UUID:-<uuid>}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Chorus requests are capped at three rounds. Escalate a round-limit rejection to a person.
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=proposal, targetUuid=${PROPOSAL_UUID:-<uuid>}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person.
 
 Local reviewer fallback instructions:"
 

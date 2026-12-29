@@ -21,18 +21,19 @@ reminder_submit_proposal() {
   [ -n "$uuid" ] || return 0
   [ -n "$title" ] && title_display=" '${title}'"
   max="${CHORUS_MAX_PROPOSAL_REVIEW_ROUNDS:-3}"
+  case "$max" in 1|2) ;; *) max=3 ;; esac
   cat <<CTX
 [Chorus Plugin — Proposal Submitted for Review]
 Proposal${title_display} (UUID: ${uuid}) has been submitted.
 
-Local round setting: ${max} (0 means unlimited for local fallback).
+Max review rounds: ${max} for both routed and local review.
 
-ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=proposal, targetUuid=${uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Chorus requests are capped at three rounds. Escalate a round-limit rejection to a person. Use the configured limit only for local fallback (0 = unlimited).
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. If the round exceeds ${max}, stop and ask a person before requesting or starting a reviewer. Call \`chorus_request_review\` with targetType=proposal, targetUuid=${uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once.
 
 Local reviewer fallback instructions:
 
 Example:
-  invoke_subagent({ TypeName: "chorus-proposal-reviewer", Role: "Chorus proposal reviewer", Prompt: "Review proposal ${uuid}. Max review rounds: ${max}. First, read existing comments to count previous VERDICTs and determine your round number. If max > 0 and your round exceeds max, skip the review and post a comment saying the round limit was reached and a human decision is needed, and post no VERDICT (this tells the main agent to stop rather than substitute its own verdict). Otherwise, proceed with review. Post your VERDICT as a comment on the proposal." })
+  invoke_subagent({ TypeName: "chorus-proposal-reviewer", Role: "Chorus proposal reviewer", Prompt: "Review proposal ${uuid}. Max review rounds: ${max}. First, read existing comments to count previous VERDICTs and determine your round number. If your round exceeds ${max}, skip the review and post a comment saying the round limit was reached and a human decision is needed, and post no VERDICT (this tells the main agent to stop rather than substitute its own verdict). Otherwise, proceed with review. Post your VERDICT as a comment on the proposal." })
 
 The reviewer is read-only and will post its VERDICT as a comment on the proposal.
 
@@ -73,6 +74,7 @@ reminder_submit_for_verify() {
   [ -n "$uuid" ] || return 0
   [ -n "$title" ] && title_display=" '${title}'"
   max="${CHORUS_MAX_TASK_REVIEW_ROUNDS:-3}"
+  case "$max" in 1|2) ;; *) max=3 ;; esac
   pass_lines="- **VERDICT: PASS** — All AC verified, no issues. Proceed to mark AC and call chorus_admin_verify_task.
 - **VERDICT: PASS WITH NOTES** — All AC verified, minor non-blocking notes. Still proceed to verify."
   case "$(_design_task_waits "$uuid")" in
@@ -84,14 +86,14 @@ reminder_submit_for_verify() {
 [Chorus Plugin — Task Submitted for Verification]
 Task${title_display} (UUID: ${uuid}) has been submitted for verification.
 
-Local round setting: ${max} (0 means unlimited for local fallback).
+Max review rounds: ${max} for both routed and local review.
 
-ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=task, targetUuid=${uuid}, and the current round (1–3). Before ending a managed last-task submission turn, request any due aggregate review too. Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Chorus requests are capped at three rounds. Escalate a round-limit rejection to a person. Use the configured limit only for local fallback (0 = unlimited).
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. If the round exceeds ${max}, stop and ask a person before requesting or starting a reviewer. Call \`chorus_request_review\` with targetType=task, targetUuid=${uuid}, and the current round (1–3). Before ending a managed last-task submission turn, request any due aggregate review too. Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once.
 
 Local reviewer fallback instructions:
 
 Example:
-  invoke_subagent({ TypeName: "chorus-task-reviewer", Role: "Chorus task reviewer", Prompt: "Review task ${uuid}. Max review rounds: ${max}. First, read existing comments to count previous VERDICTs and determine your round number. If max > 0 and your round exceeds max, skip the review and post a comment saying the round limit was reached and a human decision is needed, and post no VERDICT (this tells the main agent to stop rather than substitute its own verdict). Otherwise, proceed with review. Post your VERDICT as a comment on the task." })
+  invoke_subagent({ TypeName: "chorus-task-reviewer", Role: "Chorus task reviewer", Prompt: "Review task ${uuid}. Max review rounds: ${max}. First, read existing comments to count previous VERDICTs and determine your round number. If your round exceeds ${max}, skip the review and post a comment saying the round limit was reached and a human decision is needed, and post no VERDICT (this tells the main agent to stop rather than substitute its own verdict). Otherwise, proceed with review. Post your VERDICT as a comment on the task." })
 
 The reviewer is read-only and will post its VERDICT as a comment on the task.
 
@@ -220,17 +222,19 @@ _branch_code_review() {
     fix_target="create new Quick Tasks linked to the idea (chorus_create_tasks with ideaUuid=\"${idea_uuid}\")"
     report_line="A linked Quick Task closed this idea, so no completion-report reminder follows here. If the idea has no proposal, no idea-completion report applies and the VERDICT comment on the idea is the ship record; if it also has an approved proposal, write that proposal's idea-completion report only after this gateway passes."
   fi
+  local max="${CHORUS_MAX_CODE_REVIEW_ROUNDS:-3}"
+  case "$max" in 1|2) ;; *) max=3 ;; esac
   cat <<CTX
 [Chorus Plugin — Code-Review Gateway Trigger]
 ${headline}
-ACTION REQUESTED: request the whole-Idea code review. For a managed Idea, only its active orchestrator routes aggregate review through the Team protocol; do not start a duplicate. For an unmanaged Idea, the agent who verified the last task asks. Call \`chorus_request_review\` with targetType=idea, targetUuid=${idea_uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Chorus requests are capped at three rounds. Escalate a round-limit rejection to a person. Use the configured limit only for local fallback (0 = unlimited). Run it before any completion report.
+ACTION REQUESTED: request the whole-Idea code review. For a managed Idea, only its active orchestrator routes aggregate review through the Team protocol; do not start a duplicate. For an unmanaged Idea, the agent who verified the last task asks. If the round exceeds ${max}, stop and ask a person before requesting or starting a reviewer. Call \`chorus_request_review\` with targetType=idea, targetUuid=${idea_uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Run it before any completion report.
 
 On local fallback, spawn code-reviewer for this idea — an independent, read-only review of the idea's AGGREGATE code change (the whole feature across all its tasks), not a single task. Use invoke_subagent with TypeName "chorus-code-reviewer".
-1. Spawn the code-reviewer and wait for its completion message, passing it ideaUuid="${idea_uuid}" and the review round number (read prior code-review verdict comments on the idea to determine it). It reviews cross-task integration, architecture/convention consistency, security, regression/performance, feature-level test coverage, and overall code soundness, then posts ONE VERDICT comment on the idea.
+1. Spawn the code-reviewer and wait for its completion message, passing it ideaUuid="${idea_uuid}" and the review round number and maximum of ${max} rounds (read prior code-review verdict comments on the idea to determine it). It reviews cross-task integration, architecture/convention consistency, security, regression/performance, feature-level test coverage, and overall code soundness, then posts ONE VERDICT comment on the idea.
 2. Read THIS round's VERDICT on the idea (chorus_get_comments targetType="idea") — the comment posted after your dispatch, not an earlier round's. The invoke_subagent result is not the verdict; do not declare the feature shippable before you have read that comment. If it is missing, check what the reviewer did post: a comment reporting the round limit was reached, or any other explicit refusal to review, is a deliberate escalation — STOP: do not respawn, do not self-review, do not post a VERDICT of your own; leave it pending the human's decision. If it posted nothing at all, respawn once and apply this same check again to what the retry posts — an explicit refusal still means STOP; only a second true silence lets you review the idea's aggregate change yourself as a read-only pass and post the VERDICT. Absence is never a PASS.
 3. PASS / PASS WITH NOTES -> the feature may ship.
 4. FAIL -> the orchestrator invokes Quick Dev to ${fix_target}; never reopen completed tasks or apply untracked fixes. Group related small BLOCKERs by default and split only materially large or independently testable fixes.
-5. Re-run only after every fix task passes AC self-check, independent task review, and admin verification to done. A failed or cancelled fix stops the loop and escalates. Keep maxCodeReviewRounds authoritative.
+5. Re-run only after every fix task passes AC self-check, independent task review, and admin verification to done. A failed or cancelled fix stops the loop and escalates. Honor the effective maxCodeReviewRounds of ${max}.
 ${report_line}
 CTX
 }

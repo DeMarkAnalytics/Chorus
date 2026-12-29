@@ -39,8 +39,12 @@ if [ -n "$TASK_TITLE" ]; then
   TITLE_DISPLAY=" '${TASK_TITLE}'"
 fi
 
-# Max rounds config (0 means unlimited for local fallback)
+# Max rounds config (0 leaves the three-round Chorus cap in effect)
 MAX_ROUNDS="${CLAUDE_PLUGIN_OPTION_MAXTASKREVIEWROUNDS:-3}"
+case "$MAX_ROUNDS" in
+  1|2) ;;
+  *) MAX_ROUNDS=3 ;;
+esac
 
 # Keep chorus-api.sh's temp files under this session's state directory.
 CHORUS_SESSION_ID=$(printf '%s' "$EVENT" | jq -r '.session_id // .sessionId // empty' 2>/dev/null) || true
@@ -78,14 +82,14 @@ fi
 CONTEXT="[Chorus Plugin — Task Submitted for Verification]
 Task${TITLE_DISPLAY} (UUID: ${TASK_UUID}) has been submitted for verification.
 
-Local round setting: ${MAX_ROUNDS} (0 means unlimited for local fallback).
+Max review rounds: ${MAX_ROUNDS} for both routed and local review.
 
-ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=task, targetUuid=${TASK_UUID:-<uuid>}, and the current round (1–3). Before ending a managed last-task submission turn, request any due aggregate review too. Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Chorus requests are capped at three rounds. Escalate a round-limit rejection to a person. Use the configured limit only for local fallback (0 = unlimited).
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. If the round exceeds ${MAX_ROUNDS}, stop and ask a person before requesting or starting a reviewer. Call \`chorus_request_review\` with targetType=task, targetUuid=${TASK_UUID:-<uuid>}, and the current round (1–3). Before ending a managed last-task submission turn, request any due aggregate review too. Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once.
 
 Local reviewer fallback instructions:
 
 Example:
-  Agent({ subagent_type: \"chorus:task-reviewer\", prompt: \"Review task ${TASK_UUID}. Max review rounds: ${MAX_ROUNDS}. First, read existing comments to count previous VERDICTs and determine your round number. If max > 0 and your round exceeds max, skip the review and post a comment saying the round limit was reached and a human decision is needed, and post no VERDICT (this tells the main agent to stop rather than substitute its own verdict). Otherwise, proceed with review. Post your VERDICT as a comment on the task.\" })
+  Agent({ subagent_type: \"chorus:task-reviewer\", prompt: \"Review task ${TASK_UUID}. Max review rounds: ${MAX_ROUNDS}. First, read existing comments to count previous VERDICTs and determine your round number. If your round exceeds ${MAX_ROUNDS}, skip the review and post a comment saying the round limit was reached and a human decision is needed, and post no VERDICT (this tells the main agent to stop rather than substitute its own verdict). Otherwise, proceed with review. Post your VERDICT as a comment on the task.\" })
 
 The reviewer is read-only and will post its VERDICT as a comment on the task.
 

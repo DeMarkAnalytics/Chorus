@@ -204,6 +204,8 @@ def openspec_archive(proposal_uuid: str, slug: str, project_uuid: str) -> str:
 def code_review(proposal_uuid: Optional[str], idea_uuid: str) -> str:
     """Gateway reminder; ``proposal_uuid=None`` means a linked Quick Task (no proposal) closed the idea."""
     marker = reviewer_marker("code")
+    configured_limit = os.getenv("CHORUS_MAX_CODE_REVIEW_ROUNDS", "").strip()
+    max_rounds = int(configured_limit) if configured_limit in ("1", "2") else 3
     if proposal_uuid:
         headline = (f"All tasks of idea-rooted proposal {proposal_uuid} (and any Quick Tasks linked to the idea) "
                     "are now done.")
@@ -222,14 +224,15 @@ def code_review(proposal_uuid: Optional[str], idea_uuid: str) -> str:
         f"{headline} This is the final ship-time gateway for idea {idea_uuid}.\n\n"
         + _review_request("idea", idea_uuid,
                           "For a managed Idea, only its active orchestrator routes aggregate review; avoid a duplicate. "
-                          "For an unmanaged Idea, the agent who verified the last task asks.")
+                          "For an unmanaged Idea, the agent who verified the last task asks. "
+                          f"If the round exceeds {max_rounds}, stop and ask a person before dispatch.")
         + "\n\nOn local fallback, spawn code-reviewer for this idea — an independent, read-only review of the idea's "
         "AGGREGATE code change (the whole feature across all its tasks), not a single task. "
         + _EVIDENCE.format(tests=" across all of the idea's tasks and the project test command output",
                            uuid=idea_uuid)
         + f" Then call delegate_task(goal=\"{marker} Review aggregate code for idea {idea_uuid} and post one "
         f"VERDICT comment\", context=\"{marker}\\nFirst call skill_view(\\\"chorus:chorus-code-reviewer\\\") and "
-        f"follow it. Review aggregate code for idea {idea_uuid}. Round: <N>. Post VERDICT.\\nEvidence: <paths>\"), "
+        f"follow it. Review aggregate code for idea {idea_uuid}. Round: <N>. Max review rounds: {max_rounds}. Post VERDICT.\\nEvidence: <paths>\"), "
         "keeping the marker on the first line of `context`; the round number comes from prior code-review "
         "verdict comments on the idea. It reviews cross-task integration, architecture/convention consistency, "
         "security, regression/performance, feature-level test coverage, and overall code soundness, then posts "
@@ -239,8 +242,8 @@ def code_review(proposal_uuid: Optional[str], idea_uuid: str) -> str:
         f"orchestrator must invoke Quick Dev to {fix_target} (group related small BLOCKERs; "
         "split only materially large or independently testable work; never reopen completed tasks or apply "
         "untracked fixes). Re-run only after every fix task passes AC self-check, independent task review, and "
-        "admin verification to `done`; failed or cancelled fixes stop and escalate. Keep the maxCodeReviewRounds "
-        f"cap. {report_line}"
+        "admin verification to `done`; failed or cancelled fixes stop and escalate. Honor the effective maxCodeReviewRounds "
+        f"of {max_rounds}. {report_line}"
     )
 
 

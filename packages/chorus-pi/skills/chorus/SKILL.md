@@ -490,14 +490,14 @@ The extension nudges its authorized caller to ask Chorus for review. Use the mat
 | `CHORUS_ENABLE_PROPOSAL_REVIEWER` | Nudge `chorus-proposal-reviewer` after `chorus_pm_submit_proposal` | `true` (enabled) |
 | `CHORUS_ENABLE_TASK_REVIEWER` | Nudge `chorus-task-reviewer` after `chorus_submit_for_verify` | `true` (enabled) |
 | `CHORUS_ENABLE_CODE_REVIEWER` | Nudge `chorus-code-reviewer` over the Idea's aggregate change after its last task is verified (final ship gateway) | `true` (enabled) |
-| `CHORUS_MAX_CODE_REVIEW_ROUNDS` | Local code-review ceiling. `0` means unlimited for local fallback. Chorus requests are capped at three rounds. | `3` |
+| `CHORUS_MAX_CODE_REVIEW_ROUNDS` | Code-review ceiling for both routing and fallback. `0` leaves the three-round Chorus cap in effect. | `3` |
 
 To disable, export the env var as `false`; to tune the code-review gateway loop cap, set `CHORUS_MAX_CODE_REVIEW_ROUNDS`:
 ```bash
 export CHORUS_ENABLE_PROPOSAL_REVIEWER=false
 export CHORUS_ENABLE_TASK_REVIEWER=false
 export CHORUS_ENABLE_CODE_REVIEWER=false
-export CHORUS_MAX_CODE_REVIEW_ROUNDS=2   # 0 means unlimited for local fallback
+export CHORUS_MAX_CODE_REVIEW_ROUNDS=2   # 0 leaves the three-round Chorus cap in effect
 ```
 
 When enabled, reviewers run as read-only sub-agents and post a VERDICT comment on the proposal/task/idea. Three possible outcomes: **PASS** (no issues), **PASS WITH NOTES** (minor non-blocking notes), or **FAIL** (BLOCKERs found). Results are advisory — they do not block approval, verification, or ship; the code-review gateway in particular is behavioral (it does not change the Idea's stored status). On a code-review FAIL, fix it via the `/skill:quick-dev` workflow: `chorus_create_tasks` with `proposalUuid` set to the current approved proposal so the fix tasks attach to it; for an Idea with no approved proposal, create them as Quick Tasks with the same top-level `ideaUuid` and no `proposalUuid`. Group related small BLOCKERs into one cohesive task by default; split only materially large or independently testable fixes. Each fix task must self-check its acceptance criteria and pass independent task review plus admin verification. Re-run the gateway only after every fix task is successfully `done`; if there is a failed or cancelled fix task, stop and escalate instead. Disabling reduces token usage but removes the independent quality gate.

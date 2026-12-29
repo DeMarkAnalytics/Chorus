@@ -47,9 +47,13 @@ if command -v jq >/dev/null 2>&1; then
   fi
 fi
 
-# Max review rounds (0 means unlimited for local fallback). Kiro analog of CC's
+# Max review rounds (0 leaves the three-round Chorus cap in effect). Kiro analog of CC's
 # CLAUDE_PLUGIN_OPTION_MAXTASKREVIEWROUNDS.
 MAX_ROUNDS="${CHORUS_MAX_TASK_REVIEW_ROUNDS:-3}"
+case "$MAX_ROUNDS" in
+  1|2) ;;
+  *) MAX_ROUNDS=3 ;;
+esac
 
 API="$(cd "$(dirname "$0")" && pwd)/chorus-api.sh"
 
@@ -85,13 +89,13 @@ fi
 printf '%s\n' "[Chorus Plugin — Task Submitted for Verification]
 Task${TITLE_DISPLAY} (UUID: ${TASK_UUID}) has been submitted for verification.
 
-Local round setting: ${MAX_ROUNDS} (0 means unlimited for local fallback).
+Max review rounds: ${MAX_ROUNDS} for both routed and local review.
 
-ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=task, targetUuid=${TASK_UUID:-<uuid>}, and the current round (1–3). Before ending a managed last-task submission turn, request any due aggregate review too. Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Chorus requests are capped at three rounds. Escalate a round-limit rejection to a person. Use the configured limit only for local fallback (0 = unlimited).
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. If the round exceeds ${MAX_ROUNDS}, stop and ask a person before requesting or starting a reviewer. Call \`chorus_request_review\` with targetType=task, targetUuid=${TASK_UUID:-<uuid>}, and the current round (1–3). Before ending a managed last-task submission turn, request any due aggregate review too. Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once.
 
 Local reviewer fallback instructions:
 
-In Kiro, hand the reviewer this task (auto-selected by its description; also invokable as /chorus-task-reviewer): \"Review task ${TASK_UUID}. Max review rounds: ${MAX_ROUNDS}. First, read existing comments to count previous VERDICTs and determine your round number. If max > 0 and your round exceeds max, skip the review and post a comment saying the round limit was reached and a human decision is needed, and post no VERDICT (this tells the main agent to stop rather than substitute its own verdict). Otherwise, proceed with the review and post your VERDICT as a comment on the task.\"
+In Kiro, hand the reviewer this task (auto-selected by its description; also invokable as /chorus-task-reviewer): \"Review task ${TASK_UUID}. Max review rounds: ${MAX_ROUNDS}. First, read existing comments to count previous VERDICTs and determine your round number. If your round exceeds ${MAX_ROUNDS}, skip the review and post a comment saying the round limit was reached and a human decision is needed, and post no VERDICT (this tells the main agent to stop rather than substitute its own verdict). Otherwise, proceed with the review and post your VERDICT as a comment on the task.\"
 
 The reviewer is read-only (tools: read + @chorus) and posts its VERDICT as a comment on the task. Wait for the \`subagent\` call to return, then read this round's \`VERDICT:\` comment with chorus_get_comments — on THIS task, posted after you dispatched the reviewer. Do not settle for an older VERDICT from a previous round:
 ${PASS_LINES}

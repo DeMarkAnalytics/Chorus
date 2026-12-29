@@ -88,7 +88,7 @@ The orchestrator SHALL choose practical task granularity: related small BLOCKERs
 
 Every fix task SHALL complete the normal Quick Dev acceptance-criteria verification and independent task-review workflow. The orchestrator SHALL re-run the independent code reviewer as a subsequent aggregate review round only after every fix task is successfully completed and admin-verified. If any fix task fails or is cancelled, the workflow SHALL stop the automatic re-review loop and escalate the unresolved remediation.
 
-Re-review rounds SHALL be bounded by the `maxCodeReviewRounds` configuration option (default 3; 0 means unlimited), after which the workflow escalates to a human.
+The code review workflow SHALL stop and escalate to a human after at most three rounds, including local fallback. The `maxCodeReviewRounds` setting MAY lower the limit to one or two. A setting of zero or greater than three SHALL use the three-round ceiling.
 
 #### Scenario: FAIL starts orchestrator-owned Quick Dev remediation
 
