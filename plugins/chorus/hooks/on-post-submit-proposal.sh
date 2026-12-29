@@ -5,7 +5,7 @@
 # (Codex spawn_agent vs TRAE Agent tool) and parses either tool_response shape.
 # Bash 3.2 compatible (CLAUDE.md pitfall #10).
 #
-# Reminds the main agent to spawn chorus-proposal-reviewer.
+# Reminds the main agent to request review through Chorus.
 
 set -euo pipefail
 
@@ -26,7 +26,9 @@ PROPOSAL_UUID=$(chorus_event_uuid "$EVENT" proposalUuid)
 CTX="[Chorus — Proposal Submitted for Review]
 Proposal ${PROPOSAL_UUID:-<uuid>} has been submitted.
 
-ACTION REQUIRED: Spawn the \`chorus-proposal-reviewer\` sub-agent to perform an independent quality review before admin approval."
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=proposal, targetUuid=${PROPOSAL_UUID:-<uuid>}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person.
+
+Local reviewer fallback instructions:"
 
 if [ "$RUNTIME" = "trae" ]; then
   SPAWN="How to spawn (TRAE Agent tool; the sub-agent loads the reviewer skill first):

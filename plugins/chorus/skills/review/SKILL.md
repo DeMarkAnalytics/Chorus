@@ -73,19 +73,19 @@ Key responsibilities:
 
 ## Team-managed review (check first)
 
-Resolve the entity's source Ideas, including proposal/document ancestry, and read each `chorus_get_idea_team_context` before reviewing or acting. For active managed work, follow [Team review routing](../orchestrate/SKILL.md#team-review-routing): only the current orchestrator dispatches through `role: "review"`; a woken Team reviewer posts the routed VERDICT and makes no lifecycle writes. Task verification and human-YOLO proposal approval require current-round PASS / PASS WITH NOTES plus existing authority. The Design gate below applies to managed work too. Non-YOLO proposal PASS requires one human-owner approval-request comment, not agent approval. Start whole-Idea review when all source-proposal tasks reach `to_verify` / `done` / `closed`, in parallel with task reviews; it gates report/PR only. Stop on paused or unresolved context. The legacy strategy and workflow below apply to **unmanaged** work; generic spawn/approve/reopen instructions do not override the Team protocol.
+Resolve the entity's source Ideas, including proposal/document ancestry, and read each `chorus_get_idea_team_context` before reviewing or acting. Follow [Team review routing](../orchestrate/SKILL.md#team-review-routing) for dispatch, authority and timing. For managed work, task verification and human-YOLO proposal approval require current-round PASS / PASS WITH NOTES plus existing authority. The Design gate below applies to managed work too. Without YOLO, seek human approval after a proposal PASS. On paused or unresolved context, stop for repair.
 
-**Direct Team review requests:** send them with `chorus_request_review` (target, reviewer, round). The server renders the `Team review request — <kind>, round N` envelope and routes only that reviewer into its review session; a hand-written `chorus_add_comment` envelope never opens a review session. A request must never start a line with `VERDICT:`.
+**Review requests:** Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review. The server posts the `Team review request — <kind>, round N` envelope and wakes only the reviewer in an isolated session. A plain comment never opens a review session. A request must never start a line with `VERDICT:`.
 
-Before reviewing a Team request, you MUST load the current matching proposal/task/code reviewer instructions from the local protocol location, even when reviewing directly in your own session, not only when delegated to a separate reviewer. A wake or mention is not a substitute for loading those instructions. If kind, round, target UUID, protocol location or expected PASS/FAIL recipients are absent, fetch the full request and current entity/Team context; recover only unambiguous values or ask the current orchestrator for a corrected request. Do not guess or emit a verdict until the metadata is resolved and the matching instructions are loaded.
+Before reviewing a direct request, you MUST load the matching installed proposal/task/code reviewer instructions, even in your own session. Read the full request for kind, round, target, protocol, PASS/FAIL recipients and request ID. Recover missing details from the full request and current entity/Team context; if routing is unclear, ask the requester for a corrected request and stop without a verdict.
 
-The actual verdict MUST be exactly one plain unformatted line starting at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. No bold, backticks, bullets, quotes, fences or extra verdict line in the posted result; the backticks here only delimit documentation examples. Place exactly one actionable routed @mention before that final line, using the recipient table, and re-read current entity/Team context before posting. Remain read-only; no lifecycle writes.
+Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. Re-read the entity and Team context before posting. For a direct request, mention only its named recipient for the outcome, including on unmanaged Ideas, and pass its ID as `reviewRequestUuid` to `chorus_add_comment`. For a legacy request with no ID or a local sub-agent review, omit that field. Remain read-only; no lifecycle writes.
 
 ## Review Strategy
 
-When reviewing proposals, tasks, or an Idea's final aggregate code change, prefer spawning an independent reviewer sub-agent over reviewing manually:
+Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for whole-Idea review. Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review.
 
-1. **Try the reviewer first.** Spawn the `chorus-proposal-reviewer` (proposal), `chorus-task-reviewer` (task), or `chorus-code-reviewer` (the final ship-time gateway over an Idea's aggregate code change, after its last task is verified — pass it the `ideaUuid`; it posts its VERDICT on the **idea**) by calling `spawn_agent({items:[{type:"skill", path:"chorus:chorus-<kind>-reviewer"}, {type:"text", text:"Review <entity> <uuid> and post VERDICT."}]})`. Wait with `wait_agent` because the gate depends on the VERDICT, then call `close_agent` as soon as no further reviewer interaction is needed.
+1. **Local reviewer fallback.** Spawn the `chorus-proposal-reviewer` (proposal), `chorus-task-reviewer` (task), or `chorus-code-reviewer` (the final ship-time gateway over an Idea's aggregate code change, after its last task is verified — pass it the `ideaUuid`; it posts its VERDICT on the **idea**) by calling `spawn_agent({items:[{type:"skill", path:"chorus:chorus-<kind>-reviewer"}, {type:"text", text:"Review <entity> <uuid> and post VERDICT."}]})`. Wait with `wait_agent` because the gate depends on the VERDICT, then call `close_agent` as soon as no further reviewer interaction is needed.
 2. **Read the VERDICT.** After the reviewer completes, call `chorus_get_comments` and find THIS round's `VERDICT:` comment — the one posted after your dispatch, not an older round's. There are exactly three possible outcomes:
    - **VERDICT: PASS** — No issues found. Approve (proposals) or mark AC passed and verify (tasks).
    - **VERDICT: PASS WITH NOTES** — Minor non-blocking notes. Still approve/verify. Notes are informational.
@@ -168,7 +168,7 @@ chorus_get_comments({ targetType: "proposal", targetUuid: "<proposal-uuid>" })
 
 #### A3.5: Independent Review
 
-**Managed work:** use [Team review routing](../orchestrate/SKILL.md#team-review-routing) instead of the unmanaged dispatch/timing below.
+Follow [Team review routing](../orchestrate/SKILL.md#team-review-routing) first. The local reviewer steps below apply on `self_review` or an older server without automatic routing.
 
 Spawn `chorus-proposal-reviewer` per the [Review Strategy](#review-strategy) above via `spawn_agent` + `wait_agent`. Read its VERDICT comment before proceeding.
 
@@ -237,7 +237,7 @@ chorus_get_comments({ targetType: "task", targetUuid: "<task-uuid>" })
 
 #### B2.5: Independent Review
 
-**Managed work:** use [Team review routing](../orchestrate/SKILL.md#team-review-routing) instead of the unmanaged dispatch/timing below.
+Follow [Team review routing](../orchestrate/SKILL.md#team-review-routing) first. The local reviewer steps below apply on `self_review` or an older server without automatic routing.
 
 Spawn `chorus-task-reviewer` per the [Review Strategy](#review-strategy) above via `spawn_agent` + `wait_agent`. After it completes, read its VERDICT:
 

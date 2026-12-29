@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # on-post-submit-proposal.sh — PostToolUse hook for chorus_pm_submit_proposal
 # Triggered after a proposal is submitted for review.
-# Returns additionalContext instructing the main agent to spawn chorus:proposal-reviewer.
+# Reminds the main agent to request review through Chorus.
 
 set -euo pipefail
 
@@ -45,7 +45,9 @@ Proposal${TITLE_DISPLAY} (UUID: ${PROPOSAL_UUID}) has been submitted.
 
 Max review rounds: ${MAX_ROUNDS} (0 = unlimited).
 
-ACTION REQUIRED: Spawn the \`chorus:proposal-reviewer\` agent to perform an independent quality review before admin approval.
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=proposal, targetUuid=${PROPOSAL_UUID:-<uuid>}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person.
+
+Local reviewer fallback instructions:
 
 Example:
   Agent({ subagent_type: \"chorus:proposal-reviewer\", prompt: \"Review proposal ${PROPOSAL_UUID}. Max review rounds: ${MAX_ROUNDS}. First, read existing comments to count previous VERDICTs and determine your round number. If max > 0 and your round exceeds max, skip the review and post a comment saying the round limit was reached and a human decision is needed, and post no VERDICT (this tells the main agent to stop rather than substitute its own verdict). Otherwise, proceed with review. Post your VERDICT as a comment on the proposal.\" })

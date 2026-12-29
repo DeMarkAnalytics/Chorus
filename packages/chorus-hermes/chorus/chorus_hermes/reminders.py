@@ -80,13 +80,25 @@ def _delegate_block(kind: str, uuid: str, goal: str, child_text: str) -> str:
     )
 
 
+def _review_request(target_type: str, target_uuid: str, authority: str) -> str:
+    return (
+        f"{authority} Call `chorus_request_review` with targetType={target_type}, "
+        f"targetUuid={target_uuid}, and the current round (1–3). Omit `reviewerUuid`. "
+        "On `requested`, end the turn without polling. On `self_review`, start the matching read-only "
+        "reviewer sub-agent. If the tool is missing or an older server requires `reviewerUuid`, "
+        "take that local fallback once. Stop at the 3-round cap and ask a person."
+    )
+
+
 def proposal_submitted(proposal_uuid: Optional[str]) -> str:
     uuid = proposal_uuid or "<uuid>"
     return (
         "[Chorus — Proposal Submitted for Review]\n"
         f"Proposal {uuid} has been submitted.\n\n"
-        "ACTION REQUIRED: Spawn the `chorus-proposal-reviewer` sub-agent to perform an independent quality "
-        "review before admin approval.\n\n"
+        + _review_request("proposal", uuid,
+                          "For managed Ideas, only the active orchestrator asks; the developer or product delegate "
+                          "submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks.")
+        + "\n\nLocal reviewer fallback instructions:\n\n"
         + _delegate_block(
             "proposal", uuid,
             f"Review Chorus proposal {uuid} and post one VERDICT comment",
@@ -138,8 +150,10 @@ def task_submitted(task_uuid: Optional[str], design_waits: Optional[bool] = None
     return (
         "[Chorus — Task Submitted for Verification]\n"
         f"Task {uuid} has been submitted for verification.\n\n"
-        "ACTION REQUIRED: Spawn the `chorus-task-reviewer` sub-agent to verify implementation against AC "
-        "before admin verification.\n\n"
+        + _review_request("task", uuid,
+                          "For managed Ideas, only the active orchestrator asks; the developer or product delegate "
+                          "submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks.")
+        + "\n\nLocal reviewer fallback instructions:\n\n"
         + _EVIDENCE.format(tests=" and the project test command output", uuid=uuid)
         + "\n\n"
         + _delegate_block(
@@ -204,7 +218,10 @@ def code_review(proposal_uuid: Optional[str], idea_uuid: str) -> str:
     return (
         "[Chorus — Code-Review Gateway Trigger]\n"
         f"{headline} This is the final ship-time gateway for idea {idea_uuid}.\n\n"
-        "ACTION REQUESTED: spawn code-reviewer for this idea — an independent, read-only review of the idea's "
+        + _review_request("idea", idea_uuid,
+                          "For a managed Idea, only its active orchestrator routes aggregate review; avoid a duplicate. "
+                          "For an unmanaged Idea, the agent who verified the last task asks.")
+        + "\n\nOn local fallback, spawn code-reviewer for this idea — an independent, read-only review of the idea's "
         "AGGREGATE code change (the whole feature across all its tasks), not a single task. "
         + _EVIDENCE.format(tests=" across all of the idea's tasks and the project test command output",
                            uuid=idea_uuid)

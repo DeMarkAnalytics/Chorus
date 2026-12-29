@@ -45,13 +45,13 @@ function section(text: string, heading: string): string {
 
 function withoutSelfDispatch(text: string): string {
   return text
-    .replace(/^- \*\*Recommendation is yourself:\*\*.*$/m, "HOST_SELF_DISPATCH")
+    .replace(/^- \*\*Local reviewer fallback:\*\*.*$/m, "HOST_SELF_DISPATCH")
     .replace(/(\[(?:proposal|task|code) reviewer protocol\])\([^)]+\)(?: — load with `skill_view\("chorus:chorus-(?:proposal|task|code)-reviewer"\)`)?/g, "$1(HOST_PATH)");
 }
 
 const canonical = section(read("public/chorus-plugin/skills/orchestrate/SKILL.md"), "Team review routing");
 const receiverContract = canonical.split("### Receiver bootstrap\n\n")[1].split("\n\n### VERDICT routing")[0];
-const literalContract = canonical.split("\n\n").find((paragraph) => paragraph.startsWith("The actual verdict MUST"))!;
+const literalContract = canonical.split("\n\n").find((paragraph) => paragraph.startsWith("Post one comment with exactly one plain final line"))!;
 
 describe("Team review protocol host parity", () => {
   for (const surface of surfaces) {
@@ -60,8 +60,8 @@ describe("Team review protocol host parity", () => {
     it(`${surface.name} preserves every canonical routing rule`, () => {
       const text = section(read(skill("orchestrate")), "Team review routing");
       expect(withoutSelfDispatch(text)).toBe(withoutSelfDispatch(canonical));
-      expect(text).toContain("review_orchestrator_subagent_fallback");
-      const self = text.match(/^- \*\*Recommendation is yourself:\*\*.*$/m)![0];
+      expect(text).toContain("On `self_review`, start the matching read-only reviewer sub-agent");
+      const self = text.match(/^- \*\*Local reviewer fallback:\*\*.*$/m)![0];
       for (const mechanism of surface.mechanics) expect(self).toContain(mechanism);
       expect(self).toContain("same turn");
       if (surface.fallback) {
@@ -84,16 +84,16 @@ describe("Team review protocol host parity", () => {
         const links = [...text.matchAll(/\[Team review routing\]\(([^)]+)#team-review-routing\)/g)];
         expect(links.length, file).toBeGreaterThan(0);
         for (const link of links) expect(existsSync(path.resolve(root, path.dirname(file), link[1])), file).toBe(true);
-        expect(text).toContain('role: "review"');
-        expect(text).toContain("PASS / PASS WITH NOTES");
+        expect(text).toContain("without `reviewerUuid`");
+        expect(text).toContain("PASS/FAIL recipients");
         expect(text).toContain(receiverContract);
         expect(text).toContain(literalContract);
-        expect(text).toContain("send them with `chorus_request_review` (target, reviewer, round)");
+        expect(text).toContain("Call `chorus_request_review({ targetType, targetUuid, round })`");
         expect(text).toContain("A request must never start a line with `VERDICT:`");
       }
-      expect(read(skill("yolo"))).toContain("3-round cap");
-      expect(read(skill("yolo"))).toContain("A worker or product delegate must not take over orchestration or verification");
-      if (surface.fallback) expect(read(skill("yolo"))).toContain("Generic reviewer instructions below");
+      expect(read(skill("yolo"))).toContain("a round-limit error stops the loop for human review");
+      expect(read(skill("yolo"))).toContain("a developer or product delegate submits and leaves routing to that orchestrator");
+      expect(read(skill("yolo"))).toContain("Use the local reviewer steps below only on `self_review`");
     });
 
     for (const kind of ["proposal", "task", "code"]) {
@@ -120,7 +120,7 @@ describe("Team review protocol host parity", () => {
   }
 
   it("detects missing human gates and role fallback", () => {
-    for (const rule of ["review_orchestrator_subagent_fallback", "does **not** approve", "3 rounds per entity"]) {
+    for (const rule of ["On `self_review`", "does **not** approve", "3 rounds per entity"]) {
       expect(withoutSelfDispatch(canonical.replaceAll(rule, "REMOVED"))).not.toBe(withoutSelfDispatch(canonical));
     }
   });
@@ -140,7 +140,7 @@ describe("Team review protocol host parity", () => {
   });
 
   it("removes hook-only wording from the standalone yolo skill", () => {
-    expect(read("public/skill/yolo-chorus/SKILL.md")).toContain("Generic reviewer instructions below");
+    expect(read("public/skill/yolo-chorus/SKILL.md")).toContain("Use the local reviewer steps below only on `self_review`");
     expect(read("public/skill/yolo-chorus/SKILL.md")).not.toContain("Generic hook reminders below");
   });
 });

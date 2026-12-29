@@ -311,7 +311,7 @@ export default function (pi: ExtensionAPI) {
         "## Quick Reference",
         "- **Sessions**: auto-managed. When you dispatch a WORKER via the `subagent` tool (one child per call; the bundled subagent also takes `tasks`/`chain` composites — nicobailon `pi-subagents` rejects those top-level fields, so a wave there is one single dispatch per worker), the extension creates a Chorus session per worker task and injects its UUID + the session workflow into that task automatically; the extension closes that session when the dispatch returns (blocking implementations) or when the run settles — `subagent:async-complete` / `process-terminal` — under nicobailon `pi-subagents`, which is where Chorus agents run by default. Do NOT call chorus_create_session/close_session yourself.",
         "- **Notifications**: chorus_get_notifications() fetches and auto-marks read.",
-        "- **Reviewer sub-agents**: after submit_proposal/submit_for_verify the extension nudges you to spawn chorus-proposal-reviewer / chorus-task-reviewer. Dispatch it with the `subagent` tool and wait for its VERDICT comment — reviewers are pinned to the background/async path, because a foreground child has no `mcp` and could not post the comment; reviewers do NOT get a Chorus session.",
+        "- **Reviews**: request review through Chorus after submission, or after verifying the last task of an unmanaged Idea. Follow the installed orchestrate skill for authority and reviewer fallback.",
         "- **Code-review gateway**: bounded by `CHORUS_MAX_CODE_REVIEW_ROUNDS` (current: " + (MAX_CODE_REVIEW_ROUNDS === 0 ? "unlimited" : String(MAX_CODE_REVIEW_ROUNDS)) + "; on FAIL, fix via /skill:quick-dev and re-run — after the limit, escalate the Idea's feature-level BLOCKERs to a human instead of shipping.",
         (CHORUS_BIN
           ? "- **OpenSpec wrapper**: `bin/chorus-mcp-call.sh` is at `" + CHORUS_BIN + "` — the CLI-absent fallback for OpenSpec-mode document mirrors. Prefer `chorus mcp call <tool> '<json>' --arg-file content=<file>` (chorus >= 0.17.0); use this wrapper only when `chorus` is not on PATH (a bare `chorus-mcp-call.sh` will NOT be on PATH for local-path installs). See /skill:openspec-aware §2."
@@ -478,23 +478,25 @@ export default function (pi: ExtensionAPI) {
     // The codemode parent is a non-target, so it cannot add a second reminder.
     const native = resolveChorusToolName(event);
     if (native && (NUDGE_TOOL_NAMES as readonly string[]).includes(native)) {
-      const nudges: Record<string, { spawn: string; enabled: boolean }> = {
+      const routing = "Call chorus_request_review with targetType, targetUuid and the current round (1–3). Omit reviewerUuid. On requested, end the turn without polling. On self_review, use the local reviewer. If the tool is missing or an older server requires reviewerUuid, take the same local fallback once. Stop at the round cap and ask a person.";
+      const submitter = "For managed Ideas only the active orchestrator asks; submitters leave dispatch to the orchestrator. For unmanaged work the submitter asks.";
+      const nudges: Record<string, { message: string; enabled: boolean }> = {
         chorus_pm_submit_proposal: {
-          spawn: "spawn chorus-proposal-reviewer to review the proposal, wait for its VERDICT comment, then close the agent",
+          message: `For targetType=proposal, ${submitter} ${routing} On local fallback, spawn chorus-proposal-reviewer to review the proposal, wait for its VERDICT comment, then close the agent`,
           enabled: ENABLE_PROPOSAL_REVIEWER,
         },
         chorus_submit_for_verify: {
-          spawn: "spawn chorus-task-reviewer to review the task, wait for its VERDICT comment, then close the agent. If this is a design task (isDesign) whose proposal is not approved yet, do not verify it after a PASS: check the design against the task, then wait for the proposal's approval.",
+          message: `For targetType=task, ${submitter} ${routing} On local fallback, spawn chorus-task-reviewer to review the task, wait for its VERDICT comment, then close the agent. If this is a design task (isDesign) whose proposal is not approved yet, do not verify it after a PASS: check the design against the task, then wait for the proposal's approval.`,
           enabled: ENABLE_TASK_REVIEWER,
         },
         chorus_admin_verify_task: {
-          spawn: "unless this was a design task (isDesign) whose proposal is not approved yet: if this was the last task of an idea-rooted proposal (and any Quick Tasks linked to that idea via ideaUuid are also done/closed), or the last Quick Task linked to a proposal-less idea (chorus_list_tasks with ideaUuid): spawn chorus-code-reviewer over the idea's aggregate change, wait for its VERDICT comment, then remind to archive the openspec change (proposal ideas only)",
+          message: `Unless this was a design task (isDesign) whose proposal is not approved yet: if this was the last task of an idea-rooted proposal (and any Quick Tasks linked to that idea via ideaUuid are also done/closed), or the last Quick Task linked to a proposal-less idea (chorus_list_tasks with ideaUuid), the verifier asks for targetType=idea on unmanaged work. For managed Ideas only the orchestrator routes the aggregate review; avoid a duplicate. ${routing} On local fallback, spawn chorus-code-reviewer over the idea's aggregate change, wait for its VERDICT comment, then remind to archive the openspec change (proposal ideas only)`,
           enabled: ENABLE_CODE_REVIEWER,
         },
       };
       const nudge = nudges[native];
       if (nudge?.enabled) {
-        pi.sendUserMessage(nudge.spawn, { deliverAs: "steer" });
+        pi.sendUserMessage(nudge.message, { deliverAs: "steer" });
       }
     }
   });

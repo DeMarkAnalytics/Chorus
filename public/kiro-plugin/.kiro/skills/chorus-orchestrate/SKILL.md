@@ -106,33 +106,22 @@ If `chorus_get_idea_team_context({ideaUuid})` shows `managed: true` and you are 
 
 ## Team review routing
 
-This is the shared protocol for **active Team-managed Ideas**. It takes precedence over generic sub-agent reviewer reminders and the unmanaged review flow below. Only the Idea's **current active orchestrator** dispatches reviews and coordinates the gates; a developer or product delegate submits work and leaves routing to that orchestrator.
+Read the target and resolve all source Ideas, including proposal/document ancestry. Refresh `chorus_get_idea_team_context` before dispatch or lifecycle action. Stop for repair if authority is ambiguous or the Team is paused. Never claim or reassign an Idea to take over a review.
 
-### Resolve authority and select the reviewer
-
-Read the original entity and resolve every source Idea through proposal inputs, including document-input ancestry. Fetch `chorus_get_idea_team_context({ideaUuid})` for each source Idea before acting, and re-read before dispatch, approval or verification. Missing or ambiguous ancestry/context means stop; `paused` means stop automated Team actions and request explicit human repair. Never claim or reassign an Idea to take over a review. Confirmed unmanaged work retains the legacy flow.
-
-The current orchestrator calls the recommendation tool for the review target:
-
-```js
-chorus_recommend_team_agent({ideaUuid, role: "review", proposalUuid}) // proposal review
-chorus_recommend_team_agent({ideaUuid, role: "review", taskUuid})     // task review
-chorus_recommend_team_agent({ideaUuid, role: "review"})               // whole-Idea code review
-```
-
-Supply at most one target. The task/proposal must belong to the source Idea. Selection is eligible → online → latest valid agent-authored target VERDICT affinity → minimum `activeCount`; equal candidates return `lead_decision`, which the current orchestrator resolves among the returned candidates, never arbitrarily. Nobody is excluded: the author, developer and orchestrator may be recommended. `rereview_affinity` keeps the same reviewer, including an orchestrator whose sub-agent reviewed earlier. No eligible online reviewer returns the orchestrator with `review_orchestrator_subagent_fallback` and empty candidates — unlike product/development's manual fallback. Honor `manual` and `paused`; recommendation alone grants no action permissions.
+Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for whole-Idea review.
 
 ### Dispatch and self-submission
 
-- **Recommendation is yourself:** run the matching `chorus-proposal-reviewer` / `chorus-task-reviewer` / `chorus-code-reviewer` native JSON reviewer as a fresh read-only subagent **in the same turn**, with the target UUID and round. Kiro selects the reviewer by its description; it is also reachable as the matching `/chorus-*-reviewer` command. A fresh subagent counts as the memory-free session; do not wait for a self-wake.
-- **Another agent:** call `chorus_request_review({ targetType, targetUuid, reviewerUuid, round })` once. `targetType` is `proposal`, `task` or `idea` (the whole-Idea code review); `round` is the current review round. The server validates the request, posts the `Team review request — <kind>, round N` comment (target UUID, reviewer protocol, exactly one reviewer @mention, and the expected PASS / PASS WITH NOTES and FAIL recipients from the table below), and wakes only that reviewer in its review session. Do not hand-write the request with `chorus_add_comment`: a plain comment never opens a review session. Then **end the turn**; do not poll for a reply.
+- Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review. `targetType` is `proposal`, `task` or `idea` (the whole-Idea code review). Chorus picks an eligible online reviewer within plan limits, excluding the authors and caller. It posts the `Team review request — <kind>, round N` envelope with the request ID, protocol, one reviewer @mention and PASS/FAIL recipients. A plain comment never opens a review session.
+- **Local reviewer fallback:** run the matching `chorus-proposal-reviewer` / `chorus-task-reviewer` / `chorus-code-reviewer` native JSON reviewer as a fresh read-only subagent **in the same turn**, with the target UUID and round. Kiro selects the reviewer by its description; it is also reachable as the matching `/chorus-*-reviewer` command. A fresh subagent counts as the memory-free session; do not wait for a self-wake.
 - **Request/forwarding format:** never start a line with `VERDICT:` in a review request or a forwarded finding. Use prose such as `Reviewer result: FAIL` and link the original comment instead; only the actual reviewer verdict may create affinity.
-- **Self-submission:** immediately after the orchestrator itself calls `chorus_pm_submit_proposal` or `chorus_submit_for_verify`, recommend and dispatch the review in that turn. The server skips waking the submitting actor.
-- **Last-task check:** after any task submission, enumerate **all tasks across every proposal whose source Ideas include this Idea**, including document-input proposals; read all pages. When every task is `to_verify`, `done` or `closed`, also start the **whole-Idea review in parallel with task reviews**, not after the last verification. Read the Idea comments first and avoid a duplicate whole-Idea review request/dispatch for the current round. Prepare both task and aggregate dispatches before ending a remote-review submission turn. If a task review later needs fixes, the aggregate PASS does not clear those fixes or their task gates. Design tasks (`isDesign`) do not count here: see the Design gate below.
+- **Current round:** Read comments before dispatch. Reuse the current verdict when acting on a wake, and leave a delivered request pending. Determine the round from prior verdicts and resubmission history.
+- **Self-submission:** immediately after the orchestrator itself calls `chorus_pm_submit_proposal` or `chorus_submit_for_verify`, request the review in that turn. The server skips waking the submitting actor.
+- **Last-task check:** after any task submission, enumerate **all tasks across every proposal whose source Ideas include this Idea**, including document-input proposals; read all pages. When every task is `to_verify`, `done` or `closed`, also start the **whole-Idea review in parallel with task reviews**, not after the last verification. Read the Idea comments first and avoid a duplicate whole-Idea review request/dispatch for the current round. Check and request both eligible targets before ending a remote-review submission turn. If a task review later needs fixes, the aggregate PASS does not clear those fixes or their task gates. Design tasks (`isDesign`) do not count here: see the Design gate below.
 
 ### Local reviewer protocols
 
-Use the matching installed protocol for the receiving host; paths below are relative to this skill. Include that location in the request.
+Use the matching installed protocol for the receiving host; paths below are relative to this skill. Use the host path when dispatching a local sub-agent.
 
 - **proposal:** [proposal reviewer protocol](../../agents/chorus-proposal-reviewer.json).
 - **task:** [task reviewer protocol](../../agents/chorus-task-reviewer.json).
@@ -140,11 +129,11 @@ Use the matching installed protocol for the receiving host; paths below are rela
 
 ### Receiver bootstrap
 
-Before reviewing a Team request, you MUST load the current matching proposal/task/code reviewer instructions from the local protocol location, even when reviewing directly in your own session, not only when delegated to a separate reviewer. A wake or mention is not a substitute for loading those instructions. If kind, round, target UUID, protocol location or expected PASS/FAIL recipients are absent, fetch the full request and current entity/Team context; recover only unambiguous values or ask the current orchestrator for a corrected request. Do not guess or emit a verdict until the metadata is resolved and the matching instructions are loaded.
+Before reviewing a direct request, you MUST load the matching installed proposal/task/code reviewer instructions, even in your own session. Read the full request for kind, round, target, protocol, PASS/FAIL recipients and request ID. Recover missing details from the full request and current entity/Team context; if routing is unclear, ask the requester for a corrected request and stop without a verdict.
 
 ### VERDICT routing and reviewer duty
 
-A woken Team reviewer stays read-only and posts **exactly one VERDICT comment per round** on the reviewed entity, with **exactly one @mention**, of the actor who must act next:
+A local sub-agent reviewing managed work uses these recipients. For a direct request, use its named recipients:
 
 | Review target | PASS / PASS WITH NOTES | FAIL |
 |---------------|-----------------------|------|
@@ -154,23 +143,23 @@ A woken Team reviewer stays read-only and posts **exactly one VERDICT comment pe
 
 Re-read the entity/Team context before posting so a stale request does not route to a former assignee. If authority or the routed recipient cannot be resolved, stop and request human repair rather than inventing a recipient. The reviewer never rejects, reopens, approves, verifies or creates tasks — those decisions belong to the authorized orchestrator or human. Put the routed mention before the final literal `VERDICT: PASS`, `VERDICT: PASS WITH NOTES` or `VERDICT: FAIL` line.
 
-The actual verdict MUST be exactly one plain unformatted line starting at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. No bold, backticks, bullets, quotes, fences or extra verdict line in the posted result; the backticks here only delimit documentation examples. Place exactly one actionable routed @mention before that final line, using the recipient table, and re-read current entity/Team context before posting. Remain read-only; no lifecycle writes.
+Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. Re-read the entity and Team context before posting. For a direct request, mention only its named recipient for the outcome, including on unmanaged Ideas, and pass its ID as `reviewRequestUuid` to `chorus_add_comment`. For a legacy request with no ID or a local sub-agent review, omit that field. Remain read-only; no lifecycle writes.
 
 ### Gates, fixes and rounds
 
 - **Task verification:** only the current active orchestrator, with existing permissions and required AC passed, verifies after a **current-round PASS / PASS WITH NOTES** on that task. An older verdict or silence is not a PASS. A design task (`isDesign`) is verified only after its proposal is approved.
 - **Proposal approval:** under **server-confirmed human-requested YOLO for this exact Idea**, the current orchestrator may approve with existing permissions only after a **current-round PASS / PASS WITH NOTES**. Without YOLO, after PASS the orchestrator posts **one comment @mentioning the human owner to request approval**, then ends the turn; it does **not** approve. Respect every linked Idea's gate and generation fence; YOLO changes approval, not Team review routing. In a project that requires a design, a proposal that includes UI is approved by a person even under YOLO (the Design gate below): after PASS, request approval once and end the turn.
 - **Whole-Idea gate:** PASS / PASS WITH NOTES gates only the **completion report and PR**, not individual task verification. When the Idea uses one feature branch, its draft PR is already open: there the review gates the completion report and taking the PR out of draft. On FAIL, the orchestrator creates tracked fix tasks via `chorus_create_tasks` with `proposalUuid` set to the **current approved proposal** (never standalone), or reopens affected tasks with existing authority. Route fixes through development, AC self-check, task review and verification, then re-run the aggregate review. A failed or cancelled fix stops automation and escalates. No review verdict authorizes push, merge or deployment.
-- **Re-review:** recommend again after resubmission; use the same reviewer through `rereview_affinity` when available, with stable finding IDs. Round 2+ acknowledges every prior finding as `fixed`, `still-open` or `not-verifiable`, citing targeted re-reads/re-runs; never rename IDs or silently close findings.
+- **Re-review:** request again after resubmission. Chorus prefers the previous eligible reviewer. Keep stable finding IDs. Round 2+ acknowledges every prior finding as `fixed`, `still-open` or `not-verifiable`, citing targeted re-reads/re-runs; never rename IDs or silently close findings.
 - **Batching:** list all findings in one review pass/comment (within the existing reviewer finding rules); forward the batch in **one** orchestrator comment, not one mention per finding.
 - **Round cap:** at most **3 rounds per entity**. If unresolved after round 3, post a comment @mentioning the human owner and **stop automation** for that entity. Never start round 4, self-review around an escalation, or treat a missing verdict as success.
 - **No acknowledgement mentions:** @mention only an actor who must act on a question, decision or work handoff. Never reply `received` or @mention just to acknowledge. After a task PASS the developer needs no duplicate PASS-to-verify handoff: the VERDICT already @mentions the orchestrator.
 
 ## Independent review as an adversarial gate (unmanaged Ideas)
 
-The plugin ships three read-only reviewer subagents. As orchestrator you spawn them at the three gates and act on the verdict — this is your primary quality lever when you are not writing the code yourself.
+The plugin ships three read-only reviewer subagents. Ask Chorus at the review gates and act on the verdict — this is your primary quality lever when you are not writing the code yourself.
 
-| Reviewer subagent | Spawn after | Reviews |
+| Reviewer subagent | Request after | Reviews |
 |-------------------|-------------|---------|
 | `chorus-proposal-reviewer` | a proposal is submitted | proposal draft quality (VERDICT on the proposal) |
 | `chorus-task-reviewer` | a task is submitted for verify | one task vs its acceptance criteria (VERDICT on the task) |
@@ -189,7 +178,7 @@ Pick the lightest mode that fits the shape of the work:
 | **Single-owner drives one idea** | The work is one coherent feature | Assign the idea once (`chorus_pm_assign_idea`); that owner runs idea → proposal → tasks; you gatekeep the gates |
 | **Fan-out children to N agents** | A theme decomposes into independent slices | Derive child ideas, assign each to a distinct owner; children run in parallel, each single-owner |
 | **Parallel task waves** | One approved proposal with a task DAG | Assign the currently-unblocked tasks (`chorus_pm_assign_task`) to several dev agents; as tasks reach `done`, assign the next wave |
-| **Review-only** | Work is already produced elsewhere | Spawn the relevant reviewer, read the VERDICT, and gatekeep — no new delegation |
+| **Review-only** | Work is already produced elsewhere | Request the relevant review, read the VERDICT, and gatekeep — no new delegation |
 
 Guidance: start narrow. If a single owner can hold the whole feature in their head, prefer **single-owner** — coordination overhead is not free. Reach for **fan-out** only when slices are genuinely independent (separate scope, separable elaboration). Use **parallel task waves** only after a proposal is approved and its DAG is real; respect dependencies — `to_verify` does **not** unblock downstream, only `done` does.
 

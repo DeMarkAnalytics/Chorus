@@ -101,10 +101,10 @@ def test_direct_review_wake_loads_protocol_before_reviewing(entity_type):
     assert "corrected request and stop without a verdict" in prompt
     assert "exactly one final unformatted line starting at column 1: VERDICT: PASS, VERDICT: PASS WITH NOTES or VERDICT: FAIL" in prompt
     assert "No bold, backticks, bullet, quote, indentation or code fence" in prompt
-    assert "exactly one actionable @mention" in prompt
-    assert "proposal FAIL → current product delegate, else orchestrator" in prompt
-    assert "task FAIL → current logical task developer" in prompt
-    assert "whole-Idea FAIL → current orchestrator" in prompt
+    assert "Mention only the recipient named in the request for that verdict, even on unmanaged Ideas" in prompt
+    assert "pass its ID as reviewRequestUuid to chorus_add_comment" in prompt
+    assert "On requested, end the turn; on self_review, start the matching local reviewer sub-agent" in prompt
+    assert "If the tool is missing or an older server requires reviewerUuid, use the local fallback once" in prompt
     assert "no second completion handoff" in prompt
     assert not any(line.startswith("VERDICT:") for line in prompt.splitlines())
 

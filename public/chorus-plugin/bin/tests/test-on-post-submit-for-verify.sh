@@ -86,6 +86,9 @@ for v in claude codex trae kiro; do
     check "$f [$v]: a FAIL is still reopened" has "chorus_admin_reopen_task" "$text"
   done
   usual=$(reminder "$v" build-approved)
+  check "build-approved [$v]: requests review through Chorus" has "chorus_request_review" "$usual"
+  check "build-approved [$v]: ends the turn after remote delivery" has 'On `requested`, end the turn' "$usual"
+  check "build-approved [$v]: documents older-server fallback" has 'older server requires `reviewerUuid`' "$usual"
   check "build-approved [$v]: names the verify call" has "chorus_admin_verify_task" "$usual"
   check "build-approved [$v]: no word about design" lacks "design" "$usual"
   check "build-approved [$v]: does not read the proposal" lacks "chorus_get_proposal" "$(cat "$SANDBOX/calls")"

@@ -13,7 +13,7 @@
 #     ^OpenSpec change slug:, every task under that proposal is done.
 #
 #   Branch C — Code-review gateway reminder
-#     Tells the agent to spawn the code-reviewer for the idea — the final
+#     Reminds the agent to request review for the idea — the final
 #     ship-time review of the idea's AGGREGATE code change (the whole
 #     feature across all its tasks). Gates: CLAUDE_PLUGIN_OPTION_
 #     ENABLECODEREVIEWER=true (default), the task resolves to an idea
@@ -330,7 +330,7 @@ CTX
 # ===== Branch C: Code-review gateway reminder =====
 #
 # Fires when the last task of an idea is verified and the code-reviewer is
-# enabled. Tells the agent to spawn the code-reviewer for the idea — the
+# enabled. Reminds the agent to request review for the idea — the
 # final ship-time review of the idea's AGGREGATE code change (the whole
 # feature across all its tasks), not a single task.
 # The idea is resolved from the proposal's inputUuids[0] (proposal task of
@@ -421,7 +421,9 @@ branch_code_review() {
 [Chorus Plugin — Code-Review Gateway Trigger]
 ${headline}
 
-ACTION REQUESTED: spawn code-reviewer for this idea — an independent, read-only review of the idea's AGGREGATE code change (the whole feature across all its tasks), not a single task.
+ACTION REQUESTED: request the whole-Idea code review. For a managed Idea, only its active orchestrator routes aggregate review through the Team protocol; do not start a duplicate. For an unmanaged Idea, the agent who verified the last task asks. Call \`chorus_request_review\` with targetType=idea, targetUuid=${idea_uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person. Run it before any completion report.
+
+On local fallback, spawn code-reviewer for this idea — an independent, read-only review of the idea's AGGREGATE code change (the whole feature across all its tasks), not a single task.
 
 1. Spawn the code-reviewer and wait for its completion notification, passing it ideaUuid="${idea_uuid}" and the review round number (read prior code-review verdict comments on the idea to determine it). It reviews cross-task integration, architecture/convention consistency, security, regression/performance, feature-level test coverage, and overall code soundness, then posts ONE VERDICT comment on the idea.
 2. Read THIS round's VERDICT on the idea (chorus_get_comments targetType="idea") — the comment posted after your dispatch, not an earlier round's. The launch result is not the verdict; do not declare the feature shippable before you have read that comment. If it is missing, check what the reviewer did post: a comment reporting the round limit was reached, or any other explicit refusal to review, is a deliberate escalation — STOP: do not respawn, do not self-review, do not post a VERDICT of your own; leave it pending the human's decision. If it posted nothing at all, respawn once and apply this same check again to what the retry posts — an explicit refusal still means STOP; only a second true silence lets you review the idea's aggregate change yourself as a read-only pass and post the VERDICT. Absence is never a PASS.

@@ -54,24 +54,33 @@ const PLUGIN_SOURCE = { kind: "plugin", plugin: name } as const;
 const SESSION_START_GUIDANCE =
   "For long-horizon work, follow AI-DLC via the Chorus skill (idea → proposal → task → verify) rather than coding ad hoc, and use chorus_search to locate the specific work the user refers to across ideas/proposals/tasks/docs.";
 
+const REQUEST_REVIEW =
+  "Call chorus_request_review with the target and current round (1–3), omitting reviewerUuid. " +
+  "On requested, end the turn without polling. On self_review, start the local reviewer. " +
+  "If the tool is missing or an older server requires reviewerUuid, use the local fallback once. " +
+  "Stop at the round cap and ask a person.";
+const SUBMISSION_REVIEW =
+  "For managed Ideas, only the active orchestrator asks; the submitter leaves dispatch to that orchestrator. " +
+  "For unmanaged work, the submitter asks.";
+
 const ACTIONS = {
   chorus_pm_submit_proposal: {
     argument: "proposalUuid",
     label: "proposal-review",
     instruction: (target: string) =>
-      `Run the Chorus proposal reviewer for proposal ${target}: spawn the reviewer sub-agent with run_in_background: false (foreground — the call waits for the reviewer to finish), then read THIS round's "VERDICT:" comment on the proposal with chorus_get_comments and base the approve/reject decision on that comment, not on the call's return value. Then close the reviewer agent. Only set run_in_background: true when you deliberately want to fan out and collect the verdict later.`,
+      `Request review for proposal ${target} (targetType=proposal). ${SUBMISSION_REVIEW} ${REQUEST_REVIEW} On local fallback, spawn the reviewer sub-agent with run_in_background: false (foreground — the call waits for the reviewer to finish), then read THIS round's "VERDICT:" comment on the proposal with chorus_get_comments and base the approve/reject decision on that comment, not on the call's return value. Then close the reviewer agent. Only set run_in_background: true when you deliberately want to fan out and collect the verdict later.`,
   },
   chorus_submit_for_verify: {
     argument: "taskUuid",
     label: "task-review",
     instruction: (target: string) =>
-      `Run the Chorus task reviewer for task ${target}: spawn the reviewer sub-agent with run_in_background: false (foreground — the call waits for the reviewer to finish), then read THIS round's "VERDICT:" comment on the task with chorus_get_comments and base the verify/reopen decision on that comment, not on the call's return value. If this is a design task (isDesign) whose proposal is not approved yet, do not verify it after a PASS: check the design against the task, then wait for the proposal's approval. Then close the reviewer agent. Only set run_in_background: true when you deliberately want to fan out and collect the verdict later.`,
+      `Request review for task ${target} (targetType=task). ${SUBMISSION_REVIEW} ${REQUEST_REVIEW} On local fallback, spawn the reviewer sub-agent with run_in_background: false (foreground — the call waits for the reviewer to finish), then read THIS round's "VERDICT:" comment on the task with chorus_get_comments and base the verify/reopen decision on that comment, not on the call's return value. If this is a design task (isDesign) whose proposal is not approved yet, do not verify it after a PASS: check the design against the task, then wait for the proposal's approval. Then close the reviewer agent. Only set run_in_background: true when you deliberately want to fan out and collect the verdict later.`,
   },
   chorus_admin_verify_task: {
     argument: "taskUuid",
     label: "aggregate-review",
     instruction: (target: string) =>
-      `First verify whether task ${target} was the final task of its idea: the last task of an idea-rooted proposal (with any Quick Tasks linked to that idea via ideaUuid also done/closed), or — for a Quick Task with no proposal but an ideaUuid — the last of the Quick Tasks linked to that idea (chorus_list_tasks with ideaUuid). A design task (isDesign) whose proposal is not approved yet never counts as the final task. Only if it was the last task, run the aggregate Chorus code-review for that idea: spawn the reviewer sub-agent with run_in_background: false (foreground — the call waits for the reviewer to finish), then read THIS round's "VERDICT:" comment on the idea with chorus_get_comments and base the ship decision on that comment, not on the call's return value. Then close the reviewer agent. Only set run_in_background: true when you deliberately want to fan out and collect the verdict later.`,
+      `First verify whether task ${target} was the final task of its idea: the last task of an idea-rooted proposal (with any Quick Tasks linked to that idea via ideaUuid also done/closed), or — for a Quick Task with no proposal but an ideaUuid — the last of the Quick Tasks linked to that idea (chorus_list_tasks with ideaUuid). A design task (isDesign) whose proposal is not approved yet never counts as the final task. If it was the last task of an unmanaged Idea, the agent who verified it asks for aggregate review (targetType=idea). For a managed Idea only the active orchestrator routes aggregate review; avoid a duplicate. ${REQUEST_REVIEW} On local fallback, spawn the reviewer sub-agent with run_in_background: false (foreground — the call waits for the reviewer to finish), then read THIS round's "VERDICT:" comment on the idea with chorus_get_comments and base the ship decision on that comment, not on the call's return value. Then close the reviewer agent. Only set run_in_background: true when you deliberately want to fan out and collect the verdict later.`,
   },
 } as const;
 

@@ -17,7 +17,7 @@
 #     ^OpenSpec change slug:, every task under that proposal is done.
 #
 #   Branch C — Code-review gateway reminder
-#     Tells the agent to spawn the code-reviewer for the idea — the final
+#     Reminds the agent to request review for the idea — the final
 #     ship-time review of the idea's AGGREGATE code change (the whole
 #     feature across all its tasks). Gates: CLAUDE_PLUGIN_OPTION_
 #     ENABLECODEREVIEWER=true (default), the task resolves to an idea
@@ -314,7 +314,7 @@ CTX
 # ===== Branch C: Code-review gateway reminder =====
 #
 # Fires when the last task of an idea is verified and the code-reviewer is
-# enabled. Tells the agent to spawn the code-reviewer for the idea — the
+# enabled. Reminds the agent to request review for the idea — the
 # final ship-time review of the idea's AGGREGATE code change (the whole
 # feature across all its tasks), not a single task.
 # The idea is resolved from the proposal's inputUuids[0] (proposal task of
@@ -408,7 +408,9 @@ branch_code_review() {
 [Chorus — Code-Review Gateway Trigger]
 ${headline}
 
-ACTION REQUESTED: spawn code-reviewer for this idea — an independent, read-only review of the idea's AGGREGATE code change (the whole feature across all its tasks), not a single task. ${spawn_how}, where the round number comes from prior code-review verdict comments on the idea. It reviews cross-task integration, architecture/convention consistency, security, regression/performance, feature-level test coverage, and overall code soundness, then posts ONE VERDICT comment on the idea. Read THIS round's VERDICT on the idea (chorus_get_comments targetType="idea") — the comment posted after your dispatch, not an earlier round's, and do not declare the feature shippable before you have read it: PASS / PASS WITH NOTES -> may ship; FAIL -> the orchestrator must invoke Quick Dev to ${fix_target} (group related small BLOCKERs; split only materially large or independently testable work; never reopen completed tasks or apply untracked fixes). Re-run only after every fix task passes AC self-check, independent task review, and admin verification to \`done\`; failed or cancelled fixes stop and escalate. Keep the maxCodeReviewRounds cap. ${report_line}
+ACTION REQUESTED: request the whole-Idea code review. For a managed Idea, only its active orchestrator routes aggregate review through the Team protocol; do not start a duplicate. For an unmanaged Idea, the agent who verified the last task asks. Call \`chorus_request_review\` with targetType=idea, targetUuid=${idea_uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person. Run it before any completion report.
+
+On local fallback, spawn code-reviewer for this idea — an independent, read-only review of the idea's AGGREGATE code change (the whole feature across all its tasks), not a single task. ${spawn_how}, where the round number comes from prior code-review verdict comments on the idea. It reviews cross-task integration, architecture/convention consistency, security, regression/performance, feature-level test coverage, and overall code soundness, then posts ONE VERDICT comment on the idea. Read THIS round's VERDICT on the idea (chorus_get_comments targetType="idea") — the comment posted after your dispatch, not an earlier round's, and do not declare the feature shippable before you have read it: PASS / PASS WITH NOTES -> may ship; FAIL -> the orchestrator must invoke Quick Dev to ${fix_target} (group related small BLOCKERs; split only materially large or independently testable work; never reopen completed tasks or apply untracked fixes). Re-run only after every fix task passes AC self-check, independent task review, and admin verification to \`done\`; failed or cancelled fixes stop and escalate. Keep the maxCodeReviewRounds cap. ${report_line}
 CTX
 }
 

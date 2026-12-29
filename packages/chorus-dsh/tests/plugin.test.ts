@@ -148,13 +148,13 @@ const workflowOperations = [
     operation: "chorus_pm_submit_proposal",
     argument: "proposalUuid",
     target: "05a19157-d028-47a1-8887-c05c33b3274a",
-    reminder: "Run the Chorus proposal reviewer for proposal",
+    reminder: "Request review for proposal",
   },
   {
     operation: "chorus_submit_for_verify",
     argument: "taskUuid",
     target: "5da668db-0b3f-4486-a58b-baa9b269d19b",
-    reminder: "Run the Chorus task reviewer for task",
+    reminder: "Request review for task",
   },
   {
     operation: "chorus_admin_verify_task",
@@ -737,8 +737,10 @@ describe("runtime", () => {
 
     expect(agent.steered).toHaveLength(1);
     const text = agent.steered[0].content[0].text;
-    expect(text.match(/proposal reviewer/g)).toHaveLength(1);
-    expect(text).toContain("task reviewer");
+    expect(text.match(/Request review for proposal/g)).toHaveLength(1);
+    expect(text).toContain("Request review for task");
+    expect(text).toContain("On requested, end the turn without polling.");
+    expect(text).toContain("On self_review, start the local reviewer.");
     expect(text).toContain("First verify whether task task-1 was the final task");
     await ctx.serial("agent/turn-stopping", { agent, turn: 1, signal: new AbortController().signal });
     expect(agent.steered).toHaveLength(1);

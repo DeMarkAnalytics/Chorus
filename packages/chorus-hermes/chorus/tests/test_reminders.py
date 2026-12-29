@@ -80,6 +80,9 @@ def test_match_operation(name, op):
 def test_proposal_reminder_uses_delegate_task_and_marker():
     text = r.proposal_submitted(P)
     assert text.startswith("[Chorus — Proposal Submitted for Review]\nProposal prop-1 has been submitted.")
+    assert "Call `chorus_request_review` with targetType=proposal" in text
+    assert "On `requested`, end the turn" in text
+    assert "older server requires `reviewerUuid`" in text
     assert "delegate_task(" in text and "spawn_agent" not in text
     assert 'goal="[chorus-reviewer:proposal] Review Chorus proposal prop-1' in text
     assert 'context="[chorus-reviewer:proposal]\\nFirst call skill_view(\\"chorus:chorus-proposal-reviewer\\")' in text

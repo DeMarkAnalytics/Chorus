@@ -1,9 +1,9 @@
 <!-- agy-continued-from: SKILL.md (chorus-yolo); the first part of this skill is SKILL.md -->
 ### Reviewer contract (applies to every review gate below)
 
-Every gate in Phases 2, 4 and 4.5 follows the same three steps. They are written once here; the phases below only name their entity and their stage-specific actions.
+Request review at each gate. Read the current verdict when a remote review wakes you. On local fallback, each gate in Phases 2, 4 and 4.5 follows these steps. They are written once here; the phases below only name their entity and their stage-specific actions.
 
-1. **Spawn and wait.** Spawn the reviewer as a read-only sub-agent, then wait for it: spawn it with the `invoke_subagent` tool (`TypeName` = the reviewer name) and wait for its completion message — `invoke_subagent` returns immediately and the subagent messages you when it finishes. Neither the call result nor that message is the verdict — the verdict is the `VERDICT:` comment the reviewer posts.
+1. **Local fallback: spawn and wait.** Spawn the reviewer as a read-only sub-agent, then wait for it: spawn it with the `invoke_subagent` tool (`TypeName` = the reviewer name) and wait for its completion message — `invoke_subagent` returns immediately and the subagent messages you when it finishes. Neither the call result nor that message is the verdict — the verdict is the `VERDICT:` comment the reviewer posts.
 2. **Read THIS round's VERDICT.** Call `chorus_get_comments` on the entity and find the `VERDICT:` comment posted **after your dispatch**, not an older round's. Do not advance the gate before you have read it.
 3. **No VERDICT for this round?** Check what the reviewer *did* post:
    - **A reported round limit, or any other explicit refusal to review** — a deliberate escalation to a human. STOP: do not respawn, do not self-review, do not post a VERDICT of your own.
@@ -17,7 +17,7 @@ Every gate in Phases 2, 4 and 4.5 follows the same three steps. They are written
 
 > **Design gate:** in a project that requires a design, a person approves a proposal that includes UI, even under YOLO; never try to waive a design. For such a proposal, replace the approve call below with the stop in Step 1.25, item 4.
 
-After `chorus_pm_submit_proposal`, the `PostToolUse` hook injects a nudge to spawn the `chorus-proposal-reviewer`. You MUST manually spawn it as a read-only subagent with the `invoke_subagent` tool, then wait for its completion message, then:
+After `chorus_pm_submit_proposal`, request review first. On local fallback, use the Reviewer contract above.
 
 1. **Read THIS round's VERDICT:**
    ```
@@ -48,7 +48,7 @@ After `chorus_pm_submit_proposal`, the `PostToolUse` hook injects a nudge to spa
      ```
      chorus_pm_submit_proposal({ proposalUuid: "<proposal-uuid>" })
      ```
-     After resubmission, the hook injects the nudge again — spawn the reviewer yourself for Round 2.
+     After resubmission, request review for Round 2.
 
 3. **Max rounds:** Loop up to `maxProposalReviewRounds` (default 3). If exhausted:
    ```
@@ -131,7 +131,7 @@ for each task in unblocked:
   # Proceed to Phase 4 verification for this task before moving to next
 ```
 
-The fallback is slower (sequential, not parallel) but still completes the pipeline. The `PostToolUse` hook injects reviewer nudges the same way in both modes — you must always spawn the reviewer manually.
+The fallback is slower (sequential, not parallel) but still completes the pipeline. Use the same request-first protocol in both modes.
 
 ---
 
@@ -199,7 +199,7 @@ Continue with remaining tasks -- do not halt the entire pipeline for one stuck t
 
 ### Phase 4.5: Code-Review Gateway (mandatory pre-ship)
 
-Once **every** task of the idea's proposal is verified (`done`) — i.e. Phase 3 finds no more unblocked tasks and all are terminal — run the final ship-time code-review gateway **before** declaring the Idea done and **before** the Phase 5b completion report. After the last task is verified, the `PostToolUse` hook injects a reminder to spawn the code-reviewer; you MUST spawn it yourself, wait for its completion message, then read THIS round's `VERDICT` comment on the idea and act on what it says.
+Once **every** task of the idea's proposal is verified (`done`) — i.e. Phase 3 finds no more unblocked tasks and all are terminal — run the final ship-time code-review gateway **before** declaring the Idea done and **before** the Phase 5b completion report. After the last task is verified, the `PostToolUse` hook injects a reminder to spawn the code-reviewer; you MUST spawn it yourself, wait for its completion message, then read THIS round's `VERDICT` comment on the idea and act on what it says. On unmanaged Ideas, dispatch belongs to the agent who verified the last task. Check for the current verdict or open request before asking again. Use the reviewer below only on local fallback.
 
 ```
 # Spawn the chorus-code-reviewer subagent for the IDEA (not a task). Determine the

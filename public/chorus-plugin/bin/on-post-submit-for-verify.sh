@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # on-post-submit-for-verify.sh — PostToolUse hook for chorus_submit_for_verify
 # Triggered after a task is submitted for verification.
-# Returns additionalContext instructing the main agent to spawn chorus:task-reviewer.
+# Reminds the main agent to request review through Chorus.
 # A design task is verified only after its proposal is approved, so until then
 # the reminder says to check the design and wait instead.
 
@@ -80,7 +80,9 @@ Task${TITLE_DISPLAY} (UUID: ${TASK_UUID}) has been submitted for verification.
 
 Max review rounds: ${MAX_ROUNDS} (0 = unlimited).
 
-ACTION REQUIRED: Spawn the \`chorus:task-reviewer\` agent to perform an independent review before admin verification.
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=task, targetUuid=${TASK_UUID:-<uuid>}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person.
+
+Local reviewer fallback instructions:
 
 Example:
   Agent({ subagent_type: \"chorus:task-reviewer\", prompt: \"Review task ${TASK_UUID}. Max review rounds: ${MAX_ROUNDS}. First, read existing comments to count previous VERDICTs and determine your round number. If max > 0 and your round exceeds max, skip the review and post a comment saying the round limit was reached and a human decision is needed, and post no VERDICT (this tells the main agent to stop rather than substitute its own verdict). Otherwise, proceed with review. Post your VERDICT as a comment on the task.\" })
