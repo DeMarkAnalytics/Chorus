@@ -588,9 +588,22 @@ describe.each(backends)("review routing on $name", { timeout: 30_000 }, ({ start
         expect((await requested(again())).reviewRequestUuid).not.toBe(first.reviewRequestUuid);
       });
 
+      it("returns the same request while OpenClaw goes on with a review that it reports as a run on the Idea", async () => {
+        const { again, first, run } = await stoppedReview("openclaw");
+        const { uuid } = await db.daemonExecution.create({ data: { ...run, entityType: "idea", entityUuid: ideaUuid, status: "running" } });
+        expect(await again()).toEqual(first);
+        expect(await turnsOf(first.sessionId)).toHaveLength(1);
+
+        await db.daemonExecution.update({ where: { uuid }, data: { status: "ended" } });
+        expect((await requested(again())).reviewRequestUuid).not.toBe(first.reviewRequestUuid);
+      });
+
       it.each([
         ["the reviewer answers a mention on the task", "claude_code", () => ({ sessionId: "" })],
+        ["the reviewer answers a mention on the Idea", "claude_code", () => ({ sessionId: "", entityType: "idea", entityUuid: ideaUuid })],
+        ["a Hermes reviewer works on the Idea", "hermes", () => ({ entityType: "idea", entityUuid: ideaUuid })],
         ["the reviewer works on another item", "openclaw", () => ({ entityUuid: randomUUID() })],
+        ["the reviewer works on another Idea", "openclaw", () => ({ entityType: "idea", entityUuid: randomUUID() })],
         ["another agent works on the task", "openclaw", () => ({ agentUuid: author.actorUuid })],
       ] as const)("starts the review again while %s", async (_label, clientType, difference) => {
         const { again, first, run } = await stoppedReview(clientType);

@@ -111,7 +111,8 @@ async function settledRequests(target: { companyUuid: string; targetType: Review
  * still going: a missing wake is easier to repair than two reviews.
  */
 async function reviewStopped(
-  { companyUuid, targetType, targetUuid }: { companyUuid: string; targetType: ReviewTargetType; targetUuid: string }, turnUuid: string | null,
+  { companyUuid, targetType, targetUuid }: { companyUuid: string; targetType: ReviewTargetType; targetUuid: string },
+  directIdeaUuid: string, turnUuid: string | null,
 ): Promise<boolean> {
   if (!turnUuid) return false;
   const turn = await prisma.daemonSessionTurn.findFirst({
@@ -128,11 +129,15 @@ async function reviewStopped(
   if (goesOn) return false;
   // A resumed run can have no turn in this session. From other clients, a run without a session is not the review.
   const withoutSession = await prisma.daemonConnection.findMany({
-    where: { companyUuid, agentUuid, clientType: { in: SESSIONLESS_CLIENT_TYPES } }, select: { uuid: true },
+    where: { companyUuid, agentUuid, clientType: { in: SESSIONLESS_CLIENT_TYPES } }, select: { uuid: true, clientType: true },
   });
   const runs = await findLiveRuns(companyUuid, { agentUuid, OR: [
     { sessionId },
-    { sessionId: "", entityType: targetType, entityUuid: targetUuid, connectionUuid: { in: withoutSession.map(({ uuid }) => uuid) } },
+    ...withoutSession.map(({ uuid: connectionUuid, clientType }) => ({ sessionId: "", connectionUuid, OR: [
+      { entityType: targetType, entityUuid: targetUuid },
+      // OpenClaw reports a wake that it got by its turn as a run on the Idea.
+      ...(clientType === "openclaw" ? [{ entityType: "idea", entityUuid: directIdeaUuid }] : []),
+    ] })),
   ] });
   return runs.length === 0;
 }
@@ -198,11 +203,11 @@ async function requestReviewOnce(params: RequestReviewParams): Promise<RequestRe
     }
     reviewer = named;
     const existing = open.find((request) => sameWork(request) && request.reviewerUuid === named.uuid);
-    if (existing && !(await reviewStopped(reviewTarget, existing.turnUuid)) && await isOnline(companyUuid, named)) return alreadyRequested(existing);
+    if (existing && !(await reviewStopped(reviewTarget, directIdeaUuid, existing.turnUuid)) && await isOnline(companyUuid, named)) return alreadyRequested(existing);
   } else {
     const { candidates, reason } = await reviewCandidates(reviewTarget, { projectUuid: target.projectUuid, callerUuid: actorUuid });
     const existing = open.find((request) => sameWork(request) && candidates.some(({ agentUuid }) => agentUuid === request.reviewerUuid));
-    if (existing && !(await reviewStopped(reviewTarget, existing.turnUuid))) return alreadyRequested(existing);
+    if (existing && !(await reviewStopped(reviewTarget, directIdeaUuid, existing.turnUuid))) return alreadyRequested(existing);
     if (reason) {
       // Nobody waits for a request whose reviewer is gone, whose review has stopped, or whose work has changed.
       if (open.length) {
