@@ -423,7 +423,7 @@ chorus_submit_for_verify({
 
 > `to_verify` does NOT unblock downstream tasks — only `done` (after admin verification) does.
 
-### Step 8.5: Run the Task Reviewer (inline — no hook on OpenClaw)
+### Step 8.5: Task reviewer fallback (OpenClaw)
 
 Use the local reviewer steps here only after `self_review` or an older-server fallback.
 

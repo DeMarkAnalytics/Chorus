@@ -52,7 +52,7 @@ if [ -n "$TASK_UUID" ]; then
   read -r -t 6 DESIGN_WAITS < <(exec 2>/dev/null; design_waits) || DESIGN_WAITS=unknown
 fi
 
-PASS_LINES="- **VERDICT: PASS / PASS WITH NOTES** — Mark AC and call \`chorus_admin_verify_task\`."
+PASS_LINES="- **VERDICT: PASS / PASS WITH NOTES** — Follow the task verification gate. Only the authorized verifier marks AC and calls chorus_admin_verify_task."
 if [ "$DESIGN_WAITS" = "yes" ]; then
   PASS_LINES="- **VERDICT: PASS / PASS WITH NOTES** — Do NOT verify the task now: this is a design task, and its proposal is not approved yet. Check the design against the task: every screen and state it lists has a linked frame with a captured image, or a reason for leaving it out. Then leave the task submitted and wait for the proposal's approval."
 elif [ "$DESIGN_WAITS" = "unknown" ]; then
@@ -96,6 +96,6 @@ ${SPAWN}
 
 The reviewer is read-only (read-only sandbox) and posts its VERDICT as a comment. After it returns, read THIS round's \`VERDICT:\` comment on the task — the one posted after you dispatched the reviewer, not an older round's. Do not verify or reopen before you have read it:
 ${PASS_LINES}
-- **VERDICT: FAIL** — Do NOT verify. Call \`chorus_admin_reopen_task\`, fix BLOCKERs, resubmit."
+- **VERDICT: FAIL** — Leave verification pending. Send the findings to the actor authorized to reopen via chorus_admin_reopen_task and route fixes."
 
 hook_output "" "$CTX" "PostToolUse"

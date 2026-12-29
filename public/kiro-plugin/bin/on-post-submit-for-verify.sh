@@ -77,8 +77,8 @@ elif [ "$IS_DESIGN" = "true" ]; then
   esac
 fi
 
-PASS_LINES="- VERDICT: PASS — all AC verified, no issues. Proceed to mark AC and call chorus_admin_verify_task.
-- VERDICT: PASS WITH NOTES — all AC verified, minor non-blocking notes. Still proceed to verify."
+PASS_LINES="- VERDICT: PASS — Follow the task verification gate. Only the authorized verifier marks AC and calls chorus_admin_verify_task.
+- VERDICT: PASS WITH NOTES — Follow the same verification gate and include the notes."
 if [ "$DESIGN_WAITS" = "yes" ]; then
   PASS_LINES="- VERDICT: PASS / PASS WITH NOTES — Do NOT verify the task now: this is a design task, and its proposal is not approved yet. Check the design against the task: every screen and state it lists has a linked frame with a captured image, or a reason for leaving it out. Then leave the task submitted and wait for the proposal's approval."
 elif [ "$DESIGN_WAITS" = "unknown" ]; then
@@ -99,7 +99,7 @@ In Kiro, hand the reviewer this task (auto-selected by its description; also inv
 
 The reviewer is read-only (tools: read + @chorus) and posts its VERDICT as a comment on the task. Wait for the \`subagent\` call to return, then read this round's \`VERDICT:\` comment with chorus_get_comments — on THIS task, posted after you dispatched the reviewer. Do not settle for an older VERDICT from a previous round:
 ${PASS_LINES}
-- VERDICT: FAIL — BLOCKERs found. Do NOT verify. Reopen the task (chorus_admin_reopen_task) and fix the BLOCKERs.
+- VERDICT: FAIL — Leave verification pending. Send the findings to the actor authorized to reopen via chorus_admin_reopen_task and route fixes.
 
 IMPORTANT: the \`subagent\` call's own return value is not the verdict — base the decision on the comment. Do NOT verify or reopen before you have read this round's VERDICT comment. If it is missing, check what the reviewer did post: a comment reporting the round limit was reached, or any other explicit refusal to review, is a deliberate escalation — STOP: do not respawn, do not self-review, do not post a VERDICT of your own; leave it pending the human's decision. If it posted nothing at all, respawn once and apply this same check again to what the retry posts — an explicit refusal still means STOP; only a second true silence lets you review the task yourself as a read-only pass and post the VERDICT. Absence is never a PASS."
 

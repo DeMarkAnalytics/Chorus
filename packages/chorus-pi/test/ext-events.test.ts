@@ -55,6 +55,7 @@ type FetchInit = { body?: string } | undefined;
 // process.env.CHORUS_URL / CHORUS_API_KEY at load time into frozen consts.
 process.env.CHORUS_URL = "http://localhost:9999/api/mcp";
 process.env.CHORUS_API_KEY = "cho_test_key";
+process.env.CHORUS_MAX_CODE_REVIEW_ROUNDS = "2";
 for (const [, , toggle] of WORKFLOW_CASES) process.env[toggle] = "true";
 
 // ─── fake fetch ────────────────────────────────────────────────────────────
@@ -451,6 +452,17 @@ test("reviewer nudge fires on outer chorus_submit_for_verify", async () => {
   expect(userMessages.some((m) => /chorus-task-reviewer/.test(m))).toBe(true);
   // The text is fixed, so it states the design-task exception in words.
   expect(userMessages.some((m) => /design task \(isDesign\) whose proposal is not approved yet, do not verify it/.test(m))).toBe(true);
+});
+
+test("aggregate reviewer nudge uses the lower cap for both review paths", async () => {
+  await resetState();
+  await handlers["tool_result"](
+    { toolName: "chorus_admin_verify_task", toolCallId: "tc-aggregate", isError: false, input: {}, content: [] },
+    ctx,
+  );
+  const reminder = userMessages.find((message) => message.includes("chorus-code-reviewer"));
+  expect(reminder).toContain("If the round exceeds 2, stop and ask a person before requesting or starting a reviewer.");
+  expect(reminder).not.toContain("three-round Chorus cap");
 });
 
 test("plain mcp with target event.input.tool does not nudge", async () => {

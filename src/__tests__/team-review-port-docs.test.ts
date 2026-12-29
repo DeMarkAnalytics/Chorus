@@ -78,6 +78,17 @@ describe("Team review protocol host parity", () => {
       }
     });
 
+    it(`${surface.name} preserves request-first proposal and verification gates`, () => {
+      const heading = "Reversed-Conversation gates (you never auto-ship)";
+      const gateLines = (file: string) => section(read(file), heading)
+        .split("\n")
+        .filter((line) => /^- \*\*(Proposal|Verify) gate\.\*\*/.test(line))
+        .map((line) => line.replace("SKILL.md#team-review-routing", "#team-review-routing"));
+      const expected = gateLines("public/chorus-plugin/skills/orchestrate/SKILL.md");
+      expect(expected).toHaveLength(2);
+      expect(gateLines(skill("orchestrate"))).toEqual(expected);
+    });
+
     it(`${surface.name} links review, yolo and overview to its own protocol`, () => {
       for (const file of [skill("review"), skill("yolo"), surface.overview ?? skill("chorus")]) {
         const text = read(file);

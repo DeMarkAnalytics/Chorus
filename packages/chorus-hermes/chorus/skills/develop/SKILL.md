@@ -425,7 +425,7 @@ git log --oneline <base>..HEAD > /tmp/chorus-review/<task-uuid>/log.txt
 <project test/build command> > /tmp/chorus-review/<task-uuid>/tests.txt 2>&1
 ```
 
-**Run the task reviewer:**
+**Start the local task reviewer:**
 
 ```
 delegate_task(
@@ -541,7 +541,7 @@ delegate_task(tasks=[
 chorus_close_session({ sessionUuid: s1.uuid })
 chorus_close_session({ sessionUuid: s2.uuid })
 
-# 5. Review + verify each task (task reviewer, then chorus_admin_verify_task), then next wave
+# 5. Follow the request-first review and verification rules for each task before the next wave.
 ```
 
 **What the worker context needs:**
@@ -577,7 +577,7 @@ Worker loop (pass sessionUuid to every call that accepts it):
 
 Rules:
 - Do NOT call chorus_create_session or chorus_close_session; the Team Lead owns the session.
-- Do NOT run the task reviewer and do NOT verify; the Team Lead does both after you return.
+- Follow the task review routing rules after submission. The active orchestrator requests review for managed work. For unmanaged work, the submitter requests review. Leave verification to the authorized verifier.
 - Notes from the Team Lead: <decisions from the conversation, constraints, files to avoid>.
 - Your final message is returned to the Team Lead: list files changed, commits, test results, and AC status.
 ```
@@ -614,7 +614,7 @@ chorus_submit_for_verify({ taskUuid: "<my-task-uuid>", summary: "..." })
 1. `chorus_get_unblocked_tasks` — find ready tasks
 2. Create (or reopen) one Chorus session per ready task, then run the wave as one `delegate_task(tasks=[...])` batch (split into several calls above `delegation.max_concurrent_children`). The call returns when every worker has finished (each task at `to_verify`).
 3. Close each worker session (`chorus_close_session`).
-4. **Verify each task** — build its evidence bundle, run `chorus-task-reviewer` (Step 8), act on its VERDICT, then `chorus_admin_verify_task` → `done`.
+4. **Verify each task** — follow Step 8 for request-first review. The authorized verifier acts on the current verdict before the next wave.
 5. `chorus_get_unblocked_tasks` — find newly unblocked tasks (Wave 2)
 6. Repeat until all tasks done
 

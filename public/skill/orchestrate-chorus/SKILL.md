@@ -158,9 +158,9 @@ Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`,
 
 ## Independent review as an adversarial gate (unmanaged Ideas)
 
-Chorus uses three read-only adversarial reviewers as quality gates. As orchestrator you run them at the three gates and act on the verdict — this is your primary quality lever when you are not writing the code yourself.
+The submitting agent asks Chorus at the proposal and task gates. The agent verifying the last task asks for the code gateway. Use the matching local reviewer only on fallback.
 
-| Reviewer skill | Run after | Reviews |
+| Reviewer skill | Request after | Reviews |
 |----------------|-----------|---------|
 | `proposal-reviewer-chorus` | a proposal is submitted | proposal draft quality (VERDICT on the proposal) |
 | `task-reviewer-chorus` | a task is submitted for verify | one task vs its acceptance criteria (VERDICT on the task) |

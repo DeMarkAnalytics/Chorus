@@ -158,15 +158,15 @@ Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`,
 
 ## Independent review as an adversarial gate (unmanaged Ideas)
 
-The Chorus Hermes plugin ships three read-only reviewer skills (`chorus:chorus-proposal-reviewer`, `chorus:chorus-task-reviewer`, `chorus:chorus-code-reviewer`). As orchestrator you run them as `delegate_task` children at the three gates and act on the verdict — this is your primary quality lever when you are not writing the code yourself.
+The submitting agent asks Chorus at the proposal and task gates. The agent verifying the last task asks for the code gateway. Use the matching local reviewer only on fallback.
 
-| Reviewer | Run after | Reviews |
+| Reviewer | Request after | Reviews |
 |----------|-----------|---------|
 | `chorus-proposal-reviewer` | a proposal is submitted | proposal draft quality (VERDICT on the proposal) |
 | `chorus-task-reviewer` | a task is submitted for verify | one task vs its acceptance criteria (VERDICT on the task) |
 | `chorus-code-reviewer` | the idea's last task is verified | the idea's **aggregate** code change — the final ship gateway (VERDICT on the idea) |
 
-Run a reviewer with `delegate_task`, starting `context` with the marker `[chorus-reviewer:proposal|task|code]` (also put it in `goal`) so the plugin runs the child read-only:
+On local fallback, run the reviewer with `delegate_task`, starting `context` with the marker `[chorus-reviewer:proposal|task|code]` (also put it in `goal`) so the plugin runs the child read-only:
 
 ```
 delegate_task(
@@ -188,7 +188,7 @@ Pick the lightest mode that fits the shape of the work:
 | **Single-owner drives one idea** | The work is one coherent feature | Assign the idea once (`chorus_pm_assign_idea`); that owner runs idea → proposal → tasks; you gatekeep the gates |
 | **Fan-out children to N agents** | A theme decomposes into independent slices | Derive child ideas, assign each to a distinct owner; children run in parallel, each single-owner |
 | **Parallel task waves** | One approved proposal with a task DAG | Assign the currently-unblocked tasks (`chorus_pm_assign_task`) to several dev agents; as tasks reach `done`, assign the next wave |
-| **Review-only** | Work is already produced elsewhere | Run the relevant reviewer with `delegate_task`, read the VERDICT, and gatekeep — no new delegation |
+| **Review-only** | Work is already produced elsewhere | Follow the request-first protocol, read the current VERDICT, and gatekeep — no new delegation |
 
 Guidance: start narrow. If a single owner can hold the whole feature in their head, prefer **single-owner** — coordination overhead is not free. Reach for **fan-out** only when slices are genuinely independent (separate scope, separable elaboration). Use **parallel task waves** only after a proposal is approved and its DAG is real; respect dependencies — `to_verify` does **not** unblock downstream, only `done` does.
 
@@ -217,9 +217,9 @@ This is **advisory, not routing.** There is no automatic server subscription and
 Chorus is **AI proposes, humans verify**. As orchestrator you enforce that, you do not bypass it:
 
 - **Elaboration gate (gateway resolve/skip).** When a child idea you assigned to another agent has its elaboration answered, you can close the elaboration gate yourself via `chorus_pm_validate_elaboration` (or `chorus_pm_skip_elaboration` for a trivially clear idea, after the human agrees) even though you are not the assignee — holding `idea:admin` is enough. This is the MCP parity of the UI Verify-Elaborate: it wakes the **assignee** agent to write the proposal. You gatekeep the gate; the assignee still authors the proposal (Reversed-Conversation preserved).
-- **Proposal gate.** Unless a human requested YOLO on the Idea: when a delegated owner submits a proposal, STOP. Run the proposal reviewer, then hand the approve/reject decision to the human owner. Do not self-approve just because you *can* (`proposal:admin`).
+- **Proposal gate.** For managed work follow [Team review routing](#team-review-routing): current-round PASS first; human approval unless the exact Idea has human-requested YOLO. For unmanaged work, check the current verdict or wait for the submitter’s request and hand the approve/reject decision to the human owner unless human-requested YOLO applies. Do not self-approve just because you *can* (`proposal:admin`).
 - **Design gate.** In a project that requires a design (`requireDesign` on `chorus_get_project`), a person approves a proposal that includes UI (`includesUi` on an input idea), even under YOLO; never try to waive a design. After the current-round PASS, ask the person for approval once and end the turn. A design task (`isDesign`) on a draft proposal is routed like any other task, but it does not count in the last-task check (it never starts the whole-Idea review), and it is verified only after its proposal is approved.
-- **Verify gate.** (Unmanaged Ideas) When a task reaches `to_verify`, STOP. On a Team-managed Idea you are its orchestrator and verify the task yourself with your existing permissions after reviewing it. Run the task reviewer, then let the human verify. Permission to verify is not authorization to rubber-stamp your own coordinated work.
+- **Verify gate.** On a Team-managed Idea, only its current active orchestrator verifies with existing permissions after a current-round task PASS / PASS WITH NOTES per [Team review routing](#team-review-routing). For unmanaged work, when a task reaches `to_verify`, check the current verdict or wait for the submitter’s request, then let the human verify. Permission to verify is not authorization to rubber-stamp your own coordinated work.
 - **Never merge or push.** The orchestrator drives work up to "PR ready" and hands it back to the human — it does not merge, push, or otherwise ship autonomously. One exception: when the task's `delivery` sends its work to the idea's branch, turning that option on is the approval to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge.
 - **Bring the Idea's branch up to date before the whole-Idea review.** When the Idea uses one feature branch (`delivery.mode` is `idea_branch` in `chorus_get_task` for its tasks), the Idea's assigned agent merges the base branch into the Idea's branch, runs the tests and pushes, before the whole-Idea review starts. It does so in every repository of the Idea whose `target` in `delivery.repositories` is still `idea_branch`. Follow step 6 of "Deliver to the idea's branch" in the develop skill, without waiting for a conflict. This is not a merge of the pull request, and the push is the one that the exception above allows. Reviewers stay read-only: a reviewer never merges or pushes.
 

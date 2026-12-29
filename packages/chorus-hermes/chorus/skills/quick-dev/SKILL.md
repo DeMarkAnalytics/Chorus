@@ -1,6 +1,6 @@
 ---
 name: quick-dev
-description: Quick Task workflow — skip Idea→Proposal, create tasks directly, execute, run the task reviewer via Hermes delegate_task, and verify.
+description: Quick Task workflow — skip Idea→Proposal, create tasks directly, execute, request task review through Chorus, and verify.
 license: AGPL-3.0
 metadata:
   author: chorus
@@ -203,7 +203,7 @@ Quick Tasks work with Hermes `delegate_task` workers just like proposal-based ta
 
 - **Team Lead**: create quick tasks, create (or reopen) one Chorus session per worker with `chorus_create_session`, then run the workers with `delegate_task` (one child, or a `tasks=[...]` batch). Each child has an isolated context, so pass the task UUID, project UUID, repo path, session UUID, and the instruction to `skill_view("chorus:develop")` first in its `context`.
 - **Workers**: checkin with `chorus_session_checkin_task`, pass `sessionUuid` to `chorus_update_task` and `chorus_report_work`, checkout with `chorus_session_checkout_task`, then `chorus_submit_for_verify`
-- **Session lifecycle**: `delegate_task` blocks until the workers finish; the Team Lead then calls `chorus_close_session` for each worker session and runs the task reviewer per task
+- **Session lifecycle**: `delegate_task` blocks until the workers finish; the Team Lead then calls `chorus_close_session` for each worker session and follows the task review routing and verification rules above
 
 ---
 

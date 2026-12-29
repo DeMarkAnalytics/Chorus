@@ -554,7 +554,7 @@ chorus_submit_for_verify({ taskUuid: "<my-task-uuid>", summary: "..." })
 **Wave-based execution (recommended):**
 1. `chorus_get_unblocked_tasks` — find ready tasks
 2. Dispatch a `chorus-worker` per ready task as one wave — one `subagent({ tasks: [...] })` call under the bundled subagent (max 8; batch if more), or one `subagent({ agent, task })` call per ready task under nicobailon `pi-subagents` (which rejects top-level `tasks`). Wait for the whole wave to settle (each worker at `to_verify`): the bundled call returns when its workers exit; under nicobailon each call returns a run receipt, so wait on the run notifications / `bg_wait`.
-3. **Verify each task** — spawn `chorus-task-reviewer`, act on its VERDICT, then `chorus_admin_verify_task` → `done`.
+3. **Verify each task** — follow Step 8 for request-first review. The authorized verifier acts on the current verdict before the next wave.
 4. `chorus_get_unblocked_tasks` — find newly unblocked tasks (Wave 2)
 5. Repeat until all tasks done
 

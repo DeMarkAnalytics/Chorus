@@ -59,9 +59,9 @@ Example:
 The reviewer is read-only and will post its VERDICT as a comment on the proposal.
 
 Wait for the reviewer to complete (its completion notification), then read this round's \`VERDICT:\` comment with chorus_get_comments — on THIS proposal, posted after you dispatched the reviewer. Do not settle for an older VERDICT from a previous round:
-- **VERDICT: PASS** — No issues found. Proceed to approve (chorus_admin_approve_proposal).
-- **VERDICT: PASS WITH NOTES** — Minor non-blocking notes. Still proceed to approve.
-- **VERDICT: FAIL** — BLOCKERs found. Do NOT approve. Reject the proposal (chorus_pm_reject_proposal), fix BLOCKERs, and resubmit.
+- **VERDICT: PASS** — Follow the proposal approval gate. Use chorus_admin_approve_proposal only if that gate gives you authority to approve. Otherwise, leave approval to the human owner.
+- **VERDICT: PASS WITH NOTES** — Follow the same approval gate and include the notes.
+- **VERDICT: FAIL** — Send the findings to the actor authorized to reject and route fixes via chorus_pm_reject_proposal.
 
 IMPORTANT: the launch result is not the verdict — these reviewer subagent types report an async launch regardless of the flag you pass. Do NOT approve or reject before you have read this round's VERDICT comment. If it is missing, check what the reviewer did post: a comment reporting the round limit was reached, or any other explicit refusal to review, is a deliberate escalation — STOP: do not respawn, do not self-review, do not post a VERDICT of your own; leave it pending the human's decision. If it posted nothing at all, respawn once and apply this same check again to what the retry posts — an explicit refusal still means STOP; only a second true silence lets you review the proposal yourself as a read-only pass and post the VERDICT. Absence is never a PASS."
 

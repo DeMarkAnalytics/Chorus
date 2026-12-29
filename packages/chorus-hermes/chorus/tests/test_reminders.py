@@ -1,3 +1,4 @@
+import re
 import subprocess
 
 import pytest
@@ -7,11 +8,12 @@ from chorus_hermes import reminders as r
 P, T, PRJ, IDEA = "prop-1", "task-1", "proj-1", "idea-1"
 
 
-@pytest.mark.parametrize(("setting", "expected"), [("0", 3), ("2", 2), ("5", 3)])
+@pytest.mark.parametrize(("setting", "expected"), [("0", 3), ("1", 1), ("2", 2), ("5", 3)])
 def test_aggregate_review_uses_effective_cap(monkeypatch, setting, expected):
     monkeypatch.setenv("CHORUS_MAX_CODE_REVIEW_ROUNDS", setting)
     reminder = r.code_review(P, IDEA)
-    assert f"If the round exceeds {expected}, stop" in reminder
+    assert [str(expected)] == re.findall(r"If the round exceeds (\d+), stop", reminder)
+    assert "Stop at the 3-round cap" not in reminder
     assert f"Max review rounds: {expected}." in reminder
 
 
@@ -107,7 +109,7 @@ def test_task_reminder_evidence_bundle():
 
 # --- Task submitted: a design task waits for its proposal's approval -------------
 
-VERIFY_LINE = "- **VERDICT: PASS / PASS WITH NOTES** — Mark AC and call `chorus_admin_verify_task`.\n"
+VERIFY_LINE = "- **VERDICT: PASS / PASS WITH NOTES** — Follow the task verification gate. Only the authorized verifier marks AC and calls `chorus_admin_verify_task`.\n"
 
 
 @pytest.mark.parametrize("status", ["draft", "pending"])

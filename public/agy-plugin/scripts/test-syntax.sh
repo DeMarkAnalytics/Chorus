@@ -257,7 +257,7 @@ submit_reminder() { # <file>
   run_hook on-pre-invocation.sh "$PREINV" >"$1"
   sysmsg "$1"
 }
-says_verify() { case "$1" in *"call chorus_admin_verify_task"*"Still proceed to verify"*) return 0;; esac; return 1; }
+says_verify() { case "$1" in *"Only the authorized verifier marks AC and calls chorus_admin_verify_task"*"Follow the same verification gate"*) return 0;; esac; return 1; }
 says_wait() { case "$1" in *"Do NOT verify the task now"*"wait for the proposal's approval"*) return 0;; esac; return 1; }
 names_design() { case "$1" in *"design task"*) return 0;; esac; return 1; }
 not() { ! "$@"; }

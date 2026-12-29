@@ -218,7 +218,7 @@ chorus_get_comments({ targetType: "proposal", targetUuid: "<proposal-uuid>" })
 
 Follow [Team review routing](../orchestrate/SKILL.md#team-review-routing) first. Use the current verdict on a remote review wake. Leave an open request pending. Start a local reviewer only on `self_review` or the older-server fallback.
 
-Run `chorus-proposal-reviewer` per the [Review Strategy](#review-strategy) above — a `delegate_task` child with the `[chorus-reviewer:proposal]` marker (see the proposal reviewer example). The call blocks until it finishes. Read its VERDICT comment before proceeding.
+On local fallback only: Run `chorus-proposal-reviewer` per the [Review Strategy](#review-strategy) above — a `delegate_task` child with the `[chorus-reviewer:proposal]` marker (see the proposal reviewer example). The call blocks until it finishes. Read its VERDICT comment before proceeding.
 
 #### A4: Approve or Reject
 
@@ -287,7 +287,7 @@ chorus_get_comments({ targetType: "task", targetUuid: "<task-uuid>" })
 
 Follow [Team review routing](../orchestrate/SKILL.md#team-review-routing) first. Use the current verdict on a remote review wake. Leave an open request pending. Start a local reviewer only on `self_review` or the older-server fallback.
 
-Build the evidence bundle, then run `chorus-task-reviewer` per the [Review Strategy](#review-strategy) above — a `delegate_task` child with the `[chorus-reviewer:task]` marker (see the task reviewer example). The call blocks until it finishes. After it completes, read its VERDICT:
+On local fallback only: Build the evidence bundle, then run `chorus-task-reviewer` per the [Review Strategy](#review-strategy) above — a `delegate_task` child with the `[chorus-reviewer:task]` marker (see the task reviewer example). The call blocks until it finishes. After it completes, read its VERDICT:
 
 - **VERDICT: PASS** or **PASS WITH NOTES** → proceed to B3 (mark AC) and B4 (verify).
 - **VERDICT: FAIL** → skip to B4 and **reopen** the task. Do NOT mark AC as passed.

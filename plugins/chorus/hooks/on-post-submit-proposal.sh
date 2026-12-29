@@ -59,7 +59,7 @@ ${SPAWN}
 
 The reviewer is read-only and posts its VERDICT as a comment on the proposal. Read comments after it returns and find THIS round's \`VERDICT:\` line — the comment posted after you dispatched the reviewer, not an older round's:
 - **VERDICT: PASS** — No issues. Proceed to \`chorus_admin_approve_proposal\`.
-- **VERDICT: PASS WITH NOTES** — Minor notes. Still approve.
-- **VERDICT: FAIL** — BLOCKERs found. Do NOT approve. Reject with \`chorus_pm_reject_proposal\`, fix, resubmit."
+- **VERDICT: PASS WITH NOTES** — Follow the same approval gate and include the notes.
+- **VERDICT: FAIL** — Send the findings to the actor authorized to reject and route fixes via chorus_pm_reject_proposal."
 
 hook_output "" "$CTX" "PostToolUse"

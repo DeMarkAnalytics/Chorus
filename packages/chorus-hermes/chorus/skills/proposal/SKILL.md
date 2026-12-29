@@ -1,6 +1,6 @@
 ---
 name: proposal
-description: Chorus Proposal workflow on Hermes — create proposals with document and task drafts, manage dependency DAG, validate, submit, and run the read-only proposal reviewer via delegate_task.
+description: Chorus Proposal workflow on Hermes — create proposals with document and task drafts, manage dependency DAG, validate, submit, and request independent proposal review through Chorus.
 license: AGPL-3.0
 metadata:
   author: chorus
@@ -345,7 +345,7 @@ chorus_add_comment({
 
 ### Step 5.5: Local Proposal Reviewer Fallback
 
-The Chorus Hermes plugin's `transform_tool_result` hook appends a reminder to the `chorus_pm_submit_proposal` result: run the independent, read-only `chorus-proposal-reviewer` before admin approval. Run it as a `delegate_task` child:
+The Chorus Hermes plugin's `transform_tool_result` hook reminds the authorized dispatcher to request review through Chorus after `chorus_pm_submit_proposal`. On local fallback, run the read-only `chorus-proposal-reviewer` as a `delegate_task` child:
 
 ```
 delegate_task(
