@@ -23,25 +23,40 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-function runDocument(job) {
+/** Settles once the process is gone, so it writes nothing afterwards. A failure stops every process that shares `stop`. */
+function runDocument(job, stop) {
   return new Promise((done, fail) => {
-    const child = fork(join(here, "lib/document.mjs"), { stdio: ["ignore", "ignore", "inherit", "ipc"] });
-    child.once("message", ({ result, error }) =>
-      error ? fail(new Error(`${job.title}: ${error}`)) : done(result),
-    );
-    child.once("error", fail);
-    child.once("exit", (code) => fail(new Error(`${job.title}: the conversion process stopped (exit ${code})`)));
+    const child = fork(join(here, "lib/document.mjs"), {
+      stdio: ["ignore", "ignore", "inherit", "ipc"],
+      signal: stop.signal,
+      killSignal: "SIGKILL",
+    });
+    let reply;
+    child.once("message", (message) => {
+      reply = message;
+      if (reply.error) stop.abort(new Error(`${job.title}: ${reply.error}`));
+    });
+    child.on("error", (error) => stop.abort(error));
+    // Not "exit": that one can come before the last message.
+    child.once("close", (code, signal) => {
+      if (reply?.result) done(reply.result);
+      else fail(new Error(`${job.title}: the conversion process stopped (exit ${code ?? signal})`));
+    });
     child.send(job);
   });
 }
 
-async function inParallel(jobs, limit, run) {
+/** After a failure no further job starts, and the first error is thrown once every process is gone. */
+async function runDocuments(jobs, limit) {
+  const stop = new AbortController();
   const results = [];
   const queue = [...jobs.entries()];
   const worker = async () => {
-    for (let next; (next = queue.shift()); ) results[next[0]] = await run(next[1]);
+    for (let next; !stop.signal.aborted && (next = queue.shift()); )
+      results[next[0]] = await runDocument(next[1], stop).catch((error) => stop.abort(error));
   };
   await Promise.all(Array.from({ length: Math.min(limit, jobs.length) }, worker));
+  stop.signal.throwIfAborted();
   return results;
 }
 
@@ -101,9 +116,9 @@ export async function convertDesign({ pen, map: mapPath, out, previousRevisionId
   const kitJob = all.find((job) => job.kit);
   if (!kitJob) throw new Error("Nothing in the map goes to the UI Kit");
   // The kit goes first: the areas are linked to the exact revision it will be published as.
-  const kitResult = await runDocument(kitJob);
+  const [kitResult] = await runDocuments([kitJob], 1);
   const areaJobs = all.filter((job) => !job.kit);
-  const areaResults = await inParallel(areaJobs, jobs ?? Math.max(1, Math.min(5, availableParallelism() - 1)), runDocument);
+  const areaResults = await runDocuments(areaJobs, jobs ?? Math.max(1, Math.min(5, availableParallelism() - 1)));
 
   const documents = [kitJob, ...areaJobs].map((job, index) => ({
     area: job.area,
