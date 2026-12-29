@@ -91,6 +91,7 @@ function ProviderAdminCard({ provider, credentialRevision, onChanged, onCredenti
             action: {
               label: t("retry"),
               onClick: () => {
+                if (retryToast === undefined) return;
                 retryToast = undefined;
                 void loadActors();
               },

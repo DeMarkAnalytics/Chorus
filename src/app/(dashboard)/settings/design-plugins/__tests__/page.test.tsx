@@ -135,6 +135,7 @@ describe("design plugins settings page", () => {
 
   it("keeps the last known Linked tokens and lets the admin retry a failed refresh", async () => {
     const user = setup();
+    toastError.mockReturnValueOnce("retry-linked-tokens");
     mount();
     const builder = await screen.findByRole("button", { name: "Revoke Builder" });
     const respond = authFetch.getMockImplementation()!;
@@ -153,8 +154,11 @@ describe("design plugins settings page", () => {
     expect(builder).toBeInTheDocument();
 
     authFetch.mockImplementation(respond);
-    toastError.mock.calls[0][1].action.onClick();
+    const retry = toastError.mock.calls[0][1].action.onClick;
+    retry();
+    retry();
     expect(await screen.findByRole("button", { name: "Revoke Workspace admin" })).toBeInTheDocument();
+    expect(authFetch.mock.calls.filter(([url]) => String(url).endsWith("actors=all"))).toHaveLength(3);
   });
 
   it("removes the admin's token from Linked tokens after revoking it in My design tokens", async () => {
