@@ -79,7 +79,7 @@ describe("collectBlockers", () => {
     const lookup = { direct: facts({ gates: [gate("questions", "ask")], block: flag }), first: facts(), second: facts() };
     expect(read(lookup, options).map(({ key }) => key)).toEqual(["questions:ask", "manual_block:direct", "task:first", "task:second"]);
     expect(read({ direct: facts() }, { ...options, clearFirst: [{ hidden: true }] })).toEqual([]);
-    expect(read({ direct: facts() }, { ...options, clearFirst: [] })).toMatchObject([{ key: "task:direct", taskState: "ready" }]);
+    expect(read({ direct: facts({ status: "in_progress" }) }, { ...options, clearFirst: [] })).toMatchObject([{ key: "task:direct", taskState: "ready" }]);
   });
 
   it("shows a paused prerequisite, and groups an unassigned prerequisite with its idea requesters", () => {

@@ -705,7 +705,8 @@ describe("getAgentQueue against an isolated database", () => {
 describe("Blockers to clear against an isolated database", () => {
   it("scopes all rows to the viewer's projects and reads 50 blocked tasks in the same number of queries as 2", async () => {
     const person = { assigneeType: "user", assigneeUuid: owner.actorUuid };
-    const publicDependency = await newTask("Visible prerequisite", { ...person });
+    const assignedToOtherAgent = { assigneeType: "agent", assigneeUuid: otherAgentUuid };
+    const publicDependency = await newTask("Visible prerequisite", assignedToOtherAgent);
     const visibleWork = await newTask("Visible work", { priority: "high" });
     const publicManual = await newTask("Visible manual flag", {
       blockedAt: ago(10), blockedReason: "Visible reason", blockedByType: "user", blockedByUuid: owner.actorUuid,
@@ -723,6 +724,17 @@ describe("Blockers to clear against an isolated database", () => {
         addressees: [{ type: "user", uuid: owner.actorUuid }],
         questions: { create: { questionId: "scope", text: "Which scope?", category: "scope", options: [] } },
       } });
+      await db.approvalRequest.create({ data: {
+        companyUuid, targetType: "task", targetUuid: taskUuid, question: "Which option?", options: [],
+        createdByUuid: agentUuid, addressees: [{ type: "user", uuid: owner.actorUuid }],
+      } });
+      const comment = await db.comment.create({ data: {
+        companyUuid, targetType: "task", targetUuid: taskUuid, content: "Input needed", authorType: "agent", authorUuid: agentUuid,
+      } });
+      await db.mention.create({ data: {
+        companyUuid, sourceType: "comment", sourceUuid: comment.uuid, mentionedType: "user", mentionedUuid: stranger.actorUuid,
+        actorType: "agent", actorUuid: agentUuid,
+      } });
       await db.proposal.create({ data: {
         companyUuid, projectUuid, title: projectUuid === publicProject ? "Visible proposal" : "Hidden proposal",
         inputType: "idea", inputUuids: [idea], status: "pending", createdByUuid: agentUuid, createdByType: "agent",
@@ -736,7 +748,7 @@ describe("Blockers to clear against an isolated database", () => {
       return { rows: blockers.flatMap((group) => group.blockers), count: queries - before };
     }
     const initial = await measuredRead();
-    expect(initial.rows.map((row) => row.kind).sort()).toEqual(["manual_block", "proposal_approval", "questions", "task"]);
+    expect(initial.rows.map((row) => row.kind).sort()).toEqual(["approval_request", "manual_block", "mention", "proposal_approval", "questions", "task"]);
     expect(initial.rows.find((row) => row.kind === "questions")).toMatchObject({ questionCount: 1 });
     expect(initial.rows.find((row) => row.kind === "manual_block")).toMatchObject({
       item: { uuid: publicManual }, reason: "Visible reason",
@@ -744,13 +756,35 @@ describe("Blockers to clear against an isolated database", () => {
     expect(JSON.stringify(initial.rows)).not.toMatch(/Hidden/);
     expect(JSON.stringify(initial.rows)).not.toContain(privateProject);
     const more = await Promise.all(Array.from({ length: 48 }, (_, index) => newTask(`Extra work ${index}`)));
-    await db.taskDependency.createMany({ data: more.map((uuid) => addEdge(uuid, publicDependency)) });
+    const extraTargets = await Promise.all(more.map((_, index) => newTask(`Extra prerequisite ${index}`, assignedToOtherAgent)));
+    await db.taskDependency.createMany({
+      data: more.flatMap((uuid, index) => [addEdge(uuid, publicDependency), addEdge(uuid, extraTargets[index])]),
+    });
     const expanded = await measuredRead();
     expect(expanded.count).toBe(initial.count);
-    expect(expanded.rows.find(({ kind }) => kind === "task")).toMatchObject({
+    expect(expanded.rows.find(({ item }) => item.uuid === publicDependency)).toMatchObject({
       since: ago(20).toISOString(), highestPriority: "high", holdsUp: { length: 49 },
     });
     expect((await measuredRead(owner)).rows.some(({ item }) => item.projectUuid === privateProject)).toBe(true);
+  });
+
+  it("reports a stopped run until a newer run supersedes it", async () => {
+    const task = await newTask("Waiting for an agent", { assigneeUuid: otherAgentUuid });
+    const holding = await newTask("Held by a stopped run");
+    await db.taskDependency.create({ data: { taskUuid: holding, dependsOnUuid: task, createdAt: ago(20) } });
+    const connectionUuid = await newConnection({ agent: otherAgentUuid });
+    const otherConnectionUuid = await newConnection({ agent: otherAgentUuid });
+    await db.daemonExecution.create({ data: {
+      companyUuid, agentUuid: otherAgentUuid, connectionUuid, entityType: "task", entityUuid: task,
+      status: "interrupted", interruptedReason: "user", createdAt: ago(10), updatedAt: ago(5),
+    } });
+    const note = async () => (await getBlockersToClear(owner, await read()))[0]?.blockers[0].actors[0].note;
+    expect(await note()).toEqual({ kind: "stopped", at: ago(5).toISOString() });
+    await db.daemonExecution.create({ data: {
+      companyUuid, agentUuid: otherAgentUuid, connectionUuid: otherConnectionUuid,
+      entityType: "task", entityUuid: task, status: "ended", createdAt: ago(30), startedAt: ago(3), updatedAt: ago(2),
+    } });
+    expect(await note()).toBeNull();
   });
 
   it("uses the same worker and reviewer rules as the queue, including work through an idea", async () => {

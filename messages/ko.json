@@ -658,6 +658,7 @@
     "finish": "작업 <title></title> 완료",
     "manual": "차단됨: {reason}",
     "readFailed": "해결할 차단 항목을 불러올 수 없습니다.",
+    "noOwner": "담당자 없음",
     "openNamed": "{action}: {title}",
     "open": {
       "idea": "아이디어 열기",

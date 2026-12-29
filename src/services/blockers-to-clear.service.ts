@@ -75,11 +75,12 @@ function dependencyTargets(entry: QueueEntry, visible: ReadonlySet<string>) {
   return entry.blockers.flatMap((blocker) => {
     if (blocker.kind !== "dependency" || !("clearFirst" in blocker) || !visible.has(blocker.task.projectUuid)) return [];
     const { task, clearFirst } = blocker;
-    if (task.state !== "waiting" || !clearFirst.length) return [{ direct: task, target: task, gatesOnly: false }];
+    if (task.state !== "waiting") return [{ direct: task, target: task, mode: "normal" as const }];
+    if (!clearFirst.length) return [{ direct: task, target: task, mode: "cycle" as const }];
     return [
-      { direct: task, target: task, gatesOnly: true },
+      { direct: task, target: task, mode: "gates_only" as const },
       ...visibleTaskLinks(clearFirst).filter((target) => visible.has(target.projectUuid))
-        .map((target) => ({ direct: task, target, gatesOnly: false })),
+        .map((target) => ({ direct: task, target, mode: "normal" as const })),
     ];
   });
 }
@@ -153,12 +154,12 @@ export function collectBlockers(queue: AgentQueue, { targets, visible, dependenc
     add(item.uuid, { kind: "manual_block", item, reason, since, until, setBy }, waitingOn ? [waitingOn] : [], holding);
   }
 
-  function follow(target: BlockingTask, since: string, holding: HeldTask, gatesOnly: boolean) {
+  function follow(target: BlockingTask, since: string, holding: HeldTask, mode: "normal" | "cycle" | "gates_only") {
     const facts = targets.get(target.uuid);
     if (!facts || FINISHED_TASK_STATUSES.includes(facts.status)) return;
     const item: Item = { type: "task", uuid: target.uuid, projectUuid: target.projectUuid, title: target.title };
     if (facts.status === "to_verify") {
-      if (!gatesOnly && !verificationIsActive(facts)) {
+      if (mode !== "gates_only" && !verificationIsActive(facts)) {
         add(item.uuid, { kind: "verification", item, since: facts.reviewedSince }, target.reviewers ?? [], holding);
       }
       return;
@@ -169,9 +170,9 @@ export function collectBlockers(queue: AgentQueue, { targets, visible, dependenc
       if (facts.block) addFlag(item, facts.block, holding);
       return;
     }
-    if (gatesOnly || (facts.owner?.type === "agent" && facts.owner.uuid === queue.agent.uuid)) return;
+    if (mode === "gates_only" || (facts.owner?.type === "agent" && facts.owner.uuid === queue.agent.uuid)) return;
     add(item.uuid, {
-      kind: "task", item, since, taskState: facts.status === "in_progress" ? "in_progress" : "ready",
+      kind: "task", item, since, taskState: mode !== "cycle" && facts.status === "in_progress" ? "in_progress" : "ready",
       unassigned: facts.owner === null,
     }, facts.owner ? [facts.owner] : facts.requesters, holding);
   }
@@ -186,9 +187,9 @@ export function collectBlockers(queue: AgentQueue, { targets, visible, dependenc
         addGate(blocker, holding);
       }
     }
-    for (const { direct, target, gatesOnly } of dependencyTargets(entry, visible)) {
+    for (const { direct, target, mode } of dependencyTargets(entry, visible)) {
       const since = dependencySince.get(dependencyKey(uuid, direct.uuid));
-      if (since) follow(target, since, holding, gatesOnly);
+      if (since) follow(target, since, holding, mode);
     }
   }
   for (const gate of queue.waiting) {
@@ -222,9 +223,9 @@ async function loadIdeaRequesters(
       companyUuid, deletedAt: null,
       uuid: { in: [...new Set(ideas.flatMap((idea) => [idea.createdByUuid, ...(idea.assignedByUuid ? [idea.assignedByUuid] : [])]))] },
     },
-    select: { uuid: true, name: true, email: true },
+    select: { uuid: true, name: true },
   });
-  const userByUuid = new Map(users.map(({ uuid, name, email }): [string, Actor] => [uuid, { type: "user", uuid, name: name || email || "" }]));
+  const userByUuid = new Map(users.map(({ uuid, name }): [string, Actor] => [uuid, { type: "user", uuid, name: name ?? "" }]));
   const lookups = {
     ideaByUuid: new Map(ideas.map((idea) => [idea.uuid, idea])),
     docCreatorByUuid: new Map(),

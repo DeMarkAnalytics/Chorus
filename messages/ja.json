@@ -658,6 +658,7 @@
     "finish": "タスク <title></title> を完了",
     "manual": "ブロック中：{reason}",
     "readFailed": "解消が必要なブロッカーを読み込めませんでした。",
+    "noOwner": "担当者なし",
     "openNamed": "{action}：{title}",
     "open": {
       "idea": "アイデアを開く",

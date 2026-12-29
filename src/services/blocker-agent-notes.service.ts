@@ -22,15 +22,13 @@ export function blockerAgentNote(
 const runKey = (agent: string, type: string, uuid: string) => `${agent}:${type}:${uuid}`;
 
 export async function loadBlockerNotes(companyUuid: string, rows: BlockerToClear[], now: Date) {
-  const byItemType = new Map<string, Set<string>>();
+  const pairs = new Map<string, { agentUuid: string; entityType: string; entityUuid: string }>();
   const agents = new Set<string>();
   for (const { item, actors } of rows) {
     for (const actor of actors) {
       if (actor.type !== "agent") continue;
       agents.add(actor.uuid);
-      const uuids = byItemType.get(item.type) ?? new Set<string>();
-      uuids.add(item.uuid);
-      byItemType.set(item.type, uuids);
+      pairs.set(runKey(actor.uuid, item.type, item.uuid), { agentUuid: actor.uuid, entityType: item.type, entityUuid: item.uuid });
     }
   }
   if (!agents.size) return;
@@ -41,13 +39,17 @@ export async function loadBlockerNotes(companyUuid: string, rows: BlockerToClear
       select: { agentUuid: true, status: true, lastSeenAt: true, clientType: true },
     }),
     latestPlanLimitSamples(companyUuid, agentUuids, now, new Date(now.getTime() - PLAN_LIMIT_RETENTION_MS)),
-    prisma.daemonExecution.findMany({
-      where: { companyUuid, agentUuid: { in: agentUuids },
-        OR: [...byItemType].map(([entityType, items]) => ({ entityType, entityUuid: { in: [...items] } })) },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      distinct: ["agentUuid", "entityType", "entityUuid"],
-      select: { uuid: true, agentUuid: true, entityType: true, entityUuid: true, status: true, updatedAt: true },
-    }),
+    // Pick the newest execution for the exact actor and item in the database. A later
+    // completed or resumed run supersedes an interrupted run.
+    prisma.$queryRaw<{ uuid: string; agentUuid: string; entityType: string; entityUuid: string; status: string; updatedAt: Date }[]>`
+      SELECT DISTINCT ON (run."agentUuid", run."entityType", run."entityUuid")
+        run."uuid", run."agentUuid", run."entityType", run."entityUuid", run."status", run."updatedAt"
+      FROM "DaemonExecution" run
+      JOIN jsonb_to_recordset(${JSON.stringify([...pairs.values()])}::jsonb)
+        AS pair("agentUuid" text, "entityType" text, "entityUuid" text)
+        USING ("agentUuid", "entityType", "entityUuid")
+      WHERE run."companyUuid" = ${companyUuid}
+      ORDER BY run."agentUuid", run."entityType", run."entityUuid", COALESCE(run."startedAt", run."createdAt") DESC, run."id" DESC`,
   ]);
   const interrupted = runs.filter((run) => run.status === "interrupted");
   const decisions = await loadDecisions(companyUuid, interrupted.map((run) => `exec_interrupted:${run.uuid}`));

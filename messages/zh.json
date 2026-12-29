@@ -658,6 +658,7 @@
     "finish": "完成任务 <title></title>",
     "manual": "受阻：{reason}",
     "readFailed": "无法读取待清除的阻碍。",
+    "noOwner": "无人负责",
     "openNamed": "{action}：{title}",
     "open": {
       "idea": "打开想法",

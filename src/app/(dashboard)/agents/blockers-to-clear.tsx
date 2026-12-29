@@ -14,6 +14,7 @@ const columns = "@3xl:grid-cols-[minmax(0,4fr)_minmax(0,2.8fr)_minmax(0,1fr)_min
 
 function AgentNoteLine({ actor, named }: { actor: BlockerActor; named: boolean }) {
   const t = useTranslations("blockersToClear");
+  const common = useTranslations("common");
   const format = useFormatter();
   const { note } = actor;
   if (!note) return null;
@@ -23,7 +24,7 @@ function AgentNoteLine({ actor, named }: { actor: BlockerActor; named: boolean }
   return (
     <p className={`flex items-start gap-1 text-xs font-medium ${BLOCKED_TEXT}`}>
       <Icon className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-      <span>{named ? t("namedNote", { name: actor.name, note: text }) : text}</span>
+      <span>{named ? t("namedNote", { name: actor.name || common("unknown"), note: text }) : text}</span>
     </p>
   );
 }
@@ -33,6 +34,7 @@ function BlockerRow({ row, asOf, viewerUuid, focusRef }: {
 }) {
   const t = useTranslations("blockersToClear");
   const queue = useTranslations("agentQueue.blockers");
+  const common = useTranslations("common");
   const format = useFormatter();
   const since = new Date(row.since);
   const exact = (date: Date) => format.dateTime(date, { dateStyle: "medium", timeStyle: "short" });
@@ -62,8 +64,8 @@ function BlockerRow({ row, asOf, viewerUuid, focusRef }: {
       className={`grid min-w-0 gap-y-1 border-t border-border/60 py-2.5 text-sm [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-ring @3xl:gap-x-3 ${columns}`}>
       <div role="cell" className="min-w-0 space-y-1">
         <p>{action}</p>
-        {row.unassigned && <p className="text-xs text-muted-foreground">{queue("noOwner")}</p>}
-        {others.length > 0 && <p className="text-xs text-muted-foreground">{t("or", { names: format.list(others.map((a) => a.name)) })}</p>}
+        {row.unassigned && <p className="text-xs text-muted-foreground">{t("noOwner")}</p>}
+        {others.length > 0 && <p className="text-xs text-muted-foreground">{t("or", { names: format.list(others.map((a) => a.name || common("unknown"))) })}</p>}
         {row.kind === "manual_block" && subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
         {row.kind === "manual_block" && !row.holdsUp.some((task) => task.uuid === item.uuid) &&
           <p className="text-xs"><QueueLink href={href}>{item.title}</QueueLink></p>}
@@ -89,9 +91,9 @@ function BlockerRow({ row, asOf, viewerUuid, focusRef }: {
             <span className="hidden @3xl:inline">{elapsed}</span>
           </time>
         </div>
-        <div role="cell" className="order-1 @3xl:order-none">
+        <div role="cell" className={row.highestPriority === null ? "hidden @3xl:block" : "order-1 @3xl:order-none"}>
           {row.highestPriority === null
-            ? <span aria-label={t("noPriority")} className="hidden text-muted-foreground @3xl:inline">—</span>
+            ? <span aria-label={t("noPriority")} className="text-muted-foreground">—</span>
             : <QueuePriority priority={row.highestPriority} />}
         </div>
         <div role="cell" className="order-3 @3xl:order-none @3xl:text-right">
@@ -106,6 +108,7 @@ export function BlockersToClear({ groups, agentName, asOf, viewerUuid }: {
   groups: BlockerGroup[] | null; agentName: string; asOf: string; viewerUuid: string;
 }) {
   const t = useTranslations("blockersToClear");
+  const common = useTranslations("common");
   const [open, setOpen] = useState(false);
   const headingId = useId();
   const listId = useId();
@@ -142,7 +145,7 @@ export function BlockersToClear({ groups, agentName, asOf, viewerUuid }: {
               offset += group.blockers.length;
               if (first >= limit) return null;
               const Icon = group.who === "outside" ? Globe : group.who === "agent" ? Bot : UserRound;
-              const names = group.actors.map((actor) => actor.name).join(t("separator"));
+              const names = group.actors.map((actor) => actor.name || common("unknown")).join(t("separator"));
               const label = group.who === "you" || group.who === "outside" ? t(group.who) : names;
               return (
                 <div role="rowgroup" key={group.blockers[0].key}>

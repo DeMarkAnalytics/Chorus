@@ -658,6 +658,7 @@
     "finish": "Finish task <title></title>",
     "manual": "Blocked: {reason}",
     "readFailed": "Couldn’t read blockers to clear.",
+    "noOwner": "No owner",
     "openNamed": "{action}: {title}",
     "open": {
       "idea": "Open idea",
