@@ -3,7 +3,7 @@
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { exportDocuments, leftBehind, readList, releaseNotes, writeList } from "./lib/export.mjs";
+import { exportDocuments, leftBehind, readList, releaseNotes, serverOrigin, writeList } from "./lib/export.mjs";
 import { reasons, repo, shown } from "./lib/report.mjs";
 
 const progress = { written: 0, recorded: 0 };
@@ -12,6 +12,7 @@ async function main() {
   const { values } = parseArgs({
     options: {
       list: { type: "string", default: join(repo, "docs/design/documents.json") },
+      server: { type: "string" },
       "token-file": { type: "string" },
       notes: { type: "boolean", default: false },
     },
@@ -21,14 +22,16 @@ async function main() {
   const notes = () => releaseNotes(list, shown(folder));
   if (list.documents.length === 0) return console.log(`${shown(values.list)} lists no documents yet, so there is nothing to copy.`);
   if (values.notes) return console.log(notes());
-  if (!values["token-file"]) throw new Error("Missing --token-file");
+  for (const name of ["server", "token-file"]) if (!values[name]) throw new Error(`Missing --${name}`);
+  const server = serverOrigin(values.server);
+  if (!server) throw new Error("--server is the address of OpenPencil, such as https://design.example, with no user name or password in it");
   // Loaded here, so the two cases above need no OpenPencil packages.
   const { connect } = await import("./lib/cloud.mjs");
   const { downloadCloudDocument } = await import("@open-pencil/cloud/client");
   const { writeFileAtomic } = await import("@open-pencil/core/node/fs");
-  // Before the token is sent anywhere: the address comes from a file a branch can change.
-  console.log(`Copying from ${list.server}`);
-  const cloud = await connect(list.server, values["token-file"]);
+  // Before the token is sent anywhere, so whoever runs this sees where it goes.
+  console.log(`Copying from ${server}`);
+  const cloud = await connect(server, values["token-file"]);
   const results = await exportDocuments(cloud, list, folder, {
     download: (saved) => downloadCloudDocument(saved, fetch),
     write: writeFileAtomic,
