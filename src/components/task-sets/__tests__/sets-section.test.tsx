@@ -64,7 +64,20 @@ async function show(sets: TaskSetView[], options: Options = {}) {
 }
 const cards = () => within(screen.getByTestId("task-sets-section")).getAllByRole("listitem").filter((item) => item.parentElement?.tagName === "OL");
 const card = (position: number) => cards()[position - 1];
-const goLive = (key: string) => act(async () => mocks.live.get(key)!());
+const COMBINE_MS = 1_000;
+const sendLive = (key: string) => mocks.live.get(key)!();
+const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+/** A live event, and the time after it in which the section waits for more of them before it reads. */
+async function goLive(key: string) {
+  const wasFake = vi.isFakeTimers();
+  if (!wasFake) vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
+  sendLive(key);
+  await pass(COMBINE_MS);
+  if (!wasFake) {
+    vi.useRealTimers();
+    vi.setSystemTime(NOW);
+  }
+}
 const loads = () => mocks.fetch.mock.calls.length;
 
 beforeEach(() => {
@@ -263,6 +276,79 @@ describe("the section updates by itself", () => {
     await goLive("idea:i1");
     expect(card(2)).toHaveTextContent("Closed without merging.");
     expect(loads()).toBe(3);
+  });
+
+  it("combines a burst of events into one read, and shows the last change", async () => {
+    await show(WAITING);
+    vi.useFakeTimers({ now: NOW });
+    sendLive("task");
+    await pass(300);
+    stored = [set(1, { state: "in_progress", taskCount: { finished: 2, total: 2 } }), set(2)];
+    sendLive("task");
+    await pass(300);
+    sendLive("idea:i1");
+    await pass(300);
+    // The last change of the burst, 100 ms before the read.
+    stored = [set(1, { state: "done", taskCount: { finished: 2, total: 2 } }), set(2, { state: "can_start", earlierFinished: true })];
+    sendLive("task");
+    await pass(99);
+    expect(loads()).toBe(1);
+    expect(card(2)).toHaveTextContent("Waiting");
+    await pass(1);
+    expect(loads()).toBe(2);
+    expect(card(1)).toHaveTextContent("Done");
+    expect(card(2)).toHaveTextContent("Can start");
+    // Nothing is left over from the burst, and the next event starts a wait of its own.
+    await pass(10 * COMBINE_MS);
+    expect(loads()).toBe(2);
+    stored = [set(1, { state: "done" }), set(2, { state: "in_progress" })];
+    sendLive("task");
+    await pass(COMBINE_MS - 1);
+    expect(loads()).toBe(2);
+    await pass(1);
+    expect(loads()).toBe(3);
+    expect(card(2)).toHaveTextContent("In progress");
+  });
+
+  it("reads once a second while events keep arriving, so a steady stream never holds the read back", async () => {
+    await show(WAITING);
+    vi.useFakeTimers({ now: NOW });
+    for (let sent = 0; sent < 25; sent++) {
+      sendLive("task");
+      await pass(200);
+    }
+    expect(loads()).toBe(1 + 5);
+  });
+
+  it("reads again for an event that arrives while a read is on its way", async () => {
+    await show(WAITING);
+    vi.useFakeTimers({ now: NOW });
+    let finish!: () => void;
+    mocks.fetch.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(reply()); }));
+    sendLive("task");
+    await pass(COMBINE_MS);
+    expect(loads()).toBe(2);
+    stored = [set(1, { state: "done" }), set(2, { state: "can_start", earlierFinished: true })];
+    sendLive("task");
+    await act(async () => finish());
+    expect(card(2)).toHaveTextContent("Can start");
+    stored = [set(1, { state: "done" }), set(2, { state: "in_progress" })];
+    await pass(COMBINE_MS);
+    expect(loads()).toBe(3);
+    expect(card(2)).toHaveTextContent("In progress");
+  });
+
+  it("drops a read that still waits when the page shows another idea, or the section goes", async () => {
+    const view = await show(WAITING);
+    vi.useFakeTimers({ now: NOW });
+    sendLive("task");
+    view.rerender(section({ ideaUuid: "i2" }));
+    await pass(COMBINE_MS);
+    expect(mocks.fetch.mock.calls.map(([url]) => url)).toEqual(["/api/ideas/i1/task-sets", "/api/ideas/i2/task-sets"]);
+    sendLive("task");
+    view.unmount();
+    await pass(COMBINE_MS);
+    expect(loads()).toBe(2);
   });
 
   it("reads again every minute while the page is visible, and keeps the times right", async () => {

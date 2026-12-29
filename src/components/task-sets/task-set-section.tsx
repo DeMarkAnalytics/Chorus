@@ -13,6 +13,7 @@ import {
 import { ChorusLink } from "@/components/chorus-link";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
+import { useCombinedCalls } from "@/hooks/use-combined-calls";
 import { useReplyOrder } from "@/hooks/use-reply-order";
 import { authFetch } from "@/lib/auth-client";
 import { ideaSetsPath } from "@/lib/idea-panel-tab";
@@ -21,6 +22,8 @@ import type { BrokenOrder, TaskSetOfTask } from "@/services/task-set-view.servic
 import { AwaitedList, SetCard, useAwaitedCount } from "./set-parts";
 
 const RELOAD_MS = 60_000;
+// Events within this time become one read: each read works out every set of the proposal.
+const COMBINE_MS = 1_000;
 
 type Refusal =
   | { key: "dependent" | "dependency"; title: string; position: number }
@@ -80,7 +83,9 @@ function Section({ taskUuid, className, children }: TaskSetSectionProps) {
 
   useEffect(() => { void load(); }, [load]);
   // Another task finishing, a pull request of the idea merging and a person letting the set start all change what this task waits for.
-  useRealtimeEntityTypeEvent(["task", "idea"], () => { void load(); });
+  // A busy board sends many of these, so the read comes once, shortly after the first of them, and shows the last change.
+  const readSoon = useCombinedCalls(() => { void load(); }, COMBINE_MS);
+  useRealtimeEntityTypeEvent(["task", "idea"], readSoon);
   useEffect(() => {
     const timer = setInterval(() => {
       setNow(Date.now());

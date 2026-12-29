@@ -8,6 +8,7 @@ import { ListChecks, Play, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import { useRealtimeEntityEvent, useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
+import { useCombinedCalls } from "@/hooks/use-combined-calls";
 import { useReplyOrder } from "@/hooks/use-reply-order";
 import { authFetch } from "@/lib/auth-client";
 import { SETS_ANCHOR } from "@/lib/idea-panel-tab";
@@ -17,6 +18,8 @@ import { AllowSetDialog } from "./allow-set-dialog";
 import { AwaitedList, SetCard, useAwaitedCount } from "./set-parts";
 
 const RELOAD_MS = 60_000;
+// Events within this time become one read: each read works out every set of the proposal.
+const COMBINE_MS = 1_000;
 
 interface SetsSectionProps {
   ideaUuid: string;
@@ -70,8 +73,10 @@ function Section({ ideaUuid, className, bring = 0, onLoaded, children }: SetsSec
 
   useEffect(() => { void load(); }, [load]);
   // A branch record of the idea changed, a set was let through, or a task of any set changed its status or its set.
-  useRealtimeEntityEvent("idea", ideaUuid, () => { void load(); });
-  useRealtimeEntityTypeEvent("task", () => { void load(); });
+  // A busy board sends many of these, so the read comes once, shortly after the first of them, and shows the last change.
+  const readSoon = useCombinedCalls(() => { void load(); }, COMBINE_MS);
+  useRealtimeEntityEvent("idea", ideaUuid, readSoon);
+  useRealtimeEntityTypeEvent("task", readSoon);
   // A status that the Git host is asked for again sends no event when nothing changed, so this keeps "3 h ago" right.
   useEffect(() => {
     const timer = setInterval(() => {

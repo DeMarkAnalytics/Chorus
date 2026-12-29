@@ -81,9 +81,23 @@ const openMenu = async () => {
   return screen.findByRole("menu");
 };
 const options = (menu: HTMLElement) => within(menu).getAllByRole("menuitemcheckbox");
+const NOW = new Date("2026-12-25T12:00:00Z");
+const COMBINE_MS = 1_000;
+const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+/** A live event, and the time after it in which the section waits for more of them before it reads. */
+async function goLive() {
+  const wasFake = vi.isFakeTimers();
+  if (!wasFake) vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW });
+  mocks.live!();
+  await pass(COMBINE_MS);
+  if (!wasFake) {
+    vi.useRealTimers();
+    vi.setSystemTime(NOW);
+  }
+}
 
 beforeEach(() => {
-  vi.setSystemTime(new Date("2026-12-25T12:00:00Z"));
+  vi.setSystemTime(NOW);
   mocks.fetch.mockReset();
   mocks.toast.mockReset();
   mocks.live = null;
@@ -144,10 +158,10 @@ describe("the set of a task", () => {
     await show(taskSet());
     expect(mocks.liveTypes).toEqual(["task", "idea"]);
     stored = taskSet(FREE);
-    await act(async () => mocks.live!());
+    await goLive();
     expect(part()).toHaveTextContent("Can start");
     stored = taskSet();
-    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000 - COMBINE_MS); });
     expect(part()).toHaveTextContent("Waiting");
     expect(loads()).toBe(3);
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
@@ -156,15 +170,55 @@ describe("the set of a task", () => {
     Reflect.deleteProperty(document, "visibilityState");
   });
 
+  it("combines a burst of events into one read, and shows the last change", async () => {
+    await show(taskSet());
+    vi.useFakeTimers({ now: NOW });
+    mocks.live!();
+    await pass(400);
+    stored = taskSet({ set: view({ waitingFor: { tasks: [], pullRequests: view().waitingFor.pullRequests } }) });
+    mocks.live!();
+    await pass(400);
+    // The last change of the burst, 200 ms before the read.
+    stored = taskSet(FREE);
+    mocks.live!();
+    await pass(199);
+    expect(loads()).toBe(1);
+    expect(part()).toHaveTextContent("Waiting");
+    await pass(1);
+    expect(loads()).toBe(2);
+    expect(part()).toHaveTextContent("Can start");
+    // Nothing is left over from the burst, and the next event starts a wait of its own.
+    await pass(10 * COMBINE_MS);
+    expect(loads()).toBe(2);
+    stored = taskSet();
+    mocks.live!();
+    await pass(COMBINE_MS);
+    expect(loads()).toBe(3);
+    expect(part()).toHaveTextContent("Waiting");
+  });
+
+  it("drops a read that still waits when the panel shows another task, or the section goes", async () => {
+    const rendered = await show(taskSet());
+    vi.useFakeTimers({ now: NOW });
+    mocks.live!();
+    rendered.rerender(section({ taskUuid: "t9" }));
+    await pass(COMBINE_MS);
+    expect(mocks.fetch.mock.calls.map(([url]) => url)).toEqual(["/api/tasks/t2/task-set", "/api/tasks/t9/task-set"]);
+    mocks.live!();
+    rendered.unmount();
+    await pass(COMBINE_MS);
+    expect(loads()).toBe(2);
+  });
+
   it("keeps what is shown when a reload fails, and goes away when the task is no longer the viewer's to open", async () => {
     await show(taskSet());
     load = () => answer(500, { success: false });
-    await act(async () => mocks.live!());
+    await goLive();
     mocks.fetch.mockRejectedValueOnce(new Error("offline"));
-    await act(async () => mocks.live!());
+    await goLive();
     expect(part()).toHaveTextContent("Set 2");
     load = () => answer(404, { success: false });
-    await act(async () => mocks.live!());
+    await goLive();
     expect(screen.queryByTestId("task-set-section")).toBeNull();
   });
 
