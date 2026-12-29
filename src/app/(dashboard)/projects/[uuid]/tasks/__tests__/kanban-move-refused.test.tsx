@@ -2,7 +2,7 @@
 // A kanban move the server refuses without a dialog (e.g. OPEN_QUESTION_ROUND) shows its error.
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { BeforeCapture, DropResult } from "@hello-pangea/dnd";
 
 const mocks = vi.hoisted(() => ({
@@ -36,6 +36,7 @@ vi.mock("@hello-pangea/dnd", () => ({
   Draggable: ({ children }: { children: (p: unknown, s: unknown) => React.ReactNode }) =>
     <>{children({ draggableProps: {}, dragHandleProps: {} }, { isDragging: false })}</>,
 }));
+vi.mock("next/link", () => import("@/__test-utils__/next-link"));
 vi.mock("sonner", () => ({ toast: { error: mocks.toastError, info: mocks.toastInfo, success: vi.fn() } }));
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string, values?: { count: number }) =>
@@ -87,6 +88,70 @@ async function drag(to: string, from = "in_progress", status = task.status) {
 describe("KanbanBoard — refused move", () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(cleanup);
+
+  it("renders guarded verification Markdown when unresolved criteria refuse a move", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    const image = "https://shots.example/receipt.png";
+    try {
+      mocks.move.mockResolvedValue({
+        success: false,
+        gateBlocked: true,
+        unresolvedCriteria: [{
+          uuid: "criterion-1", description: "Show **literal** marks", required: true, status: "failed",
+          evidence: `#### Receipt check\n\n- **Order lines** match the \`receipt\`.\n\n![Receipt](${image})\n\n| Order |\n| --- |\n| 1042 |`,
+        }],
+      });
+      await drag("to_verify");
+      const dialog = screen.getByRole("dialog");
+      const evidence = within(dialog);
+      expect(evidence.getByText("Show **literal** marks").children).toHaveLength(0);
+      expect(evidence.getByRole("heading", { level: 4 }).textContent).toBe("Receipt check");
+      expect(evidence.getByRole("listitem").querySelector("[data-streamdown=strong]")?.textContent).toBe("Order lines");
+      expect(evidence.getByRole("listitem").querySelector("code")?.textContent).toBe("receipt");
+      expect(evidence.getByRole("table").textContent).toContain("1042");
+      expect(evidence.getByTestId("outside-host").textContent).toContain("shots.example");
+      expect(evidence.getByRole("button", { name: "imageNotLoaded" }).dataset.streamdown).toBe("link");
+      expect(dialog.querySelector("[src], [srcset]")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([1, 2])("dismisses %i evidence link confirmations before the criteria dialog on Escape", async (count) => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    try {
+      mocks.move.mockResolvedValue({
+        success: false,
+        gateBlocked: true,
+        unresolvedCriteria: [{
+          uuid: "criterion-1", description: "Check the receipt", required: true, status: "failed",
+          evidence: Array.from({ length: count }, (_, i) => `[Receipt ${i + 1}](https://example.com/receipt/${i + 1})`).join("\n\n"),
+        }],
+      });
+      await drag("to_verify");
+      const dialog = screen.getByRole("dialog");
+      const links = within(dialog).getAllByRole("button", { name: /^Receipt / });
+      for (const link of links) {
+        link.focus();
+        fireEvent.click(link);
+      }
+      const selector = '[data-streamdown="link-safety-modal"]';
+      const confirmations = dialog.querySelectorAll<HTMLElement>(selector);
+      expect(confirmations).toHaveLength(count);
+      const cancel = within(confirmations[count - 1]).getByRole("button", { name: "Close" });
+      cancel.focus();
+      expect(document.activeElement).toBe(cancel);
+
+      fireEvent.keyDown(cancel, { key: "Escape" });
+      expect(dialog.querySelectorAll(selector)).toHaveLength(0);
+      expect(screen.getByRole("dialog")).toBe(dialog);
+
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("keeps a reorder of an assigned card inside To Do local", async () => {
     await drag("todo", "todo", "assigned");

@@ -2805,7 +2805,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
-| criteria | array | Yes | Array of `{ uuid: string, devStatus: "passed"\|"failed", devEvidence?: string }`. At most 200 items per call; `devEvidence` at most 10,000 characters per criterion. |
+| criteria | array | Yes | Array of `{ uuid: string, devStatus: "passed"\|"failed", devEvidence?: string }`. At most 200 items per call; `devEvidence` is Markdown, at most 10,000 characters per criterion. |
 
 **Output**: Updated acceptance status `{ items, status, summary }`
 
@@ -2819,7 +2819,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
-| criteria | array | Yes | Array of `{ uuid: string, status: "passed"\|"failed", evidence?: string }`. At most 200 items per call; `evidence` at most 10,000 characters per criterion. |
+| criteria | array | Yes | Array of `{ uuid: string, status: "passed"\|"failed", evidence?: string }`. At most 200 items per call; `evidence` is Markdown, at most 10,000 characters per criterion. |
 
 **Output**: Updated acceptance status `{ items, status, summary }`
 

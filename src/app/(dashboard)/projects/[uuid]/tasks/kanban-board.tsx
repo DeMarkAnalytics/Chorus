@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "react";
+import { CriterionEvidence } from "@/components/criterion-evidence";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
@@ -134,6 +135,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     ? workerSnapshot.counts : {};
   const [blockedMove, setBlockedMove] = useState<BlockedStart | null>(null);
   const [gateDialogOpen, setGateDialogOpen] = useState(false);
+  const gateDialogContent = useRef<HTMLDivElement>(null);
   const [gateDialogCriteria, setGateDialogCriteria] = useState<Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>>([]);
   const [isDragging, setIsDragging] = useState(false);
   // Drops that need a confirmation, asked one after another.
@@ -141,10 +143,10 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   const verifyDrop = verifyDrops[0];
   // Cards dropped on Done whose review status is still loading. They can't be dragged meanwhile.
   const [checking, setChecking] = useState<ReadonlySet<string>>(new Set());
-  // Loaded once a card is over Done, so that the drop rarely has to wait for it.
   const visibleTasks = useRef(tasks);
   useLayoutEffect(() => { visibleTasks.current = tasks; }, [tasks]);
   const draggedStatus = useRef<string | undefined>(undefined);
+  // Loaded once a card is over Done, so that the drop rarely has to wait for it.
   const dragReview = useRef<{ taskUuid: string; notice: Promise<ReviewNoticeKind | null> } | null>(null);
 
   // Discard superseded responses when a task event or scope change starts a newer read.
@@ -694,8 +696,19 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
 
     {/* Acceptance Criteria Gate Dialog */}
     <Dialog open={loadedScopeKey === scopeKey && gateDialogOpen} onOpenChange={setGateDialogOpen}>
-      <DialogContent className="max-w-[520px] rounded-2xl p-0 gap-0">
-        <DialogHeader className="px-6 pt-6 pb-4">
+      <DialogContent
+        ref={gateDialogContent}
+        className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[520px] flex-col gap-0 rounded-2xl p-0"
+        onEscapeKeyDown={event => {
+          const confirmations = gateDialogContent.current?.querySelectorAll<HTMLElement>('[data-streamdown="link-safety-modal"]');
+          if (confirmations?.length) {
+            event.preventDefault();
+            // Confirmation panels stop keydown propagation. Clicking their backdrops cancels the links.
+            confirmations.forEach(confirmation => confirmation.click());
+          }
+        }}
+      >
+        <DialogHeader className="shrink-0 px-6 pt-6 pb-4">
           <DialogTitle className="flex items-center gap-2.5">
             <TriangleAlert className="h-5 w-5 text-[#C4574C] dark:text-[#F0897E]" />
             {t("acceptanceCriteria.title")}
@@ -705,7 +718,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
           </DialogDescription>
         </DialogHeader>
 
-        <div className="px-6 pb-4 space-y-3">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 pb-4">
           <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">
             {t("acceptanceCriteria.title")}
           </p>
@@ -741,17 +754,16 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                   </span>
                 )}
               </div>
-              {criterion.evidence && (
-                <div className="rounded-md bg-red-50 dark:bg-[#331619] p-2 ml-4">
-                  <span className="text-[10px] font-medium text-muted-foreground">{t("acceptanceCriteria.verifyEvidence")}</span>
-                  <p className="text-[11px] text-foreground mt-0.5">{criterion.evidence}</p>
-                </div>
-              )}
+              <CriterionEvidence
+                label={t("acceptanceCriteria.verifyEvidence")}
+                content={criterion.evidence}
+                className="ml-4 rounded-md bg-red-50 dark:bg-[#331619] [&_[data-streamdown=table-wrapper]_button[title='View_fullscreen']]:hidden"
+              />
             </div>
           ))}
         </div>
 
-        <DialogFooter className="border-t border-[#E5E2DC] dark:border-[#2a2a2e] px-6 py-4">
+        <DialogFooter className="shrink-0 border-t border-[#E5E2DC] dark:border-[#2a2a2e] px-6 py-4">
           <Button className="rounded-lg bg-[#C4574C] hover:bg-[#A3433A] text-white" onClick={() => setGateDialogOpen(false)}>
             {t("acceptanceCriteria.dismiss")}
           </Button>
