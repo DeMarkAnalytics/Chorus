@@ -60,16 +60,13 @@ describe("convertDesign when a document fails", () => {
     return convertDesign({ pen: join(root, "a.pen"), map: join(root, "map.json"), out: join(root, "out"), jobs });
   };
 
-  it("stops the areas that still run, starts no more, and reports the area that failed first", async () => {
-    await expect(convert("Works", ["Waits", "Fails", "Works"], 2)).rejects.toThrow("Fails: it broke");
+  it.each([
+    ["reports an error", "Fails", "Fails: it broke"],
+    ["ends without a reply", "Dies", "Dies: the conversion process stopped (exit 3)"],
+  ])("stops the areas that still run and starts no more when one %s", async (_what, title, error) => {
+    await expect(convert("Works", ["Waits", title, "Works"], 2)).rejects.toThrow(error);
     expect(running()).toEqual([]);
-    expect(titles()).toEqual(["Works", "Waits", "Fails"]);
-  });
-
-  it("does the same when an area's process ends without a reply", async () => {
-    await expect(convert("Works", ["Waits", "Dies", "Works"], 2)).rejects.toThrow("Dies: the conversion process stopped (exit 3)");
-    expect(running()).toEqual([]);
-    expect(titles()).toEqual(["Works", "Waits", "Dies"]);
+    expect(titles()).toEqual(["Works", "Waits", title]);
   });
 
   it("starts no area when the kit fails, and leaves no process behind", async () => {

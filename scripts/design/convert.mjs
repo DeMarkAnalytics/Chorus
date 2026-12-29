@@ -36,10 +36,7 @@ function runDocument(job, stop) {
       reply = message;
       if (reply.error) stop.abort(new Error(`${job.title}: ${reply.error}`));
     });
-    child.on("error", (error) => {
-      stop.abort(error);
-      if (child.pid === undefined) fail(error);
-    });
+    child.on("error", (error) => stop.abort(error));
     // Not "exit": that one can come before the last message.
     child.once("close", (code, signal) => {
       if (reply?.result) done(reply.result);
