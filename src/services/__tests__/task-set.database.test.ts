@@ -34,7 +34,7 @@ import { recordBranch } from "@/services/idea-branches/record.service";
 import { getPendingActions } from "@/services/pending-actions.service";
 import { getTaskDelivery, wakeDeliveries, wakeDelivery } from "@/services/task-delivery.service";
 import { handoffTask, releaseInProgressTask } from "@/services/task-handoff.service";
-import { allowSetToStart, evaluateSets } from "@/services/task-set.service";
+import { allowSetToStart, evaluateSets, findWaitingSet } from "@/services/task-set.service";
 import { forceUpdateTask, getUnblockedTasks, updateTask } from "@/services/task.service";
 
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
@@ -88,6 +88,12 @@ describe.each(backends)("sets of tasks on $name", { timeout: 30_000 }, ({ start,
   };
   const states = async () => (await evaluateSets(state.db as never, proposalUuid)).map(({ state }) => state);
   const NOTHING = { tasks: [], records: [] };
+  /** The model of every query that `run` sends, in order. */
+  const modelsOf = async (run: (client: PrismaClient) => Promise<unknown>) => {
+    const models: string[] = [];
+    await run(db.$extends({ query: { $allOperations: ({ model, args, query }) => { models.push(model ?? "raw"); return query(args); } } }) as never);
+    return models;
+  };
 
   beforeEach(async () => {
     w = await createWorld(db);
@@ -229,6 +235,15 @@ describe.each(backends)("sets of tasks on $name", { timeout: 30_000 }, ({ start,
       expect(await statusOf(tasks[1])).toBe("in_progress");
     });
 
+    it("reads the history only for a set without a running task", async () => {
+      const read = () => modelsOf((client) => evaluateSets(client as never, proposalUuid));
+      expect(await read()).toContain("Activity");
+      await newTask({ title: "Also Library", taskSetUuid: sets[0] });
+      await editTask(tasks[0], { status: "in_progress" });
+      expect(await read()).not.toContain("Activity");
+      expect(await states()).toEqual(["in_progress", "waiting", "waiting"]);
+    });
+
     it("shows a set as in progress while its only started task is back in To Do", async () => {
       await startTask(tasks[0]);
       await releaseInProgressTask({ companyUuid: w.companyUuid, taskUuid: tasks[0], reason: "Later", actor: { type: "user", uuid: w.person.actorUuid }, auth: w.person });
@@ -257,6 +272,23 @@ describe.each(backends)("sets of tasks on $name", { timeout: 30_000 }, ({ start,
       });
       expect(await statusOf(tasks[1])).toBe("assigned");
       expect(await db.activity.count({ where: { targetUuid: tasks[1] } })).toBe(0);
+    });
+
+    it("loads the proposal's sets only for a task whose set can wait", async () => {
+      const read = async (uuid: string) => {
+        const task = await db.task.findUniqueOrThrow({ where: { uuid } });
+        let found: Awaited<ReturnType<typeof findWaitingSet>> = null;
+        const models = await modelsOf(async (client) => { found = await findWaitingSet(client as never, task); });
+        return { models, waits: found !== null };
+      };
+      expect(await read(tasks[0])).toEqual({ models: ["Activity", "TaskSet"], waits: false });
+      const waiting = await read(tasks[1]);
+      expect(waiting.waits).toBe(true);
+      expect(waiting.models).toContain("Proposal");
+      await allowSetToStart(w.person, sets[1], REASON);
+      expect(await read(tasks[1])).toEqual({ models: ["Activity", "TaskSet"], waits: false });
+      await db.taskSet.update({ where: { uuid: sets[2] }, data: { status: "proposed" } });
+      expect(await read(tasks[2])).toEqual({ models: ["Activity", "TaskSet"], waits: false });
     });
 
     it("names a manual block too", async () => {

@@ -7,7 +7,7 @@ import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import { setBranchName } from "@/services/idea-branches/branch-name";
 import { changedMeanwhile, noteChange } from "@/services/idea-branches/change";
 import { countedStatus, type CountedStatus } from "@/services/idea-branches/counted-status";
-import { branchOfIdea } from "@/services/idea-branches/idea-branch";
+import { branchesOfIdeas } from "@/services/idea-branches/idea-branch";
 import { directIdeaUuidOfProposal } from "@/services/lineage.service";
 import { ProjectNotFoundError, requireEntityAccess } from "@/services/project-access.service";
 import { EXECUTED_TASK_STATUSES, findStartedTasks, hasTaskStarted, lockResearchProject, type ResearchDb } from "@/services/research-eligibility.service";
@@ -140,11 +140,17 @@ async function loadSets(db: ResearchDb, companyUuid: string, proposalUuids: stri
   if (!proposals.length) return [];
 
   const ideaOf = new Map<string, { ideaUuid: string; branch: string }>();
-  for (const proposal of proposals) {
+  const ideaUuids = new Map(proposals.flatMap((proposal) => {
     const ideaUuid = directIdeaUuidOfProposal(proposal);
+    return ideaUuid ? [[proposal.uuid, ideaUuid] as const] : [];
+  }));
+  const branches = await branchesOfIdeas(db, companyUuid, [...new Set(ideaUuids.values())]);
+  for (const proposal of proposals) {
+    const ideaUuid = ideaUuids.get(proposal.uuid);
+    const found = ideaUuid && branches.get(ideaUuid);
     // The rule of the delivery service: without a shared branch every task gets a pull request of its own, and no set waits.
-    const branch = ideaUuid && await branchOfIdea(db, companyUuid, ideaUuid, proposal.projectUuid);
-    if (ideaUuid && branch) ideaOf.set(proposal.uuid, { ideaUuid, branch });
+    // An idea in another project than the proposal does not count.
+    if (ideaUuid && found && found.projectUuid === proposal.projectUuid) ideaOf.set(proposal.uuid, { ideaUuid, branch: found.branch });
   }
   const tasksOfSet = new Map<string, SetTask[]>();
   const tasks = await db.task.findMany({
@@ -190,11 +196,17 @@ async function loadSets(db: ResearchDb, companyUuid: string, proposalUuids: stri
   });
 }
 
+/** The tasks to ask the history about for "has a task of this set started". A task that is running answers it without the history. */
+const forStartCheck = ({ tasks }: Pick<LoadedSet, "tasks">): SetTask[] => {
+  const running = tasks.filter(({ status }) => EXECUTED_TASK_STATUSES.includes(status));
+  return running.length ? running : tasks;
+};
+
 async function loadStates(db: ResearchDb, proposalUuid: string): Promise<{ loaded: LoadedSet; state: SetState }[]> {
   const proposal = await db.proposal.findUnique({ where: { uuid: proposalUuid }, select: { companyUuid: true, projectUuid: true } });
   if (!proposal) return [];
   const sets = await loadSets(db, proposal.companyUuid, [proposalUuid]);
-  const started = await findStartedTasks(db, proposal, sets.flatMap((set) => (set.isDone || isAwaited(set) ? [] : set.tasks)));
+  const started = await findStartedTasks(db, proposal, sets.flatMap((set) => (set.isDone || isAwaited(set) ? [] : forStartCheck(set))));
   return sets.map((loaded) => ({ loaded, state: stateOf(loaded, started) }));
 }
 
@@ -276,7 +288,7 @@ export async function loadNotifiedSets(db: ResearchDb, proposalUuid: string): Pr
   const sets = await loadSets(db, proposal.companyUuid, [proposalUuid]);
   const ideaUuid = sets[0]?.ideaUuid;
   if (!ideaUuid) return null;
-  const started = await findStartedTasks(db, proposal, sets.flatMap((set) => (set.isDone ? [] : set.tasks)));
+  const started = await findStartedTasks(db, proposal, sets.flatMap((set) => (set.isDone ? [] : forStartCheck(set))));
   const records = new Map(sets.flatMap((set) => set.records).map((record) => [record.pullRequest.uuid, record]));
   const isClosed = ({ pullRequest }: SetRecord) => pullRequest.status === "closed";
   return {
@@ -325,6 +337,16 @@ export async function findUnfinishedSets(db: ResearchDb, companyUuid: string): P
 
 type TaskOfSet = { uuid: string; status: string; projectUuid: string; taskSetUuid: string | null };
 
+/** The tasks among these that have started. The history is read per project. */
+export async function findStartedInProjects(db: ResearchDb, companyUuid: string, tasks: { uuid: string; status: string; projectUuid: string }[]): Promise<Set<string>> {
+  const started = new Set<string>();
+  for (const projectUuid of new Set(tasks.map((task) => task.projectUuid))) {
+    const inProject = tasks.filter((task) => task.projectUuid === projectUuid);
+    for (const uuid of await findStartedTasks(db, { companyUuid, projectUuid }, inProject)) started.add(uuid);
+  }
+  return started;
+}
+
 /** The tasks among these that can't start because their set waits. A task that has started is never one of them. Asks nothing when no task has a set. */
 export async function findWaitingTasks(db: ResearchDb, companyUuid: string, tasks: TaskOfSet[]): Promise<Set<string>> {
   const candidates = tasks.filter((task) => task.taskSetUuid && !EXECUTED_TASK_STATUSES.includes(task.status));
@@ -337,11 +359,7 @@ export async function findWaitingTasks(db: ResearchDb, companyUuid: string, task
   const sets = await loadSets(db, companyUuid, [...new Set(rows.map(({ proposalUuid }) => proposalUuid))]);
   const waitingSets = new Set(sets.filter(isAwaited).map(({ set }) => set.uuid));
   const waiting = candidates.filter((task) => waitingSets.has(task.taskSetUuid!));
-  const started = new Set<string>();
-  for (const projectUuid of new Set(waiting.map((task) => task.projectUuid))) {
-    const inProject = waiting.filter((task) => task.projectUuid === projectUuid);
-    for (const uuid of await findStartedTasks(db, { companyUuid, projectUuid }, inProject)) started.add(uuid);
-  }
+  const started = await findStartedInProjects(db, companyUuid, waiting);
   return new Set(waiting.map(({ uuid }) => uuid).filter((uuid) => !started.has(uuid)));
 }
 
@@ -352,7 +370,11 @@ export interface WaitingSet extends WaitingFor {
 /** Why this task can't start, or null. Call it in the transaction that starts the task, after its row is locked: `task` is the locked row. */
 export async function findWaitingSet(db: ResearchDb, task: TaskOfSet & { companyUuid: string }): Promise<WaitingSet | null> {
   if (!task.taskSetUuid || await hasTaskStarted(db, task)) return null;
-  const row = await db.taskSet.findFirst({ where: { uuid: task.taskSetUuid, companyUuid: task.companyUuid }, select: { proposalUuid: true } });
+  // The filter of `findWaitingTasks`: the first set and a set that a person let start never wait, so their proposal's sets are not loaded.
+  const row = await db.taskSet.findFirst({
+    where: { uuid: task.taskSetUuid, companyUuid: task.companyUuid, status: "active", position: { gt: 1 }, allowedAt: null },
+    select: { proposalUuid: true },
+  });
   const found = row && (await loadSets(db, task.companyUuid, [row.proposalUuid])).find(({ set }) => set.uuid === task.taskSetUuid);
   if (!found || !isAwaited(found)) return null;
   const { uuid, position, title } = found.set;

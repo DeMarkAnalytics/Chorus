@@ -19,11 +19,7 @@ import { authFetch } from "@/lib/auth-client";
 import { ideaSetsPath } from "@/lib/idea-panel-tab";
 import { cn } from "@/lib/utils";
 import type { BrokenOrder, TaskSetOfTask } from "@/services/task-set-view.service";
-import { AwaitedList, SetCard, useAwaitedCount } from "./set-parts";
-
-const RELOAD_MS = 60_000;
-// Events within this time become one read: each read works out every set of the proposal.
-const COMBINE_MS = 1_000;
+import { AwaitedList, COMBINE_MS, RELOAD_MS, SetCard, useAwaitedCount } from "./set-parts";
 
 type Refusal =
   | { key: "dependent" | "dependency"; title: string; position: number }

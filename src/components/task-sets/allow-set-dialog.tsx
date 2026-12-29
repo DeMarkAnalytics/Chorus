@@ -55,6 +55,7 @@ export function AllowSetDialog({ set, now, onClose, onClosed, onAllowed }: Allow
     setFailure((result && "code" in result && result.code && FAILURE_OF[result.code]) || "failed");
   }
 
+  const waitsFor = t("allow.waitsFor", { position: set.position });
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
       <DialogContent className="max-h-[90svh] overflow-y-auto bg-card sm:max-w-[480px]" onCloseAutoFocus={onClosed}>
@@ -70,8 +71,8 @@ export function AllowSetDialog({ set, now, onClose, onClosed, onAllowed }: Allow
             </p>
           )}
           <div className="space-y-2">
-            <p id="allow-set-waits" className="text-[13px] font-medium text-foreground">{t("allow.waitsFor", { position: set.position })}</p>
-            <AwaitedList waitingFor={set.waitingFor} position={set.position} now={now} label={t("allow.waitsFor", { position: set.position })} />
+            <p className="text-[13px] font-medium text-foreground">{waitsFor}</p>
+            <AwaitedList waitingFor={set.waitingFor} position={set.position} now={now} label={waitsFor} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="allow-set-reason" className="text-[13px] font-medium text-foreground">{t("allow.reason")} *</Label>

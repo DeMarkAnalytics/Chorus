@@ -16,6 +16,11 @@ import { BLOCKER_STATUS_COLORS, BLOCKER_STATUS_FALLBACK, TASK_PANEL_STATUS_COLOR
 import { cn } from "@/lib/utils";
 import type { AwaitedPullRequestView, AwaitedTaskView, TaskSetView } from "@/services/task-set-view.service";
 
+/** How often a section about sets reads them again without an event. */
+export const RELOAD_MS = 60_000;
+/** Events within this time become one read: each read works out every set of the proposal. */
+export const COMBINE_MS = 1_000;
+
 type SetStateName = TaskSetView["state"];
 type WaitingFor = TaskSetView["waitingFor"];
 

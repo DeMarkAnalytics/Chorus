@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { parseSessionAnchor } from "@/lib/session-anchor";
 import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import { setBranchName } from "@/services/idea-branches/branch-name";
-import { branchesOfIdeas } from "@/services/idea-branches/idea-branch";
+import { branchOfIdea, branchesOfIdeas } from "@/services/idea-branches/idea-branch";
 import { isFinished, shownStatus } from "@/services/idea-branches/shown-status";
 import { directIdeasOfTasks } from "@/services/idea-branches/direct-idea";
 import type { ResearchDb } from "@/services/research-eligibility.service";
@@ -67,12 +67,12 @@ export async function ideaBranchOfTask(companyUuid: string, taskUuid: string, db
   if (!task) return null;
   const ideaUuid = (await directIdeasOfTasks(db, companyUuid, [task])).get(task.uuid);
   if (!ideaUuid) return null;
-  const found = (await branchesOfIdeas(db, companyUuid, [ideaUuid])).get(ideaUuid);
-  if (!found || found.projectUuid !== task.projectUuid) return null;
+  const branch = await branchOfIdea(db, companyUuid, ideaUuid, task.projectUuid);
+  if (!branch) return null;
   const row = task.taskSetUuid
     ? await db.taskSet.findFirst({ where: { uuid: task.taskSetUuid, companyUuid }, select: { position: true, title: true } })
     : null;
-  return { ideaUuid, branch: row ? setBranchName(found.branch, row.position) : found.branch, taskBranch: taskBranchName(taskUuid), set: row && { ...row, task } };
+  return { ideaUuid, branch: row ? setBranchName(branch, row.position) : branch, taskBranch: taskBranchName(taskUuid), set: row && { ...row, task } };
 }
 
 /** Where pull requests are looked for: an idea and one branch, the idea's own or the one of a set. */
@@ -145,9 +145,8 @@ export async function getTaskDelivery(companyUuid: string, taskUuid: string, db:
 
 /** Where the work of an idea's tasks goes, for a wake that starts the whole idea. It names no temporary branch. */
 export async function getIdeaDelivery(companyUuid: string, ideaUuid: string, db: ResearchDb = prisma): Promise<Delivery> {
-  const found = (await branchesOfIdeas(db, companyUuid, [ideaUuid])).get(ideaUuid);
-  if (!found) return OWN_PR;
-  const { branch } = found;
+  const branch = await branchOfIdea(db, companyUuid, ideaUuid);
+  if (!branch) return OWN_PR;
   return { mode: "idea_branch", branch, taskBranch: null, repositories: await repositoriesOfOne(db, companyUuid, { ideaUuid, branch }) };
 }
 

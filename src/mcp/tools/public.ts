@@ -1862,9 +1862,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
             ].join("\n");
             return { content: [{ type: "text", text: msg }], isError: true };
           }
-          if (error instanceof TaskSetWaitingError) {
-            return { content: [{ type: "text", text: JSON.stringify({ error: { code: error.code, message: error.message, ...error.refusal } }) }], isError: true };
-          }
+          if (error instanceof TaskSetWaitingError) return setRefusal(error);
           // Idea-link validation (task.service assertValidTaskIdeaLink) or a task that changed
           // since this call read it → isError.
           if (error instanceof ApiError && !(error instanceof OpenQuestionRoundError)) {

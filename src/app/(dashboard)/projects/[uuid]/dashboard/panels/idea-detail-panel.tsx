@@ -248,6 +248,9 @@ function IdeaDetailPanelContent({
   const canEdit = useCanEditProject();
   // The idea whose sets were counted, so that the count of another idea is never shown for this one.
   const [setCount, setSetCount] = useState<{ ideaUuid: string; count: number } | null>(null);
+  // The Sets section reports after every read. The same count keeps the state, so the panel is not drawn again for it.
+  const onSetsLoaded = useCallback((loaded: { ideaUuid: string; count: number }) =>
+    setSetCount((shown) => (shown?.ideaUuid === loaded.ideaUuid && shown.count === loaded.count ? shown : loaded)), []);
   const tTracker = useTranslations("ideaTracker");
   const tStatus = useTranslations("status");
   const tLineage = useTranslations("ideaTracker.lineage");
@@ -1162,7 +1165,7 @@ function IdeaDetailPanelContent({
                         />
                       </div>
 
-                      <SetsSection ideaUuid={idea.uuid} onLoaded={setSetCount} bring={setsLinks} className="mt-5 space-y-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <SetsSection ideaUuid={idea.uuid} onLoaded={onSetsLoaded} bring={setsLinks} className="mt-5 space-y-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <div className="flex items-center gap-1.5">
                           <Layers className="h-3.5 w-3.5 text-primary" />
                           <span className="text-[12px] font-semibold text-foreground/80">{t("taskSets.title")}</span>

@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/api-handler";
 import { eventBus } from "@/lib/event-bus";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { SYSTEM_ACTOR } from "@/lib/system-actor";
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { Prisma, type ApprovalRequest, type TaskSet } from "@/generated/prisma/client";
 import type { ApprovalRequestView } from "@/types/approval-request";
@@ -17,7 +18,7 @@ import { requireEntityAccess } from "@/services/project-access.service";
 import { findStartedTasks, lockResearchProject, type ResearchDb } from "@/services/research-eligibility.service";
 import { otherProposalHasSets } from "@/services/task-set-drafts";
 import { startSetRefresh } from "@/services/task-set-notice.service";
-import { loadSetsForChange, lockSets, type SetRef } from "@/services/task-set.service";
+import { findStartedInProjects, loadSetsForChange, lockSets, type SetRef } from "@/services/task-set.service";
 
 const log = logger.child({ module: "task-set-change" });
 
@@ -268,11 +269,7 @@ async function planNewSet(tx: Db, proposal: SetsProposal, taskUuids: string[], w
     if (design) throw invalid(`Task "${design.uuid}" is a design task, which is in no set`);
   }
   const candidates = rows.filter((row) => !row.isDesign);
-  const startedUuids = new Set<string>();
-  for (const projectUuid of new Set(candidates.map((row) => row.projectUuid))) {
-    const inProject = candidates.filter((row) => row.projectUuid === projectUuid);
-    for (const uuid of await findStartedTasks(tx, { companyUuid, projectUuid }, inProject)) startedUuids.add(uuid);
-  }
+  const startedUuids = await findStartedInProjects(tx, companyUuid, candidates);
   if (!whenApproved && startedUuids.size) throw started([...startedUuids]);
   const moving = candidates.filter((row) => !startedUuids.has(row.uuid));
   if (!moving.length) throw started([...startedUuids]);
@@ -419,7 +416,7 @@ export async function applyTaskSetAnswer(
   await tx.task.updateMany({ where: { companyUuid, uuid: { in: movingUuids } }, data: { taskSetUuid: set.uuid } });
 
   const to = { uuid: set.uuid, position, title: set.title };
-  const actor = request.answeredByUuid ? { actorType: "user", actorUuid: request.answeredByUuid } : { actorType: "system", actorUuid: "system" };
+  const actor = request.answeredByUuid ? { actorType: "user", actorUuid: request.answeredByUuid } : { actorType: SYSTEM_ACTOR.type, actorUuid: SYSTEM_ACTOR.uuid };
   const publishes: (() => void)[] = [];
   for (const task of moving) {
     const from = sets.find(({ taskUuids }) => taskUuids.includes(task.uuid));
