@@ -43,6 +43,7 @@ function start(settings: Record<string, string> = {}) {
     const result = spawnSync(entrypoint, ["two words", "a * b"], {
       encoding: "utf8",
       env: {
+        NODE_ENV: "test",
         PATH: [dir, process.env.PATH].join(delimiter),
         TEST_MKTEMP: spawnSync("sh", ["-c", "command -v mktemp"], { encoding: "utf8" }).stdout.trim(),
         TEST_LIBRARY: library,
