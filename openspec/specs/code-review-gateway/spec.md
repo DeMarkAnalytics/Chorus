@@ -135,7 +135,7 @@ The code-reviewer SHALL be defined on all four plugin surfaces — the Claude Co
 
 The Claude Code plugin configuration SHALL expose an `enableCodeReviewer` boolean option (default true) and a `maxCodeReviewRounds` number option (default 3), parallel to the existing proposal- and task-reviewer options.
 
-The lifecycle workflow skills (yolo, develop, review) and the canonical Independent Review guidance SHALL document spawning the code-reviewer as the final pre-ship gateway, including the FAIL → add fix tasks → re-run loop, in YOLO as a full-auto closed loop and elsewhere as advisory guidance for the orchestrator.
+The lifecycle workflow skills (yolo, develop, review) and the canonical Independent Review guidance SHALL document requesting the final pre-ship review through Chorus and starting the local code reviewer only on fallback, including the FAIL → add fix tasks → re-run loop, in YOLO as a full-auto closed loop and elsewhere as advisory guidance for the orchestrator.
 
 #### Scenario: Gateway present on every surface
 

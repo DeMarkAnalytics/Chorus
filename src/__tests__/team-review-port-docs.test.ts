@@ -53,6 +53,20 @@ const canonical = section(read("public/chorus-plugin/skills/orchestrate/SKILL.md
 const receiverContract = canonical.split("### Receiver bootstrap\n\n")[1].split("\n\n### VERDICT routing")[0];
 const literalContract = canonical.split("\n\n").find((paragraph) => paragraph.startsWith("Post one comment with exactly one plain final line"))!;
 
+it("keeps the request-first proposal and verification gates in all nine copies", () => {
+  const heading = "Reversed-Conversation gates (you never auto-ship)";
+  const gateLines = (file: string) => section(read(file), heading)
+    .split("\n")
+    .filter((line) => /^- \*\*(Proposal|Verify) gate\.\*\*/.test(line))
+    .map((line) => line.replace("SKILL.md#team-review-routing", "#team-review-routing"));
+  const expected = gateLines("public/chorus-plugin/skills/orchestrate/SKILL.md");
+  expect(expected).toHaveLength(2);
+  expect(gateLines("public/skill/orchestrate-chorus/SKILL.md")).toEqual(expected);
+  for (const { dir, name, prefix, suffix } of surfaces) {
+    expect(gateLines(`${dir}/${prefix}orchestrate${suffix}/SKILL.md`), name).toEqual(expected);
+  }
+});
+
 describe("Team review protocol host parity", () => {
   for (const surface of surfaces) {
     const skill = (name: string) => `${surface.dir}/${name === "chorus" ? name : surface.prefix + name + surface.suffix}/SKILL.md`;
@@ -76,17 +90,6 @@ describe("Team review protocol host parity", () => {
         expect(existsSync(resolved)).toBe(true);
         if (surface.name === "Hermes") expect(text).toContain(`skill_view("chorus:chorus-${link[1]}-reviewer")`);
       }
-    });
-
-    it(`${surface.name} preserves request-first proposal and verification gates`, () => {
-      const heading = "Reversed-Conversation gates (you never auto-ship)";
-      const gateLines = (file: string) => section(read(file), heading)
-        .split("\n")
-        .filter((line) => /^- \*\*(Proposal|Verify) gate\.\*\*/.test(line))
-        .map((line) => line.replace("SKILL.md#team-review-routing", "#team-review-routing"));
-      const expected = gateLines("public/chorus-plugin/skills/orchestrate/SKILL.md");
-      expect(expected).toHaveLength(2);
-      expect(gateLines(skill("orchestrate"))).toEqual(expected);
     });
 
     it(`${surface.name} links review, yolo and overview to its own protocol`, () => {
