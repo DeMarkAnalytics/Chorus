@@ -25,9 +25,9 @@ reminder_submit_proposal() {
 [Chorus Plugin — Proposal Submitted for Review]
 Proposal${title_display} (UUID: ${uuid}) has been submitted.
 
-Local round setting: ${max} (0 leaves the three-round Chorus cap in effect).
+Local round setting: ${max} (0 means unlimited for local fallback).
 
-ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=proposal, targetUuid=${uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person.
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=proposal, targetUuid=${uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Chorus requests are capped at three rounds. Escalate a round-limit rejection to a person. Use the configured limit only for local fallback (0 = unlimited).
 
 Local reviewer fallback instructions:
 
@@ -84,9 +84,9 @@ reminder_submit_for_verify() {
 [Chorus Plugin — Task Submitted for Verification]
 Task${title_display} (UUID: ${uuid}) has been submitted for verification.
 
-Local round setting: ${max} (0 leaves the three-round Chorus cap in effect).
+Local round setting: ${max} (0 means unlimited for local fallback).
 
-ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=task, targetUuid=${uuid}, and the current round (1–3). Before ending a managed last-task submission turn, request any due aggregate review too. Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person.
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=task, targetUuid=${uuid}, and the current round (1–3). Before ending a managed last-task submission turn, request any due aggregate review too. Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Chorus requests are capped at three rounds. Escalate a round-limit rejection to a person. Use the configured limit only for local fallback (0 = unlimited).
 
 Local reviewer fallback instructions:
 
@@ -223,7 +223,7 @@ _branch_code_review() {
   cat <<CTX
 [Chorus Plugin — Code-Review Gateway Trigger]
 ${headline}
-ACTION REQUESTED: request the whole-Idea code review. For a managed Idea, only its active orchestrator routes aggregate review through the Team protocol; do not start a duplicate. For an unmanaged Idea, the agent who verified the last task asks. Call \`chorus_request_review\` with targetType=idea, targetUuid=${idea_uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person. Run it before any completion report.
+ACTION REQUESTED: request the whole-Idea code review. For a managed Idea, only its active orchestrator routes aggregate review through the Team protocol; do not start a duplicate. For an unmanaged Idea, the agent who verified the last task asks. Call \`chorus_request_review\` with targetType=idea, targetUuid=${idea_uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Chorus requests are capped at three rounds. Escalate a round-limit rejection to a person. Use the configured limit only for local fallback (0 = unlimited). Run it before any completion report.
 
 On local fallback, spawn code-reviewer for this idea — an independent, read-only review of the idea's AGGREGATE code change (the whole feature across all its tasks), not a single task. Use invoke_subagent with TypeName "chorus-code-reviewer".
 1. Spawn the code-reviewer and wait for its completion message, passing it ideaUuid="${idea_uuid}" and the review round number (read prior code-review verdict comments on the idea to determine it). It reviews cross-task integration, architecture/convention consistency, security, regression/performance, feature-level test coverage, and overall code soundness, then posts ONE VERDICT comment on the idea.

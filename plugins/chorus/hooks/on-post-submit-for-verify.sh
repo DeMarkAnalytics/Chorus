@@ -63,7 +63,7 @@ fi
 CTX="[Chorus — Task Submitted for Verification]
 Task ${TASK_UUID:-<uuid>} has been submitted for verification.
 
-ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=task, targetUuid=${TASK_UUID:-<uuid>}, and the current round (1–3). Before ending a managed last-task submission turn, request any due aggregate review too. Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person.
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=task, targetUuid=${TASK_UUID:-<uuid>}, and the current round (1–3). Before ending a managed last-task submission turn, request any due aggregate review too. Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Chorus requests are capped at three rounds. Escalate a round-limit rejection to a person.
 
 Local reviewer fallback instructions:"
 

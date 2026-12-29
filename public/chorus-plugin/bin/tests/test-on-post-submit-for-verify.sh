@@ -70,6 +70,7 @@ reminder() { # <variant> <fixture> -> the text the agent sees
   if [ "$dir" = trae ]; then dir=codex; runtime=trae; fi
   : > "$SANDBOX/calls"
   out=$(printf '%s' "$EVENT" | env -i HOME="$SANDBOX" PATH="$PATH" CHORUS_FIXTURE="$2" CHORUS_CALLS="$SANDBOX/calls" \
+    CLAUDE_PLUGIN_OPTION_MAXTASKREVIEWROUNDS="${3:-3}" CHORUS_MAX_TASK_REVIEW_ROUNDS="${3:-3}" \
     CHORUS_HOOK_RUNTIME="$runtime" "$BASH" "$SANDBOX/$dir/$NAME")
   if [ "$dir" = kiro ]; then printf '%s' "$out"; else printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext'; fi
 }
@@ -87,6 +88,12 @@ for v in claude codex trae kiro; do
   done
   usual=$(reminder "$v" build-approved)
   check "build-approved [$v]: requests review through Chorus" has "chorus_request_review" "$usual"
+  check "build-approved [$v]: routed cap is separate" has 'Chorus requests are capped at three rounds' "$usual"
+  if [ "$v" = claude ] || [ "$v" = kiro ]; then
+    unlimited=$(reminder "$v" build-approved 0)
+    check "unlimited [$v]: preserves zero for local fallback" has 'Local round setting: 0 (0 means unlimited for local fallback)' "$unlimited"
+    check "unlimited [$v]: keeps the Chorus cap" has 'Chorus requests are capped at three rounds' "$unlimited"
+  fi
   check "build-approved [$v]: ends the turn after remote delivery" has 'On `requested`, end the turn' "$usual"
   check "build-approved [$v]: documents older-server fallback" has 'older server requires `reviewerUuid`' "$usual"
   check "build-approved [$v]: names the verify call" has "chorus_admin_verify_task" "$usual"

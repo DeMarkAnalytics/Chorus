@@ -53,16 +53,16 @@ if command -v jq >/dev/null 2>&1; then
   fi
 fi
 
-# Max review rounds (0 leaves the three-round Chorus cap in effect). Kiro analog of CC's
+# Max review rounds (0 means unlimited for local fallback). Kiro analog of CC's
 # CLAUDE_PLUGIN_OPTION_MAXPROPOSALREVIEWROUNDS.
 MAX_ROUNDS="${CHORUS_MAX_PROPOSAL_REVIEW_ROUNDS:-3}"
 
 printf '%s\n' "[Chorus Plugin — Proposal Submitted for Review]
 Proposal${TITLE_DISPLAY} (UUID: ${PROPOSAL_UUID}) has been submitted.
 
-Local round setting: ${MAX_ROUNDS} (0 leaves the three-round Chorus cap in effect).
+Local round setting: ${MAX_ROUNDS} (0 means unlimited for local fallback).
 
-ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=proposal, targetUuid=${PROPOSAL_UUID:-<uuid>}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person.
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=proposal, targetUuid=${PROPOSAL_UUID:-<uuid>}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Chorus requests are capped at three rounds. Escalate a round-limit rejection to a person. Use the configured limit only for local fallback (0 = unlimited).
 
 Local reviewer fallback instructions:
 

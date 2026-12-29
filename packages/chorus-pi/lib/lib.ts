@@ -546,8 +546,8 @@ export function buildSessionBanner(args: {
 /**
  * Parse CHORUS_MAX_CODE_REVIEW_ROUNDS into a non-negative integer.
  * Mirrors the Claude plugin's `maxCodeReviewRounds` userConfig (default 3,
- * 0 = unlimited). Empty/absent → default. Invalid (NaN, negative, non-integer)
- * → default. Pure so it is unit-testable.
+ * 0 = unlimited for local fallback). Chorus-routed requests have a separate
+ * server limit. Empty, absent, or invalid values use the default.
  */
 export const DEFAULT_MAX_CODE_REVIEW_ROUNDS = 3;
 export function parseMaxCodeReviewRounds(raw: string | undefined): number {

@@ -421,7 +421,9 @@ branch_code_review() {
 [Chorus Plugin — Code-Review Gateway Trigger]
 ${headline}
 
-ACTION REQUESTED: request the whole-Idea code review. For a managed Idea, only its active orchestrator routes aggregate review through the Team protocol; do not start a duplicate. For an unmanaged Idea, the agent who verified the last task asks. Call \`chorus_request_review\` with targetType=idea, targetUuid=${idea_uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person. Run it before any completion report.
+ACTION REQUESTED: request the whole-Idea code review. For a managed Idea, only its active orchestrator routes aggregate review through the Team protocol; do not start a duplicate. For an unmanaged Idea, the agent who verified the last task asks. Call \`chorus_request_review\` with targetType=idea, targetUuid=${idea_uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Chorus requests are capped at three rounds. Escalate a round-limit rejection to a person. Use the configured limit only for local fallback (0 = unlimited). Run it before any completion report.
+
+Local code-review limit: ${CLAUDE_PLUGIN_OPTION_MAXCODEREVIEWROUNDS:-3} (0 means unlimited for local fallback).
 
 On local fallback, spawn code-reviewer for this idea — an independent, read-only review of the idea's AGGREGATE code change (the whole feature across all its tasks), not a single task.
 

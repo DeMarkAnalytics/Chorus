@@ -39,7 +39,7 @@ if [ -n "$TASK_TITLE" ]; then
   TITLE_DISPLAY=" '${TASK_TITLE}'"
 fi
 
-# Max rounds config (0 leaves the three-round Chorus cap in effect)
+# Max rounds config (0 means unlimited for local fallback)
 MAX_ROUNDS="${CLAUDE_PLUGIN_OPTION_MAXTASKREVIEWROUNDS:-3}"
 
 # Keep chorus-api.sh's temp files under this session's state directory.
@@ -78,9 +78,9 @@ fi
 CONTEXT="[Chorus Plugin — Task Submitted for Verification]
 Task${TITLE_DISPLAY} (UUID: ${TASK_UUID}) has been submitted for verification.
 
-Local round setting: ${MAX_ROUNDS} (0 leaves the three-round Chorus cap in effect).
+Local round setting: ${MAX_ROUNDS} (0 means unlimited for local fallback).
 
-ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=task, targetUuid=${TASK_UUID:-<uuid>}, and the current round (1–3). Before ending a managed last-task submission turn, request any due aggregate review too. Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person.
+ACTION REQUIRED: For managed Ideas, only the active orchestrator asks; the developer or product delegate submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks. Call \`chorus_request_review\` with targetType=task, targetUuid=${TASK_UUID:-<uuid>}, and the current round (1–3). Before ending a managed last-task submission turn, request any due aggregate review too. Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Chorus requests are capped at three rounds. Escalate a round-limit rejection to a person. Use the configured limit only for local fallback (0 = unlimited).
 
 Local reviewer fallback instructions:
 
