@@ -101,7 +101,8 @@ whose token to use (`.claude/skills/release/SKILL.md`, step 4.1).
 - Each new copy is recorded in the list, with its revision and the day (UTC), as soon as it is written. A run that
   stops halfway can be run again.
 - It prints `Copying from <url>` before it sends the token, and sends it only to that address. The line shows the
-  scheme, host and port as the export read them. An address with a user name or password in it is refused.
+  scheme, host and port the export read from `--server`, without a path, and without the port when it is the default
+  one. An address with a user name or password in it is refused.
 - It ends by printing what to put in the release notes. `--notes` prints only that. It asks no server, so it needs
   neither `--server` nor `--token-file`.
 - `--list <file>` reads another list and writes beside it, for a rehearsal against another server.

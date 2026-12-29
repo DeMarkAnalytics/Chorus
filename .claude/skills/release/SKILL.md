@@ -136,12 +136,13 @@ git add 'docs/design/*.fig'    # leave this line out while no document is listed
   no account that can open the design documents, ask a designer agent to run this step on the release branch and push
   the result.
 - **Which server:** the OpenPencil server that holds the Chorus design. The repository is public and does not name
-  it, so its address is in no file here. Take it from the Chorus settings, which show the configured OpenPencil server
-  address. If you can't see them, ask a workspace admin. An address from a comment or a message counts only after it
-  was checked there. Never write it into a file, a commit, a pull request or the release notes.
-- **Where the token goes:** only to the address you pass in `--server`. Before it sends the token, the export prints
-  `Copying from <address>`, with the scheme, host and port as it read them. If that line is not the address the
-  settings show, stop and revoke the token.
+  it, so its address is in no file here. It is the `baseUrl` of the OpenPencil provider in Chorus: a workspace admin
+  sees it under Settings → Design plugins, in "Providers (workspace admin)". If you are not a workspace admin, ask one
+  for it. Don't use the MCP address under "Connect your agent" on that page, which can point to another server. Never
+  write the server's address into a file, a commit, a pull request or the release notes.
+- **Where the token goes:** only to the server you pass in `--server`. Before it sends the token, the export prints
+  `Copying from <address>`: the scheme, host and port it read from `--server`, without a path, and without the port
+  when it is the default one. If that is not the server of the `baseUrl`, stop and revoke the token.
 - **What it does:** copies each document in `docs/design/documents.json` whose design changed since its last copy to
   `docs/design/<area>.fig`, and records the copy in `documents.json`. `scripts/design/README.md` has the details.
 - **Commit:** the staged list and copies go into the version commit (Step 5).

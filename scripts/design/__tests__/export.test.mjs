@@ -175,12 +175,14 @@ describe("design export", () => {
       expect(readme).not.toMatch(/https?:\/\/[^\s<>)]+\/documents\//);
     });
 
-    it("names no server: neither the list nor the frame map holds an address", async () => {
+    it("names no server: neither the list nor the frame map contains ://", async () => {
       for (const path of ["docs/design/documents.json", "scripts/design/frame-map.json"])
         expect(await readFile(repo(path), "utf8"), path).not.toContain("://");
     });
 
     it("the frame map records a document and a layer for every frame that moved, and none for an archived one", async () => {
+      // The shape only. The IDs record where the move put a frame and are not updated later, so they are not held
+      // against today's list of documents.
       const { frames } = JSON.parse(await readFile(repo("scripts/design/frame-map.json"), "utf8"));
       const places = new Set();
       for (const [key, frame] of Object.entries(frames)) {
@@ -195,6 +197,7 @@ describe("design export", () => {
         expect(places.has(place), `${key}: ${place} is used twice`).toBe(false);
         places.add(place);
       }
+      expect(places.size).toBeGreaterThan(0);
     });
   });
 

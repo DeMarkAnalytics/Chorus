@@ -23,8 +23,9 @@ Mobile screens are in the document of their area. A screen that has a Light and 
 Each area name links to the last copy made of its document, a `.fig` file in this folder (see "Copies in the repo").
 
 The documents themselves are on a private OpenPencil server. This repository is public and does not name that server:
-its address is in the Chorus settings. `docs/design/documents.json` has the ID of each document, and a document's address is
-`<server>/documents/<documentId>`, where `<server>` stands for the address of that server.
+a workspace admin sees its address in Chorus, under Settings → Design plugins. `docs/design/documents.json` has the ID
+of each document, and a document's address is `<server>/documents/<documentId>`, where `<server>` stands for the
+address of that server.
 
 ## Who edits
 
