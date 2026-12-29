@@ -598,6 +598,13 @@ describe.each(backends)("review routing on $name", { timeout: 30_000 }, ({ start
         expect((await requested(again())).reviewRequestUuid).not.toBe(first.reviewRequestUuid);
       });
 
+      it("returns the same request while OpenClaw goes on with the review of a task that moved to another Idea", async () => {
+        const { taskUuid, again, first, run } = await stoppedReview("openclaw");
+        await db.daemonExecution.create({ data: { ...run, entityType: "idea", entityUuid: ideaUuid, status: "running" } });
+        await db.task.update({ where: { uuid: taskUuid }, data: { ideaUuid: await world.newIdea() } });
+        expect(await again()).toEqual(first);
+      });
+
       it.each([
         ["the reviewer answers a mention on the task", "claude_code", () => ({ sessionId: "" })],
         ["the reviewer answers a mention on the Idea", "claude_code", () => ({ sessionId: "", entityType: "idea", entityUuid: ideaUuid })],
