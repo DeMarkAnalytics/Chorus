@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, sep } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { buildDaemon } from "../daemon.mjs";
 import { Waker } from "../waker.mjs";
@@ -34,6 +37,68 @@ describe("directed runtime cwd isolation", () => {
     expect(connection.runtimeWakers.get("/work/a")).not.toBe(
       connection.runtimeWakers.get("/work/b"),
     );
+  });
+
+  it.each([
+    { spelling: "canonical", useStartupLink: false },
+    { spelling: "with a symlink and parent segment", useStartupLink: true },
+  ])("runs directed wakes in a served folder $spelling and keeps the browse-root boundary", async ({ useStartupLink }) => {
+    const fixture = await mkdtemp(join(tmpdir(), "chorus-runtime-cwd-"));
+    try {
+      const base = await realpath(fixture);
+      const served = join(base, "served");
+      const browse = join(base, "browse");
+      const unserved = join(base, "unserved");
+      const child = join(served, "child");
+      const workspace = join(browse, "workspace");
+      await Promise.all([child, workspace, unserved].map((cwd) => mkdir(cwd, { recursive: true })));
+      const link = join(browse, "link");
+      const servedLink = join(served, "link");
+      const unservedChild = join(unserved, "child");
+      await mkdir(unservedChild);
+      await Promise.all([symlink(unserved, link, "junction"), symlink(unservedChild, servedLink, "junction")]);
+
+      const startupLink = join(unserved, "startup");
+      if (useStartupLink) await symlink(child, startupLink, "junction");
+      const configuredCwd = useStartupLink ? `${startupLink}${sep}..` : served;
+      const spawn = vi.fn(async () => ({ exitCode: 0, isNew: true }));
+      const advanceTurn = vi.fn(async () => ({ ok: true, data: { turnUuid: "cwd-turn" } }));
+      const daemon = buildDaemon(creds, {
+        cwd: configuredCwd,
+        browseRoots: [browse],
+        logger: silent,
+        mcpClient: {},
+        lineage: { resolve: async () => ({ rootIdeaUuid: null, directIdeaUuid: null }) },
+        hooks: {},
+        spawner: { wake: spawn, wakeErrorSource: "claude" },
+        advanceTurn,
+        sseListener: {},
+      });
+      const entityUuid = "11111111-1111-4111-8111-111111111111";
+      const reviewSession = `review:proposal:${entityUuid}`;
+      const review = { action: "mentioned", entityType: "proposal", entityUuid, sessionId: reviewSession };
+      await daemon.waker.wake({ ...review, runtimeCwd: configuredCwd }, `session:${reviewSession}`, {});
+      expect(spawn).toHaveBeenLastCalledWith(expect.objectContaining({ cwd: served }));
+
+      const task = { action: "task_assigned", entityType: "task", entityUuid };
+      await daemon.waker.wake({ ...task, runtimeCwd: workspace }, `entity:task:${entityUuid}`, {});
+      expect(spawn).toHaveBeenLastCalledWith(expect.objectContaining({ cwd: workspace }));
+
+      for (const runtimeCwd of [
+        unserved, child, `${served}${sep}..${sep}unserved`, link, `${servedLink}${sep}..`,
+      ]) {
+        spawn.mockClear();
+        await daemon.waker.wake({ ...task, runtimeCwd }, `entity:task:${entityUuid}`, {});
+        expect(spawn).not.toHaveBeenCalled();
+        expect(advanceTurn).toHaveBeenLastCalledWith(expect.objectContaining({
+          status: "interrupted",
+          interruptedReason: "invalid_path",
+          wakeError: expect.objectContaining({ message: "OUTSIDE_ROOT" }),
+        }));
+      }
+    } finally {
+      await rm(fixture, { recursive: true, force: true });
+    }
   });
 
   it("revalidates immediately before probe and spawn and uses the normalized cwd for both", async () => {
