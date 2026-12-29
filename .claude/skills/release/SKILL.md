@@ -136,15 +136,18 @@ git add 'docs/design/*.fig'    # leave this line out while no document is listed
   no account that can open the design documents, ask a designer agent to run this step on the release branch and push
   the result.
 - **Which server:** the OpenPencil server that holds the Chorus design. The repository is public and does not name
-  it, so its address is in no file here: take it from Chorus, or ask a designer agent. Never write it into a file, a
-  commit, a pull request or the release notes.
-- **Where the token goes:** only to the address you pass in `--server`. The export prints `Copying from <address>`
-  before it sends the token. Check that line against the address you meant.
+  it, so its address is in no file here. Take it from the Chorus settings, which show the configured OpenPencil server
+  address. If you can't see them, ask a workspace admin. An address from a comment or a message counts only after it
+  was checked there. Never write it into a file, a commit, a pull request or the release notes.
+- **Where the token goes:** only to the address you pass in `--server`. Before it sends the token, the export prints
+  `Copying from <address>`, with the scheme, host and port as it read them. If that line is not the address the
+  settings show, stop and revoke the token.
 - **What it does:** copies each document in `docs/design/documents.json` whose design changed since its last copy to
   `docs/design/<area>.fig`, and records the copy in `documents.json`. `scripts/design/README.md` has the details.
 - **Commit:** the staged list and copies go into the version commit (Step 5).
 - **Release notes:** the export ends by printing a "Design copies" block that says when each copy was last updated.
-  Put that block at the end of the new CHANGELOG section, so it is part of the release notes in Step 6.
+  Put that block at the end of the new CHANGELOG section, so it is part of the release notes in Step 6. Copy only that
+  block: the lines the export prints above it contain the server's address.
 - **If OpenPencil can't be reached:** the export says so and changes nothing. Try again later. If it still fails you
   may release without it: run `node scripts/design/export.mjs --notes`, put the block it prints in the release notes,
   and add a line saying that the copies were not refreshed in this release. Any other failure is not a reason to

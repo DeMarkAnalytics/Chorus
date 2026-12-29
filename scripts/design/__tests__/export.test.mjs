@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { exportDocuments, leftBehind, readList, releaseNotes, writeList } from "../lib/export.mjs";
+import { exportDocuments, leftBehind, readList, releaseNotes, serverOrigin, writeList } from "../lib/export.mjs";
 import { skipWithoutOpenPencil } from "./helpers.mjs";
 
 const repo = (path) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
@@ -135,10 +135,22 @@ describe("design export", () => {
     // The list is in a public repository, so it names no server, not even an empty one.
     await refuses({ server: "https://design.example", documents: [entry(1, "Kit")] }, /"server" does not belong in the list/);
     await refuses({ server: null, documents: [] }, /"server" does not belong in the list/);
+    for (const notAList of [5, "text", true, null]) await refuses(notAList, /the list is an object with "documents"/);
     await refuses({ documents: [entry(1, "Kit", { documentId: "kit" })] }, /Kit: "documentId"/);
     await refuses({ documents: [entry(1, "Kit", { file: "../kit.fig" })] }, /Kit: "file"/);
     await refuses({ documents: [entry(1, "Kit"), entry(1, "Tasks")] }, /listed twice/);
     await refuses({ documents: [entry(1, "Kit", { copiedAt: "yesterday" })] }, /Kit: "copiedAt"/);
+  });
+
+  it("reads a server's address as the URL parser does, and takes none with a user name or password", () => {
+    expect(serverOrigin("https://design.example")).toBe("https://design.example");
+    expect(serverOrigin("https://design.example:8443/documents/1?x=1#node=1:2")).toBe("https://design.example:8443");
+    // What is typed and where the token would go can differ; the origin is the second.
+    expect(serverOrigin("http://2130706433")).toBe("http://127.0.0.1");
+    expect(serverOrigin("https://design.example\n.other.example")).toBe("https://design.example.other.example");
+    const refused = ["design.example", "ftp://design.example", "https://", "", undefined, null, 5];
+    for (const value of [...refused, "https://user@design.example", "https://user:pw@design.example", "https://:pw@design.example"])
+      expect(serverOrigin(value), String(value)).toBeNull();
   });
 
   describe("the list in the repo", () => {
@@ -162,11 +174,34 @@ describe("design export", () => {
       const readme = await readFile(repo("docs/design/README.md"), "utf8");
       expect(readme).not.toMatch(/https?:\/\/[^\s<>)]+\/documents\//);
     });
+
+    it("names no server: neither the list nor the frame map holds an address", async () => {
+      for (const path of ["docs/design/documents.json", "scripts/design/frame-map.json"])
+        expect(await readFile(repo(path), "utf8"), path).not.toContain("://");
+    });
+
+    it("the frame map records a document and a layer for every frame that moved, and none for an archived one", async () => {
+      const { frames } = JSON.parse(await readFile(repo("scripts/design/frame-map.json"), "utf8"));
+      const places = new Set();
+      for (const [key, frame] of Object.entries(frames)) {
+        if (frame.action !== "move") {
+          expect(frame, key).not.toHaveProperty("documentId");
+          expect(frame, key).not.toHaveProperty("frameId");
+          continue;
+        }
+        expect(frame.documentId, key).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+        expect(frame.frameId, key).toMatch(/^\d+:\d+$/);
+        const place = `${frame.documentId}#${frame.frameId}`;
+        expect(places.has(place), `${key}: ${place} is used twice`).toBe(false);
+        places.add(place);
+      }
+    });
   });
 
   describe("the command", () => {
+    const started = (...args) => run(process.execPath, [repo("scripts/design/export.mjs"), "--list", listPath, ...args]);
     const command = (...args) =>
-      run(process.execPath, [repo("scripts/design/export.mjs"), "--list", listPath, ...args]).then(
+      started(...args).then(
         ({ stdout }) => ({ code: 0, output: stdout }),
         (error) => ({ code: error.code, output: error.stderr }),
       );
@@ -192,6 +227,9 @@ describe("design export", () => {
       expect(await command("--server", "https://design.example")).toEqual({ code: 1, output: "Missing --token-file\nNo copy was changed.\n" });
       const notAnAddress = await command("--server", "design.example", "--token-file", token);
       expect(notAnAddress).toEqual({ code: 1, output: expect.stringMatching(/^--server is the address of OpenPencil/) });
+      const withPassword = await command("--server", "https://user:PWMARK@design.example", "--token-file", token);
+      expect(withPassword).toEqual({ code: 1, output: expect.stringMatching(/^--server is the address of OpenPencil/) });
+      expect(withPassword.output).not.toContain("PWMARK");
       expect(await readList(listPath)).toEqual(list);
     });
 
@@ -205,8 +243,10 @@ describe("design export", () => {
       await writeList(listPath, list);
       const token = join(folder, "token");
       await writeFile(token, "s3cret", { mode: 0o600 });
-      const { code, output } = await command("--server", address, "--token-file", token);
+      // Typed with more than the server's address: what is printed, and used, is where the token would go.
+      const { code, stdout, stderr: output } = await started("--server", `${address}/documents/x?y=1`, "--token-file", token).catch((e) => e);
       expect(code).toBe(1);
+      expect(stdout).toBe(`Copying from ${address}\n`);
       expect(output).toMatch(new RegExp(`^OpenPencil at ${address} can't be reached: .+\\nNo copy was changed\\.\\n$`));
       expect(output).not.toContain("s3cret");
       expect(await readList(listPath)).toEqual(list);
