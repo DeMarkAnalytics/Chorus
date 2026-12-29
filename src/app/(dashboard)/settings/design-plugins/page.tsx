@@ -75,6 +75,7 @@ function ProviderAdminCard({ provider, credentialRevision, onChanged, onCredenti
 
   useEffect(() => {
     let ignore = false;
+    let retryToast: string | number | undefined;
     async function loadActors() {
       if (ignore) return;
       try {
@@ -82,15 +83,27 @@ function ProviderAdminCard({ provider, credentialRevision, onChanged, onCredenti
         if (!ignore) setActors(data.credentials);
       } catch {
         if (!ignore) {
-          toast.error(t("linkedTokens"), {
+          retryToast = toast.error(t("linkedTokens"), {
             description: t("requestFailed"),
-            action: { label: t("retry"), onClick: () => void loadActors() },
+            duration: Infinity,
+            dismissible: false,
+            closeButton: false,
+            action: {
+              label: t("retry"),
+              onClick: () => {
+                retryToast = undefined;
+                void loadActors();
+              },
+            },
           });
         }
       }
     }
     void loadActors();
-    return () => { ignore = true; };
+    return () => {
+      ignore = true;
+      if (retryToast !== undefined) toast.dismiss(retryToast);
+    };
   }, [provider.id, credentialRevision, t]);
 
   // Resolves to the settings as stored, or to undefined when the request was refused.

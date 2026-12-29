@@ -9,7 +9,7 @@ import zh from "../../../../../../messages/zh.json";
 
 const { authFetch, toastError } = vi.hoisted(() => ({ authFetch: vi.fn(), toastError: vi.fn() }));
 vi.mock("@/lib/auth-client", () => ({ authFetch }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: toastError } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: toastError, dismiss: vi.fn() } }));
 import { createOpenPencilProvider } from "@/services/design-plugins/providers/openpencil";
 import type { CredentialStatus } from "@/services/design-plugins/credential.service";
 import DesignPluginsSettingsPage from "../page";
@@ -147,6 +147,7 @@ describe("design plugins settings page", () => {
     await user.click(screen.getByRole("button", { name: "Save token" }));
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Linked tokens", expect.objectContaining({
+      duration: Infinity,
       action: expect.objectContaining({ label: "Retry" }),
     })));
     expect(builder).toBeInTheDocument();
