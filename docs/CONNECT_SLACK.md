@@ -11,6 +11,7 @@ Chorus. You need a Slack app of your own, a few settings in Chorus, and a link b
   repository instead:
   - **New server:** use the [local self-host installer](SELF_HOST.md#installer-shortcut-choose-pull-or-build) with
     `bash install.sh --target local --image-source build`. It also sets up the super admin that you need below.
+    If you use `docker-compose.yml` instead, start the server with `docker compose up -d --build`.
   - **Existing server:** see [Bring an existing server to the right image](#bring-an-existing-server-to-the-right-image).
 - **A PostgreSQL server.** The self-host installer and `docker-compose.yml` include one. With the built-in database, which `docker-compose.local.yml`
   uses, Slack stays off.
@@ -109,8 +110,8 @@ You need this at least once. Where the values go and how to apply them depends o
 | Server | Where to set the values | Apply them |
 |---|---|---|
 | **Self-host installer** | The private file `$HOME/.config/chorus-self-host/<project>/env` | Run the saved deployment script, by default `bash ./default_deploy_local.sh` in the checkout. With `--image-source build`, it builds the current checkout again |
-| **Self-host files in tunnel mode, or without the installer** | The private `env` file that you use | `dc up -d --wait`, with your `dc` function from [the self-host guide](SELF_HOST.md#3-choose-exactly-one-exposure-mode). Don't run `default_deploy_local.sh` in tunnel mode, because it starts local mode |
-| **`docker-compose.yml`** | The `.env` file next to it. Make it private with `chmod 600 .env`, because it will contain secrets | `docker compose up -d`. If you use a private `pg17.yml`, see [below](#bring-an-existing-server-to-the-right-image) |
+| **Self-host files in tunnel mode, or without the installer** | The private `env` file that you use | `dc up -d --wait`, with your `dc` function from [the self-host guide](SELF_HOST.md#3-choose-exactly-one-exposure-mode). `CHORUS_IMAGE` must name [an image that you built](#bring-an-existing-server-to-the-right-image). Don't run `default_deploy_local.sh` in tunnel mode, because it starts local mode |
+| **`docker-compose.yml`** | The `.env` file next to it. Make it private with `chmod 600 .env`, because it will contain secrets | `docker compose up -d --build`. It builds the current checkout. Without `--build`, a new server gets the published image, which doesn't have Slack. If you use a private `pg17.yml`, see [below](#bring-an-existing-server-to-the-right-image) |
 | **Without Docker** | The environment of the server's process, for example `.env` | Restart Chorus |
 
 With Docker Compose, look out for three things:
@@ -340,7 +341,7 @@ This file doesn't give the container the two settings of a super admin. The self
    SUPER_ADMIN_PASSWORD_HASH='<hash>'
    ```
 
-4. Run `docker compose up -d` and sign in at `/admin`.
+4. Run `docker compose up -d --build` and sign in at `/admin`.
 
 ## Slack's documentation
 
