@@ -439,6 +439,7 @@ RESTORE_ENV="$PRIVATE_DIR/restore.env"
 test ! -e "$RESTORE_ENV"
 umask 077
 sed 's/^CHORUS_PORT=.*/CHORUS_PORT=18637/' "$BACKUP_DIR/env" > "$RESTORE_ENV"
+printf '\nEXTERNAL_COMMS_SLACK_ENABLED=false\n' >> "$RESTORE_ENV"
 chmod 600 "$RESTORE_ENV"
 restore_dc() {
   docker compose --project-name "$RESTORE_PROJECT" --env-file "$RESTORE_ENV" \
@@ -454,7 +455,7 @@ restore_dc run --rm --no-deps -T --entrypoint tar app \
 restore_dc up -d --wait app
 ```
 
-Keep the restore isolated: do not start cloudflared, attach live daemons, or point public DNS at it. If production uses the OIDC-only override, append it to `restore_dc` too; restored IdP redirects may need a separately approved local callback. Otherwise the copied strong bootstrap credential enables a local check. Set a different env-file path/project name for every rehearsal; never reuse an old restore database with these import commands.
+Keep the restore isolated: do not start cloudflared, attach live daemons, or point public DNS at it. Slack stays off through the line added to `restore.env`: with it on, the copy would take messages away from the live server. If production uses the OIDC-only override, append it to `restore_dc` too; restored IdP redirects may need a separately approved local callback. Otherwise the copied strong bootstrap credential enables a local check. Set a different env-file path/project name for every rehearsal; never reuse an old restore database with these import commands.
 
 Check `http://localhost:18637/api/health`, login, known disposable records/counts, and the app-secret checksum **without exposing its contents**; verify consistency with the original backup. Restored sessions use the preserved signing key, but provider expiry/revocation still applies. Use a separate browser profile or clear localhost cookies because cookies are not isolated by port. Stop the rehearsal with `restore_dc down`; keep or deliberately remove only its own disposable volumes after checking the exact project, never production volumes.
 

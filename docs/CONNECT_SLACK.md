@@ -18,7 +18,8 @@ Chorus. You need a Slack app of your own, a few settings in Chorus, and a link b
   super admin creates such a workspace at `/admin`, see [Local workspace accounts](WORKSPACE_LOCAL_USERS.md). This is a new workspace with its own projects and agents.
   With `docker-compose.yml`, you have to [add the super admin](#add-a-super-admin-to-docker-composeyml) first.
 - **One Slack app for each Chorus server.** Slack can send a message to any open connection of an app, so a second server with the same tokens
-  would take some of the messages. A Chorus server connects one of its workspaces to Slack.
+  would take some of the messages. This is also true for a restored copy of your server: turn Slack off there with `EXTERNAL_COMMS_SLACK_ENABLED=false` before you start it.
+  A Chorus server connects one of its workspaces to Slack.
 - **Access from the server to Slack,** over HTTPS and WebSocket. Slack doesn't need to reach your server, so no public address is needed.
 - **Your own app, not distributed.** Slack limits how fast an app can read messages if it is distributed commercially outside the Slack Marketplace.
 
@@ -33,7 +34,9 @@ them if you enter all settings [in the server's environment](#in-the-servers-env
 | Answers in an agent's thread become comments, if the agent linked its message to a task or idea | `<agent name>: <text>` sends a direct message to that agent |
 
 **Who can read and write what.** Anyone in Slack who can write to the app can add comments to the default task or idea and so wake its agent. Every agent
-in the workspace can read the channels that the app was invited to.
+in the workspace can read the channels that the app was invited to. If an agent linked its message to a task or idea, anyone who can answer in that thread can comment on it
+and wake the agent, also without a link to a Chorus user. An agent can also read all direct messages between the app and its own owner, if the owner is linked. So invite the app
+only to channels whose members you trust with this.
 
 ## 1. Create the Slack app
 
@@ -107,13 +110,14 @@ You need this at least once. Where the values go and how to apply them depends o
 |---|---|---|
 | **Self-host installer** | The private file `$HOME/.config/chorus-self-host/<project>/env` | Run the saved deployment script, by default `bash ./default_deploy_local.sh` in the checkout. With `--image-source build`, it builds the current checkout again |
 | **Self-host files in tunnel mode, or without the installer** | The private `env` file that you use | `dc up -d --wait`, with your `dc` function from [the self-host guide](SELF_HOST.md#3-choose-exactly-one-exposure-mode). Don't run `default_deploy_local.sh` in tunnel mode, because it starts local mode |
-| **`docker-compose.yml`** | The `.env` file next to it | `docker compose up -d` |
+| **`docker-compose.yml`** | The `.env` file next to it. Make it private with `chmod 600 .env`, because it will contain secrets | `docker compose up -d`. If you use a private `pg17.yml`, see [below](#bring-an-existing-server-to-the-right-image) |
 | **Without Docker** | The environment of the server's process, for example `.env` | Restart Chorus |
 
 With Docker Compose, look out for three things:
 
 - **Values that are already in `.env` take effect after an upgrade.** Older Compose files didn't give the container the Slack settings, `NEXTAUTH_URL` and
-  `PENDING_DIGEST_HOUR`. An old `EXTERNAL_COMMS_SLACK_ENABLED=true` that you forgot can now turn Slack on. Check these names before you upgrade.
+  `PENDING_DIGEST_HOUR`. An old `EXTERNAL_COMMS_SLACK_ENABLED=true` that you forgot can now turn Slack on. A `NEXTAUTH_URL`
+  without `http://` or `https://` stops people from saving their name, picture and preferences. Check these names before you upgrade.
 - **An `env_file` doesn't work for these names.** The Compose file's own entry hides the value from an `env_file`, even when it isn't set anywhere else.
   Move the values to `.env`, or to the private `env` file of a self-hosted server.
 - **A variable in your shell wins over the file,** also an empty one. The installer's deployment script clears them for you. If you run `docker compose` or `dc` yourself,
@@ -139,6 +143,8 @@ right one, **Settings → Integrations** says "Slack is not available to this wo
 | `EXTERNAL_COMMS_SLACK_COMPANY_UUID` | The UUID of the workspace that Slack should serve |
 | `NEXTAUTH_URL` | The address that people use to open Chorus, with `http://` or `https://` and without a path. Messages in Slack link to it. Without it, links are missing or open `localhost`. The pictures of agents need a public `https://` address. Otherwise messages show an emoji. In tunnel mode, leave it out: `CHORUS_PUBLIC_URL` is used |
 | `CHORUS_SECRETS_KEY` | Only if you want to enter the tokens in Settings, and only if it isn't set yet. Create it with `openssl rand -base64 32`. Keep it with your backups: tokens that were stored with another key can't be read |
+
+If the address starts with `https://`, also set `COOKIE_SECURE=true` in `.env` with `docker-compose.yml`. People can then no longer sign in over plain `http://`.
 
 **To find the UUID,** sign in at `/admin` as the super admin and open the workspace. The address ends with `/admin/companies/<UUID>`. Or ask the database. Next to `docker-compose.yml`:
 
@@ -246,7 +252,7 @@ but it is answered on the **Pending** page in Chorus. An answer in its thread on
 | "Required while Slack is enabled" | Fill in this field, or turn Slack off |
 | "Slack rejected the bot token" | Copy the token again from **Install App**. After a reinstall, the token can be a new one |
 | "Slack rejected the app token" | Create a new app-level token with `connections:write`, and check that Socket Mode is on in the Slack app |
-| "Could not reach Slack to verify the tokens" | The server can't reach Slack. Check its network and proxy |
+| "Could not reach Slack to verify the tokens" | The server can't reach Slack, or Slack gave another error. Check the network and proxy, wait a minute and try again. Then check that the app is still installed and allowed in your Slack workspace |
 | "No such task or idea in this workspace" | Copy the UUID again. The task or idea must be in the workspace that you are signed in to |
 | "Read-only here. Unset … to manage it in Chorus." | The value comes from the environment. Change it there, or remove it and restart |
 | **Not connected** | Look at the server's log |
@@ -278,20 +284,26 @@ but it is answered on the **Pending** page in Chorus. An answer in its thread on
 
 ## Bring an existing server to the right image
 
-1. **Back up** the database and the `/app/data` volume. For a self-hosted server, follow [its guide](SELF_HOST.md#6-back-up-and-restore-safely). For `docker-compose.yml`, set `BACKUP_DIR`
-   to a new private directory outside the checkout, and run this next to the file:
+1. **Back up** the database and the `/app/data` volume. For a self-hosted server, follow [its guide](SELF_HOST.md#6-back-up-and-restore-safely). For `docker-compose.yml`, run this
+   next to the file:
 
    ```bash
+   umask 077
+   BACKUP_DIR="$HOME/chorus-backups/$(date -u +%Y%m%dT%H%M%SZ)"
+   mkdir -p "$BACKUP_DIR"
    docker compose stop app
    docker compose exec -T db pg_dump -U chorus -d chorus -Fc > "$BACKUP_DIR/database.dump"
    docker compose run --rm --no-deps -T --entrypoint tar app -C /app/data -czf - . > "$BACKUP_DIR/app-data.tar.gz"
+   if [ -f .env ]; then cp .env "$BACKUP_DIR/env"; fi
    docker compose start app
    ```
 
-   Keep a copy of `.env` there too, if you have one.
-2. **Read the three points** about `.env`, `env_file` and your shell in [section 2](#change-the-servers-environment). They apply from the next start.
-3. **Update the checkout** with `git pull`. It must be a checkout of this repository, not of the upstream project.
-4. **Build and start:**
+2. **Check the version of PostgreSQL** with `docker-compose.yml`: run `docker compose exec db postgres --version`. If it says 16, follow [the migration guide](POSTGRES_UPGRADE.md) before
+   you start the new version, because PostgreSQL 17 can't open the old data. If you use a private `pg17.yml`, add the same `-f` options to every `docker compose` command in this guide.
+   Docker Compose then no longer reads `docker-compose.override.yml` by itself, so add that file with `-f` too if you have it.
+3. **Read the three points** about `.env`, `env_file` and your shell in [section 2](#change-the-servers-environment). They apply from the next start.
+4. **Update the checkout** with `git pull`. It must be a checkout of this repository, not of the upstream project.
+5. **Build and start:**
    - **`docker-compose.yml`:** run `docker compose up -d --build`. A later `docker compose pull` would bring the published image back.
    - **Self-host installer:** run the saved deployment script. If it contains `--image-source pull`, first change that to `--image-source build`, and set
      `CHORUS_IMAGE=chorus-local:chorus-local` in the private `env` file.

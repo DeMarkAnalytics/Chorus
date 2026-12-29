@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { SLACK_FIELDS } from "@/services/external-comms/providers/slack/settings";
@@ -12,7 +12,7 @@ const settings = [
 ];
 
 const gitHostSettings = ["GIT_HOST_COMPANY_UUID", ...listGitHosts().map(({ tokenEnvVar }) => tokenEnvVar)];
-const documentedSlackSettings = [...read(".env.example").matchAll(/^# ((?:EXTERNAL_COMMS|SLACK)_[A-Z_]+)=/gm)].map(([, name]) => name);
+const documentedSlackSettings = [...read(".env.example").matchAll(/^# ((?:EXTERNAL_COMMS|SLACK)_[A-Z0-9_]+)=/gm)].map(([, name]) => name);
 const passedOn = [...settings, "CHORUS_SECRETS_KEY", ...gitHostSettings, ...documentedSlackSettings, "PENDING_DIGEST_HOUR"];
 const composeFiles = ["docker-compose.yml", "docker-compose.local.yml", "deploy/self-host/compose.yml"];
 const entriesOf = (file: string, name: string) => read(file).split("\n").map((line) => line.trim())
@@ -31,9 +31,10 @@ describe("Optional settings in the Compose files", () => {
   });
 
   it("finds every Slack setting that the code reads in .env.example", () => {
-    const code = ["settings.ts", "index.ts", "adapter.ts"].map((file) => read(`src/services/external-comms/providers/slack/${file}`)).join("\n");
-    const named = [...code.matchAll(/\b(?:EXTERNAL_COMMS|SLACK)_[A-Z_]+\b/g)].map(([name]) => name)
-      .filter((name) => !["SLACK_FIELDS", "SLACK_DECLARATION", "SLACK_MEMBER_ID"].includes(name));
+    const folder = "src/services/external-comms";
+    const code = readdirSync(path.join(root, folder), { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".ts") && !file.includes("__tests__")).map((file) => read(path.join(folder, file))).join("\n");
+    const named = [...code.matchAll(/(?:["'`]|process\.env\.)((?:EXTERNAL_COMMS|SLACK)_[A-Z0-9_]+)\b/g)].map(([, name]) => name);
     const fields = SLACK_FIELDS.flatMap(({ envVar }) => envVar ?? []);
     expect([...new Set([...fields, ...named])].sort()).toEqual([...documentedSlackSettings].sort());
   });
@@ -54,6 +55,11 @@ describe("Optional settings in the Compose files", () => {
     for (const name of [...documentedSlackSettings, "NEXTAUTH_URL", "PENDING_DIGEST_HOUR"]) {
       expect(read(file), name).toMatch(new RegExp(`^(?:# )?${name}=`, "m"));
     }
+  });
+
+  it.each(["CONNECT_SLACK.md", "CONNECT_OPENPENCIL.md"])("docs/%s clears the same names in its commands", (guide) => {
+    const unset = [...read(`docs/${guide}`).matchAll(/^ +unset (.+)$/gm)].flatMap(([, names]) => names.split(" "));
+    expect(unset).toEqual(expect.arrayContaining([...documentedSlackSettings, "NEXTAUTH_URL", "PENDING_DIGEST_HOUR"]));
   });
 
   it.each(["install-local.sh", "deploy-local.sh"])("%s ignores values exported in the shell", (script) => {
