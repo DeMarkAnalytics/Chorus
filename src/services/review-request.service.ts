@@ -58,6 +58,8 @@ export const MAX_REVIEW_ROUNDS = 3;
 /** How long a stored request may wait for the wake of its reviewer before another call takes it for lost. */
 const DISPATCH_MS = 10_000;
 const DISPATCH_POLL_MS = 100;
+/** Clients that report their runs without the session, also the run of a review. */
+const SESSIONLESS_CLIENT_TYPES = ["openclaw", "hermes"];
 const KIND: Record<ReviewTargetType, string> = { task: "task", proposal: "proposal", idea: "code" };
 
 async function agentName(companyUuid: string, uuid: string | null): Promise<string> {
@@ -124,10 +126,14 @@ async function reviewStopped(
     select: { uuid: true },
   });
   if (goesOn) return false;
-  // For most clients a resumed run has no turn in this session. Some report their runs without the session.
-  const runs = await findLiveRuns(companyUuid, {
-    agentUuid, OR: [{ sessionId }, { sessionId: "", entityType: targetType, entityUuid: targetUuid }],
+  // A resumed run can have no turn in this session. From other clients, a run without a session is not the review.
+  const withoutSession = await prisma.daemonConnection.findMany({
+    where: { companyUuid, agentUuid, clientType: { in: SESSIONLESS_CLIENT_TYPES } }, select: { uuid: true },
   });
+  const runs = await findLiveRuns(companyUuid, { agentUuid, OR: [
+    { sessionId },
+    { sessionId: "", entityType: targetType, entityUuid: targetUuid, connectionUuid: { in: withoutSession.map(({ uuid }) => uuid) } },
+  ] });
   return runs.length === 0;
 }
 

@@ -561,18 +561,40 @@ describe.each(backends)("review routing on $name", { timeout: 30_000 }, ({ start
         expect(await turnsOf(first.sessionId)).toHaveLength(2);
       });
 
-      // OpenClaw and Hermes report their runs without the session.
-      it.each([["with", true], ["without", false]] as const)("returns the same request while a resumed run goes on that is reported %s its session", async (_label, withSession) => {
-        const { picked, taskUuid, again, first } = await sentRequest(named);
-        await setTurn(first.turnUuid, "interrupted");
-        const { uuid: connectionUuid } = await db.daemonConnection.findFirstOrThrow({ where: { agentUuid: picked.actorUuid } });
-        const run = { companyUuid: world.companyUuid, agentUuid: picked.actorUuid, connectionUuid, entityType: "task", entityUuid: taskUuid, sessionId: withSession ? first.sessionId! : "" } as const;
+      /** The reviewer of a stopped review, on this client, and a run of theirs on the task as that client reports it. */
+      async function stoppedReview(clientType: string) {
+        const sent = await sentRequest(named);
+        await setTurn(sent.first.turnUuid, "interrupted");
+        const agentUuid = sent.picked.actorUuid;
+        const { uuid: connectionUuid } = await db.daemonConnection.findFirstOrThrow({ where: { agentUuid } });
+        await db.daemonConnection.update({ where: { uuid: connectionUuid }, data: { clientType } });
+        const run = {
+          companyUuid: world.companyUuid, agentUuid, connectionUuid, entityType: "task" as const, entityUuid: sent.taskUuid,
+          sessionId: clientType === "claude_code" ? sent.first.sessionId! : "", directIdeaUuid: ideaUuid,
+        };
+        // Hermes resumes a run in the session of its Idea.
+        await db.daemonSession.create({ data: { companyUuid: world.companyUuid, agentUuid, sessionId: ideaUuid, directIdeaUuid: ideaUuid, originConnectionUuid: connectionUuid } });
+        return { ...sent, run };
+      }
+
+      it.each(["claude_code", "openclaw", "hermes"])("returns the same request while a resumed %s run goes on", async (clientType) => {
+        const { again, first, run } = await stoppedReview(clientType);
         const { uuid } = await db.daemonExecution.create({ data: { ...run, status: "interrupted", interruptedReason: "crash" } });
         expect(await resumeInterruptedRun(run)).toEqual({ ok: true });
         expect(await again()).toEqual(first);
         expect(await turnsOf(first.sessionId)).toHaveLength(1);
 
         await db.daemonExecution.update({ where: { uuid }, data: { status: "ended" } });
+        expect((await requested(again())).reviewRequestUuid).not.toBe(first.reviewRequestUuid);
+      });
+
+      it.each([
+        ["the reviewer answers a mention on the task", "claude_code", () => ({ sessionId: "" })],
+        ["the reviewer works on another item", "openclaw", () => ({ entityUuid: randomUUID() })],
+        ["another agent works on the task", "openclaw", () => ({ agentUuid: author.actorUuid })],
+      ] as const)("starts the review again while %s", async (_label, clientType, difference) => {
+        const { again, first, run } = await stoppedReview(clientType);
+        await db.daemonExecution.create({ data: { ...run, ...difference(), status: "running" } });
         expect((await requested(again())).reviewRequestUuid).not.toBe(first.reviewRequestUuid);
       });
 
