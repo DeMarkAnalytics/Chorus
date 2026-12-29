@@ -67,7 +67,7 @@ export default async function AgentPage({ params, searchParams }: {
       summary={summary}
       backLink={getAgentBackLink(query, allowed)}
       capabilities={snapshot && <CapabilityDetail snapshot={snapshot} />}
-      queue={allowed && <QueueList queue={queue} />}
+      queue={allowed && <QueueList queue={queue} viewerUuid={auth.actorUuid} />}
     >
       <SessionLimits uuid={uuid} initial={initial} />
     </AgentDetail>

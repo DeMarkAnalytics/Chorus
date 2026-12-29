@@ -295,6 +295,57 @@ describe("chorus_get_my_queue", () => {
     expect(withoutTaskRead.nextUp[0]).toMatchObject({ ready: false, blockers: [] });
   });
 
+  it("keeps dependency readiness and reserves reviewer identities for keys with task read access", async () => {
+    const held = await newTask("Held");
+    const unassigned = { assigneeType: null, assigneeUuid: null };
+    const review = await newTask("Review", { ...unassigned, status: "to_verify" });
+    const intermediate = await newTask("Intermediate", { ...unassigned, status: "open" });
+    await db.taskDependency.createMany({ data: [
+      { taskUuid: held, dependsOnUuid: review },
+      { taskUuid: held, dependsOnUuid: intermediate },
+      { taskUuid: intermediate, dependsOnUuid: review },
+    ] });
+
+    const visible = await read({ ...worker, permissions: ["task:read"] });
+    const expected = { uuid: review, reviewers: [{ type: "user", uuid: owner.actorUuid, name: "Owner" }] };
+    expect(visible.nextUp[0]).toMatchObject({ ready: false, blockers: [
+      { kind: "dependency", task: expected },
+      { kind: "dependency", clearFirst: [expected] },
+    ] });
+
+    const restricted = await read({ ...worker, roles: [], permissions: ["document:read"] });
+    const [direct, nested] = restricted.nextUp[0].blockers;
+    expect(restricted.nextUp[0].ready).toBe(false);
+    expect(direct).toMatchObject({ kind: "dependency", task: { uuid: review, state: "waits_for_review" } });
+    expect(direct).not.toHaveProperty("task.reviewers");
+    expect(nested).toMatchObject({
+      kind: "dependency", task: { uuid: intermediate, state: "waiting" },
+      clearFirst: [{ uuid: review, state: "waits_for_review" }],
+    });
+    expect(nested).not.toHaveProperty("clearFirst.0.reviewers");
+  });
+
+  it.each(["task", "comment"])("returns a non-blocking mention on a %s with the same Queue fields", async (sourceType) => {
+    const taskUuid = await newTask("Mentioned task");
+    const comment = sourceType === "comment" ? await db.comment.create({ data: {
+      companyUuid, targetType: "task", targetUuid: taskUuid, content: "Please review this",
+      authorType: "agent", authorUuid: worker.actorUuid,
+    } }) : null;
+    const mention = await db.mention.create({ data: {
+      companyUuid, sourceType, sourceUuid: comment?.uuid ?? taskUuid,
+      actorType: "agent", actorUuid: worker.actorUuid, mentionedType: "user", mentionedUuid: owner.actorUuid,
+    } });
+    const queue = await read(worker);
+    expect(queue.nextUp[0]).toMatchObject({ ready: true });
+    expect(queue.nextUp[0].blockers).toEqual([{
+      uuid: mention.uuid, kind: "mention", item: {
+        type: "task", uuid: taskUuid, title: "Mentioned task", projectUuid: openProject,
+      },
+      waitingFor: [{ type: "user", uuid: owner.actorUuid, name: "Owner" }],
+      since: (comment?.createdAt ?? mention.createdAt).toISOString(), holdsStart: false, questionCount: null,
+    }]);
+  });
+
   it("returns every wait through the service, web route and MCP and skips held tasks on every page", async () => {
     const now = await newTask("now", { status: "in_progress" });
     await checkIn(now);
@@ -337,7 +388,7 @@ describe("chorus_get_my_queue", () => {
     const { body: { data } } = await callRoute(getQueueRoute, { uuid: worker.actorUuid }, undefined, "GET");
     expect({ ...queue, generatedAt: null }).toEqual({ ...service, generatedAt: null });
     expect({ ...queue, generatedAt: null }).toEqual({ ...data, generatedAt: null });
-    expect(queue.now[0].blockers).toEqual([expect.objectContaining({ uuid: nowGate.uuid, kind: "questions", holdsStart: false })]);
+    expect(queue.now[0].blockers).toEqual([expect.objectContaining({ uuid: nowGate.uuid, kind: "questions", holdsStart: false, questionCount: 0 })]);
     expect(queue.inProgress[0].blockers).toEqual([expect.objectContaining({ uuid: workingGate.uuid, kind: "approval_request", holdsStart: false })]);
     const next = queue.nextUp.map((entry) => [entry.taskUuid, entry.ready, entry.blockers.map((blocker) => "uuid" in blocker ? blocker.uuid : blocker.kind)]);
     expect(next).toEqual(expect.arrayContaining([
@@ -423,6 +474,49 @@ describe("chorus_get_my_queue", () => {
     expect(first.blockers.length + first.blockersLeftOut).toBe(11);
     expect(first.blockers[0].clearFirstLeftOut).toBeGreaterThan(0);
     expect(first.blockers[0].clearFirst.length + first.blockers[0].clearFirstLeftOut).toBe(11);
+  });
+
+  it("shortens large reviewer lists while keeping the blocked task and the ready task after it", async () => {
+    const base = { companyUuid, projectUuid: openProject };
+    const reviewers = Array.from({ length: 300 }, () => ({
+      uuid: randomUUID(), companyUuid, oidcSub: randomUUID(), name: "界".repeat(250),
+    }));
+    await db.user.createMany({ data: reviewers });
+    const ideas = reviewers.map((reviewer) => ({
+      ...base, uuid: randomUUID(), title: "Idea", createdByUuid: reviewer.uuid,
+    }));
+    await db.idea.createMany({ data: ideas });
+    const proposal = await db.proposal.create({ data: {
+      ...base, title: "Plan", status: "approved", inputType: "idea", inputUuids: ideas.map((idea) => idea.uuid),
+      createdByUuid: owner.actorUuid,
+    } });
+    const review = await newTask("Review", { status: "to_verify", proposalUuid: proposal.uuid, assigneeType: null, assigneeUuid: null });
+    const blocked = await newTask("Blocked", { priority: "high" });
+    const ready = await newTask("Ready");
+    await db.taskDependency.create({ data: { taskUuid: blocked, dependsOnUuid: review } });
+
+    const { text } = await call(worker);
+    const queue = JSON.parse(text);
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_COLLECTION_JSON_BYTES);
+    expect(queue.nextUp.map((entry: AgentQueue["nextUp"][number]) => entry.taskUuid)).toEqual([blocked, ready]);
+    const task = queue.nextUp[0].blockers[0].task;
+    expect(task.reviewers).toHaveLength(32);
+    expect(task.reviewersLeftOut).toBeGreaterThan(0);
+    expect(task.reviewers.length + task.reviewersLeftOut).toBe(reviewers.length);
+    expect(task.reviewers[0].name).toBe(`${"界".repeat(61)}...`);
+
+    // Reusing one large reviewer list across many queue entries must still keep the ready task in the response.
+    const moreBlocked = await Promise.all(Array.from({ length: 10 }, (_, i) => newTask(`Also blocked ${i}`, { priority: "high" })));
+    await db.taskDependency.createMany({ data: moreBlocked.map((taskUuid) => ({ taskUuid, dependsOnUuid: review })) });
+    const trimmed = await call(worker);
+    expect(Buffer.byteLength(trimmed.text)).toBeLessThanOrEqual(MAX_COLLECTION_JSON_BYTES);
+    const trimmedNextUp: Array<{ taskUuid: string; blockers: Array<{ task: typeof task }> }> = JSON.parse(trimmed.text).nextUp;
+    expect(trimmedNextUp.map((entry) => entry.taskUuid).sort()).toEqual([blocked, ...moreBlocked, ready].sort());
+    for (const entry of trimmedNextUp.filter((entry) => entry.taskUuid !== ready)) {
+      const { reviewers: kept, reviewersLeftOut } = entry.blockers[0].task;
+      expect(kept.length).toBeLessThan(32);
+      expect(kept.length + reviewersLeftOut).toBe(reviewers.length);
+    }
   });
 
   it("keeps queue entries when agent and recipient names and many flag reasons are long", async () => {

@@ -12,7 +12,7 @@ import type { z } from "zod";
 import { assignedPermissions, computeAgentPermissions } from "@/lib/authz/permissions";
 import { ALL_PERMISSIONS } from "@/lib/authz/types";
 import type { AgentAuthContext, UserAuthContext } from "@/types/auth";
-import { PrismaClient } from "../../../generated/prisma/client";
+import { PrismaClient, type Prisma } from "../../../generated/prisma/client";
 import type { DesignTarget } from "../link.service";
 
 export async function migrationSql(): Promise<{ name: string; sql: string }[]> {
@@ -21,7 +21,7 @@ export async function migrationSql(): Promise<{ name: string; sql: string }[]> {
 }
 
 /** The real Prisma engine on an in-memory PostgreSQL with every migration applied. `onQuery` runs for each query. */
-export async function startDatabase(onQuery?: () => void) {
+export async function startDatabase(onQuery?: (event: Prisma.QueryEvent) => void) {
   const database = new PGlite();
   for (const { sql } of await migrationSql()) await database.exec(sql);
   const directory = await mkdtemp(join(tmpdir(), "chorus-design-db-"));
