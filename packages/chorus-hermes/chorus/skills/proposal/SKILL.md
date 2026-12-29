@@ -366,7 +366,7 @@ After it returns, read the comments with `chorus_get_comments({ targetType: "pro
 
 ### Step 6: Handle Feedback
 
-After submission, the `chorus-proposal-reviewer` (Step 5.5) posts a VERDICT comment. If the VERDICT is **FAIL**, or an Admin rejects the proposal, you need to revise and resubmit.
+Read the current review round’s VERDICT before advancing. If the VERDICT is **FAIL**, or an Admin rejects the proposal, you need to revise and resubmit.
 
 **IMPORTANT:** A proposal in `pending` status cannot be edited. You **must** reject it first to return it to `draft` status before editing any drafts.
 
@@ -396,7 +396,7 @@ After submission, the `chorus-proposal-reviewer` (Step 5.5) posts a VERDICT comm
    ```
    chorus_pm_submit_proposal({ proposalUuid: "<proposal-uuid>" })
    ```
-   Then run the reviewer again (Step 5.5) for the next round.
+   Then request the next review round.
 
 ### Step 7: Post-Approval
 

@@ -74,7 +74,7 @@ const ACTIONS = {
     argument: "taskUuid",
     label: "task-review",
     instruction: (target: string) =>
-      `Request review for task ${target} (targetType=task). ${SUBMISSION_REVIEW} ${REQUEST_REVIEW} On local fallback, spawn the reviewer sub-agent with run_in_background: false (foreground — the call waits for the reviewer to finish), then read THIS round's "VERDICT:" comment on the task with chorus_get_comments and base the verify/reopen decision on that comment, not on the call's return value. If this is a design task (isDesign) whose proposal is not approved yet, do not verify it after a PASS: check the design against the task, then wait for the proposal's approval. Then close the reviewer agent. Only set run_in_background: true when you deliberately want to fan out and collect the verdict later.`,
+      `Request review for task ${target} (targetType=task). ${SUBMISSION_REVIEW} Before ending a managed last-task submission turn, request any due aggregate review too. ${REQUEST_REVIEW} On local fallback, spawn the reviewer sub-agent with run_in_background: false (foreground — the call waits for the reviewer to finish), then read THIS round's "VERDICT:" comment on the task with chorus_get_comments and base the verify/reopen decision on that comment, not on the call's return value. If this is a design task (isDesign) whose proposal is not approved yet, do not verify it after a PASS: check the design against the task, then wait for the proposal's approval. Then close the reviewer agent. Only set run_in_background: true when you deliberately want to fan out and collect the verdict later.`,
   },
   chorus_admin_verify_task: {
     argument: "taskUuid",

@@ -486,11 +486,11 @@ export default function (pi: ExtensionAPI) {
           enabled: ENABLE_PROPOSAL_REVIEWER,
         },
         chorus_submit_for_verify: {
-          message: `For targetType=task, ${submitter} ${routing} On local fallback, spawn chorus-task-reviewer to review the task, wait for its VERDICT comment, then close the agent. If this is a design task (isDesign) whose proposal is not approved yet, do not verify it after a PASS: check the design against the task, then wait for the proposal's approval.`,
+          message: `For targetType=task, ${submitter} Before ending a managed last-task submission turn, request any due aggregate review too. ${routing} On local fallback, spawn chorus-task-reviewer to review the task, wait for its VERDICT comment, then close the agent. If this is a design task (isDesign) whose proposal is not approved yet, do not verify it after a PASS: check the design against the task, then wait for the proposal's approval.`,
           enabled: ENABLE_TASK_REVIEWER,
         },
         chorus_admin_verify_task: {
-          message: `Unless this was a design task (isDesign) whose proposal is not approved yet: if this was the last task of an idea-rooted proposal (and any Quick Tasks linked to that idea via ideaUuid are also done/closed), or the last Quick Task linked to a proposal-less idea (chorus_list_tasks with ideaUuid), the verifier asks for targetType=idea on unmanaged work. For managed Ideas only the orchestrator routes the aggregate review; avoid a duplicate. ${routing} On local fallback, spawn chorus-code-reviewer over the idea's aggregate change, wait for its VERDICT comment, then remind to archive the openspec change (proposal ideas only)`,
+          message: `Unless this was a design task (isDesign) whose proposal is not approved yet: if this was the last task of an idea-rooted proposal (and any Quick Tasks linked to that idea via ideaUuid are also done/closed), or the last Quick Task linked to a proposal-less idea (chorus_list_tasks with ideaUuid), the verifier asks for targetType=idea on unmanaged work. For managed Ideas only the orchestrator routes the aggregate review; avoid a duplicate. ${routing} On local fallback, spawn chorus-code-reviewer over the idea's aggregate change, wait for its VERDICT comment. After a passing aggregate verdict, archive the OpenSpec change where applicable, including when the verdict arrived from a remote reviewer`,
           enabled: ENABLE_CODE_REVIEWER,
         },
       };

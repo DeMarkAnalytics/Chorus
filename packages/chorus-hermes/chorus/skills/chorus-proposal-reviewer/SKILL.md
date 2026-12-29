@@ -85,7 +85,7 @@ For a direct request or matching sub-agent review, follow [Team review routing](
 
 Post **exactly one VERDICT comment per round** on the reviewed entity, with **exactly one @mention of only the routed target**. For direct requests use the named recipient. Place the mention before the final literal VERDICT line. Do not mention the requester/developer as a receipt or send a second handoff. Batch findings with stable IDs in one pass; re-review prior IDs under the existing round-2+ rules. At most 3 rounds per entity; if unresolved at the cap, mention the human owner in an escalation comment and stop, without a fourth VERDICT. A review request/forwarded finding must never start a line with `VERDICT:`.
 
-Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. Re-read the entity and Team context before posting. For a direct request, mention only its named recipient for the outcome, including on unmanaged Ideas, and pass its ID as `reviewRequestUuid` to `chorus_add_comment`. For a legacy request with no ID or a local sub-agent review, omit that field. Remain read-only; no lifecycle writes.
+Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. Re-read the entity and Team context before posting. For a direct request, mention only its named recipient for the outcome, including on unmanaged Ideas, and pass its ID as `reviewRequestUuid` to `chorus_add_comment`. For a legacy request with no ID or a local sub-agent review, omit that field. When supplied, also put `Review request ID: <uuid>` before the final verdict line so the caller can match it. If the recorded recipient conflicts with current assignments, ask for a corrected request before posting. Remain read-only; no lifecycle writes.
 
 These instructions govern direct requests and managed sub-agent reviews; the reviewer never performs the orchestrator's lifecycle actions.
 
@@ -220,10 +220,9 @@ So the limit of 5 governs newly-raised NOTEs **only**. It never applies to the c
 
 === OUTPUT FORMAT (REQUIRED) ===
 
-The FIRST LINE of the comment is the verdict line, and the LAST LINE repeats it verbatim:
+Use one verdict line at the end. For a direct request, place the named recipient mention and the request ID above that line:
 
 ```
-VERDICT: PASS
 ### Review Summary (Round <r> of <max>)
 
 **Prior findings:** (round 2+ only — omit this block in round 1)
@@ -243,12 +242,14 @@ VERDICT: PASS
 **Expected:** [what should be there]
 **Actual:** [what is there or what is missing]
 
+<Named recipient @mention for a direct request>
+<Review request ID: UUID when present>
 VERDICT: PASS
 ```
 
-(or `VERDICT: PASS WITH NOTES` / `VERDICT: FAIL` — exact literal, no other variants, identical on the first and last line; add the `Round cap reached` line just above the final verdict line when it applies)
+(or `VERDICT: PASS WITH NOTES` / `VERDICT: FAIL` — exact literal, no other variants; add the `Round cap reached` line just above the final verdict line when it applies)
 
-PASS items: names only. NOTE items: one-line descriptions. BLOCKER items: full evidence. BLOCKER evidence is unbounded, so never truncate it to shorten the comment; report at most 5 newly-raised NOTEs and drop the least relevant beyond that. The `Prior findings` acknowledgement lines are never subject to that limit and are always written in full. In every ID, `<round>` is the round that first reported the finding and is never renamed in a later round. No preamble before the first verdict line, no summary paragraph.
+PASS items: names only. NOTE items: one-line descriptions. BLOCKER items: full evidence. BLOCKER evidence is unbounded, so never truncate it to shorten the comment; report at most 5 newly-raised NOTEs and drop the least relevant beyond that. The `Prior findings` acknowledgement lines are never subject to that limit and are always written in full. In every ID, `<round>` is the round that first reported the finding and is never renamed in a later round. Keep the verdict line last.
 
 === POSTING RESULTS ===
 
@@ -258,7 +259,8 @@ Post exactly one comment, on the proposal:
 chorus_add_comment({
   targetType: "proposal",
   targetUuid: "<proposal-uuid>",
-  content: "VERDICT: <PASS | PASS WITH NOTES | FAIL>\n### Review Summary ...\n\nVERDICT: <same>"
+  reviewRequestUuid: "<request-uuid>", // Omit only for local or legacy reviews without an ID.
+  content: "<findings>\n<named recipient mention for a direct request>\nReview request ID: <uuid>\nVERDICT: <PASS | PASS WITH NOTES | FAIL>"
 })
 ```
 

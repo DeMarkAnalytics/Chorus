@@ -1,7 +1,7 @@
 <!-- agy-continued-from: SKILL.md (chorus-yolo); the first part of this skill is SKILL.md -->
 ### Reviewer contract (applies to every review gate below)
 
-Request review at each gate. Read the current verdict when a remote review wakes you. On local fallback, each gate in Phases 2, 4 and 4.5 follows these steps. They are written once here; the phases below only name their entity and their stage-specific actions.
+Request review at each gate. On a remote verdict wake, match the comment to the current request and work before acting. On local fallback, each gate in Phases 2, 4 and 4.5 follows these steps. They are written once here; the phases below only name their entity and their stage-specific actions.
 
 1. **Local fallback: spawn and wait.** Spawn the reviewer as a read-only sub-agent, then wait for it: spawn it with the `invoke_subagent` tool (`TypeName` = the reviewer name) and wait for its completion message — `invoke_subagent` returns immediately and the subagent messages you when it finishes. Neither the call result nor that message is the verdict — the verdict is the `VERDICT:` comment the reviewer posts.
 2. **Read THIS round's VERDICT.** Call `chorus_get_comments` on the entity and find the `VERDICT:` comment posted **after your dispatch**, not an older round's. Do not advance the gate before you have read it.
@@ -127,7 +127,7 @@ for each task in unblocked:
   chorus_report_criteria_self_check({ taskUuid: "<task-uuid>", criteria: [...] })
   chorus_submit_for_verify({ taskUuid: "<task-uuid>", summary: "..." })
 
-  # PostToolUse hook injects the task-reviewer nudge — you must spawn it yourself
+  # Follow the request-first workflow for the submitted task.
   # Proceed to Phase 4 verification for this task before moving to next
 ```
 
@@ -137,7 +137,7 @@ The fallback is slower (sequential, not parallel) but still completes the pipeli
 
 ### Phase 4: Verification
 
-After each wave's subagents complete, verify their tasks:
+After each wave reaches `to_verify`, act on each task’s current verdict. If remote delivery is confirmed, end the turn. If you own dispatch and have no current verdict or confirmed delivery, call `chorus_request_review` for the current round. Use the local reviewer examples only on `self_review` or the older-server fallback.
 
 ```
 for each task in wave_tasks:
@@ -148,7 +148,7 @@ for each task in wave_tasks:
     # Subagent may have failed; skip or handle
     continue
 
-  # 2. Spawn the chorus-task-reviewer subagent (hook nudged it — you must spawn it
+  # 2. If review is pending, end the turn. Use the matching reviewer below only on local fallback.
   #    yourself) with invoke_subagent and wait for its completion message.
   #    Prompt: "Review task <task-uuid>. Round: N."
 
@@ -193,13 +193,13 @@ ESCALATE: "Task '{title}' failed review after {maxRounds} rounds.
 
 Continue with remaining tasks -- do not halt the entire pipeline for one stuck task.
 
-**No new VERDICT for this round?** Apply step 3 of the **Reviewer contract**, reviewing the task yourself if the reviewer stays silent.
+**No new VERDICT for this round?** If there is a remote request, end the turn. For a local reviewer, apply step 3 of the **Reviewer contract**.
 
 ---
 
 ### Phase 4.5: Code-Review Gateway (mandatory pre-ship)
 
-Once **every** task of the idea's proposal is verified (`done`) — i.e. Phase 3 finds no more unblocked tasks and all are terminal — run the final ship-time code-review gateway **before** declaring the Idea done and **before** the Phase 5b completion report. After the last task is verified, the `PostToolUse` hook injects a reminder to spawn the code-reviewer; you MUST spawn it yourself, wait for its completion message, then read THIS round's `VERDICT` comment on the idea and act on what it says. On unmanaged Ideas, dispatch belongs to the agent who verified the last task. Check for the current verdict or open request before asking again. Use the reviewer below only on local fallback.
+Before the completion report or shipping, read the current aggregate code-review verdict on the Idea. For a managed Idea, the orchestrator starts this review at submission as described above. For an unmanaged Idea, the agent who verified the last task asks Chorus for it. If the current request is confirmed delivered, end the turn. The caller can retry the same round if delivery is uncertain. The examples below apply only on local fallback.
 
 ```
 # Spawn the chorus-code-reviewer subagent for the IDEA (not a task). Determine the
@@ -215,7 +215,7 @@ comments = chorus_get_comments({ targetType: "idea", targetUuid: "<idea-uuid>" }
 Act on the VERDICT:
 
 - **PASS** / **PASS WITH NOTES** — the feature is cleared to ship. Proceed to Phase 5 / 5b.
-- **FAIL** — do NOT ship. Read the BLOCKERs, then fix them via the **quick-dev** workflow (`/chorus-quick-dev`): call `chorus_create_tasks` with `proposalUuid` set to the **current approved proposal** so the fix tasks attach to it; for an Idea with no approved proposal, create them as Quick Tasks with the same top-level `ideaUuid` and no `proposalUuid` — do **not** reopen the already-verified tasks. Group related small BLOCKERs into one cohesive task by default; split only materially large or independently testable fixes. Drive every fix task through Phase 3 → Phase 4, including AC self-check, independent task review, and admin verification. Re-spawn the code-reviewer only after every fix task is successfully `done`; a failed or cancelled fix task, stop the automatic loop and escalate. Loop bounded by `maxCodeReviewRounds` (default 3; 0 = unlimited).
+- **FAIL** — do NOT ship. Read the BLOCKERs, then fix them via the **quick-dev** workflow (`/chorus-quick-dev`): call `chorus_create_tasks` with `proposalUuid` set to the **current approved proposal** so the fix tasks attach to it; for an Idea with no approved proposal, create them as Quick Tasks with the same top-level `ideaUuid` and no `proposalUuid` — do **not** reopen the already-verified tasks. Group related small BLOCKERs into one cohesive task by default; split only materially large or independently testable fixes. Drive every fix task through Phase 3 → Phase 4, including AC self-check, independent task review, and admin verification. Request the next aggregate review round only after every fix task is successfully `done`; a failed or cancelled fix task, stop the automatic loop and escalate. Loop bounded by `maxCodeReviewRounds` (default 3; 0 = unlimited).
 
 ```
 # Max rounds escalation
@@ -223,7 +223,7 @@ ESCALATE: "Idea '<title>' failed code review after {maxCodeReviewRounds} rounds.
            Last BLOCKERs: <list>. Manual intervention needed. Idea UUID: <uuid>"
 ```
 
-**No new VERDICT for this round?** Apply step 3 of the **Reviewer contract**, reviewing the idea's aggregate change yourself if the reviewer stays silent.
+**No new VERDICT for this round?** End the turn if remote delivery is confirmed. On local fallback, apply step 3 of the **Reviewer contract**.
 
 > The code-review gateway is **behavioral**, consistent with the proposal/task reviewers: its verdict is advisory and does not change the Idea's stored status. The `/chorus-yolo` orchestrator honors it — PASS to ship, FAIL to loop. It runs **before** the completion report so the report is never written for a feature with an outstanding FAIL.
 

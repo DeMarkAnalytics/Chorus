@@ -45,7 +45,7 @@ For a direct request or matching sub-agent review, follow [Team review routing](
 
 Post **exactly one VERDICT comment per round** on the reviewed entity, with **exactly one @mention of only the routed target**. For direct requests use the named recipient. Place the mention before the final literal VERDICT line. Do not mention the requester/developer as a receipt or send a second handoff. Batch findings with stable IDs in one pass; re-review prior IDs under the existing round-2+ rules. At most 3 rounds per entity; if unresolved at the cap, mention the human owner in an escalation comment and stop, without a fourth VERDICT. A review request/forwarded finding must never start a line with `VERDICT:`.
 
-Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. Re-read the entity and Team context before posting. For a direct request, mention only its named recipient for the outcome, including on unmanaged Ideas, and pass its ID as `reviewRequestUuid` to `chorus_add_comment`. For a legacy request with no ID or a local sub-agent review, omit that field. Remain read-only; no lifecycle writes.
+Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. Re-read the entity and Team context before posting. For a direct request, mention only its named recipient for the outcome, including on unmanaged Ideas, and pass its ID as `reviewRequestUuid` to `chorus_add_comment`. For a legacy request with no ID or a local sub-agent review, omit that field. When supplied, also put `Review request ID: <uuid>` before the final verdict line so the caller can match it. If the recorded recipient conflicts with current assignments, ask for a corrected request before posting. Remain read-only; no lifecycle writes.
 
 These instructions govern direct requests and managed sub-agent reviews; the reviewer never performs the orchestrator's lifecycle actions.
 
@@ -191,6 +191,7 @@ Post the full review as a single comment on the **Idea**, then you are done:
 ```
 chorus_add_comment({
   targetType: "idea",
+  // For a direct request, include reviewRequestUuid from the full request.
   targetUuid: "<idea-uuid>",
   content: "<your review>"
 })

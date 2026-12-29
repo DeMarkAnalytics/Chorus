@@ -79,11 +79,11 @@ Resolve the entity's source Ideas, including proposal/document ancestry, and rea
 
 Before reviewing a direct request, you MUST load the matching installed proposal/task/code reviewer instructions, even in your own session. Read the full request for kind, round, target, protocol, PASS/FAIL recipients and request ID. Recover missing details from the full request and current entity/Team context; if routing is unclear, ask the requester for a corrected request and stop without a verdict.
 
-Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. Re-read the entity and Team context before posting. For a direct request, mention only its named recipient for the outcome, including on unmanaged Ideas, and pass its ID as `reviewRequestUuid` to `chorus_add_comment`. For a legacy request with no ID or a local sub-agent review, omit that field. Remain read-only; no lifecycle writes.
+Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. Re-read the entity and Team context before posting. For a direct request, mention only its named recipient for the outcome, including on unmanaged Ideas, and pass its ID as `reviewRequestUuid` to `chorus_add_comment`. For a legacy request with no ID or a local sub-agent review, omit that field. When supplied, also put `Review request ID: <uuid>` before the final verdict line so the caller can match it. If the recorded recipient conflicts with current assignments, ask for a corrected request before posting. Remain read-only; no lifecycle writes.
 
 ## Review Strategy
 
-Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for whole-Idea review. Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review.
+Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for whole-Idea review. Follow the dispatch outcomes above.
 
 1. **Local reviewer fallback.** Spawn the `chorus-proposal-reviewer` (for proposals), `chorus-task-reviewer` (for tasks), or `chorus-code-reviewer` (the final ship-time gateway over an Idea's aggregate code change, after its last task is verified — pass the `ideaUuid`; it posts its VERDICT on the **idea**) as a read-only subagent. Spawn with `invoke_subagent` (`TypeName` = the reviewer name), then wait for its completion message — `invoke_subagent` returns immediately and the subagent messages you when it finishes; that is this harness's waiting mechanism. It posts a VERDICT comment with detailed findings; the completion message is not the verdict.
 2. **Read THIS round's VERDICT.** After the reviewer completes, call `chorus_get_comments` for the entity under review and find the `VERDICT:` comment posted **after your dispatch** — not an older round's. Do not advance the pipeline before you have read that comment. There are exactly three possible outcomes:
@@ -166,9 +166,9 @@ chorus_get_comments({ targetType: "proposal", targetUuid: "<proposal-uuid>" })
 
 #### A3.5: Independent Review
 
-Follow [Team review routing](../chorus-orchestrate/SKILL.md#team-review-routing) first. The local reviewer steps below apply on `self_review` or an older server without automatic routing.
+Follow [Team review routing](../chorus-orchestrate/SKILL.md#team-review-routing) first. Use the current verdict on a remote review wake. Leave an open request pending. Start a local reviewer only on `self_review` or the older-server fallback.
 
-Spawn the `chorus-proposal-reviewer` per the [Review Strategy](#review-strategy) above, wait for its completion message, then read THIS round's VERDICT comment on the proposal before proceeding.
+On local fallback only: Spawn the `chorus-proposal-reviewer` per the [Review Strategy](#review-strategy) above, wait for its completion message, then read THIS round's VERDICT comment on the proposal before proceeding.
 
 #### A4: Approve or Reject
 
@@ -235,16 +235,16 @@ chorus_get_comments({ targetType: "task", targetUuid: "<task-uuid>" })
 
 #### B2.5: Independent Review
 
-Follow [Team review routing](../chorus-orchestrate/SKILL.md#team-review-routing) first. The local reviewer steps below apply on `self_review` or an older server without automatic routing.
+Follow [Team review routing](../chorus-orchestrate/SKILL.md#team-review-routing) first. Use the current verdict on a remote review wake. Leave an open request pending. Start a local reviewer only on `self_review` or the older-server fallback.
 
-Spawn the `chorus-task-reviewer` per the [Review Strategy](#review-strategy) above. After it completes, read THIS round's VERDICT on the task:
+On local fallback only: Spawn the `chorus-task-reviewer` per the [Review Strategy](#review-strategy) above. After it completes, read THIS round's VERDICT on the task:
 
 - **VERDICT: PASS** or **PASS WITH NOTES** → proceed to B3 (mark AC) and B4 (verify).
 - **VERDICT: FAIL** → skip to B4 and **reopen** the task. Do NOT mark AC as passed.
 
 #### B2.6: Final Code-Review Gateway (after an Idea's LAST task is verified)
 
-Follow [Team review routing](../chorus-orchestrate/SKILL.md#team-review-routing) first. The local reviewer steps below apply on `self_review` or an older server without automatic routing.
+Follow [Team review routing](../chorus-orchestrate/SKILL.md#team-review-routing) first. Use the current verdict on a remote review wake. Leave an open request pending. Start a local reviewer only on `self_review` or the older-server fallback.
 
 For an unmanaged Idea, the agent who verifies its last task asks Chorus for `targetType: "idea"` before writing a report or shipping. For managed Ideas, the orchestrator uses the aggregate review from the submission stage.
 

@@ -84,6 +84,7 @@ def _review_request(target_type: str, target_uuid: str, authority: str) -> str:
     return (
         f"{authority} Call `chorus_request_review` with targetType={target_type}, "
         f"targetUuid={target_uuid}, and the current round (1–3). Omit `reviewerUuid`. "
+        "Give the work head and review evidence accessible to the reviewer in the note where available. "
         "On `requested`, end the turn without polling. On `self_review`, start the matching read-only "
         "reviewer sub-agent. If the tool is missing or an older server requires `reviewerUuid`, "
         "take that local fallback once. Stop at the 3-round cap and ask a person."
@@ -151,8 +152,9 @@ def task_submitted(task_uuid: Optional[str], design_waits: Optional[bool] = None
         "[Chorus — Task Submitted for Verification]\n"
         f"Task {uuid} has been submitted for verification.\n\n"
         + _review_request("task", uuid,
-                          "For managed Ideas, only the active orchestrator asks; the developer or product delegate "
-                          "submits and leaves dispatch to the orchestrator. For unmanaged work, the submitter asks.")
+                          "For managed Ideas, only the active orchestrator asks; submitters leave dispatch to that agent. "
+                          "Before ending a managed last-task submission turn, request any due aggregate review too. "
+                          "For unmanaged work, the submitter asks.")
         + "\n\nLocal reviewer fallback instructions:\n\n"
         + _EVIDENCE.format(tests=" and the project test command output", uuid=uuid)
         + "\n\n"
