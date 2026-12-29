@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -29,13 +29,24 @@ export function CollapsibleMarkdown({ content, className, guardOutside }: Collap
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
+  const revealOnExpand = useRef<Element | null>(null);
+
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    const control = revealOnExpand.current;
+    revealOnExpand.current = null;
+    // Native focus scrolling can run before the clip is removed.
+    if (control && control.ownerDocument.activeElement === control) {
+      control.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [expanded]);
 
   useEffect(() => {
     const el = contentRef.current;
     if (!el) return;
 
     const measure = () =>
-      setOverflowing(el.scrollHeight > COLLAPSED_MAX_HEIGHT + 1);
+      setOverflowing(el.scrollHeight > COLLAPSED_MAX_HEIGHT);
 
     measure();
     const observer = new ResizeObserver(measure);
@@ -51,15 +62,19 @@ export function CollapsibleMarkdown({ content, className, guardOutside }: Collap
         style={expanded ? undefined : { maxHeight: COLLAPSED_MAX_HEIGHT }}
         onFocusCapture={({ currentTarget, target }) => {
           if (expanded || target === currentTarget || !currentTarget.contains(target)) return;
+          if (target.closest('[data-streamdown="link-safety-modal"], [data-streamdown="table-fullscreen"]')) return;
 
           const clip = currentTarget.getBoundingClientRect();
           const control = target.getBoundingClientRect();
-          if (control.bottom > clip.bottom) setExpanded(true);
+          if (control.bottom > clip.bottom) {
+            revealOnExpand.current = target;
+            setExpanded(true);
+          }
         }}
       >
         <MarkdownContent guardOutside={guardOutside}>{content}</MarkdownContent>
       </div>
-      {overflowing && (
+      {(overflowing || expanded) && (
         <Button
           variant="link"
           size="sm"

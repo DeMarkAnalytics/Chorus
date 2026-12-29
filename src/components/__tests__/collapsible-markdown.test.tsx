@@ -36,12 +36,32 @@ describe("CollapsibleMarkdown focus", () => {
     const controls = setup();
     const control = controls[target];
     vi.spyOn(control, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 24, 24));
+    const scrollIntoView = vi.fn(() => expect(controls.viewport.style.maxHeight).toBe(""));
+    Object.defineProperty(control, "scrollIntoView", { value: scrollIntoView });
 
     act(() => control.focus());
 
     expect(document.activeElement).toBe(control);
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest", inline: "nearest" });
     expect(controls.viewport.style.maxHeight).toBe("");
     expect(screen.getByRole("button", { name: "common.showLess" })).toBeTruthy();
+  });
+
+  it("offers Show less when focus reveals a control just beyond the cutoff", async () => {
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(81);
+    const user = userEvent.setup();
+    const { link, viewport } = setup();
+    vi.spyOn(link, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 57, 100, 24));
+    Object.defineProperty(link, "scrollIntoView", { value: vi.fn() });
+    const toggle = screen.getByRole("button", { name: "common.showMore" });
+
+    act(() => link.focus());
+    expect(viewport.style.maxHeight).toBe("");
+    expect(screen.getByRole("button", { name: "common.showLess" })).toBe(toggle);
+    await user.click(toggle);
+    expect(viewport.style.maxHeight).toBe("80px");
+    expect(screen.getByRole("button", { name: "common.showMore" })).toBe(toggle);
+    expect(document.activeElement).toBe(toggle);
   });
 
   it("keeps a visible link collapsed on focus and click and preserves the toggle", async () => {
@@ -55,7 +75,10 @@ describe("CollapsibleMarkdown focus", () => {
 
     await user.click(link);
     expect(viewport.style.maxHeight).toBe("80px");
-    await user.click(screen.getByRole("button", { name: "Close" }));
+    const close = screen.getByRole("button", { name: "Close" });
+    vi.spyOn(close, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 200, 24, 24));
+    await user.click(close);
+    expect(viewport.style.maxHeight).toBe("80px");
 
     await user.click(screen.getByRole("button", { name: "common.showMore" }));
     expect(viewport.style.maxHeight).toBe("");
