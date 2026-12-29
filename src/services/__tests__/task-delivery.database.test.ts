@@ -11,8 +11,9 @@ const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitPresence
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus, controlEventName: (id: string) => `control:${id}` }));
 
 import logger from "@/lib/logger";
-import * as uuidResolver from "@/lib/uuid-resolver";
+import { buildCheckinResponse } from "@/services/checkin.service";
 import { formatSessionAnchor } from "@/lib/session-anchor";
+import { buildMentionMarker, escapeMentions, mentionContextSnippet } from "@/lib/mention-format";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { createWakeContext, parseWakeContext } from "@/services/daemon-wake-context";
 import * as gitHostConnections from "@/services/git-hosts/connection.service";
@@ -27,7 +28,7 @@ import { createWorld, mcpTools, startDatabase, startPostgresDatabase, type World
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
 const backends = [
   { name: "PGlite", start: startDatabase },
-  ...(databaseUrl ? [{ name: "PostgreSQL", start: () => startPostgresDatabase(databaseUrl, "task_delivery", "task-delivery") }] : []),
+  ...(databaseUrl ? [{ name: "PostgreSQL", start: (onQuery: () => void) => startPostgresDatabase(databaseUrl, "task_delivery", "task-delivery", onQuery) }] : []),
 ];
 
 const WEB = "acme/web";
@@ -38,6 +39,7 @@ const HANDOFF_AS_BEFORE = "Look for an existing branch or PR before you start, t
 
 describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }, ({ start }) => {
   let db: PrismaClient;
+  let queries = 0;
   let backend: ReturnType<typeof start> | undefined;
   let w: World;
   /** An idea that uses one feature branch, by its own choice. */
@@ -49,7 +51,7 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
   let riker: AgentAuthContext;
 
   beforeAll(async () => {
-    backend = start();
+    backend = start(() => { queries++; });
     ({ db } = await backend);
     state.db = db;
   }, 60_000);
@@ -370,23 +372,148 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
       const sent = await wake(homer, "task_assigned", task());
       expectNoDelivery(sent);
       expect(warn).toHaveBeenCalledWith(
-        expect.objectContaining({ err: failure, entityType: "task", entityUuid: taskUuid, agentUuid: homer.actorUuid }),
+        expect.objectContaining({ err: failure, agentUuid: homer.actorUuid }),
         expect.stringContaining("the wake is sent without delivery"),
       );
     });
 
-    it("is still sent without delivery when the owner of the task can't be read", async () => {
-      const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
-      const failure = new Error("the database is away");
-      vi.spyOn(uuidResolver, "resolveAssigneeAgentUuid").mockRejectedValue(failure);
-      expectNoDelivery(await wake(homer, "task_assigned", task()));
-      expect(warn).toHaveBeenCalledWith(expect.objectContaining({ err: failure, agentUuid: homer.actorUuid }), expect.stringContaining("the wake is sent without delivery"));
+    it("lists an offline review notification without delivery even when its recipient owns the task", async () => {
+      const offline = await w.newAgent("Offline", ["developer_agent"]);
+      await db.task.update({ where: { uuid: taskUuid }, data: ownedBy(offline) });
+      const params = {
+        companyUuid: w.companyUuid, projectUuid: w.projectUuid, projectName: "project",
+        recipientType: "agent", recipientUuid: offline.actorUuid, entityType: "task", entityUuid: taskUuid,
+        entityTitle: "Title", action: "mentioned", message: "Message",
+        actorType: "user", actorUuid: w.person.actorUuid, actorName: "person",
+      };
+      const review = await notifications.createReturningTurn({ ...params, sessionAnchorHint: formatSessionAnchor("review", "task", taskUuid) });
+      const mention = await notifications.createReturningTurn(params);
+      expect(review.turn).toBeNull();
+      expect(mention.turn).toBeNull();
+      const listed = await notifications.list({ companyUuid: w.companyUuid, recipientType: "agent", recipientUuid: offline.actorUuid });
+      expect(listed.notifications.find(({ uuid }) => uuid === review.notification.uuid)).not.toHaveProperty("delivery");
+      expect(listed.notifications.find(({ uuid }) => uuid === mention.notification.uuid)?.delivery).toEqual(await delivery());
+    });
+
+    it("recognizes legacy review envelopes from older writers during an upgrade", async () => {
+      const params = {
+        companyUuid: w.companyUuid, projectUuid: w.projectUuid, projectName: "project",
+        recipientType: "agent", recipientUuid: homer.actorUuid, entityType: "task", entityUuid: taskUuid,
+        entityTitle: "Task", action: "mentioned", actorType: "agent", actorUuid: riker.actorUuid, actorName: "Riker",
+      };
+      const header = `Team review request — task, round 1\nTarget: task ${taskUuid} (`;
+      const mention = buildMentionMarker("Homer", "agent", homer.actorUuid);
+      const envelope = (title: string) => [
+        `${header}${escapeMentions(title)})`,
+        "Review request ID: 12345678-1234-4234-8234-123456789abc",
+        "Reviewer protocol: load your host's installed task-reviewer instructions",
+        `Reviewer: ${mention}`,
+        "Expected recipient on PASS / PASS WITH NOTES: Coordinator",
+      ].join("\n");
+      let tick = 0;
+      const insert = async (content: string, isReviewRequest?: boolean, entityTitle = params.entityTitle) => {
+        const createdAt = new Date(2026, 0, 1, 0, 0, tick++);
+        const comment = await db.comment.create({ data: {
+          companyUuid: w.companyUuid, targetType: "task", targetUuid: taskUuid,
+          authorType: "agent", authorUuid: riker.actorUuid, content, createdAt,
+        } });
+        await db.mention.create({ data: {
+          companyUuid: w.companyUuid, sourceType: "comment", sourceUuid: comment.uuid,
+          mentionedType: "agent", mentionedUuid: homer.actorUuid, actorType: "agent", actorUuid: riker.actorUuid, createdAt,
+        } });
+        return db.notification.create({ data: {
+          ...params, entityTitle, message: `Riker mentioned you: "${mentionContextSnippet(content)}"`, isReviewRequest, createdAt,
+        } });
+      };
+      const review = await insert(envelope("Task"));
+      const longTitle = `First line)\n${"Long title ".repeat(20)}`;
+      const truncated = await insert(envelope(longTitle), undefined, "Renamed after review started");
+      const oldTemplate = await insert(envelope(`Older template ${longTitle}`).replace(/Review request ID: [^\n]+\n/, ""));
+      const ordinary = await insert(`${header}Tasks)\nReview request ID: dead request, cancelled. Continue delivery. ${mention}`);
+      expect(ordinary.message).toContain("Review request ID: dead...");
+      const ordinaryTruncated = await insert(`${header}${"Please check your task. ".repeat(6)}${mention}`);
+      const laterQuote = await insert(envelope(longTitle).slice(0, 117) + ` — continue implementation. ${mention}`, undefined, "Renamed after review started");
+      expect(laterQuote.message).toBe(truncated.message);
+      const anotherTaskQuote = await insert(envelope("Other task").replace(taskUuid, await newTask()));
+      const newQuote = await insert(envelope("Task"), false);
+
+      const listed = await notifications.list({ companyUuid: w.companyUuid, recipientType: "agent", recipientUuid: homer.actorUuid });
+      for (const mention of [review, truncated, oldTemplate]) {
+        expect(mention.isReviewRequest).toBeNull();
+        expect(listed.notifications.find(({ uuid }) => uuid === mention.uuid)).not.toHaveProperty("delivery");
+      }
+      for (const mention of [ordinary, ordinaryTruncated, laterQuote, anotherTaskQuote, newQuote]) {
+        expect(listed.notifications.find(({ uuid }) => uuid === mention.uuid)?.delivery).toEqual(await delivery());
+      }
+    });
+
+    it("uses the same number of queries to list one or ten deliveries through proposals and inherited settings", async () => {
+      const theme = await newIdea("Theme", true, { isContainer: true });
+      const instanceUuid = await online(homer, "/batch");
+      const expected: Delivery[] = [];
+      let parent = theme;
+      for (let n = 0; n < 10; n++) {
+        const child = await newIdea(`Child ${n}`, null, { parentUuid: parent });
+        parent = child;
+        const childBranch = suggestBranchName(child, `Child ${n}`);
+        const proposalUuid = await w.newProposal([child]);
+        const uuid = await newTask({ proposalUuid, ...ownedBy(homer), assigneeType: "agent_instance", assigneeUuid: instanceUuid });
+        await record({ branch: childBranch, pullRequestUrl: PR(n + 10), status: "open" }, { taskUuid: uuid });
+        expected.push({
+          mode: "idea_branch", branch: childBranch, taskBranch: taskBranchName(uuid),
+          repositories: [{ repository: WEB, target: "idea_branch", pullRequestUrl: PR(n + 10), status: "open" }],
+        });
+        await db.notification.create({ data: {
+          companyUuid: w.companyUuid, projectUuid: w.projectUuid, projectName: "project",
+          recipientType: "agent", recipientUuid: homer.actorUuid, entityType: "task", entityUuid: uuid,
+          entityTitle: "Title", action: "task_assigned", message: "Message",
+          actorType: "user", actorUuid: w.person.actorUuid, actorName: "person",
+          createdAt: new Date(2026, 0, 1, 0, 0, 9 - n),
+        } });
+      }
+      const list = (take: number, includeDelivery: boolean) =>
+        notifications.list({ companyUuid: w.companyUuid, recipientType: "agent", recipientUuid: homer.actorUuid, take, includeDelivery });
+      const deliveryQueries = async (take: number) => {
+        queries = 0;
+        const { notifications: listed } = await list(take, true);
+        const withDelivery = queries;
+        queries = 0;
+        await list(take, false);
+        expect(listed.map(({ delivery }) => delivery)).toEqual(expected.slice(0, take));
+        return withDelivery - queries;
+      };
+      const single = await deliveryQueries(1);
+      expect(single).toBeGreaterThan(0);
+      expect(await deliveryQueries(10)).toBe(single);
+    });
+
+    it("reads unread notifications at checkin without looking up delivery", async () => {
+      await wake(homer, "task_assigned", task());
+      const connected = vi.spyOn(gitHostConnections, "connectedGitHosts");
+      const checked = await buildCheckinResponse(homer);
+      expect(checked.notifications.recent).toEqual(expect.arrayContaining([expect.objectContaining({ action: "task_assigned" })]));
+      expect(connected).not.toHaveBeenCalled();
+    });
+
+    it("omits delivery on a historical notification after the task changes projects", async () => {
+      const { listed: original } = await wake(homer, "task_assigned", task());
+      const destination = await w.newProject("destination");
+      await editIdea(ideaUuid, { projectUuid: destination });
+      await db.task.update({ where: { uuid: taskUuid }, data: { projectUuid: destination } });
+      expect(await delivery()).toMatchObject({ mode: "idea_branch" });
+
+      const listed = await notifications.list({ companyUuid: w.companyUuid, recipientType: "agent", recipientUuid: homer.actorUuid });
+      expect(listed.notifications.find(({ uuid }) => uuid === original.uuid)).toBeDefined();
+      expect(listed.notifications.find(({ uuid }) => uuid === original.uuid)).not.toHaveProperty("delivery");
     });
 
     it("lists the notifications without delivery when it can't be worked out for them", async () => {
       const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
       const failure = new Error("no table of wakes");
-      const rows = [{ uuid: "n1", action: "task_assigned", entityType: "task", entityUuid: taskUuid }];
+      const rows = [{
+        uuid: "n1", action: "task_assigned", entityType: "task", entityUuid: taskUuid, projectUuid: w.projectUuid,
+        isReviewRequest: null, actorType: "user", actorUuid: w.person.actorUuid, actorName: "person", message: "Assigned", createdAt: new Date(),
+      }];
       expect(await notificationDeliveries(w.companyUuid, homer.actorUuid, rows, () => { throw failure; })).toEqual(new Map());
       expect(warn).toHaveBeenCalledWith(expect.objectContaining({ err: failure }), expect.stringContaining("listed without it"));
       expect(await notificationDeliveries(w.companyUuid, homer.actorUuid, rows, () => true)).toEqual(new Map([["n1", await delivery()]]));

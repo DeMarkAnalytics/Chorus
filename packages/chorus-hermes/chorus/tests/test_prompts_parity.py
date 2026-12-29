@@ -195,6 +195,13 @@ def test_delivery_names_the_branch_each_pull_request_none_yet_and_merged():
     assert "there, not to a PR of your own. PRs so far: none yet. Before you push," in no_repository
 
 
+def test_delivery_only_directs_the_task_to_its_own_pr_when_all_recorded_repositories_have_merged():
+    repositories = [{**entry, "target": "own_pr", "status": "merged"} for entry in DELIVERY["repositories"]]
+    assert prompts.build_prompt(_wake(delivery={**DELIVERY, "repositories": repositories})) == (
+        f"{prompts.build_prompt(_wake())}\n\nThe idea's pull requests have merged in every recorded repository. Read delivery with chorus_get_task before pushing and use a PR of your own in those repositories."
+    )
+
+
 @pytest.mark.parametrize("action", ["start_development", "yolo_requested"])
 def test_delivery_speaks_of_each_task_in_a_wake_for_the_idea(action):
     idea = _wake(action, entityType="idea", entityUuid="i-2222")

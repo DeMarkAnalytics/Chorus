@@ -61,7 +61,7 @@ export function FeatureBranchName({ branch, workStarted, canEdit, onSave }: Feat
     if (!next) return;
     // Saving an unchanged name makes it the person's own.
     if (next === name && source === "person") return show(null);
-    const problem = ideaBranchNameProblem(next);
+    const problem = next === name && source !== "suggested" ? null : ideaBranchNameProblem(next);
     if (problem) fail(problem);
     else void save(next);
   };

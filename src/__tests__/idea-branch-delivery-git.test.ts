@@ -55,12 +55,12 @@ function git(dir: string, ...args: string[]): string {
 const used = new Set<string>();
 
 /** Runs a command exactly as the section has it, with the section's variables. `fill` replaces the `<...>` parts. */
-function run(agent: Agent, command: string, fill: Record<string, string> = {}): Result {
+function run(agent: Agent, command: string, fill: Record<string, string> = {}, extraEnv: Record<string, string> = {}): Result {
   if (!section.includes(command)) throw new Error(`The section does not contain this command: ${command}`);
   for (const line of command.split("\n")) used.add(line.trim()); // a block of two commands counts for both
   const filled = Object.entries(fill).reduce((text, [name, value]) => text.replaceAll(`<${name}>`, value), command);
   return shell(agent.dir, filled, {
-    TASK: agent.task, BRANCH, BASE, TASK_BRANCH: `chorus-task/${agent.task}`, SAVED: SAVED.replace("$TASK", agent.task),
+    TASK: agent.task, BRANCH, BASE, TASK_BRANCH: `chorus-task/${agent.task}`, SAVED: SAVED.replace("$TASK", agent.task), ...extraEnv,
   });
 }
 
@@ -78,6 +78,10 @@ const HAS_LOCAL = 'git rev-parse --verify --quiet "refs/heads/$TASK_BRANCH"';
 const HAS_REMOTE = 'git rev-parse --verify --quiet "refs/remotes/origin/$TASK_BRANCH"';
 const MARK = 'git rev-parse --verify --quiet "$SAVED"';
 const WORKTREES = "git worktree list";
+const PRUNE = "git worktree prune";
+const MARK_MERGING = 'git update-ref "refs/worktree/chorus-merging/$TASK" HEAD';
+const CLEAR_MERGING = 'git update-ref -d "refs/worktree/chorus-merging/$TASK"';
+const OTHER_MERGING = 'git -C "$OTHER" rev-parse --verify --quiet "refs/worktree/chorus-merging/$TASK"';
 const SWITCH = 'git switch "$TASK_BRANCH"';
 const REBASE = 'git rebase "origin/$BRANCH"';
 const KEEP_OLD = 'git branch -m "$TASK_BRANCH" "$TASK_BRANCH-old-$(git rev-parse --short "refs/heads/$TASK_BRANCH")"';
@@ -138,21 +142,29 @@ const remoteHeads = (remote: string) => git(remote, "for-each-ref", "--format=%(
 const subjects = (dir: string, range: string) => git(dir, "log", "--format=%s", range).split("\n").filter(Boolean);
 const head = (agent: Agent) => git(agent.dir, "rev-parse", "HEAD");
 
-/** The worktrees of the agent's clone that have its task's branch checked out, read from the list as the section says. */
+/** Find worktrees that use this task branch, including a detached merge in step 6. */
 function worktreesWithTaskBranch(agent: Agent): string[] {
-  return ok(agent, WORKTREES).split("\n")
-    .filter((line) => line.endsWith(` [chorus-task/${agent.task}]`))
-    .map((line) => realpathSync(line.split(/\s+/)[0]));
+  return ok(agent, WORKTREES).split("\n").flatMap((line) => {
+    const [, dir, state] = line.match(/^(.*?)\s+[0-9a-f]+\s+(.*)$/) ?? [];
+    if (state === `[chorus-task/${agent.task}]` ||
+      (state === "(detached HEAD)" && run(agent, OTHER_MERGING, {}, { OTHER: dir }).status === 0)) {
+      return [realpathSync(dir)];
+    }
+    return [];
+  });
 }
 
 /** Step 1 as the section has it. Returns the case that it took. */
-function start(agent: Agent): "in another worktree" | "current" | "taken over by another agent" | "continued" | "new" {
+function start(agent: Agent): "in another worktree" | "resume merge" | "current" | "taken over by another agent" | "continued" | "new" {
   ok(agent, FETCH_PRUNE);
   if (run(agent, HAS_BRANCH).stdout === "") {
     run(agent, CREATE_BRANCH); // a refusal means that another agent created it
     ok(agent, FETCH_PRUNE);
   }
   if (worktreesWithTaskBranch(agent).some((dir) => dir !== realpathSync(agent.dir))) return "in another worktree";
+  if (!git(agent.dir, "branch", "--show-current") && run(agent, OTHER_MERGING, {}, { OTHER: agent.dir }).status === 0) {
+    return "resume merge";
+  }
   let keptOld = false;
   if (run(agent, HAS_LOCAL).stdout !== "") {
     const onRemote = run(agent, HAS_REMOTE).stdout;
@@ -433,6 +445,52 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
     expect(save(continued).status).toBe(0);
     expect(remoteRef(remote, `refs/heads/chorus-task/${TASK_A}`)).toBe(more);
     expect(section).toContain("If that session has ended and the task is yours, continue in its worktree.");
+  });
+
+  it("recognizes a task merging with detached HEAD, and prunes a deleted worktree", () => {
+    const { clone, moveMain, remote } = scene("detach-merge");
+    const first = clone("first", TASK_A);
+    const dir = path.join(sandbox, "detach-merge", "second with spaces");
+    git(first.dir, "worktree", "add", "--quiet", "--detach", dir);
+    const second = { dir, task: TASK_A };
+    expect(start(second)).toBe("new");
+    commit(second, "base.txt", "task version\n", "task changes the base file");
+    deliver(second);
+    const updatedBase = moveMain("base.txt", "base version\n", "base changes the same file");
+    ok(second, FETCH);
+    ok(second, MARK_MERGING);
+    ok(second, DETACH);
+    expect(run(second, MERGE_BASE).status).toBe(1);
+    expect(worktreesWithTaskBranch(first)).toEqual([realpathSync(second.dir)]);
+    expect(start(first)).toBe("in another worktree");
+    expect(start(second)).toBe("resume merge");
+    expect(git(second.dir, "branch", "--show-current")).toBe("");
+    expect(section).toContain("Resume step 6 here before switching branches.");
+    expect(git(second.dir, "rev-parse", "MERGE_HEAD")).toBe(updatedBase);
+    write(second, "base.txt", "resolved version\n");
+    git(second.dir, "add", "base.txt");
+    ok(second, "git commit --no-edit");
+    ok(second, DELIVER);
+    expect(remoteRef(remote, `refs/heads/${BRANCH}`)).toBe(head(second));
+    ok(second, SWITCH);
+    ok(second, CLEAR_MERGING);
+    rmSync(second.dir, { recursive: true });
+    ok(first, PRUNE);
+    expect(worktreesWithTaskBranch(first)).toEqual([]);
+    expect(start(first)).toBe("current");
+  });
+
+  it("uses the quoted base example as a literal Git branch name", () => {
+    const { clone, remote } = scene("quoted-base");
+    const agent = clone("worker", TASK_A);
+    const base = "release/o'brien";
+    git(agent.dir, "push", "origin", `HEAD:refs/heads/${base}`);
+    ok(agent, FETCH_PRUNE);
+    const assignment = section.match(/`(BASE='release[^`]+)`/)?.[1];
+    expect(assignment).toBeDefined();
+    const result = run(agent, CREATE_BRANCH, {}, { BASE: shell(agent.dir, `${assignment} && printf '%s' "$BASE"`).stdout });
+    expect(result.status).toBe(0);
+    expect(remoteRef(remote, `refs/heads/${BRANCH}`)).toBe(remoteRef(remote, `refs/heads/${base}`));
   });
 
   it("plain --force-with-lease, which the section forbids, protects nothing after a fetch", () => {

@@ -557,7 +557,7 @@ These rules hold in every step:
 - **If the idea's branch fails its tests because of another task,** comment on that task and mention its agent. Do not fix it silently.
 - **If you cannot push,** say so on your task and ask the idea's assigned agent. Do not open a pull request elsewhere.
 
-Run the commands in a POSIX shell (Git Bash on Windows), in your own git worktree, once for each repository that the task changes. Set these variables first, with the values in single quotes as shown, and keep the double quotes in every command: a branch name can hold characters that the shell would act on.
+Run the commands in a POSIX shell (Git Bash on Windows), in your own git worktree, once for each repository that the task changes. Set these variables first, with the values in single quotes as shown, and keep the double quotes in every command: write a `'` inside any value, including `BASE`, as `'\''` (for example, `BASE='release/o'\''brien'`).
 
 ```bash
 TASK='<task-uuid>'
@@ -589,7 +589,7 @@ If git refuses this push, another agent has just created the branch, which is fi
 chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>" })
 ```
 
-Then find out what exists for your task. The first command lists the worktrees of your clone, each with the branch that it has. Each of the other three prints a commit, or nothing:
+Check the clone's worktrees before moving any branch. If a listed folder was deleted, run `git worktree prune` and list again. The last three commands print a commit or nothing:
 
 ```bash
 git worktree list
@@ -600,7 +600,8 @@ git rev-parse --verify --quiet "$SAVED"
 
 Take the first case that fits:
 
-- **`git worktree list` shows `[$TASK_BRANCH]` at a worktree that is not yours.** Another session on this machine started the task: stop and read the task. If that session has ended and the task is yours, continue in its worktree. Check this first: the renaming below would rename the branch under a session that is still working.
+- **Another worktree shows `[$TASK_BRANCH]` or is detached for this task in step 6.** For each detached worktree, set `OTHER` to its path and check `git -C "$OTHER" rev-parse --verify --quiet "refs/worktree/chorus-merging/$TASK"`. A commit means that worktree is using this task's branch. Stop and read the task before renaming anything. If that session has ended and the task is yours, continue in its worktree.
+- **This worktree is detached and marked for this task.** Resume step 6 here before switching branches. Finish any merge in progress first. If the merge commit already exists, run its tests and push it as in step 6.
 - **You have a local `$TASK_BRANCH`.** Compare the mark `$SAVED` with `origin/$TASK_BRANCH`.
   - They are the same commit, or neither exists: your local branch is current. Run `git switch "$TASK_BRANCH"`. If `origin/$TASK_BRANCH` does not exist, also run `git rebase "origin/$BRANCH"`. This is also how a fix after delivery starts.
   - Otherwise another agent has worked on the task since your last save. Keep your branch under another name with `git branch -m "$TASK_BRANCH" "$TASK_BRANCH-old-$(git rev-parse --short "refs/heads/$TASK_BRANCH")"`. Go on with the next case that fits, and then check the kept branch for work that is missing.
@@ -668,6 +669,8 @@ After `git fetch origin`, this command exits with 1 when the idea's branch confl
 ```bash
 git merge-tree --write-tree "origin/$BRANCH" "origin/$BASE"
 ```
+
+Before either detach in this step, if you have a task, mark this worktree with `git update-ref "refs/worktree/chorus-merging/$TASK" HEAD`. Keep the mark until you leave detached HEAD, including on a retry. After switching back to your task branch, clear it with `git update-ref -d "refs/worktree/chorus-merging/$TASK"`.
 
 On a conflict, merge the base branch in:
 
