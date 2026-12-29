@@ -7,20 +7,24 @@ It used to be one Pencil file, `docs/design.pen`, which is now a read-only archi
 
 | Area | What it holds |
 |---|---|
-| UI Kit | The color variables with their Light and Dark modes, and the shared components: Path Chip, Graph Node and the Schedule builder set. Published as the library `chorus-ui-kit`. |
-| Projects | Project lists and groups, project overview, the graph view, global search, the mobile drawer, and the project dialogs. |
-| Ideas | The idea tracker and its panels, elaboration, lineage, themes, and the idea dialogs. |
-| Proposals and Documents | Proposal board and detail, document list and preview, the Designs panel and its dialogs, and the comment component. |
-| Tasks | Kanban and DAG views, the task detail panel, acceptance criteria, and the task dialogs. |
-| Agents | The agents dashboard and agent detail, presence, daemon conversations, and the path pickers. |
-| Schedules | The schedules dashboard, the create and edit dialogs, run history, and the schedule builder states. |
-| Settings and Admin | Settings, Integrations, teams, login, onboarding and the Super Admin pages. |
-| Pixel View | The pixel workspace, its settings card and its fallback notice. |
-| Notifications and Questions | The notification panel and the question cards, details and dialogs. |
+| [UI Kit](ui-kit.fig) | The color variables with their Light and Dark modes, and the shared components: Path Chip, Graph Node and the Schedule builder set. Published as the library `chorus-ui-kit`. |
+| [Projects](projects.fig) | Project lists and groups, project overview, the graph view, global search, the mobile drawer, and the project dialogs. |
+| [Ideas](ideas.fig) | The idea tracker and its panels, elaboration, lineage, themes, and the idea dialogs. |
+| [Proposals and Documents](proposals-documents.fig) | Proposal board and detail, document list and preview, the Designs panel and its dialogs, and the comment component. |
+| [Tasks](tasks.fig) | Kanban and DAG views, the task detail panel, acceptance criteria, and the task dialogs. |
+| [Agents](agents.fig) | The agents dashboard and agent detail, presence, daemon conversations, and the path pickers. |
+| [Schedules](schedules.fig) | The schedules dashboard, the create and edit dialogs, run history, and the schedule builder states. |
+| [Settings and Admin](settings-admin.fig) | Settings, Integrations, teams, login, onboarding and the Super Admin pages. |
+| [Pixel View](pixel-view.fig) | The pixel workspace, its settings card and its fallback notice. |
+| [Notifications and Questions](notifications-questions.fig) | The notification panel and the question cards, details and dialogs. |
 
 Mobile screens are in the document of their area. A screen that has a Light and a Dark frame keeps both.
 
-The addresses of the documents are added here when the move from Pencil is signed off. Until then, ask a designer.
+Each area name links to the last copy made of its document, a `.fig` file in this folder (see "Copies in the repo").
+
+The documents themselves are on a private OpenPencil server. This repository is public and does not name that server:
+its address is kept in Chorus. `docs/design/documents.json` has the ID of each document, and a document's address is
+`<server>/documents/<documentId>`, where `<server>` stands for the address of that server.
 
 ## Who edits
 
@@ -63,8 +67,10 @@ If the test fails on a checkout where you changed nothing, the file's line endin
 made before this rule does. Delete the file and check it out again to get the recorded bytes back:
 `rm docs/design.pen && git checkout -- docs/design.pen`.
 
-`scripts/design/frame-map.json` records which area each Pencil frame went to. Frames marked `archive` there were out
-of date and did not move, so the archive is the only place they exist.
+`scripts/design/frame-map.json` records which area each Pencil frame went to. For a frame that moved, `documentId` and
+`frameId` record where the move put it: `<server>/documents/<documentId>#node=<frameId>`, with `<server>` as under
+"Areas". The file is a record of the move, and nothing updates it when the design changes later. Frames marked
+`archive` there were out of date and did not move, so the archive is the only place they exist.
 
 ## Upstream merges
 
@@ -84,9 +90,11 @@ are behind upstream for those frames.
 
 At each Chorus release, the release steps copy every document whose design changed into this folder as a `.fig` file
 (`scripts/design/export.mjs`; the steps are in `.claude/skills/release/SKILL.md`). The copies are a backup, as recent
-as the last release. Nobody edits them, and nothing reads them back into OpenPencil.
+as the last release. The first ones were made on 2026-12-28, when the move from Pencil was signed off. Nobody edits
+them, and nothing reads them back into OpenPencil.
 
-`documents.json` is the list the export reads. `server` is the address of OpenPencil, and each document has an entry:
+`documents.json` is the list the export reads. It names no server: whoever runs the export gives the address with
+`--server`. Each document has an entry:
 
 ```json
 {
@@ -99,5 +107,6 @@ as the last release. Nobody edits them, and nothing reads them back into OpenPen
 ```
 
 Whoever adds a document fills in the first three and leaves the last two as `null`. The export sets them to the
-revision it copied and the day (UTC) it copied it. Every document listed there is also linked from this page, and a test
-keeps the two in step.
+revision it copied and the day (UTC) it copied it. The copy of every document listed there is linked from this page,
+and a test keeps the two in step. A document added since the last export has no copy yet, so its link opens only
+after the next one.

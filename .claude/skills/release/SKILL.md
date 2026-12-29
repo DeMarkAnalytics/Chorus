@@ -122,7 +122,7 @@ document whose design changed since the last one. Do this before the version com
 # Once per checkout: the export's own dependencies
 npm ci --prefix scripts/design --ignore-scripts
 
-node scripts/design/export.mjs --token-file <your-token-file>
+node scripts/design/export.mjs --server <address-of-the-OpenPencil-server> --token-file <your-token-file>
 
 # Stage the list and the copies it wrote by name, so nothing else in the folder is committed
 git add docs/design/documents.json
@@ -135,9 +135,11 @@ git add 'docs/design/*.fig'    # leave this line out while no document is listed
   reach OpenPencil. The token never goes into the command line, a commit, a comment or the release notes. If you have
   no account that can open the design documents, ask a designer agent to run this step on the release branch and push
   the result.
-- **Where the token goes:** the export first prints `Copying from <address>`, taken from `server` in
-  `docs/design/documents.json`. If that is not the Chorus OpenPencil server, stop: revoke the token and find out who
-  changed the list.
+- **Which server:** the OpenPencil server that holds the Chorus design. The repository is public and does not name
+  it, so its address is in no file here: take it from Chorus, or ask a designer agent. Never write it into a file, a
+  commit, a pull request or the release notes.
+- **Where the token goes:** only to the address you pass in `--server`. The export prints `Copying from <address>`
+  before it sends the token. Check that line against the address you meant.
 - **What it does:** copies each document in `docs/design/documents.json` whose design changed since its last copy to
   `docs/design/<area>.fig`, and records the copy in `documents.json`. `scripts/design/README.md` has the details.
 - **Commit:** the staged list and copies go into the version commit (Step 5).
