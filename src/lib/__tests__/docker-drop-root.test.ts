@@ -19,7 +19,7 @@ function start(settings: Record<string, string> = {}) {
         shift
         case "$1" in
           true) [ -z "$TEST_FAIL_SWITCH" ] ;;
-          sh) [ -z "$TEST_FAIL_DATA" ] ;;
+          sh) [ -z "$TEST_FAIL_DATA" ] && { [ -z "$TEST_UNREADABLE_SECRET" ] || [ "$6" = no ]; } ;;
           test) exit 1 ;;
           *) TEST_UID=1000 exec "$@" ;;
         esac`,
@@ -27,6 +27,7 @@ function start(settings: Record<string, string> = {}) {
       mktemp: '[ -z "$TEST_FAIL_ROOT_WRITE" ] && exec "$TEST_MKTEMP" "$@"',
       entrypoint: `
         set -e
+        . "$TEST_SECRET_LIBRARY"
         . "$TEST_LIBRARY"
         drop_root "$@"
         printf 'started as %s with <%s> <%s>\\n' "$(id -u)" "$1" "$2"`,
@@ -36,9 +37,12 @@ function start(settings: Record<string, string> = {}) {
     }
     // Keep the test independent of the host's numeric users and find flavor.
     writeFileSync(join(dir, "find"), `#!/bin/sh
-[ "$1" = "$CHORUS_DROP_ROOT_DATA_DIR" ] &&
-[ "$2 $3 $4 $5 $6 $7 $8" = "! -user node -exec chown -h node:node" ] &&
-[ "$9 \${10}" = "{} +" ] && exec chown -h node:node "$1"
+[ "$1" = "$CHORUS_DATA_DIR" ] || exit 1
+shift
+[ "$1 $2 $3 $4 $5 $6 $7 $8 $9" = "( ! -user node -o ! -group node )" ] || exit 1
+shift 9
+[ "$*" = "-exec chown -h node:node {} +" ] &&
+exec chown -h node:node "$CHORUS_DATA_DIR"
 `, { mode: 0o755 });
     const result = spawnSync(entrypoint, ["two words", "a * b"], {
       encoding: "utf8",
@@ -47,8 +51,9 @@ function start(settings: Record<string, string> = {}) {
         PATH: [dir, process.env.PATH].join(delimiter),
         TEST_MKTEMP: spawnSync("sh", ["-c", "command -v mktemp"], { encoding: "utf8" }).stdout.trim(),
         TEST_LIBRARY: library,
+        TEST_SECRET_LIBRARY: resolve(__dirname, "../../../docker/ensure-secret.sh"),
         TEST_UID: "0",
-        CHORUS_DROP_ROOT_DATA_DIR: join(dir, "data"),
+        CHORUS_DATA_DIR: join(dir, "data"),
         ...settings,
       },
     });
@@ -91,6 +96,24 @@ describe.skipIf(!shAvailable)("Docker entrypoint privilege drop", () => {
     const { stderr } = start({ TEST_FAIL_DATA: "1", TEST_FAIL_ROOT_WRITE: "1" });
     expect(stderr).toContain("root cannot use /app/data either");
     expect(stderr).toContain("Start the container as user 1000:1000");
+  });
+
+  it("ignores an unreadable persisted file when an explicit secret wins", () => {
+    const { stdout, stderr } = start({
+      NEXTAUTH_SECRET: "test-only-explicit-secret",
+      TEST_UNREADABLE_SECRET: "1",
+    });
+    expect(stdout).toContain("started as 1000");
+    expect(stderr).toBe("");
+  });
+
+  it("still checks the persisted file for an explicit placeholder", () => {
+    const { stdout, stderr } = start({
+      NEXTAUTH_SECRET: "chorus-local-secret",
+      TEST_UNREADABLE_SECRET: "1",
+    });
+    expect(stdout).toContain("started as 0");
+    expect(stderr).toContain("/app/data could not be handed over");
   });
 
   it("warns about an unreadable certificate and still switches", () => {

@@ -148,12 +148,16 @@ persistent() {
   project persistent "$project_id" || fail "project missing after restart"
   remove persistent
 
-  with_volume persistent 'chown -Rh 0:0 /app/data' || fail "prepare root-owned volume"
+  # Seed both old root ownership and a file with the right UID but wrong GID.
+  with_volume persistent 'chown -Rh 0:0 /app/data; chown -h 1000:0 /app/data/.secret' \
+    || fail "prepare root-owned volume"
   start persistent --mount "$mount"
   ready persistent
   processes persistent 1000
   [[ $(secret_hash persistent) == "$original" ]] || fail "secret changed on handover"
   project persistent "$project_id" || fail "project missing after handover"
+  [[ $(docker exec "$prefix-persistent" stat -c '%u:%g' /app/data/.secret) == 1000:1000 ]] \
+    || fail "the stored secret kept its old group"
 }
 
 unmounted() {
@@ -259,6 +263,18 @@ restored_caps() {
   processes restored-caps 1000
 }
 
+explicit_secret() {
+  local mount="type=volume,source=$prefix-explicit-secret,target=/app/data"
+  volume explicit-secret
+  with_volume explicit-secret 'umask 077; openssl rand -hex 32 > /app/data/.secret' \
+    || fail "prepare root-only persisted secret"
+  start explicit-secret --mount "$mount" --cap-drop CHOWN -e NEXTAUTH_SECRET="$test_secret"
+  ready explicit-secret
+  processes explicit-secret 1000
+  [[ $(docker exec "$prefix-explicit-secret" stat -c '%u:%g %a' /app/data/.secret) == "0:0 600" ]] \
+    || fail "startup changed the ignored persisted secret"
+}
+
 certificate() {
   local folder
   volume certificate
@@ -310,6 +326,7 @@ wait_for_cases || result=1
 run "already handed over with a stored secret" handed_over stored
 run "already handed over with an explicit secret" handed_over explicit
 run "restore required capabilities and restart" restored_caps
+run "explicit secret with a root-only persisted file" explicit_secret
 run "root-only extra CA certificate" certificate
 wait_for_cases || result=1
 exit "$result"

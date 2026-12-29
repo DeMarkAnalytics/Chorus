@@ -339,8 +339,9 @@ describe.skipIf(!canRun)("docker/ensure-secret.sh", () => {
     const dropIdx = src.indexOf('drop_root "$@"');
     expect(dropIdx).toBeGreaterThan(src.indexOf(". /usr/local/bin/drop-root.sh"));
     expect(dropIdx).toBeGreaterThan(-1);
-    expect(sourceIdx).toBeGreaterThan(dropIdx);
-    expect(callIdx).toBeGreaterThan(sourceIdx);
+    expect(sourceIdx).toBeGreaterThan(-1);
+    expect(dropIdx).toBeGreaterThan(sourceIdx);
+    expect(callIdx).toBeGreaterThan(dropIdx);
     expect(dbIdx).toBeGreaterThan(callIdx);
     expect(migrateIdx).toBeGreaterThan(callIdx);
   });
