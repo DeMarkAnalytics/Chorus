@@ -14,7 +14,6 @@ import * as activityService from "@/services/activity.service";
 import { resolveDirectIdeaUuid } from "@/services/lineage.service";
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { getIdeaTeamProductDelegate } from "@/services/idea-team.service";
-import { MERGED_TURN_STATUS } from "@/services/daemon-session.service";
 import { enrichAgentLiveness, type Mentionable } from "@/services/mention.service";
 import { computeProjectAccess, filterRecipientsByProjectAccess, levelAtLeast } from "@/services/project-access.service";
 
@@ -104,19 +103,15 @@ async function settledRequests(target: { companyUuid: string; targetType: Review
 }
 
 /**
- * True when the reviewer's turn is over and no other turn of the review session, such as a resumed one, waits
- * or runs. A turn that is not found counts as still going: a missing wake is easier to repair than two reviews.
+ * True when no turn of the review session waits or runs any more: neither the one that woke the reviewer nor another,
+ * such as a resumed one. A turn that is not found counts as still going: a missing wake is easier to repair than two reviews.
  */
 async function reviewStopped(companyUuid: string, turnUuid: string | null): Promise<boolean> {
   if (!turnUuid) return false;
-  const turn = await prisma.daemonSessionTurn.findFirst({
-    where: { uuid: turnUuid, session: { companyUuid } },
-    select: {
-      status: true,
-      session: { select: { turns: { where: { status: { in: ["pending", "running"] } }, select: { uuid: true }, take: 1 } } },
-    },
+  return !!await prisma.daemonSessionTurn.findFirst({
+    where: { uuid: turnUuid, session: { companyUuid, turns: { none: { status: { in: ["pending", "running"] } } } } },
+    select: { uuid: true },
   });
-  return !!turn && ["ended", "interrupted", MERGED_TURN_STATUS].includes(turn.status) && turn.session.turns.length === 0;
 }
 
 export async function requestReview(params: RequestReviewParams): Promise<RequestReviewResult> {
