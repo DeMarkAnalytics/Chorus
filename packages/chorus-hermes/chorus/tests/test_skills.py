@@ -99,7 +99,11 @@ def test_reviewer_contract(name):
     for verdict in ("VERDICT: PASS", "VERDICT: PASS WITH NOTES", "VERDICT: FAIL"):
         assert verdict in text
     assert "chorus_add_comment" in text
-    assert "first line" in text.lower()
+    assert "exactly one plain final line at column 1" in text
+    _, template, _ = text.split("=== OUTPUT FORMAT (REQUIRED) ===", 1)[1].split("```", 2)
+    lines = template.strip().splitlines()
+    assert [line for line in lines if line.startswith("VERDICT:")] == [lines[-1]] == ["VERDICT: PASS"]
+    assert "reviewRequestUuid" in text
     assert re.search(r"round", text, re.I) and re.search(r"max(imum)? review rounds|round cap|rounds?\b.*cap",
                                                           text, re.I), "round cap missing"
     assert "B<round>-" in text and "N<round>-" in text

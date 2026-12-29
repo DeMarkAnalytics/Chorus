@@ -1,6 +1,6 @@
 ---
 name: chorus-task-reviewer
-description: "Review a submitted Chorus task — verify the implementation against its acceptance criteria and the proposal documents. Spawn with invoke_subagent (TypeName chorus-task-reviewer) after chorus_submit_for_verify. Read-only; posts a VERDICT comment on the task."
+description: "Review a submitted Chorus task — verify the implementation against its acceptance criteria and the proposal documents. Launch as a local sub-agent only on fallback. Read-only; posts a VERDICT comment on the task."
 mainAgent: false
 subagent: true
 tools:

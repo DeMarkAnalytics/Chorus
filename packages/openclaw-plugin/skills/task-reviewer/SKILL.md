@@ -1,6 +1,6 @@
 ---
 name: task-reviewer
-description: Adversarial verification of a submitted Chorus task against its AC and proposal documents — read the code, verify each criterion, run tests. Invoke after a task is submitted for verify; ends with a VERDICT comment.
+description: Adversarial verification of a submitted Chorus task against its AC and proposal documents — read the code, verify each criterion, run tests. Load for a direct request or local fallback; ends with a VERDICT comment.
 license: AGPL-3.0
 metadata:
   author: chorus

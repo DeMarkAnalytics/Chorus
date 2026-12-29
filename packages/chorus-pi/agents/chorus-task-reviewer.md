@@ -1,6 +1,6 @@
 ---
 name: chorus-task-reviewer
-description: Review submitted Chorus tasks — verify implementation against AC and proposal documents. Spawn it with the subagent tool and wait for its VERDICT comment after chorus_submit_for_verify.
+description: Review submitted Chorus tasks — verify implementation against AC and proposal documents. Launch as a local sub-agent only on fallback.
 tools: read, grep, find, ls, bash, chorus_review
 subagentOnlyExtensions: ../lib/child-review.ts
 acceptance: { level: "none", reason: "read-only chorus reviewer; verdict is posted via chorus_add_comment to Chorus, not returned to parent; suppress acceptance-report injection" }

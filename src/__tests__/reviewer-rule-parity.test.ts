@@ -108,6 +108,7 @@ const OUTPUT_CAP_PATTERNS: ReadonlyArray<RegExp> = [
 
 /** Rules every reviewer must carry, whatever its surface or stage. */
 const SHARED_RULES: ReadonlyArray<{ label: string; pattern: RegExp }> = [
+  { label: "one final verdict line", pattern: /exactly one plain final line at column 1/ },
   {
     label: "direct reviews use the request's named recipient on unmanaged Ideas",
     pattern: /mention only its named recipient for the outcome, including on unmanaged Ideas/,

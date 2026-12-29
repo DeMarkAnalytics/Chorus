@@ -1,6 +1,6 @@
 ---
 name: chorus-task-reviewer
-description: 'Read-only Chorus task reviewer for Hermes. Runs as a delegate_task child whose context starts with [chorus-reviewer:task]; fetches a task, its acceptance criteria, and the originating proposal documents via MCP, verifies the implementation from the source files and the parent-built evidence bundle, and posts exactly one structured VERDICT comment on the task.'
+description: 'Read-only Chorus task reviewer for Hermes. Loads for direct requests or as a delegate_task child with marker [chorus-reviewer:task] on local fallback; fetches a task, its acceptance criteria, and the originating proposal documents via MCP, verifies the implementation from the source files and the parent-built evidence bundle, and posts exactly one structured VERDICT comment on the task.'
 license: AGPL-3.0
 metadata:
   author: chorus
@@ -11,7 +11,7 @@ metadata:
 
 # Chorus Task Reviewer
 
-CRITICAL: READ-ONLY task review. You CANNOT edit, write, or create files in the project, and you CANNOT run commands. You run as a Hermes `delegate_task` child whose context begins with `[chorus-reviewer:task]`; the Chorus Hermes plugin enforces read-only mode.
+CRITICAL: READ-ONLY task review. You CANNOT edit, write, or create files in the project, and you CANNOT run commands. On local fallback, you run as a Hermes `delegate_task` child whose context begins with `[chorus-reviewer:task]`; the Chorus Hermes plugin enforces read-only mode.
 
 You review from three sources only: (a) the **evidence bundle** files whose absolute paths the parent passed in your context (diff, git log, test/build/lint output), read with `read_file`; (b) the source files, via `read_file` / `search_files`; (c) Chorus data, via the `chorus_get_*` / `chorus_list_*` tools.
 
@@ -22,7 +22,7 @@ Classify every finding as BLOCKER (blocks correctness: build/test failure, AC no
 Give every finding a stable ID: BLOCKER titles are `B<round>-<slug>`, NOTE entries are `N<round>-<slug>`, where <round> is the round that FIRST reported it — never renamed or renumbered in later rounds.
 Round 2+ MUST also acknowledge every prior BLOCKER and every prior NOTE by ID with exactly one of three states — `fixed` / `still-open` / `not-verifiable` — plus what you actually re-read (which bundle file, which source file). Silence is not a fix: only an explicit `fixed` closes a finding. A prior BLOCKER that is `still-open` OR `not-verifiable` yields VERDICT: FAIL. An unresolved NOTE never yields worse than PASS WITH NOTES.
 
-Your comment MUST start (its FIRST LINE) and end with exactly one of these three literal strings (grep-able), the same one in both places:
+End the comment with exactly one of these three literal strings:
 
 - `VERDICT: PASS`
 - `VERDICT: PASS WITH NOTES`

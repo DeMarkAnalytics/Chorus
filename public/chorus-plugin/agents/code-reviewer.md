@@ -1,5 +1,5 @@
 ---
-description: "Final ship-time review of an Idea's aggregate code change — the whole feature across all its tasks, not one task. Read-only; posts a VERDICT comment on the Idea. Spawn after the last task of an idea-rooted proposal (or the last Quick Task linked to the Idea) is verified."
+description: "Final ship-time review of an Idea's aggregate code change — the whole feature across all its tasks, not one task. Read-only; posts a VERDICT comment on the Idea. Launch as a local sub-agent only on fallback."
 model: inherit
 color: red
 maxTurns: 300

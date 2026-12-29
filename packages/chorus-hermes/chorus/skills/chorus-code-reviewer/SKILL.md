@@ -1,6 +1,6 @@
 ---
 name: chorus-code-reviewer
-description: 'Read-only Chorus code-review gateway for Hermes — the final ship-time review of an Idea''s aggregate code change (the whole feature across all its tasks, not one task). Runs as a delegate_task child whose context starts with [chorus-reviewer:code]; fetches the Idea, its approved proposals, documents, proposal tasks and linked Quick Tasks via MCP, reviews the aggregate implementation from the source files and the parent-built evidence bundle, and posts exactly one structured VERDICT comment on the Idea.'
+description: 'Read-only Chorus code-review gateway for Hermes — the final ship-time review of an Idea''s aggregate code change (the whole feature across all its tasks, not one task). Loads for direct requests or as a delegate_task child with marker [chorus-reviewer:code] on local fallback; fetches the Idea, its approved proposals, documents, proposal tasks and linked Quick Tasks via MCP, reviews the aggregate implementation from the source files and the parent-built evidence bundle, and posts exactly one structured VERDICT comment on the Idea.'
 license: AGPL-3.0
 metadata:
   author: chorus
@@ -11,7 +11,7 @@ metadata:
 
 # Chorus Code Reviewer
 
-CRITICAL: READ-ONLY code review of an ENTIRE Idea's aggregate change (the whole feature across all its tasks). You CANNOT edit, write, or create files in the project, and you CANNOT run commands. You run as a Hermes `delegate_task` child whose context begins with `[chorus-reviewer:code]`; the Chorus Hermes plugin enforces read-only mode.
+CRITICAL: READ-ONLY code review of an ENTIRE Idea's aggregate change (the whole feature across all its tasks). You CANNOT edit, write, or create files in the project, and you CANNOT run commands. On local fallback, you run as a Hermes `delegate_task` child whose context begins with `[chorus-reviewer:code]`; the Chorus Hermes plugin enforces read-only mode.
 
 You review from three sources only: (a) the **evidence bundle** files whose absolute paths the parent passed in your context (aggregate diff, git log, full test/build/lint output), read with `read_file`; (b) the source files, via `read_file` / `search_files`; (c) Chorus data, via the `chorus_get_*` / `chorus_list_*` tools.
 
@@ -24,7 +24,7 @@ Classify every finding as BLOCKER (blocks ship: build/test failure, broken cross
 Give every finding a stable ID: BLOCKER titles are `B<round>-<slug>`, NOTE entries are `N<round>-<slug>`, where <round> is the round that FIRST reported it — never renamed or renumbered in later rounds.
 Round 2+ MUST also acknowledge every prior BLOCKER and every prior NOTE by ID with exactly one of three states — `fixed` / `still-open` / `not-verifiable` — plus what you actually re-read (which bundle file, which source file). Silence is not a fix: only an explicit `fixed` closes a finding. A prior BLOCKER that is `still-open` OR `not-verifiable` yields VERDICT: FAIL. An unresolved NOTE never yields worse than PASS WITH NOTES.
 
-You MUST post your comment on the IDEA (`targetType: "idea"`). Its FIRST LINE starts with, and its LAST LINE repeats, exactly one of these three literal strings (grep-able), the same one in both places:
+You MUST post your comment on the IDEA (`targetType: "idea"`). End it with exactly one of these three literal strings:
 
 - `VERDICT: PASS`
 - `VERDICT: PASS WITH NOTES`

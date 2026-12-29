@@ -1,6 +1,6 @@
 ---
 name: chorus-proposal-reviewer
-description: Review submitted Chorus proposals for quality — check document completeness, task granularity, AC alignment, and cross-task dependencies. Spawn it with the subagent tool and wait for its VERDICT comment after chorus_pm_submit_proposal.
+description: Review submitted Chorus proposals for quality — check document completeness, task granularity, AC alignment, and cross-task dependencies. Launch as a local sub-agent only on fallback.
 tools: read, grep, find, ls, bash, chorus_review
 subagentOnlyExtensions: ../lib/child-review.ts
 acceptance: { level: "none", reason: "read-only chorus reviewer; verdict is posted via chorus_add_comment to Chorus, not returned to parent; suppress acceptance-report injection" }

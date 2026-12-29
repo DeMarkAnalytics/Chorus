@@ -24,6 +24,8 @@ const routingRules = [
   "end the turn",
   "never start a line with `VERDICT:`",
   "all tasks across every proposal",
+  "plus Quick Tasks linked directly to the Idea",
+  "after dispatching any other reviews due in this turn",
   "in parallel with task reviews",
   "avoid a duplicate whole-Idea review",
   "current-round PASS / PASS WITH NOTES",

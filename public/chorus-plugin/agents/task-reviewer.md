@@ -1,5 +1,5 @@
 ---
-description: "Review submitted Chorus tasks — verify implementation against AC and proposal documents. Spawn after chorus_submit_for_verify."
+description: "Review submitted Chorus tasks — verify implementation against AC and proposal documents. Launch as a local sub-agent only on fallback."
 model: inherit
 color: red
 maxTurns: 100

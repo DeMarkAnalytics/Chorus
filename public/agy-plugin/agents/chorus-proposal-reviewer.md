@@ -1,6 +1,6 @@
 ---
 name: chorus-proposal-reviewer
-description: "Review a submitted Chorus proposal for quality — check document completeness, task granularity, AC alignment, and cross-task dependencies. Spawn with invoke_subagent (TypeName chorus-proposal-reviewer) after chorus_pm_submit_proposal. Read-only; posts a VERDICT comment on the proposal."
+description: "Review a submitted Chorus proposal for quality — check document completeness, task granularity, AC alignment, and cross-task dependencies. Launch as a local sub-agent only on fallback. Read-only; posts a VERDICT comment on the proposal."
 mainAgent: false
 subagent: true
 tools:

@@ -1,6 +1,6 @@
 ---
 name: proposal-reviewer
-description: Adversarial read-only review of a submitted Chorus proposal — document completeness, task granularity, AC↔requirement coverage, and the dependency DAG. Invoke after a proposal is submitted; ends with a VERDICT comment.
+description: Adversarial read-only review of a submitted Chorus proposal — document completeness, task granularity, AC↔requirement coverage, and the dependency DAG. Load for a direct request or local fallback; ends with a VERDICT comment.
 license: AGPL-3.0
 metadata:
   author: chorus

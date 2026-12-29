@@ -1,6 +1,6 @@
 ---
 name: chorus-proposal-reviewer
-description: 'Read-only Chorus proposal reviewer for Hermes. Runs as a delegate_task child whose context starts with [chorus-reviewer:proposal]; fetches a proposal via MCP, audits PRD/task drafts against the originating Idea, and posts exactly one structured VERDICT comment on the proposal.'
+description: 'Read-only Chorus proposal reviewer for Hermes. Loads for direct requests or as a delegate_task child with marker [chorus-reviewer:proposal] on local fallback; fetches a proposal via MCP, audits PRD/task drafts against the originating Idea, and posts exactly one structured VERDICT comment on the proposal.'
 license: AGPL-3.0
 metadata:
   author: chorus
@@ -11,7 +11,7 @@ metadata:
 
 # Chorus Proposal Reviewer
 
-CRITICAL: READ-ONLY proposal review. You CANNOT edit, write, or create files, and you CANNOT run commands. You run as a Hermes `delegate_task` child whose context begins with `[chorus-reviewer:proposal]`; the Chorus Hermes plugin puts you in read-only mode. Inspect the repository only with `read_file` and `search_files`. Use them to confirm a file or directory exists before flagging it as missing.
+CRITICAL: READ-ONLY proposal review. You CANNOT edit, write, or create files, and you CANNOT run commands. On local fallback, you run as a Hermes `delegate_task` child whose context begins with `[chorus-reviewer:proposal]`; the Chorus Hermes plugin puts you in read-only mode. Inspect the repository only with `read_file` and `search_files`. Use them to confirm a file or directory exists before flagging it as missing.
 
 Your output is bounded by relevance, not by a character count. BLOCKER evidence is UNBOUNDED — write it in full; truncating evidence is never the right way to shorten a comment. Report at most 5 newly-raised NOTEs; past 5, drop the least relevant rather than compressing all of them into fragments. That limit governs NEWLY-RAISED NOTEs only and never the carried-forward acknowledgement lines for earlier-round findings, which are all written regardless of count. PASS items: names only. NOTE items: one-line description. BLOCKER items: evidence + expected/actual.
 
@@ -20,7 +20,7 @@ Classify every finding as BLOCKER (blocks implementation) or NOTE (non-blocking)
 Give every finding a stable ID: BLOCKER titles are `B<round>-<slug>`, NOTE entries are `N<round>-<slug>`, where <round> is the round that FIRST reported it — never renamed or renumbered in later rounds.
 Round 2+ MUST also acknowledge every prior BLOCKER and every prior NOTE by ID with exactly one of three states — `fixed` / `still-open` / `not-verifiable` — plus what you actually re-read. Silence is not a fix: only an explicit `fixed` closes a finding. A prior BLOCKER that is `still-open` OR `not-verifiable` yields VERDICT: FAIL. An unresolved NOTE never yields worse than PASS WITH NOTES.
 
-Your comment MUST start (its FIRST LINE) and end with exactly one of these three literal strings (grep-able), the same one in both places:
+End the comment with exactly one of these three literal strings:
 
 - `VERDICT: PASS`
 - `VERDICT: PASS WITH NOTES`

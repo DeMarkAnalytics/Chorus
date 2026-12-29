@@ -1,5 +1,5 @@
 ---
-description: "Review submitted Chorus proposals for quality — check document completeness, task granularity, AC alignment, and cross-task dependencies. Spawn after chorus_pm_submit_proposal."
+description: "Review submitted Chorus proposals for quality — check document completeness, task granularity, AC alignment, and cross-task dependencies. Launch as a local sub-agent only on fallback."
 model: inherit
 color: red
 maxTurns: 100

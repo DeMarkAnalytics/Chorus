@@ -1,6 +1,6 @@
 ---
 name: chorus-code-reviewer
-description: Final ship-time review of an Idea's aggregate code change — the whole feature across all its tasks, not one task. Read-only; posts a VERDICT comment on the Idea. Spawn it with the subagent tool and wait for its VERDICT comment after the last task of an idea-rooted proposal (or the last Quick Task linked to the Idea) is verified.
+description: Final ship-time review of an Idea's aggregate code change — the whole feature across all its tasks, not one task. Read-only; posts a VERDICT comment on the Idea. Launch as a local sub-agent only on fallback.
 tools: read, grep, find, ls, bash, chorus_review
 subagentOnlyExtensions: ../lib/child-review.ts
 acceptance: { level: "none", reason: "read-only chorus reviewer; verdict is posted via chorus_add_comment to Chorus, not returned to parent; suppress acceptance-report injection" }
