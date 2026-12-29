@@ -1297,7 +1297,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     "idea:write",
     "chorus_move_idea",
     {
-      description: "Move an Idea to another project, cascading its full lineage subtree (all descendant Ideas) plus every moved Idea's Proposals in the source project (with their Documents/Tasks/Activities); proposals in other projects that cite a moved Idea stay put. The moved root detaches from any parent left behind. Returns the updated Idea + `moved: { ideas, proposals, documents, tasks, activities }` counts.",
+      description: "Move an Idea to another project, cascading its full lineage subtree (all descendant Ideas) plus every moved Idea's Proposals in the source project (with their Documents/Tasks/Activities); proposals in other projects that cite a moved Idea stay put. Refused when the move would take a Proposal with active sets of tasks to another project than its first input Idea, because its sets would stop waiting: ask a person. The moved root detaches from any parent left behind. Returns the updated Idea + `moved: { ideas, proposals, documents, tasks, activities }` counts.",
       inputSchema: z.object({
         ideaUuid: z.string().describe("Idea UUID"),
         targetProjectUuid: z.string().describe("Target Project UUID"),

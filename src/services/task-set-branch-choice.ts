@@ -5,15 +5,25 @@ import { prisma } from "@/lib/prisma";
 import { featureBranchChoiceData, getIdeaFeatureBranch } from "@/services/idea-feature-branch.service";
 import { directIdeaUuidOfProposal } from "@/services/lineage.service";
 
-type Db = Pick<typeof prisma, "idea" | "proposal" | "$queryRaw">;
+type Db = Pick<typeof prisma, "idea" | "proposal" | "taskSet" | "$queryRaw">;
 
 /** `details.reason` of the refusal while the idea's tasks are in sets. */
 export const FEATURE_BRANCH_KEPT_FOR_SETS = "feature_branch_kept_for_sets";
+/** `details.reason` of the refusal of a move that takes a proposal with sets away from its idea. */
+export const TASK_SETS_LEAVE_IDEA = "task_sets_leave_idea";
 
-/** Whether a proposal of this idea has active sets. Revoking the proposal deletes them. */
+/**
+ * Whether a proposal of this idea has active sets, in the idea's own project: in another project no set waits, as
+ * `loadSets` of the set service decides. Revoking the proposal deletes the sets.
+ */
 async function ideaHasActiveSets(db: Db, companyUuid: string, ideaUuid: string): Promise<boolean> {
+  const idea = await db.idea.findFirst({ where: { uuid: ideaUuid, companyUuid }, select: { projectUuid: true } });
+  if (!idea) return false;
   const proposals = await db.proposal.findMany({
-    where: { companyUuid, inputType: "idea", inputUuids: { array_contains: [ideaUuid] }, taskSets: { some: { status: "active" } } },
+    where: {
+      companyUuid, projectUuid: idea.projectUuid, inputType: "idea", inputUuids: { array_contains: [ideaUuid] },
+      taskSets: { some: { status: "active" } },
+    },
     select: { inputType: true, inputUuids: true },
   });
   return proposals.some((proposal) => directIdeaUuidOfProposal(proposal) === ideaUuid);
@@ -44,12 +54,49 @@ export async function assertBranchKeptForSets(
 }
 
 /**
- * When sets become active and the idea uses its own branch without a choice of its own: saves the choice, with the approver
- * as the one who set it. After that another parent, a theme's default or a move to another project no longer changes it.
- * A stored choice stays as it is. Call it in the transaction that makes the sets active, holding the idea's row lock.
+ * Throws 409 when anybody but a person moves ideas in a way that takes a proposal with active sets to another project than
+ * its own idea, the first input: a set waits only while the two are in one project. `proposals` are the proposals that
+ * follow the move, which a move of any of their input ideas takes along. Call it in the move's transaction, after the
+ * proposals and their ideas are locked.
  */
-export async function keepBranchForSets(db: Db, companyUuid: string, ideaUuid: string, approverType: string | undefined): Promise<void> {
-  const branch = await getIdeaFeatureBranch(companyUuid, ideaUuid, db);
-  if (!branch?.enabled || branch.choice !== null) return;
-  await db.idea.updateMany({ where: { uuid: ideaUuid, companyUuid, useFeatureBranch: null }, data: featureBranchChoiceData(true, approverType) });
+export async function assertSetsStayWithIdea(
+  db: Pick<Db, "taskSet">,
+  companyUuid: string,
+  proposals: { uuid: string; inputUuids: unknown }[],
+  movedIdeaUuids: string[],
+  actorType: string | undefined,
+): Promise<void> {
+  if (actorType === "user") return;
+  const leaving = proposals.filter(({ inputUuids }) => {
+    const ideaUuid = directIdeaUuidOfProposal({ inputType: "idea", inputUuids });
+    return ideaUuid !== null && !movedIdeaUuids.includes(ideaUuid);
+  });
+  if (!leaving.length) return;
+  if (!await db.taskSet.count({ where: { companyUuid, proposalUuid: { in: leaving.map(({ uuid }) => uuid) }, status: "active" } })) return;
+  throw new ApiError(
+    "CONFLICT",
+    "This move would take a proposal with sets of tasks to another project than its idea, and its sets would stop waiting. Ask a person to move this idea",
+    409,
+    { reason: TASK_SETS_LEAVE_IDEA },
+  );
+}
+
+/**
+ * When sets become active and the proposal's idea uses its own branch without a choice of its own: saves the choice, with the
+ * approver as the one who set it. After that another parent, a theme's default or a move of the idea no longer changes it.
+ * Nothing is saved for a stored choice, for an idea in another project than the proposal (no set waits there, and the approver
+ * was checked for the proposal's project only) and for a theme (its choice is the default of its child ideas).
+ * Call it in the transaction that makes the sets active, holding the idea's row lock.
+ */
+export async function keepBranchForSets(
+  db: Db,
+  proposal: { companyUuid: string; projectUuid: string; inputType: string; inputUuids: unknown },
+  approverType: string | undefined,
+): Promise<void> {
+  const { companyUuid, projectUuid } = proposal;
+  const ideaUuid = directIdeaUuidOfProposal(proposal);
+  const where = { uuid: ideaUuid ?? "", companyUuid, projectUuid, isContainer: false, useFeatureBranch: null };
+  if (!ideaUuid || !await db.idea.findFirst({ where, select: { uuid: true } })) return;
+  if (!(await getIdeaFeatureBranch(companyUuid, ideaUuid, db))?.enabled) return;
+  await db.idea.updateMany({ where, data: featureBranchChoiceData(true, approverType) });
 }

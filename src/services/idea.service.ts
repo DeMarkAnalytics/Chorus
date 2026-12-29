@@ -40,7 +40,7 @@ import {
   inputUuidsOf,
   type IdeaFeatureBranch,
 } from "@/services/idea-feature-branch.service";
-import { assertBranchKeptForSets } from "@/services/task-set-branch-choice";
+import { assertBranchKeptForSets, assertSetsStayWithIdea } from "@/services/task-set-branch-choice";
 import {
   assertFeatureBranchNameEditable, featureBranchNameData, featureBranchNameFields, featureBranchNameOf, type FeatureBranchName,
 } from "@/services/idea-branches/feature-branch-name";
@@ -1343,6 +1343,8 @@ export async function moveIdea(
       WHERE "companyUuid" = ${companyUuid} AND "projectUuid" IN (${fromProjectUuid}, ${targetProjectUuid})
         AND "uuid" = ANY(${affectedIdeaUuids}::text[])
       ORDER BY "uuid" FOR UPDATE`;
+    // The proposals and all their input ideas are locked, as an approval that makes sets active locks them.
+    await assertSetsStayWithIdea(tx, companyUuid, lockedProposals, movedIdeaUuids, actorType);
     // Listed as the preview lists them: the root, then its descendants.
     const lockedByUuid = new Map(lockedIdeas.map((locked) => [locked.uuid, locked]));
     const ideaRows = ideaAssigneeRows(movedIdeaUuids.flatMap((uuid) => lockedByUuid.get(uuid) ?? []));

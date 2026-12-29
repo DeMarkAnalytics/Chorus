@@ -131,7 +131,7 @@ export class TaskSetCheckError extends ApiError {
  */
 export async function createTaskSets(
   tx: ExtendedTransactionClient,
-  proposal: SetProposal & { taskSetDrafts: unknown },
+  proposal: SetProposal & { projectUuid: string; taskSetDrafts: unknown },
   taskDrafts: TaskDraft[],
   approverType: string | undefined,
 ): Promise<Map<string, string>> {
@@ -147,8 +147,7 @@ export async function createTaskSets(
   const rows = sets.map(({ title, reason, taskDraftUuids }, index) => ({ uuid: randomUUID(), title, reason, position: index + 1, taskDraftUuids }));
   await tx.taskSet.createMany({ data: rows.map(({ uuid, title, reason, position }) => ({ uuid, companyUuid, proposalUuid, title, reason, position })) });
   // The idea's row is locked above. From here on only a person switches the idea's own branch off.
-  const ideaUuid = directIdeaUuidOfProposal(proposal);
-  if (ideaUuid) await keepBranchForSets(tx, companyUuid, ideaUuid, approverType);
+  await keepBranchForSets(tx, proposal, approverType);
   return new Map(rows.flatMap(({ uuid, taskDraftUuids }) => taskDraftUuids.map((draftUuid) => [draftUuid, uuid] as const)));
 }
 

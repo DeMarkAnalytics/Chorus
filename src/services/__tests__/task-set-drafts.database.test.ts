@@ -370,6 +370,77 @@ describe.each(backends)("sets of task drafts on $name", { timeout: 30_000 }, ({ 
       expect(await secondWaits()).toBe(true);
     });
 
+    it("an agent can't move another input idea of the proposal, which would take the proposal away from its idea; a person can", async () => {
+      const second = await w.newIdea({ title: "Second input" });
+      const both = await newDraft([ideaUuid, second]);
+      await approveSets(both);
+      const elsewhere = await w.newProject("elsewhere");
+      const admin = await adminAgent(w);
+      await expect(ideas.moveIdea(w.companyUuid, second, elsewhere, admin.actorUuid, "agent"))
+        .rejects.toMatchObject({ status: 409, code: "CONFLICT", details: { reason: "task_sets_leave_idea" } });
+      expect(await db.proposal.findUniqueOrThrow({ where: { uuid: both } })).toMatchObject({ projectUuid: w.projectUuid });
+      expect(await secondWaits(both)).toBe(true);
+
+      // A person's move takes the proposal along and leaves its idea behind, so no set waits any more.
+      await ideas.moveIdea(w.companyUuid, second, elsewhere, w.person.actorUuid, "user");
+      expect(await db.proposal.findUniqueOrThrow({ where: { uuid: both } })).toMatchObject({ projectUuid: elsewhere });
+      expect(await secondWaits(both)).toBe(false);
+    });
+
+    it("an agent can move the proposal's own idea, which takes the proposal along, and the sets go on waiting", async () => {
+      const second = await w.newIdea({ title: "Second input" });
+      const both = await newDraft([ideaUuid, second]);
+      await approveSets(both);
+      const elsewhere = await w.newProject("elsewhere");
+      await ideas.moveIdea(w.companyUuid, ideaUuid, elsewhere, (await adminAgent(w)).actorUuid, "agent");
+      expect(await db.proposal.findUniqueOrThrow({ where: { uuid: both } })).toMatchObject({ projectUuid: elsewhere });
+      expect(await secondWaits(both)).toBe(true);
+    });
+
+    it("an agent can move an input idea of a proposal without sets, and of a proposal whose sets were deleted", async () => {
+      const second = await w.newIdea({ title: "Second input" });
+      const both = await newDraft([ideaUuid, second]);
+      await approveSets(both);
+      await proposals.revokeProposal(both, w.companyUuid, w.person.actorUuid);
+      const admin = await adminAgent(w);
+      await ideas.moveIdea(w.companyUuid, second, await w.newProject("elsewhere"), admin.actorUuid, "agent");
+      expect(await db.idea.findUniqueOrThrow({ where: { uuid: second } })).not.toMatchObject({ projectUuid: w.projectUuid });
+    });
+
+    it("saves nothing on an idea in another project than the proposal, where no set waits, and refuses nothing there", async () => {
+      await inherit();
+      await db.idea.update({ where: { uuid: ideaUuid }, data: { projectUuid: await w.newProject("elsewhere") } });
+      await db.project.updateMany({ where: { companyUuid: w.companyUuid }, data: { featureBranchPerIdea: true } });
+      await approveSets();
+      expect(await choice()).toEqual([null, null]);
+      expect(await secondWaits()).toBe(false);
+      await ideas.updateIdea(ideaUuid, w.companyUuid, { useFeatureBranch: false }, byAgent(await adminAgent(w)));
+      expect(await choice()).toEqual([false, "agent"]);
+    });
+
+    it("saves nothing on a theme, whose choice is the default of its child ideas", async () => {
+      await inherit();
+      await db.idea.update({ where: { uuid: ideaUuid }, data: { isContainer: true, featureBranchAtStart: true } });
+      await approveSets();
+      expect(await choice()).toEqual([null, null]);
+    });
+
+    it.runIf(concurrent)("an agent's change that arrives while the approval runs waits for it and is refused", async () => {
+      await set(TWO);
+      await makePending(draft);
+      const admin = await adminAgent(w);
+      const [approved, changed] = await overlapCalls(
+        db, APP, (client) => { state.db = client; }, () => approve(),
+        // The approval holds the idea's row and is about to save the sets.
+        { before: isOperation("TaskSet", "createMany") },
+        () => ideas.updateIdea(ideaUuid, w.companyUuid, { useFeatureBranch: false }, byAgent(admin)),
+      ).finally(() => { state.db = db; });
+      expect(approved.error).toBeUndefined();
+      expect(changed.error).toMatchObject(KEPT);
+      expect(await choice()).toEqual([true, null]);
+      expect(await secondWaits()).toBe(true);
+    });
+
     it("the refusal reaches REST, and the stored values are accepted", async () => {
       await approveSets();
       const admin = await adminAgent(w);
@@ -390,6 +461,15 @@ describe.each(backends)("sets of task drafts on $name", { timeout: 30_000 }, ({ 
       expect(await secondWaits()).toBe(false);
       await ideas.updateIdea(ideaUuid, w.companyUuid, { useFeatureBranch: true, isContainer: true }, person);
       expect(await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } })).toMatchObject({ isContainer: true, useFeatureBranch: true });
+    });
+
+    it("after a revoke a choice that was saved as a person's stays, and an agent still can't change it", async () => {
+      await inherit();
+      await approveSets();
+      await proposals.revokeProposal(draft, w.companyUuid, w.person.actorUuid);
+      await expect(ideas.updateIdea(ideaUuid, w.companyUuid, { useFeatureBranch: false }, byAgent(await adminAgent(w))))
+        .rejects.toMatchObject({ status: 409, message: expect.stringContaining("A person set") });
+      expect(await choice()).toEqual([true, "user"]);
     });
 
     it("after a revoke the refusal ends, and an idea without sets behaves as before", async () => {
