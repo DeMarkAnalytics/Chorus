@@ -58,7 +58,7 @@ AGENT_TYPE=$(echo "$EVENT" | jq -r '.agent_type // .agentType // empty' 2>/dev/n
 # Skip non-worker agent types (read-only agents don't need sessions).
 # This list MUST stay identical to the skip list in on-pre-spawn-agent.sh.
 case "$(printf '%s' "$AGENT_TYPE" | tr '[:upper:]' '[:lower:]')" in
-  explore|plan|haiku|claude-code-guide|statusline-setup|chorus:proposal-reviewer|chorus:task-reviewer)
+  explore|plan|haiku|claude-code-guide|statusline-setup|chorus:proposal-reviewer|chorus:task-reviewer|chorus:code-reviewer)
     exit 0
     ;;
 esac
@@ -105,7 +105,7 @@ fi
 SESSION_NAME="${AGENT_TYPE:-worker-${AGENT_ID:0:8}}"
 
 # Sanitized form for on-disk filenames only. Namespaced types such as
-# chorus:code-reviewer are not skipped, so they reach this path and must not put
+# vendor:worker are not skipped, so they reach this path and must not put
 # a ":" or "/" into a path. The name sent to Chorus, the state keys and the
 # injected workflow text all keep the raw agent_type.
 SESSION_NAME_FILE=$(printf '%s' "$SESSION_NAME" | tr -c '[:alnum:]._-' '_')
@@ -197,7 +197,7 @@ fi
 # check the other sibling's task out and delete state its sibling still reads.
 # Registered on every path (created / reused / reopened). The directory component
 # uses the SAME sanitization as the sessions/<name>.json filename — a namespaced
-# type such as chorus:code-reviewer must never put a ":" or "/" into a path.
+# type such as vendor:worker must never put a ":" or "/" into a path.
 HOLDERS_DIR="${CHORUS_STATE_DIR}/holders/${SESSION_NAME_FILE}"
 mkdir -p "$HOLDERS_DIR" 2>/dev/null || true
 : > "${HOLDERS_DIR}/${AGENT_ID}" 2>/dev/null || true
