@@ -38,20 +38,20 @@ if [ "$NAME" = "invoke_subagent" ]; then
   COMMON=$(printf '%s\n' "$NAMES" | common_sub_name) || COMMON=""
   PAIRED=0
   [ "$(printf '%s\n' "$IDS" | wc -l)" -eq "$(printf '%s\n' "$NAMES" | wc -l)" ] && PAIRED=1
-  # Name every subagent before the first (slow) session call: each one waits for its name.
-  IDX=0
-  UNNAMED=0
-  for SUB in $IDS; do
-    IDX=$((IDX + 1))
-    # Fewer ids than names: which spawn failed is unknown, so only a common name is safe.
-    SNAME="$COMMON"
-    [ "$PAIRED" -eq 1 ] && SNAME=$(printf '%s\n' "$NAMES" | sed -n "${IDX}p")
-    if [ -z "$SNAME" ]; then UNNAMED=1; continue; fi
-    SDIR=$(sub_dir "$SUB")
-    [ -d "$SDIR/claim" ] || write_file "$SDIR/name" "$(sub_session_name "$SNAME" "$SUB")"
-  done
-  SPAWN=$(spawn_file)
-  [ -n "$SPAWN" ] && [ "$UNNAMED" -eq 0 ] && rm -f "$SPAWN"
+  # Not one id per name: which spawn failed is unknown, so only a common name is safe.
+  if [ "$PAIRED" -eq 1 ] || [ -n "$COMMON" ] || [ -z "$IDS" ]; then
+    # Name every subagent before the first (slow) session call: each one waits for its name.
+    IDX=0
+    for SUB in $IDS; do
+      IDX=$((IDX + 1))
+      SNAME="$COMMON"
+      [ "$PAIRED" -eq 1 ] && SNAME=$(printf '%s\n' "$NAMES" | sed -n "${IDX}p")
+      SDIR=$(sub_dir "$SUB")
+      [ -d "$SDIR/claim" ] || write_file "$SDIR/name" "$(sub_session_name "$SNAME" "$SUB")"
+    done
+    SPAWN=$(spawn_file)
+    [ -n "$SPAWN" ] && rm -f "$SPAWN"
+  fi
   for SUB in $IDS; do
     SDIR=$(sub_dir "$SUB")
     # A subagent that ended before it was named gets its session if it is woken again.

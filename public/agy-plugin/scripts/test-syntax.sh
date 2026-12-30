@@ -506,7 +506,8 @@ case_mixed() {
   hook on-session-start.sh b-start >"$O/o2.json"
   check "$CASE: reviewer gets nothing" is_noop "$O/o1.json"
   check "$CASE: worker gets its session" has_workflow "$O/o2.json"
-  check "$CASE: one session, named after the worker" sh -c '[ "$1" = "1+0" ] && [ "$2" = yes ]' _ "$(opened)" "$(created_as "Probe Reply Agent" && echo yes)"
+  check "$CASE: exactly one session" [ "$(opened)" = "1+0" ]
+  check "$CASE: session named after the worker" created_as "Probe Reply Agent"
 }
 # Mixed batch, types late: nobody guesses, the worker gets its session before its next model call.
 case_late_mixed() {
@@ -516,7 +517,8 @@ case_late_mixed() {
   hook on-session-start.sh a-start >"$O/o1.json" &
   hook on-session-start.sh b-start >"$O/o2.json" &
   wait
-  check "$CASE: nobody gets the workflow while the type is open" sh -c '[ "$1$2" = "{}{}" ]' _ "$(jq -c . "$O/o1.json")" "$(jq -c . "$O/o2.json")"
+  check "$CASE: worker gets nothing while its type is open" is_noop "$O/o1.json"
+  check "$CASE: reviewer gets nothing while its type is open" is_noop "$O/o2.json"
   check "$CASE: no session while the type is open" [ "$(opened)" = "0+0" ]
   hook on-post-tool.sh late-mixed-post >/dev/null
   hook on-pre-invocation.sh a-inv >"$O/o1.json"
@@ -580,7 +582,8 @@ case_partial() {
   hook on-pre-tool.sh partial-pre >/dev/null
   hook on-post-tool.sh partial-post >/dev/null
   hook on-session-start.sh a-start >"$O/o1.json"
-  check "$CASE: mixed types without a pairing are not guessed" sh -c '[ "$1" = "{}" ] && [ "$2" = "0+0" ]' _ "$(jq -c . "$O/o1.json")" "$(opened)"
+  check "$CASE: mixed types without a pairing are not guessed" is_noop "$O/o1.json"
+  check "$CASE: no session without a pairing" [ "$(opened)" = "0+0" ]
   case_start partial-workers "$1"
   spawn_events partial-workers "$A_ID" "$WORKER" "$UNTYPED"
   hook on-pre-tool.sh partial-workers-pre >/dev/null
@@ -598,15 +601,16 @@ case_decoy() {
 }
 # The parent's reminder.
 case_reminder() {
-  for kind in reviewers mixed-note; do
-    case_start "$kind" "$1"
-    if [ "$kind" = reviewers ]; then spawn_events "$kind" "$A_ID,$B_ID" "$REVIEWER" '{"TypeName":"chorus-proposal-reviewer"}'
-    else spawn_events "$kind" "$A_ID,$B_ID" "$REVIEWER" "$WORKER"; fi
-    hook on-pre-tool.sh "$kind-pre" >/dev/null
-    hook on-pre-invocation.sh parent-inv >"$O/o1.json"
-    if [ "$kind" = reviewers ]; then check "$CASE: no sub-agent reminder for the parent" is_noop "$O/o1.json"
-    else check "$CASE: sub-agent reminder for the parent" has_note "$O/o1.json"; fi
-  done
+  case_start reviewers "$1"
+  spawn_events reviewers "$A_ID,$B_ID" "$REVIEWER" '{"TypeName":"chorus-proposal-reviewer"}'
+  hook on-pre-tool.sh reviewers-pre >/dev/null
+  hook on-pre-invocation.sh parent-inv >"$O/o1.json"
+  check "$CASE: no sub-agent reminder for the parent" is_noop "$O/o1.json"
+  case_start mixed-note "$1"
+  spawn_events mixed-note "$A_ID,$B_ID" "$REVIEWER" "$WORKER"
+  hook on-pre-tool.sh mixed-note-pre >/dev/null
+  hook on-pre-invocation.sh parent-inv >"$O/o1.json"
+  check "$CASE: sub-agent reminder for the parent" has_note "$O/o1.json"
 }
 
 # Reuse of a closed session with the same name, in time and late (needs jq, as before).

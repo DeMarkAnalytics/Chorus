@@ -272,16 +272,21 @@ conv_dir() {
   printf '%s/conv/%s' "$STATE_DIR" "$id"
 }
 
+# write_file <path> <text> — atomic, so a reader never sees half of it.
+write_file() {
+  local dir tmp
+  dir=$(dirname "$1")
+  mkdir -p "$dir" 2>/dev/null || return 0
+  tmp=$(mktemp "${dir}/.tmp.XXXXXX" 2>/dev/null) || return 0
+  printf '%s\n' "$2" > "$tmp"
+  mv "$tmp" "$1" 2>/dev/null || rm -f "$tmp"
+}
+
 # queue_reminder <conversationId> <text> — delivered by the next PreInvocation
 # of that conversation (agy's PostToolUse/PreToolUse outputs cannot inject).
 queue_reminder() {
-  local dir tmp
   [ -n "$1" ] && [ -n "$2" ] || return 0
-  dir="$(conv_dir "$1")/pending"
-  mkdir -p "$dir" 2>/dev/null || return 0
-  tmp=$(mktemp "${dir}/.tmp.XXXXXX" 2>/dev/null) || return 0
-  printf '%s' "$2" > "$tmp"
-  mv "$tmp" "${dir}/$(date +%s)-$$-${RANDOM}.txt" 2>/dev/null || rm -f "$tmp"
+  write_file "$(conv_dir "$1")/pending/$(date +%s)-$$-${RANDOM}.txt" "$2"
 }
 
 # ----- sub-agent sessions -----
@@ -342,16 +347,6 @@ spawn_file() {
   id=$(json_strings | sed -n "s/^toolCall\.id$(printf '\t')//p" | tr -c '[:alnum:]._\n-' '_')
   [ -n "$root" ] && [ -n "$id" ] || return 0
   printf '%s/spawns/%s' "$(conv_dir "$root")" "$id"
-}
-
-# write_file <path> <text> — atomic, so a reader never sees half of it.
-write_file() {
-  local dir tmp
-  dir=$(dirname "$1")
-  mkdir -p "$dir" 2>/dev/null || return 0
-  tmp=$(mktemp "${dir}/.tmp.XXXXXX" 2>/dev/null) || return 0
-  printf '%s\n' "$2" > "$tmp"
-  mv "$tmp" "$1" 2>/dev/null || rm -f "$tmp"
 }
 
 # late_sub_name <rootId> — the name of a subagent that PostToolUse has not named yet.
