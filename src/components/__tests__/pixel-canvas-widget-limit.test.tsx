@@ -296,6 +296,21 @@ describe("a limit time that passes while the view is open", () => {
     expect(fetchAction).toHaveBeenCalledTimes(3);
   });
 
+  it("serves a time that joined the list while it waited, when the timer fires late", async () => {
+    const first = limited("ember", "Ember", "out", inMs(40_000), receipt);
+    const second = limited("onyx", "Onyx", "near", inMs(41_000), stock);
+    fetchAction.mockResolvedValueOnce(list(first)).mockResolvedValue(list(first, second));
+    await mount();
+    await passed(30_000); // the recheck brings the second limit; the earliest time, and so the timer, stay
+    expect(fetchAction).toHaveBeenCalledTimes(2);
+    // A tab in the background: the clock moves on, the timers are late.
+    vi.setSystemTime(start.getTime() + 45_000);
+    await passed(10_000);
+    expect(fetchAction).toHaveBeenCalledTimes(3);
+    await passed(5_000);
+    expect(fetchAction).toHaveBeenCalledTimes(3);
+  });
+
   it("refreshes at each of several times, the earliest first", async () => {
     const later = limited("onyx", "Onyx", "near", inMs(50_000), stock);
     fetchAction.mockResolvedValue(list(later, soon));

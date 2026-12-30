@@ -265,9 +265,9 @@ export function agentTokenLimit(
  * agent that is out of tokens makes no new readings, so `agentLimitStates`, which takes a reading older than six
  * hours as `ok`, would put it back to work long before a weekly reset.
  *
- * It doesn't check who asks. BillW decided on 2026-12-30 that everyone who can see an agent in Pixel View sees the
- * state and the reset time. That is wider than the note on `agentLimitStates`, so callers pass on `state` and
- * `resetsAt` only: never a percentage, an account or a plan name.
+ * It doesn't check who asks. By design, everyone who can see an agent in Pixel View sees the state and the reset
+ * time. That is wider than the note on `agentLimitStates`, so callers pass on `state` and `resetsAt` only: never a
+ * percentage, an account or a plan name.
  */
 export async function agentTokenLimits(
   companyUuid: string, agentUuids: string[], now: Date = new Date(),
