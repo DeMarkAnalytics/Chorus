@@ -657,7 +657,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     "proposal:write",
     "chorus_pm_set_task_sets",
     {
-      description: "Split the task drafts of a draft Proposal into ordered sets. Each set gets its own branch and pull request per repository, and waits until the pull requests of the earlier sets are merged. Use sets only when tasks can't work until an earlier pull request is merged, for example because they need a published package; other dependent tasks stay in the same set. This replaces all sets; an empty list removes them. Every task draft must be in exactly one set. Check the result with chorus_pm_validate_proposal.",
+      description: "Split the task drafts of a draft Proposal into ordered sets. Each set gets its own branch and pull request per repository, and waits until the pull requests of the earlier sets are merged. Use a later set when work needs an earlier pull request to merge, or when the person requests a split because of PR size. Ordinary task dependencies can stay in the same set. This replaces all sets; an empty list removes them. Every task draft must be in exactly one set. Check the result with chorus_pm_validate_proposal.",
       inputSchema: z.object({
         proposalUuid: z.string().describe("Proposal UUID"),
         sets: zArray(z.object({
@@ -687,7 +687,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     "proposal:write",
     "chorus_pm_request_task_set",
     {
-      description: "Ask a person for a new set of tasks in an approved Proposal, when tasks turn out not to work until an earlier pull request is merged. Only the agent that the Idea is assigned to can ask. The new set is always the last one; in a Proposal without sets the other tasks become set 1. This saves the request and raises one approval request on the Idea with the answers `approve` and `decline`, and changes no task. End your turn after asking: the answer wakes you, and chorus_get_proposal then shows the set in `taskSets[]` as `active` or `declined`. Approving moves the named tasks that have not started by then. Asking again with the same title while the request is open returns it (existing: true); withdraw it with chorus_withdraw_approval_request to take the set back.",
+      description: "Ask a person for a new set of tasks in an approved Proposal when work needs an earlier merge or the person requests a split because of PR size. Only the agent that the Idea is assigned to can ask. The new set is always the last one; in a Proposal without sets the other tasks become set 1. This saves the request and raises one approval request on the Idea with the answers `approve` and `decline`, and changes no task. End your turn after asking: the answer wakes you, and chorus_get_proposal then shows the set in `taskSets[]` as `active` or `declined`. Approving moves the named tasks that have not started by then. Asking again with the same title while the request is open returns it (existing: true); withdraw it with chorus_withdraw_approval_request to take the set back.",
       inputSchema: z.object({
         proposalUuid: z.string().describe("UUID of the approved Proposal"),
         title: z.string().describe(`Title of the set (up to ${MAX_SET_TITLE} characters)`),

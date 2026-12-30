@@ -509,7 +509,7 @@ Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 
 `reviewGroups[]` has one entry for each branch that several tasks share: which pull requests are on it, their review state, whether they may leave draft and what is missing. `pullRequestsMerged` says whether all of them are merged; it is `null` without a shared pull request. Both are described in [Shared pull requests](#shared-pull-requests). `reviewGroups` is empty while `featureBranch.enabled` is `false`.
 
-> Plugin post-verify hooks (Claude Code, Codex/TRAE, Kiro, Hermes) gate the whole-Idea code-review gateway on `derivedStatus == "done"`, so a mixed idea (proposal tasks + linked Quick Tasks) only triggers the final review once both sides are complete. Older servers without the field fall back to the hooks' own task-count check.
+> Plugin post-verify hooks (Claude Code, Codex/TRAE, Kiro, Hermes) prompt for the verified task's shared group once all of its tasks are finished and `final_review` is missing. An earlier set can get that reminder while later sets wait for its merge. Without shared groups, the hooks still use `derivedStatus == "done"` for the whole-Idea gateway, with a task-count fallback on older servers. The completion report still waits for the whole Idea.
 
 > Entity → root-idea lineage resolution is **not** an MCP tool. It is a standalone REST endpoint, `GET /api/entities/{type}/{uuid}/root-idea`, callable with any valid auth (including an agent API key) — see `docs/API.md` / the route at `src/app/api/entities/[type]/[uuid]/root-idea/`.
 
@@ -2184,7 +2184,7 @@ Approval copies the list to the Idea the proposal is based on. A repository the 
 
 ### chorus_pm_set_task_sets
 
-**Description**: Split the task drafts of a draft Proposal into ordered sets. Use sets only when tasks can't work until an earlier pull request is merged, for example because they need a published package or a deployed service. Other dependent tasks stay in the same set.
+**Description**: Split the task drafts of a draft Proposal into ordered sets. Use a later set for work that needs an earlier pull request to merge, or to split an oversized pull request at a person's request. A dependency on code available on the same branch does not itself require a new set.
 
 **Required Permission**: `proposal:write`
 
@@ -2195,7 +2195,7 @@ Approval copies the list to the Idea the proposal is based on. A repository the 
 | sets | object[] | Yes | Up to 10 sets in order, each `{ title, reason?, taskDraftUuids }`. An empty list removes the sets |
 
 - `title`: up to 80 characters.
-- `reason`: up to 200 characters. One line on why the set can't share the earlier pull request. Every set after the first needs one.
+- `reason`: up to 200 characters. One line on the merge dependency or the size of the earlier pull request. Every set after the first needs one.
 - `taskDraftUuids`: the task drafts in the set.
 
 The call replaces all sets, so the grouping is never half changed. A title or reason that is too long, an empty title or more than 10 sets is refused, and the sets stay as they were. Everything else about the grouping is checked by `chorus_pm_validate_proposal` (`E-SET-*` and `W-SET-*`), and an error there blocks submitting. Removing a task draft also removes it from its set.
@@ -2206,7 +2206,7 @@ Only one proposal of an idea can have sets. Approval creates the sets together w
 
 ### chorus_pm_request_task_set
 
-**Description**: Ask a person for a new set of tasks in an **approved** Proposal, when tasks turn out not to work until an earlier pull request is merged. A draft Proposal uses `chorus_pm_set_task_sets` instead.
+**Description**: Ask a person for a new set of tasks in an **approved** Proposal when tasks need an earlier pull request to merge, or when a person asks to split an oversized pull request. Give the merge dependency or PR size in the reason. A draft Proposal uses `chorus_pm_set_task_sets` instead.
 
 **Required Permission**: `proposal:write`. Only the agent that the Proposal's Idea is assigned to can ask, whatever the permissions of another agent.
 
@@ -2215,7 +2215,7 @@ Only one proposal of an idea can have sets. Approval creates the sets together w
 |-----------|------|----------|-------------|
 | proposalUuid | string | Yes | Proposal UUID (must be approved) |
 | title | string | Yes | Title of the set, up to 80 characters |
-| reason | string | Yes | One line on why the set can't share the earlier pull request, up to 200 characters |
+| reason | string | Yes | One line on the merge dependency or the size of the earlier pull request, up to 200 characters |
 | taskUuids | string[] | Yes | 1 to 200 tasks of the proposal that move into the set |
 
 The new set is always the last one. In a proposal without sets, the other tasks become set 1 when a person approves.
@@ -2722,7 +2722,7 @@ A repository that is not in the list yet counts as the first row. `status` is th
 
 Every other notification and wake has no `delivery` field. `chorus_get_notifications` reads the value when it builds the list. The stored wake context keeps the value from the moment the wake was queued, which can be older: a pull request may have been opened since. Read `delivery` from `chorus_get_task` before you push; that value wins. If Chorus can't work the value out for a wake, the wake is sent without it.
 
-**How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on, and the approval is the same in both cases. It never covers a merge. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
+**How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on, and the approval is the same in both cases. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
 
 **On the task's page.** A task without a record of its own shows the Idea's branch as the place where its work will go. The page reads this same value: it shows `branch`, except when `repositories` is not empty and each entry has `target: "own_pr"`. A design task and a done or closed task show no branch.
 
@@ -2825,7 +2825,9 @@ A Proposal can put its tasks into ordered sets. Each set is delivered with pull 
 - a repository of that set has a branch without a pull request;
 - a repository of that set has a pull request that is not merged. A closed one stops counting when a newer pull request in the same repository is merged.
 
-The pull requests of a set are the records on the set's branch and the records linked to its tasks. A set without any record is waited for by its tasks only.
+The pull requests of a set are the records on the set's branch and the records linked to its tasks. A set without any record is waited for by its tasks only. Work that needs the merge, such as a release or deploy, belongs to a later set. A release or deploy with no PR can be a set of its own.
+
+**Review and draft gate.** Each earlier set's shared branch has its own [review group](#shared-pull-requests). Its final review can run while the later sets still wait. When every task in that group is finished and a passed review covers the newest commit of every open PR, the Idea's assigned agent takes its draft PRs out of draft when `canLeaveDraft` is true. A person merges them. The final set also checks the whole Idea.
 
 **Which status counts.** A merge that the Git host reported always counts. Without a connection to the host, when the host refuses access, or when Chorus can't read the saved token, the newer of the host's last status and the recorded one counts. In every other case, also after a check that failed for a moment, only the host's last status counts.
 
@@ -2877,7 +2879,7 @@ Only the agent that the Idea is assigned to can change the sets of an approved p
 
 **Messages to the Idea's owner.** Chorus tells the Idea's assignee, or its creator when it has none, about two changes. Each is told once:
 
-- **A later set can start.** The text says whether the earlier sets are finished and merged, or which person let the set start and why. In the first case it also names every repository of the Idea that has no pull request on record for the earlier sets. If an earlier set changed one of them, record that pull request before you start. A set that waits again before any of its tasks started is told again when it can start again.
+- **A later set can start.** The text says whether the earlier sets are finished and merged, or which person let the set start and why. In the first case it also names every repository of the Idea that has no pull request on record for the earlier sets. If an earlier set changed one of them, record that pull request before you start. A set that waits again before any of its tasks started is told again when it can start again. A set that has already been announced and has a started task is not announced again if it waits after an earlier task is reopened. Re-read the set's current state when you resume work.
 - **A pull request that a set waits for was closed without merging.** The text gives its link and the first set that it holds back. Record the pull request that replaces it. A pull request that is opened again and closed again is told again.
 
 An agent gets the message as a `mentioned` wake from the sender "Chorus", also when the agent caused the change itself. A person gets a notification of the type `task_set_can_start` or `task_set_pr_closed`. Chorus also saves the same text as a comment on the Idea, in English, with the author `system` (see `chorus_get_comments`). The comment mentions nobody. An agent that was busy gets only the newest mention on an Idea, so read the Idea's comments for an earlier message.

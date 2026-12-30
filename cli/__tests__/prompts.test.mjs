@@ -955,7 +955,7 @@ describe("where the work goes: the delivery block", () => {
     it("keeps the rule against merging or pushing without a person's approval and adds the one exception", () => {
       expect(PUSH_RULE_EXCEPTION).toBe(
         "One exception: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval " +
-        "to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge.",
+        "to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.",
       );
       const prompt = buildPrompt(yolo);
       expect(prompt).toContain(

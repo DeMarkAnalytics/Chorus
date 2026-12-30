@@ -95,6 +95,20 @@ export function substituteChorusBin(text, chorusBinAbs) {
   return out;
 }
 
+/** Bind the reviewer's command allowlist to the installed helper, never a PATH search. */
+function substituteReviewerCheckout(text, chorusBinAbs) {
+  const token = "__CHORUS_REVIEW_COMMAND__";
+  if (!text.includes(token)) return text;
+  const agent = JSON.parse(text);
+  const path = join(chorusBinAbs, "reviewer-checkout.sh");
+  const command = "'" + path.replaceAll("'", "'\\''") + "'";
+  const literal = command.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const shell = agent.toolsSettings.shell;
+  shell.allowedCommands = shell.allowedCommands.map((pattern) => pattern.split(token).join(literal));
+  agent.prompt = agent.prompt.split(token).join(command);
+  return JSON.stringify(agent, null, 2) + "\n";
+}
+
 /**
  * Merge the `chorus` MCP server into an existing settings/mcp.json body,
  * PRESERVING every pre-existing server. Empty/absent body ⇒ a fresh document.
@@ -191,7 +205,9 @@ export async function installFileTemplate({
   });
 
   for (const a of manifest.reviewerAgents) {
-    files.set(join(kiroDir, "agents", `${a}.json`), { text: await fetchText(`.kiro/agents/${a}.json`) });
+    files.set(join(kiroDir, "agents", `${a}.json`), {
+      text: substituteReviewerCheckout(await fetchText(`.kiro/agents/${a}.json`), chorusBinAbs),
+    });
   }
   for (const s of manifest.skills) {
     files.set(join(kiroDir, "skills", s, "SKILL.md"), { text: await fetchText(`.kiro/skills/${s}/SKILL.md`) });

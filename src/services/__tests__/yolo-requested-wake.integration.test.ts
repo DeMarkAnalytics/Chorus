@@ -108,7 +108,7 @@ describe("add-stage-advance-yolo — cross-module string-chain integration", () 
     expect(lower).toContain("do not merge or push a pull request without explicit human approval");
     // The one exception is a push to the idea's branch, and it never covers a merge.
     expect(prompt).toContain("One exception: when a task's `delivery` sends its work to the idea's branch");
-    expect(prompt).toContain("It never covers a merge.");
+    expect(prompt).toContain("A person merges the PRs.");
   });
 
   it("the yolo prompt is genuinely different from the start_development prompt", () => {

@@ -198,7 +198,7 @@ chorus_pm_set_proposal_repositories({ proposalUuid: "<proposal-uuid>", repositor
 
 ### Step 3.6: Split the Tasks into Sets (Only When Needed)
 
-Most proposals need no sets: all their tasks share one pull request in each repository. Split the task drafts into sets only when some tasks can't work until an earlier pull request is merged. The rule, the call and two examples are in "Sets of tasks" below.
+Most proposals need no sets: all their tasks share one pull request in each repository. Split the task drafts into sets when some tasks need an earlier pull request to merge, or when a person asks to split an oversized pull request. The rules and examples are in "Sets of tasks" below.
 
 ### Step 4: Review and Refine Drafts
 

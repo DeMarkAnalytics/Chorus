@@ -20,7 +20,7 @@ def test_aggregate_review_uses_effective_cap(monkeypatch, setting, expected):
 class FakeChorus:
     def __init__(self, *, tasks=None, total=None, desc="OpenSpec change slug: my-change", input_type="idea",
                  input_uuids=(IDEA,), docs=(), fail=(), linked=(), linked_total=None,
-                 task_proposal=P, task_idea=None, idea=None, status="approved", is_design=False):
+                 task_proposal=P, task_idea=None, idea=None, status="approved", is_design=False, branch=None):
         self.tasks = [{"uuid": f"t{i}", "status": s} for i, s in enumerate(["done", "done"] if tasks is None else tasks)]
         self.total = len(self.tasks) if total is None else total
         # Quick Tasks linked directly to the idea (chorus_list_tasks ideaUuid filter).
@@ -34,6 +34,7 @@ class FakeChorus:
         # chorus_get_idea payload; None = older server without the tool result
         # this test cares about (falls through to AssertionError -> legacy path).
         self.idea = idea
+        self.delivery = {"mode": "idea_branch", "branch": branch} if branch else {"mode": "own_pr"}
         self.calls = []
 
     def __call__(self, name, args):
@@ -42,7 +43,7 @@ class FakeChorus:
             raise RuntimeError(name)
         if name == "chorus_get_task":
             return {"uuid": args["taskUuid"], "proposalUuid": self.task_proposal, "ideaUuid": self.task_idea,
-                    "isDesign": self.is_design, "project": {"uuid": PRJ}}
+                    "isDesign": self.is_design, "project": {"uuid": PRJ}, "delivery": self.delivery}
         if name == "chorus_get_proposal":
             return self.proposal
         if name == "chorus_list_tasks":
@@ -427,3 +428,26 @@ def test_proposal_task_legacy_server_without_field(repo):
 def test_get_idea_failure_falls_back_to_legacy(repo):
     assert C in run_verify(quick(linked=["done"], fail={"chorus_get_idea"}), repo)
     assert C not in run_verify(quick(linked=["in_progress"], fail={"chorus_get_idea"}), repo)
+
+
+@pytest.mark.parametrize("branch, missing, fires", [
+    ("feature/one", ["final_review"], True),
+    ("feature/one", [], False),
+    ("feature/two", ["final_review"], False),
+])
+def test_shared_group_review_only_fires_for_its_finished_group(repo, branch, missing, fires):
+    chorus = FakeChorus(
+        branch=branch,
+        idea={"derivedStatus": "in_progress", "reviewGroups": [
+            {"branch": "feature/one", "tasks": {"finished": 2, "total": 2}, "missing": missing},
+            {"branch": "feature/two", "tasks": {"finished": 1, "total": 2},
+             "missing": ["tasks_open", "final_review"]},
+        ]},
+    )
+    out = run_verify(chorus, repo)
+    assert (C in out) is fires
+    if fires:
+        assert "Review group feature/one" in out and "branch=feature/one" in out
+        assert "chorus_record_final_review" in out
+    assert A not in out and B not in out
+    assert sum(name == "chorus_get_idea" for name, _ in chorus.calls) == 1

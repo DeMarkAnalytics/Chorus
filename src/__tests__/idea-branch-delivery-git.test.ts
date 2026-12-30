@@ -10,6 +10,8 @@ import { deliverySection } from "./helpers/delivery-section";
 // fails when the section has a git command that no test ran. It needs no network.
 const root = path.resolve(__dirname, "../..");
 const section = deliverySection(readFileSync(path.join(root, "public/skill/develop-chorus/SKILL.md"), "utf8"));
+const taskReview = readFileSync(path.join(root, "public/skill/task-reviewer-chorus/SKILL.md"), "utf8");
+const finalReview = readFileSync(path.join(root, "public/skill/code-reviewer-chorus/SKILL.md"), "utf8");
 
 const BRANCH = "idea/ab12cd34-one-branch";
 const BASE = "main";
@@ -141,6 +143,90 @@ const remoteRef = (remote: string, ref: string) => git(remote, "rev-parse", "--v
 const remoteHeads = (remote: string) => git(remote, "for-each-ref", "--format=%(refname:short)", "refs/heads");
 const subjects = (dir: string, range: string) => git(dir, "log", "--format=%s", range).split("\n").filter(Boolean);
 const head = (agent: Agent) => git(agent.dir, "rev-parse", "HEAD");
+
+function reviewCommand(agent: Agent, prompt: string, prefix: string, variables: Record<string, string>) {
+  const command = [...prompt.matchAll(/^[ \t]*(git [^`\n]+)$|`(git [^`\n]+)`/gm)]
+    .map((match) => match[1] ?? match[2])
+    .filter((line) => line.startsWith(prefix));
+  expect(command, prefix).toHaveLength(1);
+  const result = shell(agent.dir, command[0], { BASE, BRANCH, ...variables });
+  expect(result, command[0]).toMatchObject({ status: 0, stderr: "" });
+  return result.stdout;
+}
+
+describe("Git commands for shared pull request reviews", () => {
+  const taskCommits = (reviewer: Agent, task: string) =>
+    reviewCommand(reviewer, taskReview, "git log --no-merges --reverse", { TASK: task });
+  const newCommits = (reviewer: Agent, reviewed: string) =>
+    reviewCommand(reviewer, finalReview, "git log --no-merges --format=", { REVIEWED: reviewed });
+  const newMerges = (reviewer: Agent, reviewed: string) =>
+    reviewCommand(reviewer, finalReview, "git rev-list --merges", { REVIEWED: reviewed });
+  const mergeDiff = (reviewer: Agent, merge: string) =>
+    reviewCommand(reviewer, finalReview, "git show --remerge-diff", { MERGE: merge });
+
+  function reviewScene(name: string) {
+    const { clone, moveMain } = scene(name);
+    const author = clone("author", TASK_A);
+    git(author.dir, "switch", "-c", BRANCH);
+    const firstTask = commit(author, "base.txt", "line one\nchanged by task A\nline three\n", "task A");
+    const secondTask = commit({ ...author, task: TASK_B }, "task-b.txt", "task B\n", "task B");
+    git(author.dir, "push", "origin", BRANCH);
+    return { author, clone, moveMain, firstTask, secondTask };
+  }
+
+  it("finds only the commits bearing the requested task's exact line", () => {
+    const { author, clone, firstTask, secondTask } = reviewScene("review-tasks");
+    git(author.dir, "commit", "--allow-empty", "-m", "untagged",
+      "-m", `This text mentions Chorus-Task: ${TASK_A}\n\nChorus-Task: ${TASK_B}-other`);
+    git(author.dir, "push", "origin", BRANCH);
+    const reviewer = clone("reviewer");
+    expect(taskCommits(reviewer, TASK_A)).toBe(firstTask);
+    expect(taskCommits(reviewer, TASK_B)).toBe(secondTask);
+    expect(newCommits(reviewer, firstTask).split("\n")).toEqual([
+      expect.stringMatching(/^[0-9a-f]+ untagged$/), expect.stringMatching(/^[0-9a-f]+ task B$/),
+    ]);
+  });
+
+  it("finds a clean update from main after fetching, even if main was stale", () => {
+    const { author, clone, moveMain, secondTask } = reviewScene("review-clean-update");
+    const reviewer = clone("reviewer");
+    const mainUpdate = moveMain("main.txt", "from main\n", "main-only change");
+    git(author.dir, "fetch", "origin");
+    git(author.dir, "merge", "--no-edit", "origin/main");
+    const merge = head(author);
+    // Simulate a reviewer who refreshed the PR branch without fetching main.
+    git(author.dir, "push", "origin", BRANCH);
+    git(reviewer.dir, "fetch", "origin", `refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}`);
+    expect(git(reviewer.dir, "rev-parse", "origin/main")).not.toBe(mainUpdate);
+    expect(newCommits(reviewer, secondTask)).toMatch(/ main-only change$/);
+
+    git(reviewer.dir, "fetch", "origin");
+    expect(git(reviewer.dir, "rev-parse", "origin/main")).toBe(mainUpdate);
+    expect(newCommits(reviewer, secondTask)).toBe("");
+    expect(newMerges(reviewer, secondTask)).toBe(merge);
+    expect(mergeDiff(reviewer, merge)).toBe("");
+  });
+
+  it.each(["resolved conflict", "extra merge edit"])("finds the %s even when no new non-merge commits remain", (scenario) => {
+    const { author, clone, moveMain, secondTask } = reviewScene(`review-${scenario.replaceAll(" ", "-")}`);
+    if (scenario === "resolved conflict") {
+      moveMain("base.txt", "line one\nchanged on main\nline three\n", "main conflict");
+    } else {
+      moveMain("main.txt", "from main\n", "main-only change");
+    }
+    git(author.dir, "fetch", "origin");
+    const mergeResult = shell(author.dir, "git merge --no-commit --no-ff origin/main");
+    expect(mergeResult.status).toBe(scenario === "resolved conflict" ? 1 : 0);
+    write(author, "base.txt", `line one\n${scenario}\nline three\n`);
+    git(author.dir, "add", "base.txt");
+    git(author.dir, "commit", "-m", scenario);
+    git(author.dir, "push", "origin", BRANCH);
+    const reviewer = clone("reviewer");
+    expect(newCommits(reviewer, secondTask)).toBe("");
+    expect(newMerges(reviewer, secondTask)).toBe(head(author));
+    expect(mergeDiff(reviewer, head(author))).toContain(`+${scenario}`);
+  });
+});
 
 /** Find worktrees that use this task branch, including a detached merge in step 6. */
 function worktreesWithTaskBranch(agent: Agent): string[] {

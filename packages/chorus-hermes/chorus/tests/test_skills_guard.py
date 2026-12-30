@@ -1,5 +1,8 @@
 """Reviewer read-only guard: subagent_start / pre_tool_call / subagent_stop."""
 
+from pathlib import Path
+import shlex
+
 import pytest
 
 from chorus_hermes import skills
@@ -166,3 +169,32 @@ def test_register_wires_guard_hooks(fake_ctx):
     assert pre(tool_name="terminal", args={}, session_id=CHILD)["action"] == "block"
     stop(child_session_id=CHILD)
     assert pre(tool_name="terminal", args={}, session_id=CHILD) is None
+
+
+@pytest.mark.parametrize("kind", ["task", "code"])
+def test_scoped_checkout_commands_allowed_only_in_task_and_code_reviews(guard, kind):
+    _start_reviewer(guard, kind)
+    helper = shlex.quote(str(Path(skills.__file__).with_name("reviewer-checkout.sh").resolve()))
+    path = "/tmp/chorus-review.aB0123cD/checkout"
+    sha = "a" * 40
+    for suffix in ("fetch", f"checkout {sha}", f"install {path}", f"cleanup {path}"):
+        assert guard.on_pre_tool_call("terminal", {"command": f"{helper} {suffix}"}, CHILD) is None
+
+    for command in (
+        "npm ci",
+        "git worktree remove --force /tmp/other",
+        f"{helper} install /project",
+        f"{helper} cleanup {path}/../project",
+        f"{helper} fetch; git push",
+        f"{helper} fetch\n",
+    ):
+        assert guard.on_pre_tool_call("terminal", {"command": command}, CHILD)["action"] == "block"
+    assert guard.on_pre_tool_call(
+        "terminal", {"command": f"{helper} fetch", "background": True}, CHILD,
+    )["action"] == "block"
+
+
+def test_proposal_reviewer_cannot_use_the_checkout_helper(guard):
+    _start_reviewer(guard, "proposal")
+    helper = shlex.quote(str(Path(skills.__file__).with_name("reviewer-checkout.sh").resolve()))
+    assert guard.on_pre_tool_call("terminal", {"command": f"{helper} fetch"}, CHILD)["action"] == "block"

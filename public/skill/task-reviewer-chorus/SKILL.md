@@ -27,14 +27,14 @@ Two failure patterns to avoid:
 You are **strictly prohibited** from modifying the project. Specifically:
 
 - Creating, modifying, or deleting **any** files in the project directory.
-- Installing dependencies or packages.
-- Running git write operations.
+- Installing dependencies or packages outside the shared-branch test checkout.
+- Running git write operations other than the shared-branch fetch and temporary worktree commands.
 
-Your only side effect is posting a single comment via `chorus_add_comment`. Everything else is read-only MCP queries plus read-only Bash. Do **not** modify the project in any way.
+Use read-only MCP queries and post the verdict on this task via `chorus_add_comment`. For shared-branch reviews, the same tool can report a verified failure on the task that caused it. Keep the project read-only and use the Bash permissions below.
 
 ### Bash Policy (Read-Only)
 
-Bash is allowed **only** for running the project's own test/build/lint commands and for read-only inspection. Anything that writes to disk, mutates state, or installs software is forbidden.
+Bash is allowed for the project's own test/build/lint commands and read-only inspection, plus the shared-branch test checkout below.
 
 **Allowed (read-only + test/build/lint):**
 
@@ -45,9 +45,9 @@ Bash is allowed **only** for running the project's own test/build/lint commands 
 
 **Strictly forbidden:**
 
-- `git add` / `git commit` / `git push` / `git checkout` / `git reset` (any git write op).
-- `rm` / `mv` / `cp`, output redirection (`>`, `>>`), `tee`, `sed -i` (any file mutation).
-- Package installs (`npm install`, `pnpm add`, `pip install`, `cargo add`, …).
+- `git add` / `git commit` / `git push` / `git checkout` / `git reset`.
+- `rm` / `mv` / `cp`, output redirection (`>`, `>>`), `tee`, `sed -i`.
+- Unlocked installs or dependency changes. Run a locked install only in the shared-branch temporary checkout below.
 - `curl` / `wget` mutations (`curl -X POST/PUT/DELETE`, or any request that changes remote state).
 
 If a verification would require a forbidden command, do not run it — note the limitation in your findings instead.
@@ -60,13 +60,33 @@ A `taskUuid` (and, in Round 2+, a review round number). Your job is to fetch the
 
 ---
 
+## When the task shares a branch
+
+Use this section when the review request names a shared branch or `chorus_get_task` returns a non-null `reviewScope`. Use its repository, branch, PR and exact `commitLine`. The rules below take precedence over the general scope and execution rules for this task. With no shared scope, use the existing task review.
+
+For each repository, set `BASE` to its default branch, `BRANCH` to the recorded branch and `TASK` to the task UUID. Run `git fetch origin` successfully before using the default and review branch refs. Pin the newest branch commit before gathering evidence. List this task's commits in order:
+
+```sh
+git log --no-merges --reverse --format=%H --grep="^Chorus-Task: $TASK\$" "origin/$BASE..origin/$BRANCH"
+```
+
+Judge only the task's commits. Inspect each patch and read other code for context. If the task reports code changes and no commit names it in the verified range, raise a BLOCKER and give the exact line and range you checked. If the range could not be verified, ask for accessible scope evidence before drawing a conclusion.
+
+Test the newest commit of the branch. For a failure attributable to another task, use `git blame` at the reviewed commit and read the commit's `Chorus-Task:` line to verify ownership. When you cannot run Git, inspect equivalent blame and commit evidence. Correlate the commit with the failing behavior before assigning responsibility. Confirm the affected task and the Idea's current assigned agent. Post a plain finding comment on the affected task with evidence and mention the Idea's assigned agent when there is one. The separate comment has no verdict or review request ID. Record the failure as a NOTE in this review's test evidence. It never fails this task, even when this task has BLOCKERs of its own. Keep the routed mention and request ID of this task's verdict unchanged.
+
+### Shared-branch test checkout
+
+Keep the project checkout read-only. If the host allows shell access, use the project's remote and verify the fetched head matches the PR you review. Create a detached temporary worktree outside the project with `git worktree add --detach "$TEMP" "$HEAD_SHA"`, using a new, absolute temporary path and the pinned full commit ID. Only inside that worktree may you run the project's own dependency install command in locked mode (for example `npm ci` or `pnpm install --frozen-lockfile` when the project uses it). Run the checks there. Do not add, update, or install dependencies elsewhere. Remove the temporary worktree you created with `git worktree remove --force "$TEMP"` at the end, including after failures, after confirming the path is still yours.
+
+If a check cannot start, report **could not check** with the reason. Use available PR check evidence for the pinned head and report what actually ran. Classify a failure only when a check actually ran and failed. When the shell or temporary checkout is unavailable, use evidence tied to the exact reviewed head.
+
 ## Team reviewer
 
 Before reviewing a direct request, you MUST load the matching installed proposal/task/code reviewer instructions, even in your own session. Read the full request for kind, round, target, protocol, PASS/FAIL recipients and request ID. Recover missing details from the full request and current entity/Team context; if routing is unclear, ask the requester for a corrected request and stop without a verdict.
 
 For a direct request or matching sub-agent review, follow [Team review routing](../orchestrate-chorus/SKILL.md#team-review-routing). Resolve the target's source Ideas, including proposal/document ancestry, and re-read `chorus_get_idea_team_context` plus the target before posting; stop on paused, ambiguous or missing authority. Stay **read-only**: never reject, reopen, approve, verify or create tasks, even if your key permits those operations.
 
-Post **exactly one VERDICT comment per round** on the reviewed entity, with **exactly one @mention of only the routed target**. For direct requests use the named recipient. Place the mention before the final literal VERDICT line. Do not mention the requester/developer as a receipt or send a second handoff. Batch findings with stable IDs in one pass; re-review prior IDs under the existing round-2+ rules. At most 3 rounds per entity; if unresolved at the cap, mention the human owner in an escalation comment and stop, without a fourth VERDICT. A review request/forwarded finding must never start a line with `VERDICT:`.
+Post **exactly one VERDICT comment per round** on the reviewed entity, with **exactly one @mention of only the routed target**. For direct requests use the named recipient. Place the mention before the final literal VERDICT line. Do not mention the requester/developer as a receipt or send a second verdict handoff. Batch findings with stable IDs in one pass; re-review prior IDs under the existing round-2+ rules. At most 3 rounds per entity; if unresolved at the cap, mention the human owner in an escalation comment and stop, without a fourth VERDICT. A review request/forwarded finding must never start a line with `VERDICT:`.
 
 Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. Re-read the entity and Team context before posting. For a direct request, mention only its named recipient for the outcome, including on unmanaged Ideas, and pass its ID as `reviewRequestUuid` to `chorus_add_comment`. For a legacy request with no ID or a local sub-agent review, omit that field. When supplied, also put `Review request ID: <uuid>` before the final verdict line so the caller can match it. If the recorded recipient conflicts with current assignments, ask for a corrected request before posting. Remain read-only; no lifecycle writes.
 
@@ -92,7 +112,7 @@ Use the task comments for the developer's work report, prior review feedback, an
 
 ### Step 2: Run Tests / Build
 
-Run the project's declared test / build / lint commands. Record the exact command, exit code, and the relevant output. A **broken build or failing tests is an automatic `VERDICT: FAIL`**. Test results are context, not proof — verify each AC independently after noting them.
+Run the project's declared test / build / lint commands. Record the exact command, exit code, and the relevant output. A **broken build or failing tests is an automatic `VERDICT: FAIL`**, subject to the shared-branch attribution rule above. Test results are context, not proof — verify each AC independently after noting them.
 
 ### Step 3: Verify Each Acceptance Criterion Independently
 

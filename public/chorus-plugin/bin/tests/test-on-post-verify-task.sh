@@ -417,6 +417,26 @@ case "$cmd" in
         echo '{"documents":[{"uuid":"doc-r1","type":"report","title":"Idea 9 — completion report","proposalUuid":"prop-9"}],"total":1,"page":1,"pageSize":100}'
         ;;
 
+      shared-*:chorus_get_task)
+        branch=feature/one
+        [ "$fixture" != shared-wrong-group ] || branch=feature/two
+        printf '{"uuid":"task-S","status":"done","proposalUuid":"prop-S","project":{"uuid":"proj-1"},"delivery":{"mode":"idea_branch","branch":"%s"}}' "$branch"
+        ;;
+      shared-*:chorus_get_proposal)
+        echo '{"uuid":"prop-S","status":"approved","description":"OpenSpec change slug: shared-feature","inputType":"idea","inputUuids":["idea-S"]}'
+        ;;
+      shared-*:chorus_list_tasks)
+        echo '{"tasks":[{"uuid":"task-S","status":"done"}],"total":1}'
+        ;;
+      shared-*:chorus_get_documents)
+        echo '{"documents":[],"total":0}'
+        ;;
+      shared-*:chorus_get_idea)
+        missing='["final_review"]'
+        [ "$fixture" != shared-already-reviewed ] || missing='[]'
+        printf '{"uuid":"idea-S","derivedStatus":"in_progress","reviewGroups":[{"branch":"feature/one","tasks":{"finished":2,"total":2},"missing":%s},{"branch":"feature/two","tasks":{"finished":1,"total":2},"missing":["tasks_open","final_review"]}]}' "$missing"
+        ;;
+
       # ----- Branch C: server-derived idea status (CR-R3 B3) -----
       # chorus_get_idea derivedStatus is authoritative; its absence (older
       # server) falls back to the client-side task-count check.
@@ -847,6 +867,26 @@ case "${fixture}:${tool}" in
     ;;
   proposal-linked-done:chorus_get_documents)
     echo '{"documents":[{"uuid":"doc-r1","type":"report","title":"Idea 9 — completion report","proposalUuid":"prop-9"}],"total":1,"page":1,"pageSize":100}'
+    ;;
+
+  shared-*:chorus_get_task)
+    branch=feature/one
+    [ "$fixture" != shared-wrong-group ] || branch=feature/two
+    printf '{"uuid":"task-S","status":"done","proposalUuid":"prop-S","project":{"uuid":"proj-1"},"delivery":{"mode":"idea_branch","branch":"%s"}}' "$branch"
+    ;;
+  shared-*:chorus_get_proposal)
+    echo '{"uuid":"prop-S","status":"approved","description":"OpenSpec change slug: shared-feature","inputType":"idea","inputUuids":["idea-S"]}'
+    ;;
+  shared-*:chorus_list_tasks)
+    echo '{"tasks":[{"uuid":"task-S","status":"done"}],"total":1}'
+    ;;
+  shared-*:chorus_get_documents)
+    echo '{"documents":[],"total":0}'
+    ;;
+  shared-*:chorus_get_idea)
+    missing='["final_review"]'
+    [ "$fixture" != shared-already-reviewed ] || missing='[]'
+    printf '{"uuid":"idea-S","derivedStatus":"in_progress","reviewGroups":[{"branch":"feature/one","tasks":{"finished":2,"total":2},"missing":%s},{"branch":"feature/two","tasks":{"finished":1,"total":2},"missing":["tasks_open","final_review"]}]}' "$missing"
     ;;
 
   # ----- Branch C: server-derived idea status (CR-R3 B3) -----
@@ -1317,6 +1357,14 @@ for v in claude codex; do
 done
 run_one "linked-positive"       "linked-positive" "kiro" "must-contain" "gateway for idea idea-L"
 run_one "linked-positive-fixqt" "linked-positive" "kiro" "must-contain" "ideaUuid=.*idea-L"
+
+for v in claude codex kiro; do
+  run_one "shared-early-group" "shared-early-group" "$v" "must-contain" "Review group feature/one"
+  run_one "shared-report-waits" "shared-early-group" "$v" "must-not-contain" "" "create idea-completion report"
+  run_one "shared-archive-waits" "shared-early-group" "$v" "must-not-contain" "" "openspec archive"
+  run_one "shared-wrong-group" "shared-wrong-group" "$v" "must-not-contain" "" "ode-Review Gateway"
+  run_one "shared-already-reviewed" "shared-already-reviewed" "$v" "must-not-contain" "" "ode-Review Gateway"
+done
 
 # L2-L5: silent cases.
 for v in claude codex kiro; do
