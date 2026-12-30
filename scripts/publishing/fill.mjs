@@ -2,7 +2,7 @@
 // Writes the values of config/publishing.json into the texts that cannot read it (docs/PUBLISHING.md).
 // With --check it writes nothing and exits 1 when a text differs.
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,44 +33,49 @@ const SKIPPED = new RegExp(
   ].join("|"),
 );
 
+// A merge from upstream can bring back its plugin repository.
+const UPSTREAM = "Chorus-AIDLC/chorus";
 const REPO = "[\\w.-]+/[\\w.-]+";
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const either = (...names) => [...new Set(names)].map(escape).join("|");
 const VERSION = "\\d+\\.\\d+\\.\\d+(?:-[\\w.]*\\w)?";
-/** The file name that `npm pack` gives a package, without the version. */
-const tarball = (name) => name.replace(/^@/, "").replace("/", "-");
 
-/** Everything the rules need: the settings, the version, and the package names in use until now. */
+/** The settings, the version, and the values before this change, which the texts may still have. */
 export function readValues(root = ROOT, overrides = {}) {
   const json = (path) => JSON.parse(readFileSync(join(root, path), "utf8"));
-  const previousNames = Object.fromEntries(
-    Object.entries(PACKAGE_FILES).map(([key, path]) => [key, json(path).name]),
-  );
-  return { ...json("config/publishing.json"), version: json("package.json").version, previousNames, ...overrides };
+  const settings = json("config/publishing.json");
+  return { ...settings, version: json("package.json").version, previous: committedSettings(root) ?? settings, ...overrides };
 }
+
+function committedSettings(root) {
+  const { status, stdout } = spawnSync("git", ["show", "HEAD:config/publishing.json"], { cwd: root, encoding: "utf8" });
+  return status === 0 ? JSON.parse(stdout) : undefined;
+}
+
+/** Matches what `npm install -g` gets by these settings, in any version. */
+function installPattern({ installSource, packages }) {
+  const source = installSource.split("{version}").map(escape).join(VERSION);
+  const command = `(?<=npm install -g )(?:${source}|${escape(packages.cli)}(?:@${VERSION})?)(?![-\\w@/])`;
+  return installSource.startsWith("https:") ? `${source}|${command}` : command;
+}
+
+/** Matches a package name, but not a folder such as `packages/chorus-pi`. */
+const namePattern = (name) => `(?<![\\w@.${name.startsWith("@") ? "" : "/"}-])${escape(name)}(?![-\\w])`;
 
 /**
  * One rule per kind of place. `pattern` matches exactly the text that `value` replaces.
  * Each of `files` must have the place; without `files`, any file may and at least one must.
  */
 function rules(values) {
-  const { repository, defaultBranch, pluginSource, packages, previousNames, chart, version } = values;
+  const { repository, defaultBranch, pluginSource, packages, previous, chart, version } = values;
   const install = values.installSource.replaceAll("{version}", version);
   const source = `https://github.com/${repository}`;
-  // Any version, so that an install step from before a version bump is still found.
-  const anyInstall = values.installSource.split("{version}").map(escape).join(VERSION);
-  const ourTarball = `https://github\\.com/${REPO}/releases/download/[^/\\s]+/(?:${either(tarball(previousNames.cli), tarball(packages.cli))})-${VERSION}\\.tgz`;
-  // Our plugin repository under any owner, also upstream's. Other projects keep their address.
-  const plugins = `[\\w.-]+/(?:chorus|${escape(pluginSource.split("/")[1])})(?![\\w-])`;
+  const plugins = `(?:${either(previous.pluginSource, pluginSource, UPSTREAM)})(?![\\w-])`;
   const packageFiles = Object.values(PACKAGE_FILES);
   const branchAfter = (words) => new RegExp(`(?<=(?:${words}) \`)[^\`\\n]+(?=\`)`, "g");
 
   return [
-    {
-      key: "installSource",
-      value: install,
-      pattern: new RegExp(`${ourTarball}|${anyInstall.startsWith("https:") ? `${anyInstall}|` : ""}(?<=npm install -g )(?:${anyInstall}|${escape(previousNames.cli)})(?![-\\w@/])`, "g"),
-    },
+    { key: "installSource", value: install, pattern: new RegExp(`${installPattern(previous)}|${installPattern(values)}`, "g") },
     // A package name has no releases page: these sentences then need new words.
     ...(install.includes("/releases/download/")
       ? [{ key: "installSource", value: releasesPage(install), files: ["README.md", "README.zh.md"], pattern: new RegExp(`(?<=\\()https://github\\.com/${REPO}/releases(?=\\))`, "g") }]
@@ -97,7 +102,7 @@ function rules(values) {
     ...["openclaw", "dsh", "pi"].map((key) => ({
       key: `packages.${key}`,
       value: packages[key],
-      pattern: new RegExp(`(?<![\\w@/.-])(?:${either(previousNames[key], packages[key])})(?![-\\w])`, "g"),
+      pattern: new RegExp(`${namePattern(previous.packages[key])}|${namePattern(packages[key])}`, "g"),
     })),
 
     { key: "chart", value: chart, files: ["docs/KUBERNETES.md", "docs/KUBERNETES.zh.md"], pattern: /(?<=^CHART=oci:\/\/)\S+/gm },
@@ -152,12 +157,12 @@ export function strayAddresses(texts, values) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const check = process.argv.includes("--check");
   const { changed, lost } = fill(readTexts(), readValues());
-  // The package files come last: they hold the old names that a repeated run needs.
-  const last = (path) => Number(Object.values(PACKAGE_FILES).includes(path));
-  const paths = Object.keys(changed).sort((a, b) => last(a) - last(b));
+  const paths = Object.keys(changed);
   const stale = check && paths.length > 0;
-  if (!check) for (const path of paths) writeFileSync(join(ROOT, path), changed[path]);
-  for (const path of paths) console.log(`${check ? "differs" : "filled"}: ${path}`);
+  // A rule without its place needs a person first, so nothing is written then.
+  const write = !check && !lost.length;
+  if (write) for (const path of paths) writeFileSync(join(ROOT, path), changed[path]);
+  for (const path of paths) console.log(`${write ? "filled" : "differs"}: ${path}`);
   for (const problem of lost) console.error(`missing: ${problem}`);
   if (!paths.length && !lost.length) console.log("All texts match config/publishing.json.");
   if (stale) console.error("Run: pnpm publishing:fill");

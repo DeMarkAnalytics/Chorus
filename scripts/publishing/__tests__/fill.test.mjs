@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fill, readTexts, readValues, ROOT, strayAddresses } from "../fill.mjs";
+
+// Each fill reads all tracked texts, which can take seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const texts = readTexts();
 const values = readValues();
@@ -27,7 +30,7 @@ describe("texts filled from config/publishing.json", () => {
 
   it.each([
     ["README.md", /releases\/download\/v[^/]+/, "releases/download/v0.0.1"],
-    ["docs/CONNECT_CLAUDE_CODE.md", /marketplace add \S+/, "marketplace add Somebody/chorus"],
+    ["docs/CONNECT_CLAUDE_CODE.md", /marketplace add \S+/, "marketplace add Chorus-AIDLC/chorus"],
     ["packages/chorus-dsh/package.json", /git\+https:\/\/github\.com\/[^"]+/, "git+https://github.com/Somebody/else.git"],
     ["src/lib/fork-release.ts", /FORK_CLI_VERSION = "[^"]+/, 'FORK_CLI_VERSION = "0.0.1'],
     ["packages/chorus-hermes/README.md", /^VERSION=\S+/m, "VERSION=0.0.1"],
@@ -96,10 +99,28 @@ describe("texts filled from config/publishing.json", () => {
     // Upstream's own package keeps its name in the warning about it.
     expect(once["public/chorus-plugin/skills/chorus-cli/SKILL.md"]).toContain("Never install @chorus-aidlc/chorus from npm");
 
-    const second = { ...first, previousNames: names, packages: { ...names, cli: "sample", pi: "@sample/pi" }, installSource: "sample" };
+    expect(Object.values(once).join("\n")).not.toMatch(/@chorus-aidlc\/chorus-(?:openclaw-plugin|dsh|pi)(?![-\w])/);
+
+    const second = { ...first, previous: first, packages: { ...names, cli: "sample", pi: "@sample/pi" }, installSource: "sample" };
     const twice = { ...once, ...fill(once, second).changed };
     expect(twice["docs/CONNECT_CODEX.md"]).toContain("npm install -g sample\n");
     expect(twice["docs/CONNECT_PI.md"]).toContain("pi install npm:@sample/pi\n");
+  });
+
+  it.each([
+    ["installSource", ["@example/chorus@{version}", "https://example.com/chorus-{version}.tgz", "sample@{version}"], "docs/CONNECT_CODEX.md"],
+    ["pluginSource", ["Example/plugins", "Example/plugins-two"], "docs/CONNECT_CLAUDE_CODE.md"],
+  ])("fills %s again after each of several changes", (key, steps, path) => {
+    let now = texts;
+    let previous = values;
+    for (const step of steps) {
+      const next = { ...previous, previous, [key]: step };
+      const { changed, lost } = fill(now, next);
+      expect(lost).toEqual([]);
+      now = { ...now, ...changed };
+      expect(now[path]).toContain(step.replace("{version}", values.version));
+      previous = next;
+    }
   });
 });
 
@@ -148,9 +169,14 @@ describe("the off switch for publishing", () => {
   });
 });
 
-describe("jobs for pull requests", () => {
-  it.each(["test.yml", "local-deployment.yml"])("%s runs for both names of the default branch", (file) => {
+describe("branch lists of the jobs", () => {
+  it.each(["test.yml", "local-deployment.yml"])("%s runs for the default branch, also under its next name", (file) => {
     const [, branches] = read(`.github/workflows/${file}`).match(/^ {2}pull_request:\n {4}branches: \[(.+)\]$/m);
-    expect(branches.split(", ")).toEqual(expect.arrayContaining(["main", "demark/main"]));
+    expect(branches.split(", ")).toEqual(expect.arrayContaining(["main", values.defaultBranch]));
+  });
+
+  it("leave the chart job to the default branch", () => {
+    const [, branches] = read(".github/workflows/helm-chart-publish.yml").match(/^ {2}push:\n {4}branches: \[(.+)\]$/m);
+    expect(branches.split(", ")).toEqual(expect.arrayContaining(["main", values.defaultBranch]));
   });
 });

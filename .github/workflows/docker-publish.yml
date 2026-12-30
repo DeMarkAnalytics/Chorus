@@ -32,8 +32,9 @@ jobs:
         run: |
           image=$(jq -r '.images[0] // empty' config/publishing.json)
           [ -n "$image" ] || echo "::notice::config/publishing.json names no image, so none is published."
+          repository=$(jq -er .repository config/publishing.json)
           echo "image=$image" >> "$GITHUB_OUTPUT"
-          echo "source=https://github.com/$(jq -er .repository config/publishing.json)" >> "$GITHUB_OUTPUT"
+          echo "source=https://github.com/$repository" >> "$GITHUB_OUTPUT"
 
   # ─── Per-architecture native builds ────────────────────────────────────────
   # Each architecture builds on its OWN native runner (no QEMU emulation), which
