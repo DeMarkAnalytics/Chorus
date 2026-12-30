@@ -697,6 +697,16 @@ case_slow_open() {
   check "$CASE: the next model call brings the session" has_workflow "$O/o2.json"
   check "$CASE: exactly one session" [ "$(opened)" = "1+0" ]
 }
+# A session that is about to open is worth a short wait: the worker has it at once.
+case_short_open() {
+  case_start short-open "$1"
+  late_mixed_start
+  hook on-post-tool.sh late-post MOCK_CREATE_DELAY=3 >/dev/null &
+  sleep 1
+  hook on-pre-invocation.sh a-inv >"$O/o1.json"
+  wait
+  check "$CASE: this model call already has the session" has_workflow "$O/o1.json"
+}
 # The same for a worker whose type came in time.
 case_slow_start() {
   case_start slow-start "$1"
@@ -768,7 +778,7 @@ case_forgotten() {
 # The cases mostly wait for the hooks, so each mode runs them at the same time.
 for mode in jq nojq; do
   RUNS=""
-  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable slow_open slow_start killed_open stop_while_opening big_spawn; do
+  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open stop_while_opening big_spawn; do
     RUNS="$RUNS $c"
     ( "case_$c" "$mode" ) >"$WORK/case-$c.txt" 2>&1 &
   done
