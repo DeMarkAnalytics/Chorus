@@ -679,7 +679,7 @@ export async function deleteTaskAction(taskUuid: string, projectUuid: string) {
       return { success: false, error: "Task not found" };
     }
 
-    await deleteTask(taskUuid);
+    await deleteTask(taskUuid, auth);
     revalidatePath(`/projects/${projectUuid}/tasks`);
     return { success: true };
   } catch (error) {

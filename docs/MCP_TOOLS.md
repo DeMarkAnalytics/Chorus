@@ -2188,9 +2188,11 @@ Approval copies the list to the Idea the proposal is based on. A repository the 
 
 - `title`: up to 80 characters.
 - `reason`: up to 200 characters. One line on why the set can't share the earlier pull request. Every set after the first needs one.
-- `taskDraftUuids`: the task drafts in the set.
+- `taskDraftUuids`: up to 1,000 task draft UUIDs per set, counting repeated entries as sent.
 
-The call replaces all sets, so the grouping is never half changed. A title or reason that is too long, an empty title or more than 10 sets is refused, and the sets stay as they were. Everything else about the grouping is checked by `chorus_pm_validate_proposal` (`E-SET-*` and `W-SET-*`), and an error there blocks submitting. Removing a task draft also removes it from its set.
+The call replaces all sets together. An empty title or a list, title or reason over its limit is refused, and the sets stay as they were. Everything else about the grouping is checked by `chorus_pm_validate_proposal` (`E-SET-*` and `W-SET-*`), and an error there blocks submitting. Removing a task draft also removes it from its set.
+
+REST accepts the same `{ sets }` body at `PUT /api/proposals/:uuid/task-sets` for callers with Editor access to the proposal. An oversized `taskDraftUuids` list returns 422 `VALIDATION_ERROR`.
 
 Only one proposal of an idea can have sets. Approval creates the sets together with the tasks. Revoking the approval deletes them and keeps the grouping in the draft.
 
@@ -2751,6 +2753,8 @@ A task or pull request in a project you can't access is `{ "hidden": true }`.
 
 **Records of an earlier set.** While a later set is not finished, an agent cannot remove a record of an earlier set or point it to another branch or pull request (`TASK_SET_RECORD_IN_USE`). It can still report a status, add the first pull request of a branch, and record a new pull request.
 
+Deleting a task or moving it to another set also returns `TASK_SET_RECORD_IN_USE` (409 in REST for moves) if it would drop a pull request from the wait of a later unfinished set. A pull request on the set's own branch or still linked to another task in the same set stays in the wait. A person can delete or move the task subject to the usual task rules.
+
 #### Changing sets after approval
 
 Only the agent that the Idea is assigned to can change the sets of an approved proposal, and a person with Editor access to the project. No other agent can, whatever its permissions; an agent that works for the person the Idea is assigned to counts as another agent.
@@ -2764,6 +2768,7 @@ Only the agent that the Idea is assigned to can change the sets of an approved p
 | `TASK_SET_ORDER` | 409 | After the move the task would depend on a task in a later set, or a task in an earlier set would depend on it. `dependencies` lists the pairs |
 | `TASK_SET_EMPTY` | 409 | The task is the only one of its set |
 | `TASK_SET_MERGED` | 409 | The tasks of the target set are finished and its pull requests are merged |
+| `TASK_SET_RECORD_IN_USE` | 409 | The move would drop a pull request from the wait of a later unfinished set |
 | `VALIDATION_ERROR` | 422 | The set is not an active set of the task's proposal, or the task is in no set |
 
 **Add a dependency.** A new dependency on a task in a later set of the same proposal is refused with `TASK_SET_ORDER`, over `chorus_update_task`, `chorus_create_tasks` and the task page.

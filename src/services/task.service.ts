@@ -25,7 +25,7 @@ import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInst
 import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { assertDependencyOrder, setOfNewTask, type KnownSets } from "@/services/task-set-change.service";
-import { findWaitingSet, findWaitingTasks, type WaitingSet } from "@/services/task-set.service";
+import { assertTaskPullRequestsRemain, findWaitingSet, findWaitingTasks, type WaitingSet } from "@/services/task-set.service";
 import { startSetRefresh } from "@/services/task-set-notice.service";
 import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
@@ -1757,7 +1757,7 @@ export async function releaseTask(
 }
 
 // Delete Task
-export async function deleteTask(uuid: string) {
+export async function deleteTask(uuid: string, auth?: AuthContext) {
   let publishFixedIdeas = () => {};
   let refreshWaitingTasks = () => {};
   const task = await prisma.$transaction(async (tx) => {
@@ -1771,6 +1771,9 @@ export async function deleteTask(uuid: string) {
       }
       // A branch record that links this task commits first, so the delete also removes its link.
       await tx.$queryRaw`SELECT "uuid" FROM "Task" WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
+      if (auth && current?.proposalUuid && current.taskSetUuid) {
+        await assertTaskPullRequestsRemain(tx, auth, { uuid, proposalUuid: current.proposalUuid, taskSetUuid: current.taskSetUuid });
+      }
       refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, anchor.companyUuid, [uuid]);
     }
     return tx.task.delete({ where: { uuid } });

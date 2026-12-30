@@ -413,7 +413,7 @@ describe("letting a waiting set start", () => {
     expect(dialog).toHaveTextContent("Set 2, “App”, waits for 1 task and 1 PR. If you let it start, its tasks can start before these are finished and merged.");
     const rows = within(within(dialog).getByRole("list", { name: "Set 2 waits for:" })).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("Build Library"), expect.stringContaining("Reported by Homer")]);
-    expect(dialog).toHaveTextContent("Chorus records who allowed it, when and why, and shows this on the idea's page. The idea's owner is told.");
+    expect(dialog).toHaveTextContent("Chorus may notify the idea's owner that the set can start.");
     expect(dialog).toHaveTextContent("0 / 500");
     expect(reasonBox()).toHaveAttribute("maxlength", "500");
   });

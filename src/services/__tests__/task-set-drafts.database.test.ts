@@ -1,9 +1,11 @@
 // The sets of a proposal's task drafts, from the draft to approval and back, on PGlite, and on PostgreSQL when RESEARCH_DATABASE_URL is set.
 import { PGlite } from "@electric-sql/pglite";
 import { createTranslator } from "next-intl";
+import { MAX_TASK_DRAFTS_PER_SET } from "@/types/task-set";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../../generated/prisma/client";
 import en from "../../../messages/en.json";
+import { PUT as putTaskSets } from "@/app/api/proposals/[uuid]/task-sets/route";
 import {
   adminAgent, callRoute, createWorld, isOperation, mcpTools, migrationSql, overlapCalls, startDatabase, startPostgresDatabase, type World,
 } from "../design-plugins/__tests__/design-database-kit";
@@ -106,6 +108,22 @@ describe.each(backends)("sets of task drafts on $name", { timeout: 30_000 }, ({ 
       const longest = Array.from({ length: 10 }, () => ({ title: "t".repeat(80), reason: "r".repeat(200), taskDraftUuids: [] }));
       await set(longest);
       expect(await stored()).toEqual(longest);
+    });
+
+    it("accepts the task draft UUID limit and refuses one extra UUID over MCP and REST", async () => {
+      const { call } = await tools();
+      const taskDraftUuids = Array.from({ length: MAX_TASK_DRAFTS_PER_SET }, (_, index) => `task-${index}`);
+      const sets = [{ title: "Library", taskDraftUuids }];
+      expect(await call("chorus_pm_set_task_sets", { proposalUuid: draft, sets })).toMatchObject({ isError: false });
+      expect(await callRoute(putTaskSets, { uuid: draft }, { sets }, "PUT")).toMatchObject({ status: 200 });
+
+      const oversized = [{ title: "Too large", taskDraftUuids: [...taskDraftUuids, taskDraftUuids[0]] }];
+      await expect(call("chorus_pm_set_task_sets", { proposalUuid: draft, sets: oversized }))
+        .rejects.toThrow(/taskDraftUuids[\s\S]*1000/);
+      expect(await callRoute(putTaskSets, { uuid: draft }, { sets: oversized }, "PUT")).toMatchObject({
+        status: 422, body: { error: { code: "VALIDATION_ERROR", message: expect.stringContaining("taskDraftUuids in set 1 can have up to 1000 entries") } },
+      });
+      expect(await stored()).toEqual([{ ...sets[0], reason: null }]);
     });
 
     it.each<[string, Input[], string]>([

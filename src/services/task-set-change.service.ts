@@ -19,7 +19,7 @@ import { findStartedTasks, lockResearchProject, type ResearchDb } from "@/servic
 import { keepBranchForSets } from "@/services/task-set-branch-choice";
 import { otherProposalHasSets } from "@/services/task-set-drafts";
 import { startSetRefresh } from "@/services/task-set-notice.service";
-import { findStartedInProjects, loadSetsForChange, lockSets, type SetRef } from "@/services/task-set.service";
+import { assertTaskPullRequestsRemain, findStartedInProjects, loadSetsForChange, lockSets, type SetRef } from "@/services/task-set.service";
 
 const log = logger.child({ module: "task-set-change" });
 
@@ -134,6 +134,7 @@ export async function moveTaskToSet(auth: AuthContext, taskUuid: string, setUuid
     if (from.taskUuids.every((uuid) => uuid === taskUuid)) throw emptied(from);
     if (to.isMerged) throw merged(to);
 
+    await assertTaskPullRequestsRemain(tx, auth, { uuid: taskUuid, proposalUuid: proposal.uuid, taskSetUuid: from.uuid }, to.uuid);
     await tx.task.update({ where: { uuid: taskUuid }, data: { taskSetUuid: to.uuid } });
     const activity = await createActivityInTx(tx, {
       companyUuid, projectUuid: current.projectUuid, targetType: "task", targetUuid: taskUuid,

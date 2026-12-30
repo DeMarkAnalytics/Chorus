@@ -1585,7 +1585,7 @@
       "reason": "原因",
       "reasonPlaceholder": "为什么此组现在可以开始？",
       "reasonRequired": "请先填写原因，再允许此组开始。",
-      "note": "Chorus 会记录是谁、在何时、因何原因允许，并显示在想法页面上。想法的负责人会收到通知。",
+      "note": "Chorus 会记录是谁、在何时、因何原因允许，并显示在想法页面上。想法的负责人可能会收到此组可以开始的通知。",
       "counter": "{count} / {max}",
       "confirm": "允许开始",
       "notWaiting": "此组已不再等待任何内容。",
