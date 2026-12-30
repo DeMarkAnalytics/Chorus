@@ -53,6 +53,7 @@ messages/
 └── zh.json                 # Chinese translations
 
 public/skill/               # MCP Skill documentation served as static files
+public/brand/               # Logo files and color list, made by `pnpm brand:build`; rules in docs/BRAND.md
 docs/                       # Architecture, PRD, MCP tools reference, design/ (where the UI design lives), design.pen (archive)
 packages/chorus-cdk/        # AWS CDK for deployment
 ```
