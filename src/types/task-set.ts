@@ -1,6 +1,7 @@
 // Sets of task drafts. Here so that tool schemas and client components can import it without the services.
 
 export const MAX_TASK_SETS = 10;
+export const MAX_TASK_DRAFTS_PER_SET = 1_000;
 export const MAX_SET_TITLE = 80;
 export const MAX_SET_REASON = 200;
 

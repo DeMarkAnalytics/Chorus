@@ -1643,13 +1643,18 @@ export const removeProposalRepository = (proposalUuid: string, companyUuid: stri
   changeRepositories(proposalUuid, companyUuid, (current) => withoutRepository(current, url));
 
 /** Replaces the sets of a draft's tasks; an empty list removes them. What is wrong with the grouping is reported by `validateProposal`. */
-export async function setProposalTaskSets(proposalUuid: string, companyUuid: string, sets: TaskSetInput[]): Promise<ProposalResponse> {
+export async function setProposalTaskSets(proposalUuid: string, companyUuid: string, projectUuid: string, sets: TaskSetInput[]): Promise<ProposalResponse> {
   const taskSetDrafts = newTaskSets(sets);
-  const updated = await withLockedDraftProposal(proposalUuid, companyUuid, (tx) => tx.proposal.update({
-    where: { uuid: proposalUuid },
-    data: { taskSetDrafts: taskSetDrafts as unknown as Prisma.InputJsonValue },
-    include: { project: { select: { uuid: true, name: true } } },
-  }));
+  const updated = await withLockedDraftProposal(proposalUuid, companyUuid, (tx, proposal) => {
+    if (proposal.projectUuid !== projectUuid) {
+      throw new ApiError("CONFLICT", "The proposal changed projects. Refresh and try again.", 409);
+    }
+    return tx.proposal.update({
+      where: { uuid: proposalUuid },
+      data: { taskSetDrafts: taskSetDrafts as unknown as Prisma.InputJsonValue },
+      include: { project: { select: { uuid: true, name: true } } },
+    });
+  });
   eventBus.emitChange({ companyUuid, projectUuid: updated.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
   return formatProposalResponse(updated);
 }

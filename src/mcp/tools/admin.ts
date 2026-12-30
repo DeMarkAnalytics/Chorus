@@ -21,7 +21,7 @@ import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { zArray } from "./schema-utils";
 import { MAX_CRITERIA_PER_WRITE, MAX_CRITERION_EVIDENCE_LENGTH } from "@/lib/acceptance-criteria";
-import { registerPermissionedTool } from "./register-helpers";
+import { registerPermissionedTool, setRefusal } from "./register-helpers";
 import { enforceToolClassification } from "./collection-contract";
 import { MAX_HANDOFF_REASON_LENGTH, releaseInProgressTask } from "@/services/task-handoff.service";
 import { ApiError } from "@/lib/api-handler";
@@ -396,7 +396,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
     "task:admin",
     "chorus_admin_delete_task",
     {
-      description: "Delete a Task (Admin exclusive, can delete any Task)",
+      description: "Delete a task. Refuses with TASK_SET_RECORD_IN_USE if deletion would drop a branch or pull request that a later unfinished set awaits.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
       }),
@@ -407,7 +407,12 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: "Task not found" }], isError: true };
       }
 
-      await taskService.deleteTask(taskUuid, auth);
+      try {
+        await taskService.deleteTask(taskUuid, auth);
+      } catch (error) {
+        if (error instanceof ApiError && (error.code === "TASK_SET_RECORD_IN_USE" || error.code === "CONFLICT")) return setRefusal(error);
+        throw error;
+      }
 
       return {
         content: [{ type: "text", text: `Task ${taskUuid} deleted` }],
