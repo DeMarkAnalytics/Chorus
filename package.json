@@ -1,6 +1,6 @@
 {
   "name": "@chorus-aidlc/chorus",
-  "version": "0.25.0-demark.9",
+  "version": "0.25.0-demark.10",
   "description": "The Agent Harness for AI-Human Collaboration — session lifecycle, task state, sub-agent orchestration, observability, and failure recovery",
   "homepage": "https://github.com/DeMarkAnalytics/Chorus",
   "repository": {

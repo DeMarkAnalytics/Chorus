@@ -4,43 +4,52 @@
 // Stores OIDC access token in HTTP-only cookie for Server Actions
 
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { ApiError } from "@/lib/api-handler";
 import { errors } from "@/lib/api-response";
 import { findOrCreateUserByOidc, getCompanyByUuid } from "@/services/user.service";
 import { getCookieOptions, getMaxAgeFromJwt, resolveRefreshCookieMaxAge, REFRESH_TOKEN_COOKIE_MAX_AGE } from "@/lib/cookie-utils";
 import { tokenFingerprint } from "@/lib/token-fingerprint";
 import logger from "@/lib/logger";
+import { verifyOidcCallbackTokens } from "@/lib/oidc-auth";
 
 const callbackLogger = logger.child({ module: "oidc-callback" });
 
-// POST /api/auth/callback
-// Body: { companyUuid, oidcSub, email, name?, accessToken }
-// Creates or updates user in database after OIDC login
-// Stores access token in HTTP-only cookie for Server Actions
+const callbackSchema = z.object({
+  companyUuid: z.string().uuid(),
+  idToken: z.string().min(1),
+  accessToken: z.string().min(1),
+  refreshToken: z.string().optional(),
+  oidcSub: z.string().optional(),
+  email: z.string().optional(),
+  name: z.string().optional(),
+});
+
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { companyUuid, oidcSub, email, name, accessToken, refreshToken } = body;
+    const parsed = callbackSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return errors.badRequest("Invalid OIDC callback");
 
-    // Validate required fields
-    if (!companyUuid || !oidcSub || !email) {
-      return errors.badRequest("Missing required fields: companyUuid, oidcSub, email");
-    }
-
-    // Get company
+    const { companyUuid, idToken, accessToken, refreshToken, oidcSub, email, name } = parsed.data;
     const company = await getCompanyByUuid(companyUuid);
-    if (!company) {
-      return errors.notFound("Company not found");
+    if (!company) return errors.notFound("Company not found");
+    if (!company.oidcEnabled || company.localAuthEnabled || !company.oidcIssuer || !company.oidcClientId) {
+      return errors.badRequest("OIDC is not configured for this company");
     }
 
-    if (!company.oidcEnabled || company.localAuthEnabled) {
-      return errors.badRequest("OIDC is not enabled for this company");
+    const identity = await verifyOidcCallbackTokens(idToken, accessToken, company.oidcIssuer, company.oidcClientId);
+    if (!identity
+      || (oidcSub !== undefined && oidcSub !== identity.sub)
+      || (email !== undefined && email !== identity.email)
+      || (name !== undefined && name !== identity.name)) {
+      return errors.unauthorized("Invalid OIDC identity");
     }
 
-    // Find or create user in database (UUID-based)
     const user = await findOrCreateUserByOidc({
-      oidcSub,
-      email,
-      name,
+      oidcSub: identity.sub,
+      email: identity.email,
+      emailVerified: identity.emailVerified,
+      name: identity.name,
       companyUuid: company.uuid,
     });
 
@@ -61,14 +70,12 @@ export async function POST(request: NextRequest) {
     });
 
     // Store access token in HTTP-only cookie for Server Actions
-    if (accessToken) {
-      response.cookies.set("oidc_access_token", accessToken, getCookieOptions(getMaxAgeFromJwt(accessToken)));
-    }
+    response.cookies.set("oidc_access_token", accessToken, getCookieOptions(getMaxAgeFromJwt(accessToken)));
 
     // Store refresh token for server-side token refresh (middleware). This token comes
     // from the client body (oidc-client-ts), not a server-side IdP token response, so
     // refresh_expires_in is not observable here — use the centralized default lifetime.
-    if (refreshToken && typeof refreshToken === "string") {
+    if (refreshToken) {
       response.cookies.set("oidc_refresh_token", refreshToken, getCookieOptions(resolveRefreshCookieMaxAge()));
     }
 
@@ -88,7 +95,7 @@ export async function POST(request: NextRequest) {
     callbackLogger.info(
       {
         event: "login_tokens_issued",
-        rtFp: await tokenFingerprint(refreshToken && typeof refreshToken === "string" ? refreshToken : undefined),
+        rtFp: await tokenFingerprint(refreshToken),
         userUuid: user.uuid,
       },
       "OIDC login tokens issued"
@@ -96,6 +103,7 @@ export async function POST(request: NextRequest) {
 
     return response;
   } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return errors.unauthorized(error.message);
     logger.error({ err: error }, "OIDC callback error");
     return errors.internal("Failed to process OIDC callback");
   }

@@ -6,7 +6,6 @@ import { useTranslations } from "next-intl";
 import {
   createUserManager,
   getStoredOidcConfig,
-  extractUserInfo,
 } from "@/lib/oidc";
 import { initUserManager } from "@/lib/auth-client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -58,18 +57,13 @@ export default function OidcCallbackPage() {
 
       setStatusKey("registeringUser");
 
-      // Extract user info from OIDC response
-      const userInfo = extractUserInfo(user);
-
       // Register user in backend and store access token in HTTP-only cookie
       const response = await fetch("/api/auth/callback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           companyUuid: oidcConfig.companyUuid,
-          oidcSub: userInfo.sub,
-          email: userInfo.email,
-          name: userInfo.name,
+          idToken: user.id_token,
           accessToken: user.access_token, // Send token to be stored in HTTP-only cookie
           refreshToken: user.refresh_token, // Send refresh token for server-side refresh
         }),
