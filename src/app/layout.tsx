@@ -5,6 +5,7 @@ import { LocaleProvider } from "@/contexts/locale-context";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ProgressProvider } from "@/components/progress-provider";
 import { BRAND_PICTURES, PRODUCT_NAME } from "@/lib/brand";
+import { httpOrigin } from "@/lib/chorus-link";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -22,9 +23,9 @@ const DESCRIPTION = "AI Agent & Human collaboration platform for the AI-Driven D
 /** A shared link needs the full address of its picture, and only the running server knows its own address. */
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
-  const address = process.env.NEXTAUTH_URL;
+  const address = httpOrigin(process.env.NEXTAUTH_URL);
   return {
-    metadataBase: address && URL.canParse(address) ? new URL(address) : undefined,
+    metadataBase: address ? new URL(address) : undefined,
     title: { default: PRODUCT_NAME, template: `%s | ${PRODUCT_NAME}` },
     description: DESCRIPTION,
     icons: { apple: { url: BRAND_PICTURES.homeScreenApple, sizes: "180x180" } },

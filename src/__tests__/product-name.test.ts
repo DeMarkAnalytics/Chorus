@@ -36,7 +36,8 @@ const SPELLINGS = spellings(PRODUCT_NAME);
 const NAME = SPELLINGS ?? word(PRODUCT_NAME);
 /** Without a former name there is nothing to look for. An empty pattern would find every text. */
 const formerNames = (names: string[]) => (names.length > 0 ? word(...names) : null);
-const FORMER_NAME = formerNames(FORMER_NAMES.filter((name) => name !== PRODUCT_NAME));
+const OTHER_NAMES = FORMER_NAMES.filter((name) => name !== PRODUCT_NAME);
+const FORMER_NAME = formerNames(OTHER_NAMES);
 const hasName = (text: string) => NAME.test(text);
 const hasFormerName = (text: string) => FORMER_NAME?.test(text.replace(FORMER_NAME_IN_USE, "")) ?? false;
 
@@ -82,24 +83,29 @@ describe("the product name comes from public/brand/identity.json", () => {
   it.each(locales)(`is typed in nowhere in messages/%s.json; write ${PRODUCT_NAME_MARKER}`, (locale) => {
     const messages = flat(JSON.parse(read(`messages/${locale}.json`)));
     expect(messages.filter(([, text]) => hasName(text))).toEqual([]);
-    expect(messages.filter(([, text]) => hasFormerName(text)).map(([key]) => key)).toEqual(FORMER_NAME_MESSAGES);
+    expect(messages.filter(([, text]) => hasFormerName(text)).map(([key]) => key)).toEqual(FORMER_NAME ? FORMER_NAME_MESSAGES : []);
   });
 
-  it("is found in every kind of text, and not in a comment. A command or a name in the code may hold a former name", () => {
-    const [former] = FORMER_NAMES;
+  it("is found in every kind of text, and not in a comment", () => {
+    const wrong = [`const a = "${PRODUCT_NAME}'s settings";`, `const b = <p>{t("a")} ${PRODUCT_NAME}</p>;`, `const c = "Saved.\\n${PRODUCT_NAME} is ready";`];
+    for (const file of ["src/a.tsx", "src/__tests__/a.test.tsx"]) {
+      expect(typedIn(file, wrong.join("\n"))).toEqual([1, 2, 3].map((line) => `${file}:${line}`));
+      for (const line of wrong) expect(typedIn(file, line), line).toHaveLength(1);
+    }
+    expect(typedIn("src/a.tsx", `// ${PRODUCT_NAME} runs without Redis.`)).toEqual([]);
+  });
+
+  it.each(OTHER_NAMES)("is not a former name either, outside of tests, commands and names in the code: %s", (former) => {
     const wrong = [
       `const a = "Open ${former}";`,
       "const b = `${a} | " + former + "`;",
       `const c = <p>Welcome to ${former}</p>;`,
       `const d = <img alt="${former}" />;`,
       `const e = /in ${former}\\./;`,
-      `const f = "${PRODUCT_NAME}'s settings";`,
-      `const g = <p>{t("a")} ${PRODUCT_NAME}</p>;`,
-      `const h = "Saved.\\n${PRODUCT_NAME} is ready";`,
-      `const i = "Saved.\\n${former} is ready";`,
+      `const f = "Saved.\\n${former} is ready";`,
     ];
     expect(typedIn("src/a.tsx", wrong.join("\n"))).toEqual(wrong.map((_, index) => `src/a.tsx:${index + 1}`));
-    expect(typedIn("src/__tests__/a.test.tsx", wrong.join("\n"))).toEqual([6, 7, 8].map((line) => `src/__tests__/a.test.tsx:${line}`));
+    expect(typedIn("src/__tests__/a.test.tsx", wrong.join("\n"))).toEqual([]);
     for (const line of wrong) expect(typedIn("src/a.tsx", line), line).toHaveLength(1);
     const right = [
       `// ${former} runs without Redis.`,
@@ -112,7 +118,7 @@ describe("the product name comes from public/brand/identity.json", () => {
 
   it.each(["%에 오신 것을 환영합니다", "%へようこそ", "欢迎使用%。", "Welcome to %"])("is found next to the letters of every language: %s", (text) => {
     expect(hasName(text.replace("%", PRODUCT_NAME))).toBe(true);
-    expect(hasFormerName(text.replace("%", FORMER_NAMES[0]))).toBe(true);
+    for (const former of OTHER_NAMES) expect(hasFormerName(text.replace("%", former))).toBe(true);
   });
 
   it("has no former name to look for when the list is empty", () => {

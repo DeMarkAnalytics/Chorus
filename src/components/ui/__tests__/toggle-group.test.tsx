@@ -258,7 +258,7 @@ describe("spacing", () => {
 
   it("the outline group has no shadow, on the root or on the items", () => {
     render(<SingleGroup type="single" variant="outline" />);
-    for (const { className } of [screen.getByRole("group"), item("A")]) expect(className).not.toMatch(/shadow-(?!none)/);
+    for (const { className } of [screen.getByRole("group"), item("A")]) expect(className).not.toMatch(/shadow-/);
   });
 });
 

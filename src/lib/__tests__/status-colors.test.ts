@@ -27,7 +27,18 @@ describe("status colors", () => {
     }
   });
 
+  it("have every status of a proposal", () => {
+    expect(Object.fromEntries(Object.keys(PROPOSAL_STATUS_COLORS).map((status) => [status, statusPill("proposal", status)]))).toEqual({
+      draft: "bg-secondary text-muted-foreground border-border",
+      pending: "bg-warning-surface text-warning-text border-warning-border",
+      approved: "bg-success-surface text-success-text border-success-border",
+      closed: "bg-status-closed-surface text-status-closed-text border-status-closed-border",
+    });
+  });
+
   it("show who has to act on an idea", () => {
+    expect(statusPill("idea", "open")).toBe("bg-secondary text-muted-foreground border-border");
+    for (const status of ["done", "closed"]) expect(statusPill("idea", status)).toBe(`bg-status-${status}-surface text-status-${status}-text border-status-${status}-border`);
     for (const status of ["researching", "planning", "building"]) expect(statusPill("idea", status)).toBe("bg-info-surface text-info-text border-info-border");
     for (const status of ["answer_questions", "review_proposal", "verify_work"]) expect(statusPill("idea", status)).toBe("bg-warning-surface text-warning-text border-warning-border");
   });

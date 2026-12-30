@@ -1,4 +1,5 @@
-// The agent colors of Pixel View. Do not add other uses: they take nameIconColors() of icon-colors.ts.
+// The agent colors of Pixel View. Comments, mind map and folder summary still use them.
+// New code takes nameIconColors() of icon-colors.ts.
 // Colors are chosen to be distinguishable on both light and dark backgrounds.
 
 export const AGENT_COLOR_PALETTE = [

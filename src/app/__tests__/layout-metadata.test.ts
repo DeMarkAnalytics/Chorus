@@ -28,7 +28,7 @@ describe("page titles and shared links", () => {
     vi.stubEnv("NEXTAUTH_URL", "https://app.example.test");
     expect((await generateMetadata()).metadataBase?.href).toBe("https://app.example.test/");
     expect(connection).toHaveBeenCalled();
-    for (const wrong of ["", "app.example.test"]) {
+    for (const wrong of ["", "app.example.test", "app.example.test:8637", "localhost:8637"]) {
       vi.stubEnv("NEXTAUTH_URL", wrong);
       expect((await generateMetadata()).metadataBase).toBeUndefined();
     }
