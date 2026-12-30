@@ -2086,6 +2086,12 @@
       "machine": "시스템 처리를 기다리는 중"
     },
     "waitingForReview": "작업 검토를 기다리는 중",
+    "limit": {
+      "out": "토큰 소진",
+      "near": "토큰 한도 임박",
+      "outUntil": "{time} 작업 재개 가능",
+      "nearUntil": "한도 {time} 초기화"
+    },
     "entity": {
       "task": "작업 열기",
       "idea": "아이디어 열기",

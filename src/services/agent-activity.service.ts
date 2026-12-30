@@ -9,6 +9,7 @@ import {
   type ResolvedActivity,
 } from "@/lib/agent-activity";
 import { freshSessionWhereClause, getReportedActivitiesForAgents } from "@/services/session.service";
+import { agentTokenLimits } from "@/services/plan-limit.service";
 import { STALE_THRESHOLD_MS } from "@/services/daemon-connection.service";
 import { ProjectNotFoundError, privateProjectMemberUuids, privateProjectMembers } from "@/services/project-access.service";
 import { CLI_SESSION_TRIGGER, DAEMON_OWNED_TURN, cliLeasedWhere, isCliLeased } from "@/services/daemon-cli-lease";
@@ -67,7 +68,8 @@ async function resolveWorkspaceRoster(
     if (requireSignal && !hasLifecycleSignal) return [];
     const { reason, ...activity } = resolved;
     // A heartbeat is agent-wide and carries no verified project context.
-    // Only the owner can see its free text. State and wait category remain shared.
+    // Only the owner can see its free text. State and wait category remain shared, and so is `limit`:
+    // every viewer sees that an agent is out of tokens and until when (see `agentTokenLimits`).
     return [{
       key: uuid,
       name,
@@ -256,7 +258,7 @@ async function gatherAgentActivities(
   const project = projectUuids ? { projectUuid: { in: projectUuids } } : {};
   const inScope = projectUuids && new Set(projectUuids);
 
-  const [tasks, ideas, proposals, turns, reported] = await Promise.all([
+  const [tasks, ideas, proposals, turns, reported, limits] = await Promise.all([
     prisma.task.findMany({
       where: {
         companyUuid,
@@ -311,6 +313,7 @@ async function gatherAgentActivities(
       orderBy: { startedAt: "desc" },
     }),
     getReportedActivitiesForAgents(companyUuid, agentUuids, now),
+    agentTokenLimits(companyUuid, agentUuids, now),
   ]);
 
   const signals = new Map<string, AgentLifecycleSignals>();
@@ -337,6 +340,12 @@ async function gatherAgentActivities(
     isTurnRunning({ ...turn, cliLeaseExpiresAt: turn.session.cliLeaseExpiresAt }, now)
       && (turn.trigger !== CLI_SESSION_TRIGGER || isCliLeased(turn.session, now)),
   );
+  // Each agent's newest live run, read before the project filter below: a run for another project is still a run.
+  const liveRunStartedAt = new Map<string, Date>();
+  for (const { startedAt, session } of liveTurns) {
+    const newest = liveRunStartedAt.get(session.agentUuid);
+    if (startedAt && (!newest || startedAt > newest)) liveRunStartedAt.set(session.agentUuid, startedAt);
+  }
   if (liveTurns.length > 0) {
     const targets = await resolveSessionProjects(companyUuid, liveTurns.map((turn) => turn.session));
     for (const turn of liveTurns) {
@@ -354,7 +363,13 @@ async function gatherAgentActivities(
 
   for (const agentUuid of agentUuids) {
     result.set(agentUuid, {
-      activity: resolveActivity({ lifecycle: signals.get(agentUuid) ?? {}, reported: reported.get(agentUuid), now }),
+      activity: resolveActivity({
+        lifecycle: signals.get(agentUuid) ?? {},
+        reported: reported.get(agentUuid),
+        now,
+        limit: limits.get(agentUuid),
+        liveRunStartedAt: liveRunStartedAt.get(agentUuid),
+      }),
       hasLifecycleSignal: signals.has(agentUuid),
     });
   }

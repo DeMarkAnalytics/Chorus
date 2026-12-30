@@ -1775,7 +1775,7 @@ Every Session tool that takes a `sessionUuid` parameter and successfully resolve
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | sessionUuid | string | Yes | Session UUID |
-| activity | string | No | Self-reported activity: `working`, `waiting`, `researching`, `planning` or `idle`. Overrides the lifecycle-derived pixel-workspace activity for 15 minutes, then falls back. |
+| activity | string | No | Self-reported activity: `working`, `waiting`, `researching`, `planning` or `idle`. Overrides the lifecycle-derived pixel-workspace activity for 15 minutes, then falls back. A token limit that keeps the agent in the arcade goes before the report. |
 | waitingOn | string | No | With `activity: "waiting"`: `human` (comment, review, approval) or `machine` (CI, build, rate limit, Copilot, background job). Ignored for other activities. |
 | activityReason | string | No | Short detail shown with the activity (max 200 chars). |
 | clearActivity | boolean | No | Drop the previous report so the lifecycle-derived activity shows again. Cannot be combined with `activity`. |
