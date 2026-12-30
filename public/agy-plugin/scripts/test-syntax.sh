@@ -679,6 +679,10 @@ case_unreadable() {
   hook on-post-tool.sh f2-post >/dev/null
   check "$CASE: a failed spawn leaves no record" no_records
 }
+wait_claim() { # until the hook in the background is opening the session
+  local n=0
+  until [ -d "$CASE_STATE/subs/$A_ID/claim" ] || [ "$n" -ge 40 ]; do sleep 0.25; n=$((n + 1)); done
+}
 late_mixed_start() { # the worker's start hook has given up, its type is still open
   spawn_events late "$A_ID,$B_ID" "$WORKER" "$REVIEWER"
   hook on-pre-tool.sh late-pre >/dev/null
@@ -689,7 +693,7 @@ case_slow_open() {
   case_start slow-open "$1"
   late_mixed_start
   hook on-post-tool.sh late-post MOCK_CREATE_DELAY=14 >/dev/null &
-  sleep 2
+  wait_claim
   hook on-pre-invocation.sh a-inv >"$O/o1.json"
   wait
   hook on-pre-invocation.sh a-inv >"$O/o2.json"
@@ -702,7 +706,7 @@ case_short_open() {
   case_start short-open "$1"
   late_mixed_start
   hook on-post-tool.sh late-post MOCK_CREATE_DELAY=3 >/dev/null &
-  sleep 1
+  wait_claim
   hook on-pre-invocation.sh a-inv >"$O/o1.json"
   wait
   check "$CASE: this model call already has the session" has_workflow "$O/o1.json"
@@ -713,7 +717,7 @@ case_slow_start() {
   spawn_events slow "$A_ID" "$WORKER"
   hook on-pre-tool.sh slow-pre >/dev/null
   hook on-post-tool.sh slow-post MOCK_CREATE_DELAY=17 >/dev/null &
-  sleep 1
+  wait_claim
   hook on-session-start.sh a-start >"$O/o1.json"
   wait
   hook on-pre-invocation.sh a-inv >"$O/o2.json"
@@ -743,7 +747,7 @@ case_stop_while_opening() {
   case_start stop-while-opening "$1"
   late_mixed_start
   hook on-post-tool.sh late-post MOCK_CREATE_DELAY=4 >/dev/null &
-  sleep 2
+  wait_claim
   hook on-stop.sh a-stop >/dev/null
   wait
   check "$CASE: the session is closed again" [ "$(calls chorus_close_session)" = "1" ]
