@@ -1,0 +1,46 @@
+# Addresses, names and publishing
+
+## One file for addresses and package names
+
+`config/publishing.json` holds every address and package name of ours. Code and build jobs read it.
+Texts cannot, so a command writes the values into them.
+
+| Key | Meaning | Used for |
+|---|---|---|
+| `repository` | Where the source is, as `owner/name` | Source code link in the app, `package.json` files, security policy, image label |
+| `defaultBranch` | The branch that pull requests go to | Links to the docs, contributor notes |
+| `installSource` | What `npm install -g` gets. `{version}` stands for the version in `package.json` | Every install step |
+| `pluginSource` | Where the apps get the plugin catalogs, and Hermes its plugin | `chorus agents add`, plugin install steps |
+| `packages` | npm names of the CLI and the OpenClaw, dsh and Pi plugins | Setup commands, release job, `package.json` files |
+| `images` | Addresses of our container image. Empty means that we publish none | Image job, `scripts/docker-push.sh` |
+| `chart` | Address of our Helm chart, without `oci://` | Chart jobs, Kubernetes guide |
+
+`repository`, `installSource` and `pluginSource` are separate on purpose. The source can move while people
+still install from the old place.
+
+To change a value:
+
+1. Edit `config/publishing.json`.
+2. Run `pnpm publishing:fill`. It changes skills, READMEs, guides, `package.json` files and install scripts.
+3. Read the difference, and run the tests. `pnpm publishing:check` only reports.
+
+A test fails when a text differs from the file, or when one of our addresses is in a place that the command does
+not know. For a new kind of place, add a rule to `scripts/publishing/fill.mjs`. Old records keep their addresses:
+the changelog, blog posts, finished specs, and links to a pull request or commit.
+
+The Docker and Helm files install upstream's image, `chorusaidlc/chorus-app`. That is not an address of ours,
+so it is not in the file.
+
+## The off switch
+
+Nothing is published unless the repository variable `PUBLISH_ENABLED` is `true` (Settings → Secrets and variables →
+Actions → Variables). Without it, GitHub skips these jobs:
+
+| Workflow | Job | Starts on |
+|---|---|---|
+| `publish-npm.yml` | `publish` | a published release |
+| `docker-publish.yml` | `build` and `merge` | a published release, or a push to `develop` or `main` |
+| `helm-chart-publish.yml` | `publish` | a change of the chart on the default branch, or a manual start |
+
+- A manual start of `docker-publish.yml` works without the variable. It builds the image and never pushes it.
+- A manual start of `publish-npm.yml` takes a version. It publishes nothing yet, with or without the variable.

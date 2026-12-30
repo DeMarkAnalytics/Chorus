@@ -106,9 +106,8 @@ function resolveDshHome(env) {
  * its doc-mirror wrapper (packages/chorus-dsh/bin/chorus-mcp-call.mjs) reads the
  * credential keys (CHORUS_URL / CHORUS_API_KEY) from `$DSH_HOME/.env` via node:util
  * `parseEnv` whenever the `chorus` CLI is absent from PATH (e.g. invoked via `npx`
- * rather than the documented `npm install -g @chorus-aidlc/chorus`
- * global-install path). Only a `dsh` selection ever reaches this writer; every
- * other agent gets no .env.
+ * rather than the documented global install). Only a `dsh`
+ * selection ever reaches this writer; every other agent gets no .env.
  *
  * CHORUS_AGENT_PROFILE (the agent's UUID) is written here too, but for a DIFFERENT
  * reason than the credentials: it is NOT credential-shaped, so dsh does NOT scrub

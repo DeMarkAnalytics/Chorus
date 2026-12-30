@@ -2,12 +2,13 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { runCommand } from "./run-command.mjs";
+import { PACKAGES } from "../fork-release.mjs";
 import {
   PI_SUPPORTED_RANGE, PI_MIN_SUPPORTED_VERSION, PI_MAX_SUPPORTED_MAJOR,
   PI_NATIVE_MCP_MIN_VERSION, PI_LEGACY_ADAPTER_SPEC,
 } from "./pi-compatibility.mjs";
 
-export const PI_CHORUS_SPEC = "npm:@chorus-aidlc/chorus-pi";
+export const PI_CHORUS_SPEC = `npm:${PACKAGES.pi}`;
 const ADAPTER = "npm:pi-mcp-adapter";
 const object = (value) => value && typeof value === "object" && !Array.isArray(value);
 const compare = (left, right) => {

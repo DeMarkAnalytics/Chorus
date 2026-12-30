@@ -30,6 +30,7 @@ function installation({ version = "1.0.0", latest = "1.1.0", failInstall = false
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(home, ".chorus"), { recursive: true });
   cpSync(join(repo, "chorus.mjs"), join(pkg, "chorus.mjs"));
+  cpSync(join(repo, "config"), join(pkg, "config"), { recursive: true });
   cpSync(join(repo, "cli"), join(pkg, "cli"), {
     recursive: true,
     filter: (path) => !path.includes("__tests__"),

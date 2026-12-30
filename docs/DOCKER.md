@@ -334,7 +334,8 @@ Session tokens are verified with the current secret. Changing `NEXTAUTH_SECRET` 
 
 Images are published automatically by the
 [`.github/workflows/docker-publish.yml`](../.github/workflows/docker-publish.yml)
-GitHub Actions workflow. Two triggers, two tag policies:
+GitHub Actions workflow, once the repository variable `PUBLISH_ENABLED` is `true` and
+`config/publishing.json` names an image. See [PUBLISHING.md](PUBLISHING.md). Two triggers, two tag policies:
 
 | Trigger | Tags produced | `latest` updated? | De-dup |
 |---|---|---|---|

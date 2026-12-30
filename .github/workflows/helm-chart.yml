@@ -229,7 +229,7 @@ jobs:
           source deploy/helm/registry-errors.sh
           printf '%s' "$REGISTRY_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           unset REGISTRY_TOKEN
-          address="oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts/chorus"
+          address="oci://$(jq -er .chart config/publishing.json)"
           if error=$(helm show chart "$address" 2>&1 >/dev/null); then
             echo "address=$address" >> "$GITHUB_OUTPUT"
           elif registry_no_published_version_from_latest "$error"; then

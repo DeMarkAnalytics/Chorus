@@ -2,7 +2,7 @@ name: Local deployment host compatibility
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, demark/main]
     paths:
       - 'install.sh'
       - 'deploy/self-host/**'

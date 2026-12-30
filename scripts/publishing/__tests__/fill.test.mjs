@@ -1,0 +1,123 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { fill, readTexts, readValues, ROOT, strayAddresses } from "../fill.mjs";
+
+const texts = readTexts();
+const values = readValues();
+const read = (path) => readFileSync(join(ROOT, path), "utf8");
+
+/** Lines that the filled texts gained, without the lines they had before. */
+const newLines = (changed) =>
+  Object.entries(changed).flatMap(([path, text]) => {
+    const before = new Set(texts[path].split("\n"));
+    return text.split("\n").filter((line) => !before.has(line));
+  });
+
+describe("texts filled from config/publishing.json", () => {
+  it("match the file; run `pnpm publishing:fill` when this fails", () => {
+    const { changed, lost } = fill(texts, values);
+    expect(Object.keys(changed)).toEqual([]);
+    expect(lost).toEqual([]);
+  });
+
+  it("hold no address of ours that the command would miss", () => {
+    expect(strayAddresses(texts, values)).toEqual([]);
+  });
+
+  it.each([
+    ["README.md", /releases\/download\/v[^/]+/, "releases/download/v0.0.1"],
+    ["docs/CONNECT_CLAUDE_CODE.md", /marketplace add \S+/, "marketplace add Somebody/else"],
+    ["packages/chorus-dsh/package.json", /git\+https:\/\/github\.com\/[^"]+/, "git+https://github.com/Somebody/else.git"],
+    ["docs/KUBERNETES.md", /oci:\/\/ghcr\.io\/\S+/, "oci://ghcr.io/somebody/charts/chorus"],
+  ])("reports and repairs a wrong address in %s", (path, right, wrong) => {
+    const edited = texts[path].replace(right, () => wrong);
+    expect(edited).not.toBe(texts[path]);
+    expect(fill({ ...texts, [path]: edited }, values).changed).toEqual({ [path]: texts[path] });
+  });
+
+  it("reports a place that is gone, and an address in a new form", () => {
+    const path = ".github/SECURITY.md";
+    const { lost } = fill({ ...texts, [path]: "Nothing here." }, values);
+    expect(lost).toHaveLength(2);
+    expect(strayAddresses({ [path]: `See github.com/${values.repository}/wiki.` }, values)).toHaveLength(1);
+  });
+
+  it("moves the source to a new repository and leaves install steps and plugin catalogs alone", () => {
+    const moved = readValues(ROOT, { repository: "Example/moved", defaultBranch: "trunk" });
+    const { changed, lost } = fill(texts, moved);
+    expect(lost).toEqual([]);
+    expect(Object.keys(changed).sort()).toEqual([
+      ".claude/skills/release/SKILL.md",
+      ".github/CONTRIBUTING.md",
+      ".github/SECURITY.md",
+      "package.json",
+      "packages/chorus-dsh/package.json",
+      "packages/chorus-pi/package.json",
+      "packages/openclaw-plugin/package.json",
+    ]);
+    expect(newLines(changed).join("\n")).not.toMatch(/releases\/download|marketplace add|plugins install/);
+    expect(strayAddresses({ ...texts, ...changed }, moved)).toEqual([]);
+  });
+
+  it("fills new package names and a new install source, and can do it again", () => {
+    const names = { cli: "example", openclaw: "@example/openclaw", dsh: "@example/dsh", pi: "@example/pi" };
+    const first = readValues(ROOT, { packages: names, installSource: "example" });
+    const once = { ...texts, ...fill(texts, first).changed };
+    expect(once["docs/CONNECT_CODEX.md"]).toContain("npm install -g example\n");
+    expect(once["docs/CONNECT_PI.md"]).toContain("pi install npm:@example/pi\n");
+    expect(JSON.parse(once["packages/openclaw-plugin/package-lock.json"]).name).toBe("@example/openclaw");
+    // Upstream's own package keeps its name in the warning about it.
+    expect(once["public/chorus-plugin/skills/chorus-cli/SKILL.md"]).toContain("Never install @chorus-aidlc/chorus from npm");
+
+    const second = { ...first, previousNames: names, packages: { ...names, cli: "sample", pi: "@sample/pi" }, installSource: "sample" };
+    const twice = { ...once, ...fill(once, second).changed };
+    expect(twice["docs/CONNECT_CODEX.md"]).toContain("npm install -g sample\n");
+    expect(twice["docs/CONNECT_PI.md"]).toContain("pi install npm:@sample/pi\n");
+  });
+});
+
+describe("config/publishing.json", () => {
+  it("is part of the npm package, because the CLI reads it", () => {
+    expect(JSON.parse(read("package.json")).files).toContain("config/publishing.json");
+  });
+
+  it("names the chart that is in this repository", () => {
+    const [, name] = read("deploy/helm/chorus/Chart.yaml").match(/^name: (.+)$/m);
+    expect(values.chart.split("/").at(-1)).toBe(name);
+  });
+});
+
+describe("the off switch for publishing", () => {
+  /** The text of one job: from its name to the next line with the same indent. */
+  const job = (file, name) => {
+    const [, body] = read(`.github/workflows/${file}`).split(new RegExp(`^  ${name}:\\n`, "m"));
+    return body.split(/^ {0,2}[^\s#]/m)[0];
+  };
+  const condition = (file, name) => job(file, name).match(/^ {4}if: (.+)$/m)?.[1];
+  const ON = "vars.PUBLISH_ENABLED == 'true'";
+
+  it("is a condition of every job that publishes", () => {
+    expect(condition("publish-npm.yml", "publish")).toBe(`${ON} && github.event_name == 'release'`);
+    expect(condition("docker-publish.yml", "merge")).toBe(`${ON} && github.event_name != 'workflow_dispatch'`);
+    expect(condition("helm-chart-publish.yml", "publish")).toBe(
+      `${ON} && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)`,
+    );
+    // A manual start of the image job builds without pushing.
+    expect(condition("docker-publish.yml", "build")).toBe(`github.event_name == 'workflow_dispatch' || ${ON}`);
+    expect(job("docker-publish.yml", "build")).toMatch(/if: github\.event_name != 'workflow_dispatch'\n +uses: docker\/login-action/);
+  });
+
+  it("does not matter for the manual start of the npm job, which has no rights and publishes nothing", () => {
+    const manual = job("publish-npm.yml", "manual");
+    expect(manual).not.toMatch(/permissions:|npm |publish\.mjs|secrets\./);
+    expect(read(".github/workflows/publish-npm.yml")).toMatch(/^permissions: \{\}$/m);
+  });
+});
+
+describe("jobs for pull requests", () => {
+  it.each(["test.yml", "local-deployment.yml"])("%s runs for both names of the default branch", (file) => {
+    const [, branches] = read(`.github/workflows/${file}`).match(/^ {2}pull_request:\n {4}branches: \[(.+)\]$/m);
+    expect(branches.split(", ")).toEqual(expect.arrayContaining(["main", "demark/main"]));
+  });
+});

@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import { runUpgradeCommand, runUpgradeInstall, sanitizeUpgradeOutput, upgradeFailure } from "./upgrade-process.mjs";
 // Eagerly load every collaborator before npm can replace this package.
 import { upgradePlugins } from "./upgrade-plugins.mjs";
-import { FORK_RELEASES_URL, isForkVersion } from "./fork-release.mjs";
+import { FORK_RELEASES_URL, PACKAGES, isForkVersion } from "./fork-release.mjs";
 
-export const PACKAGE = "@chorus-aidlc/chorus";
+export const PACKAGE = PACKAGES.cli;
 const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const STABLE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 export const upgradeHelp = `Usage: chorus upgrade [--plugins]
@@ -56,7 +56,7 @@ export async function upgradeCli(deps = {}) {
     prefix = command(["prefix", "-g"]);
     const globalRoot = command(["root", "-g"]);
     const expectedRoot = platform === "win32" ? p.join(prefix, "node_modules") : p.join(prefix, "lib", "node_modules");
-    installed = p.join(globalRoot, "@chorus-aidlc", "chorus");
+    installed = p.join(globalRoot, ...PACKAGE.split("/"));
     if (!p.isAbsolute(prefix) || !p.isAbsolute(globalRoot) ||
         !same(io.realpathSync(globalRoot), io.realpathSync(expectedRoot)) ||
         io.lstatSync(installed).isSymbolicLink() || io.existsSync(p.join(installed, ".git")) ||
@@ -73,11 +73,11 @@ export async function upgradeCli(deps = {}) {
     for (const meta of [pkg, entry]) {
       const source = meta.resolved ?? meta._resolved;
       if (source && !/^https?:\/\/[^?#]+\.tgz(?:\?.*)?$/.test(source)) throw new Error();
-      if (meta._from && !/^@chorus-aidlc\/chorus@[\w.*~^<>= |+-]+$/.test(meta._from)) throw new Error();
+      if (meta._from && !(meta._from.startsWith(`${PACKAGE}@`) && /^[\w.*~^<>= |+-]+$/.test(meta._from.slice(PACKAGE.length + 1)))) throw new Error();
     }
     current = pkg.version;
   } catch (error) {
-    return { complete: false, changed: false, detail: `Cannot verify this npm global installation. ${explain(error)}\nUse npm install -g @chorus-aidlc/chorus@latest with the intended npm prefix; source/link/other-manager installs are unsupported.` };
+    return { complete: false, changed: false, detail: `Cannot verify this npm global installation. ${explain(error)}\nUse npm install -g ${PACKAGE}@latest with the intended npm prefix; source/link/other-manager installs are unsupported.` };
   }
   try {
     latest = JSON.parse(command(["view", `${PACKAGE}@latest`, "version", "--json"]));

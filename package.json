@@ -2,10 +2,10 @@
   "name": "@chorus-aidlc/chorus",
   "version": "0.25.0-demark.9",
   "description": "The Agent Harness for AI-Human Collaboration — session lifecycle, task state, sub-agent orchestration, observability, and failure recovery",
-  "homepage": "https://github.com/Chorus-AIDLC/Chorus",
+  "homepage": "https://github.com/DeMarkAnalytics/Chorus",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Chorus-AIDLC/Chorus.git"
+    "url": "git+https://github.com/DeMarkAnalytics/Chorus.git"
   },
   "keywords": [
     "agent-harness",
@@ -23,6 +23,7 @@
   "files": [
     "chorus.mjs",
     "cli/**/*.mjs",
+    "config/publishing.json",
     "!cli/**/__tests__/**",
     "deploy/plan-limits/",
     ".next/standalone/",
@@ -61,6 +62,8 @@
     "test": "vitest run",
     "test:release-contract": "node --test scripts/coordinated-npm-release/__tests__/coordinated-npm-release.test.mjs",
     "test:watch": "vitest",
+    "publishing:fill": "node scripts/publishing/fill.mjs",
+    "publishing:check": "node scripts/publishing/fill.mjs --check",
     "brand:build": "node scripts/brand/build.mjs",
     "iso:optimize": "node scripts/iso-assets/optimize.mjs",
     "iso:bake": "node scripts/iso-assets/bake.mjs",

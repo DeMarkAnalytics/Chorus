@@ -24,6 +24,12 @@ const version = "0.17.0";
 const releaseManifest = JSON.parse(
   await readFile(resolve(sourceDirectory, "manifest.json"), "utf8"),
 );
+const publishing = JSON.parse(
+  await readFile(resolve(repositoryRoot, "config/publishing.json"), "utf8"),
+);
+for (const entry of releaseManifest.packages) {
+  entry.packageName = publishing.packages[entry.package];
+}
 const packageDefinitions = [
   {
     label: "Chorus CLI",
@@ -161,6 +167,7 @@ async function createFixture(t, { failPrepareFor } = {}) {
     })),
   };
   await writeJson(resolve(scripts, "manifest.json"), manifest);
+  await writeJson(resolve(root, "config/publishing.json"), publishing);
 
   for (const definition of packageDefinitions) {
     const packageRoot = resolve(root, definition.directory);
@@ -546,7 +553,7 @@ test("a scope registry redirected off npmjs fails before any upload", async (t) 
   assert.match(summary, /chorus-dsh` \| not-attempted/);
 });
 
-test("workflow is release-only, tokenless, minimally privileged, and provenance-aware", async () => {
+test("workflow publishes only for a release, tokenless, minimally privileged, and provenance-aware", async () => {
   const workflow = await readFile(
     resolve(repositoryRoot, ".github/workflows/publish-npm.yml"),
     "utf8",

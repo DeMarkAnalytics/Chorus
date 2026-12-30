@@ -9,7 +9,7 @@ import {
   CollapsibleContent,
 } from "@/components/ui/collapsible";
 import { ChevronDown } from "lucide-react";
-import { FORK_CLI_INSTALL_COMMAND } from "@/lib/fork-release";
+import { FORK_CLI_INSTALL_COMMAND, PLUGIN_PACKAGES, SOURCE_DOCS_URL } from "@/lib/fork-release";
 import { CodeBlock } from "./CodeBlock";
 
 interface AgentInstallGuideProps {
@@ -233,7 +233,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
               <p className="text-sm text-muted-foreground">
                 {t("install.agy.step2Desc")}{" "}
                 <a
-                  href="https://github.com/DeMarkAnalytics/chorus/blob/demark/main/docs/CONNECT_AGY.md"
+                  href={`${SOURCE_DOCS_URL}/CONNECT_AGY.md`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-primary underline-offset-4 hover:underline"
@@ -320,7 +320,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
               </h3>
               <CodeBlock
                 language="bash"
-                code="dsh plugin --profile <name> add @chorus-aidlc/chorus-dsh -w"
+                code={`dsh plugin --profile <name> add ${PLUGIN_PACKAGES.dsh} -w`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("install.dsh.step2Tip", { name: "<name>" })}
@@ -425,7 +425,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
               </h3>
               <CodeBlock
                 language="bash"
-                code="openclaw plugins install @chorus-aidlc/chorus-openclaw-plugin"
+                code={`openclaw plugins install ${PLUGIN_PACKAGES.openclaw}`}
               />
             </div>
 
