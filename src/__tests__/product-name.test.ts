@@ -26,19 +26,28 @@ const TOOLS = "src/mcp/tools/";
 
 /** Only Latin letters continue a name: Korean and Japanese add particles to it without a space. */
 const word = (...names: string[]) => new RegExp(`(?<![\\p{Script=Latin}\\p{N}])(?:${names.join("|")})(?![\\p{Script=Latin}\\p{N}])`, "u");
-/** The name as it is written, and with only its first letter in upper case, which is a common mistake. */
-const NAME = word(PRODUCT_NAME, PRODUCT_NAME[0] + PRODUCT_NAME.slice(1).toLowerCase());
+/** A name like "LineShaft" or "Line Shaft" is found in every spelling, also inside another word. */
+const spellings = (name: string) => {
+  const parts = name.split(/[ -]|(?<=\p{Ll})(?=\p{Lu})/u);
+  return parts.length > 1 ? new RegExp(parts.join("[ _-]?"), "iu") : null;
+};
+/** A name like "Harbor" can also be an ordinary word, so it counts only as it is written. */
+const SPELLINGS = spellings(PRODUCT_NAME);
+const NAME = SPELLINGS ?? word(PRODUCT_NAME);
 const FORMER_NAME = word(...FORMER_NAMES.filter((name) => name !== PRODUCT_NAME));
 const hasName = (text: string) => NAME.test(text);
 const hasFormerName = (text: string) => FORMER_NAME.test(text.replace(FORMER_NAME_IN_USE, ""));
 
-/** The texts in a source file: strings, templates, patterns and JSX, without comments, type imports and names in the code. */
+/**
+ * The texts in a source file: strings, templates, patterns and JSX, without comments and type imports.
+ * Names in the code count too, unless the product name is an ordinary word.
+ */
 function texts(file: string, source: string): { line: number; text: string }[] {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const found: { line: number; text: string }[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly) return;
-    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node) || ts.isJsxText(node) || ts.isRegularExpressionLiteral(node)) {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node) || ts.isJsxText(node) || ts.isRegularExpressionLiteral(node) || (SPELLINGS && ts.isIdentifier(node) && SPELLINGS.test(node.text))) {
       found.push({ line: tree.getLineAndCharacterOfPosition(node.getStart()).line + 1, text: node.text });
     }
     ts.forEachChild(node, visit);
@@ -50,7 +59,8 @@ function texts(file: string, source: string): { line: number; text: string }[] {
 /** Tests may mention a former name, for example in a title. The name of today would break them at the next change. */
 function typedIn(file: string, source: string): string[] {
   const former = !isTest(file) && !file.startsWith(TOOLS);
-  if (!hasName(source) && !(former && hasFormerName(source))) return [];
+  // In the source, "\nName" has a letter in front of the name, so this first look ignores the borders of words.
+  if (!SPELLINGS?.test(source) && ![PRODUCT_NAME, ...FORMER_NAMES].some((name) => source.includes(name))) return [];
   return texts(file, source)
     .filter(({ text }) => hasName(text) || (former && hasFormerName(text)))
     .map(({ line }) => `${file}:${line}`);
@@ -83,9 +93,12 @@ describe("the product name comes from public/brand/identity.json", () => {
       `const e = /in ${former}\\./;`,
       `const f = "${PRODUCT_NAME}'s settings";`,
       `const g = <p>{t("a")} ${PRODUCT_NAME}</p>;`,
+      `const h = "Saved.\\n${PRODUCT_NAME} is ready";`,
+      `const i = "Saved.\\n${former} is ready";`,
     ];
     expect(typedIn("src/a.tsx", wrong.join("\n"))).toEqual(wrong.map((_, index) => `src/a.tsx:${index + 1}`));
-    expect(typedIn("src/__tests__/a.test.tsx", wrong.join("\n"))).toEqual(["src/__tests__/a.test.tsx:6", "src/__tests__/a.test.tsx:7"]);
+    expect(typedIn("src/__tests__/a.test.tsx", wrong.join("\n"))).toEqual([6, 7, 8].map((line) => `src/__tests__/a.test.tsx:${line}`));
+    for (const line of wrong) expect(typedIn("src/a.tsx", line), line).toHaveLength(1);
     const right = [
       `// ${former} runs without Redis.`,
       `import { ${former}Link } from "@/components/chorus-link";`,
@@ -98,6 +111,14 @@ describe("the product name comes from public/brand/identity.json", () => {
   it.each(["%에 오신 것을 환영합니다", "%へようこそ", "欢迎使用%。", "Welcome to %"])("is found next to the letters of every language: %s", (text) => {
     expect(hasName(text.replace("%", PRODUCT_NAME))).toBe(true);
     expect(hasFormerName(text.replace("%", FORMER_NAMES[0]))).toBe(true);
+  });
+
+  it("is found in every spelling when it is no ordinary word", () => {
+    for (const text of ["RiverBank", "Riverbank", "River Bank", "RIVERBANK", "river-bank-logo.tsx", "useRiverBank"]) {
+      expect(spellings("RiverBank")?.test(text), text).toBe(true);
+      expect(spellings("River Bank")?.test(text), text).toBe(true);
+    }
+    expect(spellings("Harbor")).toBeNull();
   });
 
   it("is put into the messages by everyone who loads them", () => {

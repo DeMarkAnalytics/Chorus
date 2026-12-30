@@ -7,7 +7,7 @@ Chorus uses a structured logging system built on [pino](https://github.com/pinoj
 | Module | Path | Runtime | Description |
 |--------|------|---------|-------------|
 | **Server Logger** | `src/lib/logger.ts` | Node.js / Edge | pino-based logger with child logger factories |
-| **Client Logger** | `src/lib/logger-client.ts` | Browser | Thin wrapper over `console.*` with level gating and `[Chorus]` prefix |
+| **Client Logger** | `src/lib/logger-client.ts` | Browser | Thin wrapper over `console.*` with level gating and the product name as a prefix |
 | **Request Context** | `src/lib/request-context.ts` | Node.js | `AsyncLocalStorage`-based context propagation (requestId, companyUuid) |
 
 ## Server Logger

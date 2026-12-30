@@ -1385,7 +1385,8 @@ The answer names no Team member other than the picked reviewer, because a Team's
 and `shownAsReviewer` (true when an agent posted the verdict without a matching request).
 The `author` still identifies the person or agent who posted the comment.
 
-A comment that Chorus wrote itself has `author` `{ "type": "system", "uuid": "system", "name": "Chorus" }`.
+A comment that Chorus wrote itself has an `author` with `"type": "system"` and `"uuid": "system"`. Its `name` is the name
+of the product, which can change, so do not compare it.
 Nobody can post one, and it can't be mentioned. See "Messages to the Idea's owner" under "Sets of tasks".
 
 ### chorus_create_tasks

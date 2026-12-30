@@ -187,7 +187,9 @@ One command makes all the others.
    the name from `src/lib/brand.ts`, and the files in `messages/` hold the marker `%PRODUCT%` in its place. Then read the
    Korean texts: the particle after the name follows its last sound. `pnpm vitest run src/__tests__/product-name.test.ts`
    finds a name that is typed in somewhere else. A name has letters, digits, spaces and hyphens. Add the name that you
-   replaced to `FORMER_NAMES` in that test, so that it cannot come back.
+   replaced to `FORMER_NAMES` in that test, so that it cannot come back, and to `PRODUCT_NAMES` in
+   `scripts/brand/__tests__/brand.test.mjs`. `docs/LOGGING.md` and `docs/CONNECT_OPENPENCIL.md` quote texts of the app with
+   the name.
 
    **For a new address,** change `links` in the same file. `sourceCode` must name the `repository` of
    [`config/publishing.json`](../config/publishing.json).
