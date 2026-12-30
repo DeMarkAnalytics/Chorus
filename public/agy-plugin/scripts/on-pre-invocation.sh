@@ -26,8 +26,8 @@ CONV=$(json_str conversationId)
 
 # Subagent whose type or session was still open at its SessionStart.
 SDIR=$(sub_dir "$CONV")
+[ -f "$SDIR/stopped" ] && rm -f "$SDIR/stopped"
 if [ -f "$SDIR/workflow-pending" ]; then
-  [ -f "$SDIR/stopped" ] && rm -f "$SDIR/stopped"
   expire_sub_claim "$SDIR"
   # Another hook is opening the session: wait for it before one model call, not before each.
   if [ ! -s "$SDIR/workflow-pending" ]; then

@@ -427,14 +427,15 @@ open_sub_session() {
   return 0
 }
 
-# close_sub_session <subId> — `closed` even if Chorus did not answer: if the subagent is woken
-# again and the session turns out to be open, PreInvocation gives it another one.
+# close_sub_session <subId> — `closed` before Chorus answers, as the hook may be killed: if the
+# subagent is woken again and the session is still open, PreInvocation gives it another one.
 close_sub_session() {
-  local dir
+  local dir sid
   dir=$(sub_dir "$1")
   [ -f "$dir/session" ] || return 0
-  "$API" mcp-tool chorus_close_session "{\"sessionUuid\":\"$(cat "$dir/session")\"}" >/dev/null 2>&1 || true
+  sid=$(cat "$dir/session")
   printf 'closed' > "$dir/status"
+  "$API" mcp-tool chorus_close_session "{\"sessionUuid\":\"${sid}\"}" >/dev/null 2>&1 || true
 }
 
 # sub_session_name <spawn name> <subId>
