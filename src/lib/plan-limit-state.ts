@@ -7,6 +7,15 @@ export type LimitState = "ok" | "slow" | "stop";
 export type LimitSource = "agent" | "global" | "default";
 /** Why an agent cannot run now: its plan limit is used up, or it is at its stop threshold. */
 export type TokenLimitState = "out" | "near";
+
+/** An agent's token limit, as the server works with it. */
+export interface AgentTokenLimit {
+  state: TokenLimitState;
+  /** Out: when the agent can run again. Near: when it is no longer at a stop threshold. */
+  resetsAt: Date;
+  /** The newest reading behind the state. For the server only. */
+  observedAt: Date;
+}
 export type StaleReason = "no_reading" | "older_than_6h" | "reset_since_reading";
 
 const STATE_RANK: Record<LimitState, number> = { ok: 0, slow: 1, stop: 2 };

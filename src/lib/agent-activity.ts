@@ -1,6 +1,6 @@
 // Pixel workspace activity model: which zone an online agent belongs in.
 
-import type { TokenLimitState } from "@/lib/plan-limit-state";
+import type { AgentTokenLimit, TokenLimitState } from "@/lib/plan-limit-state";
 
 export const AGENT_ACTIVITIES = ["working", "waiting", "researching", "planning", "idle"] as const;
 export type AgentActivity = (typeof AGENT_ACTIVITIES)[number];
@@ -77,7 +77,7 @@ export interface ResolveActivityInput {
   now?: Date;
   ttlMs?: number;
   // The agent's token limit, with the time of the newest reading behind it.
-  limit?: { state: TokenLimitState; resetsAt: Date; observedAt: Date } | null;
+  limit?: AgentTokenLimit | null;
   // When the agent's newest live run started, in any project. A self-report is not a run: it can outlive one.
   liveRunStartedAt?: Date | null;
 }

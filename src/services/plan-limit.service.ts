@@ -10,7 +10,7 @@ import {
 } from "@/lib/plan-limit-constants";
 import { connectionAvailability } from "./daemon-connection.service";
 import { getEffectiveLimits } from "./session-limit.service";
-import { agentLimitState, type AgentLimitState, type EffectiveThresholds, isOlderThanStale, type LimitState, staleReasonFor, type StaleReason, type TokenLimitState, type WindowLimitState } from "@/lib/plan-limit-state";
+import { agentLimitState, type AgentLimitState, type EffectiveThresholds, isOlderThanStale, type LimitState, staleReasonFor, type StaleReason, type AgentTokenLimit, type WindowLimitState } from "@/lib/plan-limit-state";
 
 export const PLAN_LIMIT_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 // Tolerated reporter clock skew; a far-future observedAt would never turn stale.
@@ -225,13 +225,7 @@ export function planLimitResetsAt(samples: PlanLimitSampleRow[], agentUuid: stri
   return latestReset(newestWindowReadings(samples, agentUuid, clientType).filter((reading) => resetAhead(reading, now)).filter(usedUp));
 }
 
-export interface AgentTokenLimit {
-  state: TokenLimitState;
-  /** Out: when the agent can run again. Near: when it is no longer at a stop threshold. */
-  resetsAt: Date;
-  /** The newest reading behind the state. For the server only. */
-  observedAt: Date;
-}
+export type { AgentTokenLimit };
 
 type LimitConnection = { status: string; lastSeenAt: Date; clientType: string };
 type StopThresholds = Pick<EffectiveThresholds, "fiveHourStopPercent" | "weeklyStopPercent">;
@@ -246,10 +240,10 @@ export function agentTokenLimit(
 ): AgentTokenLimit | null {
   const clientTypes = new Set(connectionAvailability(connections, now.getTime()).live.map((connection) => connection.clientType));
   if (clientTypes.size === 0) return null;
+  const stopAt = (window: string) => window === "five_hour" ? thresholds.fiveHourStopPercent : thresholds.weeklyStopPercent;
   const clients = [...clientTypes].map((clientType) => {
     const readings = newestWindowReadings(samples, agentUuid, clientType).filter((reading) => resetAhead(reading, now));
     const out = readings.filter(usedUp);
-    const stopAt = (window: string) => window === "five_hour" ? thresholds.fiveHourStopPercent : thresholds.weeklyStopPercent;
     // A window that is used up is past its threshold too, whatever percentage came with the refusal.
     const near = readings.filter((reading) => usedUp(reading) || reading.usedPercent >= stopAt(reading.window));
     return { out, outUntil: planLimitResetsAt(samples, agentUuid, clientType, now), near, nearUntil: latestReset(near) };
