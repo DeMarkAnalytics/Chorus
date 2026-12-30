@@ -30,7 +30,8 @@ describe("texts filled from config/publishing.json", () => {
 
   it.each([
     ["README.md", /releases\/download\/v[^/]+/, "releases/download/v0.0.1"],
-    ["docs/CONNECT_CLAUDE_CODE.md", /marketplace add \S+/, "marketplace add Chorus-AIDLC/chorus"],
+    ["docs/CONNECT_CODEX.md", /github\.com\/[\w-]+\/chorus\/releases\/download/, "github.com/Somebody/else/releases/download"],
+    ["docs/CONNECT_CLAUDE_CODE.md", /marketplace add \S+/, "marketplace add Somebody/chorus"],
     ["packages/chorus-dsh/package.json", /git\+https:\/\/github\.com\/[^"]+/, "git+https://github.com/Somebody/else.git"],
     ["src/lib/fork-release.ts", /FORK_CLI_VERSION = "[^"]+/, 'FORK_CLI_VERSION = "0.0.1'],
     ["packages/chorus-hermes/README.md", /^VERSION=\S+/m, "VERSION=0.0.1"],
@@ -129,6 +130,11 @@ describe("config/publishing.json", () => {
     expect(JSON.parse(read("package.json")).files).toContain("config/publishing.json");
   });
 
+  it("gives each plugin a name with a scope, which cannot be mistaken for a folder or a plugin ID", () => {
+    const { openclaw, dsh, pi } = values.packages;
+    for (const name of [openclaw, dsh, pi]) expect(name).toMatch(/^@[^/]+\/[^/]+$/);
+  });
+
   it("names the chart that is in this repository", () => {
     const [, name] = read("deploy/helm/chorus/Chart.yaml").match(/^name: (.+)$/m);
     expect(values.chart.split("/").at(-1)).toBe(name);
@@ -170,13 +176,14 @@ describe("the off switch for publishing", () => {
 });
 
 describe("branch lists of the jobs", () => {
-  it.each(["test.yml", "local-deployment.yml"])("%s runs for the default branch, also under its next name", (file) => {
-    const [, branches] = read(`.github/workflows/${file}`).match(/^ {2}pull_request:\n {4}branches: \[(.+)\]$/m);
-    expect(branches.split(", ")).toEqual(expect.arrayContaining(["main", values.defaultBranch]));
-  });
-
-  it("leave the chart job to the default branch", () => {
-    const [, branches] = read(".github/workflows/helm-chart-publish.yml").match(/^ {2}push:\n {4}branches: \[(.+)\]$/m);
-    expect(branches.split(", ")).toEqual(expect.arrayContaining(["main", values.defaultBranch]));
+  it.each([
+    ["test.yml", ["push", "pull_request"]],
+    ["local-deployment.yml", ["pull_request"]],
+    ["helm-chart-publish.yml", ["push"]],
+  ])("%s runs for the default branch, also under its next name", (file, events) => {
+    for (const event of events) {
+      const [, branches] = read(`.github/workflows/${file}`).match(new RegExp(`^ {2}${event}:\\n {4}branches: \\[(.+)\\]$`, "m"));
+      expect(branches.split(", ")).toEqual(expect.arrayContaining(["main", values.defaultBranch]));
+    }
   });
 });

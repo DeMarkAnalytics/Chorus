@@ -33,8 +33,6 @@ const SKIPPED = new RegExp(
   ].join("|"),
 );
 
-// A merge from upstream can bring back its plugin repository.
-const UPSTREAM = "Chorus-AIDLC/chorus";
 const REPO = "[\\w.-]+/[\\w.-]+";
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const either = (...names) => [...new Set(names)].map(escape).join("|");
@@ -56,7 +54,10 @@ function committedSettings(root) {
 function installPattern({ installSource, packages }) {
   const source = installSource.split("{version}").map(escape).join(VERSION);
   const command = `(?<=npm install -g )(?:${source}|${escape(packages.cli)}(?:@${VERSION})?)(?![-\\w@/])`;
-  return installSource.startsWith("https:") ? `${source}|${command}` : command;
+  // The file name that `npm pack` gives the CLI, on a release of any repository.
+  const file = `${escape(packages.cli.replace(/^@/, "").replace("/", "-"))}-${VERSION}\\.tgz`;
+  const release = `https://github\\.com/${REPO}/releases/download/[^/\\s]+/${file}`;
+  return [release, ...(installSource.startsWith("https:") ? [source] : []), command].join("|");
 }
 
 /** Matches a package name, but not a folder such as `packages/chorus-pi`. */
@@ -70,7 +71,8 @@ function rules(values) {
   const { repository, defaultBranch, pluginSource, packages, previous, chart, version } = values;
   const install = values.installSource.replaceAll("{version}", version);
   const source = `https://github.com/${repository}`;
-  const plugins = `(?:${either(previous.pluginSource, pluginSource, UPSTREAM)})(?![\\w-])`;
+  // Also `chorus` of any other owner, such as upstream after a merge.
+  const plugins = `(?:[\\w.-]+/chorus|${either(previous.pluginSource, pluginSource)})(?![\\w-])`;
   const packageFiles = Object.values(PACKAGE_FILES);
   const branchAfter = (words) => new RegExp(`(?<=(?:${words}) \`)[^\`\\n]+(?=\`)`, "g");
 
@@ -165,6 +167,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   for (const path of paths) console.log(`${write ? "filled" : "differs"}: ${path}`);
   for (const problem of lost) console.error(`missing: ${problem}`);
   if (!paths.length && !lost.length) console.log("All texts match config/publishing.json.");
+  if (lost.length) console.error("Did you fill another value before? Restore those files, but not config/publishing.json, and run this again.");
   if (stale) console.error("Run: pnpm publishing:fill");
   if (lost.length || stale) process.exitCode = 1;
 }
