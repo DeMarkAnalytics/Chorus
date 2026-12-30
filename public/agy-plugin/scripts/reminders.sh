@@ -124,9 +124,19 @@ _tasks_all_terminal() {
   [ "$non_terminal" = "0" ]
 }
 
+_shared_idea_finished() {
+  [ -z "$V_GROUP_BRANCH" ] && return 0
+  printf '%s' "$V_SHARED_IDEA_JSON" | jq -e '
+    (.reviewGroups // [] | length == 0) or
+    (.derivedStatus == "done" and all(.reviewGroups[];
+      (.missing | index("final_review") == null and index("new_commits") == null)))
+  ' >/dev/null 2>&1
+}
+
 _branch_openspec_archive() {
   local project_root="$1" desc slug_line slug="" tasks_json total returned not_done
   [ -n "$V_PROPOSAL_UUID" ] || return 0
+  _shared_idea_finished || return 0
   [ "${CHORUS_ENABLE_OPENSPEC:-true}" = "true" ] || return 0
   [ "${CHORUS_OPENSPEC_MODE:-}" = "off" ] && return 0
   [ -d "${project_root}/openspec" ] || return 0
@@ -164,6 +174,7 @@ _branch_idea_report_reminder() {
   [ -n "$V_PROPOSAL_UUID" ] || return 0
   input_type=$(printf '%s' "$V_PROPOSAL_JSON" | jq -r '.inputType // empty' 2>/dev/null) || return 0
   [ "$input_type" = "idea" ] || return 0
+  _shared_idea_finished || return 0
   tasks_json=$("$API" mcp-tool chorus_list_tasks "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"proposalUuids\":[\"${V_PROPOSAL_UUID}\"],\"pageSize\":100}" 2>/dev/null) || return $?
   [ -n "$tasks_json" ] || return 0
   total=$(printf '%s' "$tasks_json" | jq -r '.total // 0' 2>/dev/null) || return 0
@@ -196,11 +207,30 @@ _branch_code_review() {
     idea_uuid="$V_TASK_IDEA_UUID"
   fi
   [ -n "$idea_uuid" ] || return 0
-  idea_json=$("$API" mcp-tool chorus_get_idea "{\"ideaUuid\":\"${idea_uuid}\"}" 2>/dev/null) || {
-    status=$?
-    [ "$status" -lt 128 ] || return "$status"
-    idea_json=""
-  }
+  idea_json="$V_SHARED_IDEA_JSON"
+  if [ -z "$V_GROUP_BRANCH" ]; then
+    idea_json=$("$API" mcp-tool chorus_get_idea "{\"ideaUuid\":\"${idea_uuid}\"}" 2>/dev/null) || {
+      status=$?
+      [ "$status" -lt 128 ] || return "$status"
+      idea_json=""
+    }
+  fi
+  if printf '%s' "$idea_json" | jq -e '(.reviewGroups // []) | length > 0' >/dev/null 2>&1; then
+    [ -n "$V_GROUP_BRANCH" ] && [ "$V_TASK_IS_DESIGN" != "true" ] || return 0
+    printf '%s' "$idea_json" | jq -e --arg branch "$V_GROUP_BRANCH" '
+      any(.reviewGroups[]; .branch == $branch and .tasks.total > 0
+        and .tasks.finished == .tasks.total and (.missing | index("final_review") != null))
+    ' >/dev/null 2>&1 || return 0
+    cat <<CTX
+[Chorus Plugin — Code-Review Gateway Trigger]
+Review group ${V_GROUP_BRANCH} of idea ${idea_uuid}: its tasks are finished and its final review is missing.
+
+Load the Chorus orchestrate or review skill for shared pull requests. For a managed Idea, only its active orchestrator requests review. For unmanaged work, the verifier asks.
+Request \`chorus_request_review\` for targetType=idea, targetUuid=${idea_uuid}, and branch=${V_GROUP_BRANCH}, omitting reviewerUuid. Determine the review kind from the group's open pull requests and count rounds for this branch since its last recorded pass. Start at round 1 for a new cycle and stop after round 3. On requested, end the turn. On self_review, use the read-only local reviewer for this group.
+Run tests at the current heads and record the verdict and reviewed commits with \`chorus_record_final_review\`. Only take pull requests out of draft when \`canLeaveDraft\` is true. A person merges them. Archive the OpenSpec change and write a completion report only after the whole Idea is done and its final review passes.
+CTX
+    return 0
+  fi
   [ -n "$idea_json" ] && derived=$(printf '%s' "$idea_json" | jq -r '.derivedStatus // empty' 2>/dev/null)
   if [ -n "$derived" ]; then
     [ "$derived" = "done" ] || return 0
@@ -241,7 +271,8 @@ CTX
 
 # reminder_verify_task <taskUuid> <projectRoot>
 reminder_verify_task() {
-  local task_uuid="$1" project_root="${2:-$PWD}" task_json out="" branch part
+  local task_uuid="$1" project_root="${2:-$PWD}" task_json out="" branch part idea_uuid
+  local V_GROUP_BRANCH="" V_SHARED_IDEA_JSON="" V_TASK_IS_DESIGN=""
   [ -n "$task_uuid" ] || return 0
   [ "$HAVE_JQ" -eq 1 ] || return 0
   task_json=$("$API" mcp-tool chorus_get_task "{\"taskUuid\":\"${task_uuid}\"}" 2>/dev/null) || return 0
@@ -249,15 +280,30 @@ reminder_verify_task() {
   V_PROPOSAL_UUID=$(printf '%s' "$task_json" | jq -r '.proposalUuid // empty' 2>/dev/null) || V_PROPOSAL_UUID=""
   V_PROJECT_UUID=$(printf '%s' "$task_json" | jq -r '.project.uuid // empty' 2>/dev/null) || V_PROJECT_UUID=""
   V_TASK_IDEA_UUID=$(printf '%s' "$task_json" | jq -r '.ideaUuid // empty' 2>/dev/null) || V_TASK_IDEA_UUID=""
+  V_TASK_IS_DESIGN=$(printf '%s' "$task_json" | jq -r '.isDesign // false' 2>/dev/null) || V_TASK_IS_DESIGN=""
+  V_GROUP_BRANCH=$(printf '%s' "$task_json" | jq -r '
+    select(.delivery.mode == "idea_branch") | .delivery.branch // empty
+  ' 2>/dev/null) || V_GROUP_BRANCH=""
   [ -n "$V_PROJECT_UUID" ] || return 0
   [ -n "$V_PROPOSAL_UUID" ] || [ -n "$V_TASK_IDEA_UUID" ] || return 0
   V_PROPOSAL_JSON=""
   if [ -n "$V_PROPOSAL_UUID" ]; then
     V_PROPOSAL_JSON=$("$API" mcp-tool chorus_get_proposal "{\"proposalUuid\":\"${V_PROPOSAL_UUID}\"}" 2>/dev/null) || return 0
     [ -n "$V_PROPOSAL_JSON" ] || return 0
-    if [ "$(printf '%s' "$task_json" | jq -r '.isDesign // false' 2>/dev/null)" = "true" ]; then
+    if [ "$V_TASK_IS_DESIGN" = "true" ]; then
       [ "$(printf '%s' "$V_PROPOSAL_JSON" | jq -r '.status // empty' 2>/dev/null)" = "approved" ] || return 0
     fi
+  fi
+  if [ -n "$V_GROUP_BRANCH" ]; then
+    idea_uuid="$V_TASK_IDEA_UUID"
+    if [ -n "$V_PROPOSAL_UUID" ]; then
+      idea_uuid=$(printf '%s' "$V_PROPOSAL_JSON" | jq -r '
+        select(.inputType == "idea") | (.inputUuids // [])[0] // empty
+      ' 2>/dev/null) || idea_uuid=""
+    fi
+    [ -n "$idea_uuid" ] || return 0
+    V_SHARED_IDEA_JSON=$("$API" mcp-tool chorus_get_idea "{\"ideaUuid\":\"${idea_uuid}\"}" 2>/dev/null) || return 0
+    [ -n "$V_SHARED_IDEA_JSON" ] || return 0
   fi
   for branch in _branch_openspec_archive _branch_code_review _branch_idea_report_reminder; do
     # One read stopped by the time limit (status 128 or more) silences all three: the report
