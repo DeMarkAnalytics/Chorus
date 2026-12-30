@@ -268,6 +268,34 @@ describe("a limit time that passes while the view is open", () => {
     expect(fetchAction).toHaveBeenCalledTimes(2);
   });
 
+  it("says now from the moment the time passes, before the refresh at that time is answered", async () => {
+    fetchAction.mockResolvedValueOnce(list(soon)).mockReturnValueOnce(new Promise(() => {}));
+    await mount();
+    select("ember");
+    await passed(20_000);
+    expect(fetchAction).toHaveBeenCalledTimes(2);
+    expect(stateLine("Ember")).toBe("Can work again now");
+  });
+
+  it("asks once for several times that have all passed", async () => {
+    // A browser clock far ahead of the server's: every limit in the list lies behind it.
+    fetchAction.mockResolvedValue(list(
+      limited("ember", "Ember", "out", inMs(-5 * 60_000), receipt),
+      limited("onyx", "Onyx", "near", inMs(-60_000), stock),
+      limited("quill", "Quill", "near", inMs(-1000)),
+    ));
+    await mount();
+    await passed(10);
+    expect(fetchAction).toHaveBeenCalledTimes(2);
+    select("ember", "onyx");
+    expect(stateLine("Ember")).toBe("Can work again now");
+    expect(stateLine("Onyx")).toBe("Limit resets now");
+    await passed(29_989);
+    expect(fetchAction).toHaveBeenCalledTimes(2);
+    await passed(1);
+    expect(fetchAction).toHaveBeenCalledTimes(3);
+  });
+
   it("refreshes at each of several times, the earliest first", async () => {
     const later = limited("onyx", "Onyx", "near", inMs(50_000), stock);
     fetchAction.mockResolvedValue(list(later, soon));

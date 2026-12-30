@@ -79,7 +79,7 @@ describe("agentTokenLimit: one client", () => {
     });
   });
 
-  it("is near until the last window at its threshold resets, a used-up window included", () => {
+  it("is near until the last window at its threshold resets, and out until the used-up window resets", () => {
     const near = [reading("five_hour", 92, ahead(2 * H)), reading("seven_day", 95, ahead(3 * D))];
     expect(limitOf(claude, near)).toMatchObject({ state: "near", resetsAt: ahead(3 * D) });
     // Out for two hours. A card that names a "near" time for this client must not name the 5-hour reset.

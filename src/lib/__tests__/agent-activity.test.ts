@@ -330,6 +330,19 @@ describe("resolveActivity: token limit", () => {
     });
   });
 
+  it("links the work that the result names, before the work the lifecycle alone would name", () => {
+    const activeWork = { type: "task", uuid: "review-target" } as const;
+    const lifecycle = { activeWork: [activeWork], researching: [idea] };
+    const reported = { activity: "working" as const, reportedAt: ago(60_000) };
+    // The fresh report is linked to the live work. Without it, the lifecycle names the idea.
+    expect(resolveActivity({ lifecycle, reported, now })).toMatchObject({ entity: activeWork });
+    expect(resolveActivity({ lifecycle, now })).toMatchObject({ entity: idea });
+    expect(resolveActivity({ lifecycle, reported, now, limit: out })).toEqual({
+      activity: "idle", source: "lifecycle", limit: shown("out"), relatedEntity: activeWork,
+    });
+    expect(resolveActivity({ lifecycle, now, limit: out })).toMatchObject({ relatedEntity: idea });
+  });
+
   it("keeps the related work of a fresh report, and drops its text and its source", () => {
     // Reports research while it holds a task: the task is the report's related work.
     const reported = { activity: "researching" as const, reason: "Reading the docs", reportedAt: ago(60_000) };

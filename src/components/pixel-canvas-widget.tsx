@@ -349,17 +349,22 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   // When a limit ends, its agent goes back to work. The recheck can be half a minute away, so the view refreshes
   // once at the earliest limit time in the list. Once for each time, also after the view was closed and opened
   // again: a browser clock that runs ahead gets the same time back from the server, and must not ask again and again.
+  // One request serves every time that has passed by then.
   const resets = placed
     .flatMap((agent) => (agent.limit ? [Date.parse(agent.limit.resetsAt)] : []))
     .filter((at) => !Number.isNaN(at) && !refreshedFor.has(at));
+  const resetsRef = useRef(resets);
+  resetsRef.current = resets;
   const nextReset = resets.length > 0 ? Math.min(...resets) : null;
   useEffect(() => {
     if (!open || nextReset === null) return undefined;
     const wait = nextReset - Date.now();
     if (wait > MAX_TIMER_MS) return undefined;
     const id = setTimeout(() => {
-      setRefreshedFor((times) => new Set(times).add(nextReset));
-      setNow(Date.now());
+      const at = Date.now();
+      const passed = resetsRef.current.filter((reset) => reset <= at);
+      setRefreshedFor((times) => new Set([...times, nextReset, ...passed]));
+      setNow(at);
       void fetchAgents();
     }, Math.max(0, wait));
     return () => clearTimeout(id);
