@@ -61,6 +61,7 @@
     "test": "vitest run",
     "test:release-contract": "node --test scripts/coordinated-npm-release/__tests__/coordinated-npm-release.test.mjs",
     "test:watch": "vitest",
+    "brand:build": "node scripts/brand/build.mjs",
     "iso:optimize": "node scripts/iso-assets/optimize.mjs",
     "iso:bake": "node scripts/iso-assets/bake.mjs",
     "iso:check": "node scripts/iso-assets/check.mjs",
