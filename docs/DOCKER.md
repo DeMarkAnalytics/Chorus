@@ -369,7 +369,7 @@ two **repository secrets** that must be configured before the first run
 
 | Secret | Description |
 |---|---|
-| `DOCKERHUB_USERNAME` | Docker Hub username with push access to `chorusaidlc/chorus-app`. |
+| `DOCKERHUB_USERNAME` | Docker Hub username with push access to the image in `config/publishing.json`. |
 | `DOCKERHUB_TOKEN` | Docker Hub access token (create at Docker Hub → Account Settings → Personal access tokens). Prefer a scoped token over the account password. |
 
 If these secrets are missing, the workflow fails fast at the login step.

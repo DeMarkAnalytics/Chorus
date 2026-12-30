@@ -12,7 +12,7 @@ Texts cannot, so a command writes the values into them.
 | `installSource` | What `npm install -g` gets. `{version}` stands for the version in `package.json` | Every install step |
 | `pluginSource` | Where the apps get the plugin catalogs, and Hermes its plugin | `chorus agents add`, plugin install steps |
 | `packages` | npm names of the CLI and the OpenClaw, dsh and Pi plugins | Setup commands, release job, `package.json` files |
-| `images` | Addresses of our container image. Empty means that we publish none | Image job, `scripts/docker-push.sh` |
+| `images` | Address of our container image on Docker Hub, as a list. Empty means that we publish none | Image job, `scripts/docker-push.sh` |
 | `chart` | Address of our Helm chart, without `oci://` | Chart jobs, Kubernetes guide |
 
 `repository`, `installSource` and `pluginSource` are separate on purpose. The source can move while people
@@ -26,7 +26,12 @@ To change a value:
 
 A test fails when a text differs from the file, or when one of our addresses is in a place that the command does
 not know. For a new kind of place, add a rule to `scripts/publishing/fill.mjs`. Old records keep their addresses:
-the changelog, blog posts, finished specs, and links to a pull request or commit.
+the changelog, blog posts, finished specs, and links to a pull request or commit. The website in
+`packages/landing` belongs to upstream and is left out too. The plugin manifests (`plugin.json`) still name
+upstream.
+
+When `installSource` becomes a package name, two texts need new words by hand: the link to the releases page in
+the READMEs, and the messages of `chorus upgrade`.
 
 The Docker and Helm files install upstream's image, `chorusaidlc/chorus-app`. That is not an address of ours,
 so it is not in the file.
@@ -39,8 +44,11 @@ Actions → Variables). Without it, GitHub skips these jobs:
 | Workflow | Job | Starts on |
 |---|---|---|
 | `publish-npm.yml` | `publish` | a published release |
-| `docker-publish.yml` | `build` and `merge` | a published release, or a push to `develop` or `main` |
+| `docker-publish.yml` | `addresses`, `build` and `merge` | a published release, or a push to `develop` or `main` |
 | `helm-chart-publish.yml` | `publish` | a change of the chart on the default branch, or a manual start |
 
+- One variable switches all three on. The image jobs are also skipped while `images` is empty. The npm job accepts only
+  tags like `v1.2.3`, so it fails for a release such as `v0.25.0-demark.9`.
+- GitHub runs the workflow file of the branch or tag that starts it. A branch from before this switch does not have it.
 - A manual start of `docker-publish.yml` works without the variable. It builds the image and never pushes it.
 - A manual start of `publish-npm.yml` takes a version. It publishes nothing yet, with or without the variable.

@@ -1,8 +1,6 @@
 #!/usr/bin/env node
-// Writes the values of config/publishing.json into the texts that cannot read it.
-//   node scripts/publishing/fill.mjs           write
-//   node scripts/publishing/fill.mjs --check   write nothing, exit 1 when a text differs
-// Keys and usage: docs/PUBLISHING.md
+// Writes the values of config/publishing.json into the texts that cannot read it (docs/PUBLISHING.md).
+// With --check it writes nothing and exits 1 when a text differs.
 
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,6 +14,13 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const PACKAGE_FILES = Object.fromEntries(
   expectedPackages.map(([directory, key]) => [key, posix.join(directory, "package.json")]),
 );
+
+const HERMES_STEPS = [
+  "docs/CONNECT_HERMES.md",
+  "docs/CONNECT_HERMES.zh.md",
+  "packages/chorus-hermes/README.md",
+  "packages/chorus-hermes/chorus/skills/chorus/SKILL.md",
+];
 
 // Records of the past, and tests, which state what they expect themselves.
 const SKIPPED = new RegExp(
@@ -31,6 +36,9 @@ const SKIPPED = new RegExp(
 const REPO = "[\\w.-]+/[\\w.-]+";
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const either = (...names) => [...new Set(names)].map(escape).join("|");
+const VERSION = "\\d+\\.\\d+\\.\\d+(?:-[\\w.]*\\w)?";
+/** The file name that `npm pack` gives a package, without the version. */
+const tarball = (name) => name.replace(/^@/, "").replace("/", "-");
 
 /** Everything the rules need: the settings, the version, and the package names in use until now. */
 export function readValues(root = ROOT, overrides = {}) {
@@ -43,28 +51,36 @@ export function readValues(root = ROOT, overrides = {}) {
 
 /**
  * One rule per kind of place. `pattern` matches exactly the text that `value` replaces.
- * `files` lists the files that must have the place; without it, any file may.
+ * Each of `files` must have the place; without `files`, any file may and at least one must.
  */
 function rules(values) {
   const { repository, defaultBranch, pluginSource, packages, previousNames, chart, version } = values;
   const install = values.installSource.replaceAll("{version}", version);
   const source = `https://github.com/${repository}`;
+  // Any version, so that an install step from before a version bump is still found.
+  const anyInstall = values.installSource.split("{version}").map(escape).join(VERSION);
+  const ourTarball = `https://github\\.com/${REPO}/releases/download/[^/\\s]+/(?:${either(tarball(previousNames.cli), tarball(packages.cli))})-${VERSION}\\.tgz`;
+  // Our plugin repository under any owner, also upstream's. Other projects keep their address.
+  const plugins = `[\\w.-]+/(?:chorus|${escape(pluginSource.split("/")[1])})(?![\\w-])`;
   const packageFiles = Object.values(PACKAGE_FILES);
   const branchAfter = (words) => new RegExp(`(?<=(?:${words}) \`)[^\`\\n]+(?=\`)`, "g");
 
   return [
-    { key: "installSource", value: install, pattern: new RegExp(`https://github\\.com/${REPO}/releases/download/[^\\s"'\`)\\\\]+?\\.tgz`, "g") },
-    { key: "installSource", value: install, pattern: new RegExp(`(?<=npm install -g )(?:${either(install, previousNames.cli)})(?![-\\w@/])`, "g") },
+    {
+      key: "installSource",
+      value: install,
+      pattern: new RegExp(`${ourTarball}|${anyInstall.startsWith("https:") ? `${anyInstall}|` : ""}(?<=npm install -g )(?:${anyInstall}|${escape(previousNames.cli)})(?![-\\w@/])`, "g"),
+    },
     // A package name has no releases page: these sentences then need new words.
     ...(install.includes("/releases/download/")
       ? [{ key: "installSource", value: releasesPage(install), files: ["README.md", "README.zh.md"], pattern: new RegExp(`(?<=\\()https://github\\.com/${REPO}/releases(?=\\))`, "g") }]
       : []),
-    { key: "version", value: version, pattern: /(?<=^VERSION=)\d\S*/gm },
+    { key: "version", value: version, files: HERMES_STEPS, pattern: /(?<=^VERSION=)\d\S*/gm },
     { key: "version", value: version, files: ["src/lib/fork-release.ts"], pattern: /(?<=FORK_CLI_VERSION = ")[^"]+/g },
 
-    { key: "pluginSource", value: pluginSource, pattern: new RegExp(`(?<=marketplace add (?:https://github\\.com/)?)${REPO}`, "g") },
-    { key: "pluginSource", value: pluginSource, pattern: new RegExp(`(?<=plugins install )${REPO}(?=/packages/chorus-hermes/)`, "g") },
-    { key: "pluginSource", value: pluginSource, pattern: new RegExp(`(?<=^REPO=https://github\\.com/)${REPO}(?=\\.git$)`, "gm") },
+    { key: "pluginSource", value: pluginSource, pattern: new RegExp(`(?<=marketplace add (?:https://github\\.com/)?)${plugins}`, "gi") },
+    { key: "pluginSource", value: pluginSource, pattern: new RegExp(`(?<=plugins install )${plugins}(?=/packages/chorus-hermes/)`, "gi") },
+    { key: "pluginSource", value: pluginSource, pattern: new RegExp(`(?<=^REPO=https://github\\.com/)${plugins}(?=\\.git$)`, "gim") },
     { key: "pluginSource", value: pluginSource, files: [".claude/skills/plugin-maintenance/SKILL.md"], pattern: new RegExp(`(?<=must exist in \`github\\.com/)${REPO}`, "g") },
 
     { key: "repository", value: repository, files: packageFiles, pattern: new RegExp(`(?<="url": "(?:git\\+)?https://github\\.com/)${REPO}?(?=(?:\\.git)?")`, "g") },
@@ -84,7 +100,7 @@ function rules(values) {
       pattern: new RegExp(`(?<![\\w@/.-])(?:${either(previousNames[key], packages[key])})(?![-\\w])`, "g"),
     })),
 
-    { key: "chart", value: chart, files: ["docs/KUBERNETES.md", "docs/KUBERNETES.zh.md"], pattern: /(?<=oci:\/\/)ghcr\.io\/[\w.-]+\/charts\/[\w.-]+/g },
+    { key: "chart", value: chart, files: ["docs/KUBERNETES.md", "docs/KUBERNETES.zh.md"], pattern: /(?<=^CHART=oci:\/\/)\S+/gm },
   ];
 }
 
@@ -113,9 +129,9 @@ export function fill(texts, values) {
   const changed = {};
   const lost = [];
   for (const { key, files, pattern } of active) {
-    for (const path of files ?? []) {
-      if (!texts[path]?.match(pattern)) lost.push(`${path}: no place for ${key}`);
-    }
+    const found = (path) => texts[path]?.search(pattern) >= 0;
+    for (const path of files ?? []) if (!found(path)) lost.push(`${path}: no place for ${key}`);
+    if (!files && !Object.keys(texts).some(found)) lost.push(`no text has a place for ${key}`);
   }
   for (const [path, text] of Object.entries(texts)) {
     const filled = apply(active, path, text);
@@ -126,7 +142,7 @@ export function fill(texts, values) {
 
 /** Our addresses that no rule covers. Links to pull requests and commits are records. */
 export function strayAddresses(texts, values) {
-  const ours = new RegExp(`(?:${either(values.repository, values.pluginSource)})(?!/(?:pulls?|commit|tree)[/?])|${escape(values.chart)}`, "gi");
+  const ours = new RegExp(`(?:${either(values.repository, values.pluginSource)})(?!/(?:pulls?[/?]|commit/|tree/[0-9a-f]{7,40}/))|${escape(values.chart)}`, "gi");
   const active = rules(values);
   return Object.entries(texts).flatMap(([path, text]) =>
     [...apply(active, path, text, "").matchAll(ours)].map(([address]) => `${path}: ${address}`),

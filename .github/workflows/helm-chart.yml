@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'deploy/helm/**'
+      - 'config/publishing.json'
       - '.github/workflows/helm-chart.yml'
       - '.github/workflows/helm-chart-publish.yml'
   workflow_dispatch:

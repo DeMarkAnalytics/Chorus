@@ -27,7 +27,7 @@ describe("texts filled from config/publishing.json", () => {
 
   it.each([
     ["README.md", /releases\/download\/v[^/]+/, "releases/download/v0.0.1"],
-    ["docs/CONNECT_CLAUDE_CODE.md", /marketplace add \S+/, "marketplace add Somebody/else"],
+    ["docs/CONNECT_CLAUDE_CODE.md", /marketplace add \S+/, "marketplace add Somebody/chorus"],
     ["packages/chorus-dsh/package.json", /git\+https:\/\/github\.com\/[^"]+/, "git+https://github.com/Somebody/else.git"],
     ["src/lib/fork-release.ts", /FORK_CLI_VERSION = "[^"]+/, 'FORK_CLI_VERSION = "0.0.1'],
     ["packages/chorus-hermes/README.md", /^VERSION=\S+/m, "VERSION=0.0.1"],
@@ -42,8 +42,32 @@ describe("texts filled from config/publishing.json", () => {
     const path = ".github/SECURITY.md";
     const { lost } = fill({ ...texts, [path]: "Nothing here." }, values);
     expect(lost).toHaveLength(2);
-    expect(strayAddresses({ [path]: `See github.com/${values.repository}/wiki.` }, values)).toHaveLength(1);
+    expect(fill({}, values).lost).toContain("no text has a place for installSource");
+    const stray = (rest) => strayAddresses({ [path]: `See github.com/${values.repository}/${rest}.` }, values);
+    expect(stray("wiki")).toHaveLength(1);
+    expect(stray(`tree/${values.defaultBranch}/docs`)).toHaveLength(1);
+    expect([...stray("tree/ead84dc6/spike"), ...stray("pull/348"), ...stray("commit/ead84dc6")]).toEqual([]);
   });
+
+  it("leaves the addresses of other projects alone", () => {
+    const text = [
+      "https://github.com/helm-unittest/helm-unittest/releases/download/v1.0.0/helm-unittest-1.0.0.tgz",
+      "marketplace add anthropics/claude-plugins-official",
+      "VERSION=1.2.3",
+    ].join("\n");
+    expect(fill({ "docs/example.md": text }, values).changed).toEqual({});
+  });
+
+  it.each(["@example/chorus@{version}", "https://example.com/chorus-{version}.tgz"])(
+    "finds the install steps again after a version bump with %s",
+    (installSource) => {
+      const before = { ...values, installSource };
+      const once = { ...texts, ...fill(texts, before).changed };
+      const { changed, lost } = fill(once, { ...before, version: "9.9.9-demark.10" });
+      expect(lost).toEqual([]);
+      expect(changed["docs/CONNECT_CODEX.md"]).toContain(`npm install -g ${installSource.replace("{version}", "9.9.9-demark.10")}\n`);
+    },
+  );
 
   it("moves the source to a new repository and leaves install steps and plugin catalogs alone", () => {
     const moved = readValues(ROOT, { repository: "Example/moved", defaultBranch: "trunk" });
@@ -106,8 +130,15 @@ describe("the off switch for publishing", () => {
       `${ON} && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)`,
     );
     // A manual start of the image job builds without pushing.
-    expect(condition("docker-publish.yml", "build")).toBe(`github.event_name == 'workflow_dispatch' || ${ON}`);
+    expect(condition("docker-publish.yml", "build")).toBe(
+      `github.event_name == 'workflow_dispatch' || (${ON} && needs.addresses.outputs.image != '')`,
+    );
     expect(job("docker-publish.yml", "build")).toMatch(/if: github\.event_name != 'workflow_dispatch'\n +uses: docker\/login-action/);
+  });
+
+  it("leaves out the image when the file names none, and reads its name in a job without secrets", () => {
+    expect(job("docker-publish.yml", "addresses")).not.toMatch(/secrets\./);
+    for (const name of ["build", "merge"]) expect(job("docker-publish.yml", name)).toMatch(/^ {4}needs: .*\baddresses\b/m);
   });
 
   it("does not matter for the manual start of the npm job, which has no rights and publishes nothing", () => {

@@ -1,6 +1,5 @@
 // cli/fork-release.mjs
-// DeMark fork: where this build of the CLI and its plugins comes from. The fork ships its CLI as
-// a tarball on each GitHub release, never through npm. Addresses and names: docs/PUBLISHING.md.
+// DeMark fork: the CLI is a tarball on each GitHub release, never on npm. See docs/PUBLISHING.md.
 
 import { readFileSync } from "node:fs";
 
