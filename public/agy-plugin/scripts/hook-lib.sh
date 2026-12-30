@@ -413,9 +413,12 @@ open_sub_session() {
     fi
     if [ -n "$uuid" ]; then
       printf '%s' "$uuid" > "$dir/session"
-      printf 'active' > "$dir/status"
-      # The subagent ended while this hook opened its session.
+      # The subagent ended while this hook opened its session: close it, before others see it if possible.
       [ -f "$dir/stopped" ] && close_sub_session "$id"
+      if [ ! -f "$dir/status" ]; then
+        printf 'active' > "$dir/status"
+        [ -f "$dir/stopped" ] && close_sub_session "$id"
+      fi
       printf '%s' "$uuid"
     else
       printf 'failed' > "$dir/status"

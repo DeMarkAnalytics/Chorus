@@ -131,6 +131,8 @@ if [ "${1:-}" = "--version" ]; then echo "0.25.0"; exit 0; fi
 if [ "${1:-}" = "mcp" ] && [ "${2:-}" = "call" ]; then
   printf '%s %s\n' "$3" "${4:-}" >>"$MOCK_LOG"
   [ "$3" != chorus_create_session ] || sleep "${MOCK_CREATE_DELAY:-0}"
+  [ "$3" != chorus_close_session ] || sleep "${MOCK_CLOSE_DELAY:-0}"
+  [ "$3" != "${MOCK_REFUSE:-}" ] || exit 1
   if [ -f "$MOCK_DIR/$3.json" ]; then cat "$MOCK_DIR/$3.json"; else echo '{}'; fi
   exit 0
 fi
@@ -812,6 +814,46 @@ case_wake_while_opening() {
   hook on-stop.sh a-stop >/dev/null
   check "$CASE: its next end closes the session" [ "$(calls chorus_close_session)" = "1" ]
 }
+# The worker is woken while the hook that opened its session closes it again.
+case_wake_while_closing() {
+  case_start wake-while-closing "$1"
+  late_mixed_start
+  hook on-post-tool.sh late-post MOCK_CREATE_DELAY=2 MOCK_CLOSE_DELAY=3 >/dev/null &
+  wait_claim
+  hook on-stop.sh a-stop >/dev/null
+  while [ "$(calls chorus_close_session)" = "0" ] && kill -0 "$!" 2>/dev/null; do sleep 0.1; done
+  hook on-pre-invocation.sh a-inv >"$O/o1.json"
+  wait
+  check "$CASE: this model call has the workflow" has_workflow "$O/o1.json"
+  check "$CASE: with a session that is open again" [ "$(opened)" = "1+1" ]
+}
+# A sibling of the same name has reopened the session in the meantime: Chorus refuses a second reopen.
+case_session_taken() {
+  case_start session-taken "$1"
+  late_mixed_start
+  hook on-post-tool.sh late-post MOCK_CREATE_DELAY=2 >/dev/null &
+  wait_claim
+  hook on-stop.sh a-stop >/dev/null
+  wait
+  hook on-pre-invocation.sh a-inv MOCK_REFUSE=chorus_reopen_session >"$O/o1.json"
+  hook on-pre-invocation.sh a-inv MOCK_REFUSE=chorus_reopen_session >"$O/o2.json"
+  check "$CASE: woken again, it gets a session of its own" has_workflow "$O/o1.json"
+  check "$CASE: a new one, once" [ "$(opened)" = "2+1" ]
+  check "$CASE: no second workflow" is_noop "$O/o2.json"
+}
+# The session of a worker that has ended cannot be closed.
+case_close_refused() {
+  case_start close-refused "$1"
+  spawn_events refused "$A_ID" "$WORKER"
+  hook on-pre-tool.sh refused-pre >/dev/null
+  hook on-session-start.sh a-start MOCK_CREATE_DELAY=2 MOCK_REFUSE=chorus_close_session >"$O/o1.json" &
+  wait_claim
+  hook on-stop.sh a-stop >/dev/null
+  wait
+  hook on-pre-invocation.sh a-inv >"$O/o2.json"
+  check "$CASE: no workflow for a worker that has ended" is_noop "$O/o1.json"
+  check "$CASE: woken again, it gets this session" has_workflow "$O/o2.json"
+}
 # A spawn must not slow the hook down until its timeout, least of all under the chorus posture.
 case_big_spawn() {
   local pid
@@ -839,7 +881,7 @@ case_forgotten() {
 # The cases mostly wait for the hooks, so each mode runs them at the same time.
 for mode in jq nojq; do
   RUNS=""
-  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open stop_while_opening stop_while_starting stop_while_typing stop_before_workflow wake_while_opening big_spawn; do
+  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open stop_while_opening stop_while_starting stop_while_typing stop_before_workflow wake_while_opening wake_while_closing session_taken close_refused big_spawn; do
     RUNS="$RUNS $c"
     ( "case_$c" "$mode" ) >"$WORK/case-$c.txt" 2>&1 &
   done

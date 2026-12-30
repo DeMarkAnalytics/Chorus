@@ -29,11 +29,10 @@ ROOT=$(json_str rootConversationId)
 
 if [ -n "$CONV" ] && [ "$CONV" != "$ROOT" ]; then
   SDIR=$(sub_dir "$CONV")
-  STATUS=$(cat "$SDIR/status" 2>/dev/null)
-  if [ -z "$STATUS" ]; then mkdir -p "$SDIR" 2>/dev/null && : > "$SDIR/workflow-pending"; fi
-  # Ended before it had a session: noted before the check below, so that a hook which
+  if [ ! -f "$SDIR/status" ]; then mkdir -p "$SDIR" 2>/dev/null && : > "$SDIR/workflow-pending"; fi
+  # Ended before it had its session: noted before the check below, so that a hook which
   # opens one right now either sees this or is seen there.
-  if [ "$STATUS" != "active" ] && [ -f "$SDIR/workflow-pending" ]; then : > "$SDIR/stopped"; fi
+  if [ -f "$SDIR/workflow-pending" ]; then : > "$SDIR/stopped"; fi
   if [ -f "$SDIR/session" ] && [ "$(cat "$SDIR/status" 2>/dev/null)" = "active" ]; then
     SID=$(cat "$SDIR/session")
     if [ "$HAVE_JQ" -eq 1 ]; then

@@ -24,17 +24,8 @@ read_event
 CONV=$(json_str conversationId)
 [ -n "$CONV" ] || { emit_json '{}'; exit 0; }
 
-# Re-awakened subagent: reopen its closed session.
+# Subagent whose type or session was still open at its SessionStart.
 SDIR=$(sub_dir "$CONV")
-if [ -f "$SDIR/status" ] && [ "$(cat "$SDIR/status")" = "closed" ] && [ -f "$SDIR/session" ] && chorus_configured; then
-  SID=$(cat "$SDIR/session")
-  if "$API" mcp-tool chorus_reopen_session "{\"sessionUuid\":\"${SID}\"}" >/dev/null 2>&1; then
-    printf 'active' > "$SDIR/status"
-  fi
-fi
-
-# Subagent whose type or session was still open at its SessionStart: once it is named,
-# that hook delivers the workflow (nothing for a reviewer) and removes the mark.
 if [ -f "$SDIR/workflow-pending" ]; then
   [ -f "$SDIR/stopped" ] && rm -f "$SDIR/stopped"
   expire_sub_claim "$SDIR"
@@ -47,6 +38,22 @@ if [ -f "$SDIR/workflow-pending" ]; then
       i=$((i + 1))
     done
   fi
+fi
+
+# Re-awakened subagent: reopen its closed session.
+if [ -f "$SDIR/status" ] && [ "$(cat "$SDIR/status")" = "closed" ] && [ -f "$SDIR/session" ] && chorus_configured; then
+  SID=$(cat "$SDIR/session")
+  if "$API" mcp-tool chorus_reopen_session "{\"sessionUuid\":\"${SID}\"}" >/dev/null 2>&1; then
+    printf 'active' > "$SDIR/status"
+  elif [ -f "$SDIR/workflow-pending" ]; then
+    # Never told about this session, which a sibling of the same name may have now: open another.
+    rm -rf "$SDIR/session" "$SDIR/status" "$SDIR/claim"
+  fi
+fi
+
+# Once the subagent is named, the start hook delivers the workflow (nothing for a reviewer)
+# and removes the mark.
+if [ -f "$SDIR/workflow-pending" ]; then
   if [ -f "$SDIR/name" ] && { [ -f "$SDIR/status" ] || [ ! -d "$SDIR/claim" ]; }; then
     OUT=$(printf '%s' "$EVENT" | "$BASH" "${SCRIPT_DIR}/on-session-start.sh") || OUT=""
     if [ -n "$OUT" ] && [ "$OUT" != "{}" ]; then
