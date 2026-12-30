@@ -21,10 +21,17 @@ const sourceDirectory = resolve(testDirectory, "..");
 const repositoryRoot = resolve(sourceDirectory, "../..");
 const releaseTag = "v0.17.0";
 const version = "0.17.0";
+// The fixture has its own names, so that a rename in config/publishing.json does not change these tests.
+const publishing = {
+  packages: {
+    cli: "@chorus-aidlc/chorus",
+    openclaw: "@chorus-aidlc/chorus-openclaw-plugin",
+    dsh: "@chorus-aidlc/chorus-dsh",
+    pi: "@chorus-aidlc/chorus-pi",
+  },
+};
 const releaseManifest = await loadManifest();
-const publishing = JSON.parse(
-  await readFile(resolve(repositoryRoot, "config/publishing.json"), "utf8"),
-);
+for (const entry of releaseManifest.packages) entry.packageName = publishing.packages[entry.package];
 const packageDefinitions = [
   {
     label: "Chorus CLI",
