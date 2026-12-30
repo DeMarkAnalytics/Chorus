@@ -5,7 +5,7 @@ A change that is useful to every Chorus user is best proposed upstream.
 
 ## Before you open a pull request
 
-- Branch from `demark/main` and target `demark/main`. Never target `main`: it is a copy of upstream.
+- Branch from `demark/main` and target `demark/main`, the default branch. Never target a copy of upstream.
 - Keep each pull request to one purpose, and explain why the change is needed.
 - Follow [CLAUDE.md](../CLAUDE.md). It applies to people and to coding agents.
 - Add or update tests for the behavior you change.
@@ -29,6 +29,17 @@ CI runs these and more on every pull request to `demark/main`. If you skipped a 
 why in the pull request.
 
 A person merges, after CI passes and the change is reviewed.
+
+## Addresses and names
+
+Our addresses and package names are in `config/publishing.json`. Do not type them into code or texts:
+see [docs/PUBLISHING.md](../docs/PUBLISHING.md).
+
+## Old pull request numbers
+
+Many older commit messages end with a number such as `(#348)`. It means a pull request in
+[the original repository](https://github.com/DeMarkAnalytics/Chorus/pulls?q=is%3Apr), also after the code has
+moved. GitHub links such a number to the repository you are looking at, where it can be a different pull request.
 
 ## Keep private data out
 

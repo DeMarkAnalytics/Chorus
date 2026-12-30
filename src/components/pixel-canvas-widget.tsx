@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import {
   Dialog,
   DialogContent,
@@ -36,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { ActivityLimit } from "@/lib/agent-activity";
 import type { WorkspaceAgent } from "@/services/agent-activity.service";
 import type { WorkspaceScope, WorkspaceScopeOptions } from "@/services/workspace-scope.service";
 import { openingScope, pickerEntries, scopeFromKey, scopeKey, scopeName, scopeProjects } from "@/lib/workspace-scope";
@@ -48,6 +49,8 @@ import { usePixelActivity } from "@/contexts/pixel-activity-context";
 
 const PIXEL_RECHECK_MS = 30_000;
 const EVENT_REFRESH_MS = 1_000;
+// The longest wait a browser timer takes. A later time is left to the periodic recheck.
+const MAX_TIMER_MS = 2 ** 31 - 1;
 // How long the list of agents keeps a typed name before it starts a new search (the list library's own second).
 const LIST_SEARCH_MS = 1_000;
 // What the view shows: a scope, or the project that an opening still has to decide on.
@@ -102,9 +105,19 @@ function focusReturnTargets(active: Element | null): HTMLElement[] {
 
 type Selected = PlacedAgent & WorkspaceAgent;
 
-// One selected agent's summary. The same markup serves both placements: below the scene, and in the full size panel.
-function AgentDetails({ selected, onNavigate, className }: { selected: Selected; onNavigate: () => void; className?: string }) {
+// When a token limit ends, as the Agents page writes it ("in 2 hours"). The list is a little older than the clock,
+// so a time that has passed reads as now, never as a time in the past.
+function LimitTime({ limit, now }: { limit: ActivityLimit; now: number }) {
   const t = useTranslations("pixelCanvas");
+  const format = useFormatter();
+  const resetsAt = Math.max(Date.parse(limit.resetsAt), now);
+  return t(`limit.${limit.state}Until`, { time: format.relativeTime(new Date(resetsAt), new Date(now)) });
+}
+
+// One selected agent's summary. The same markup serves both placements: below the scene, and in the full size panel.
+function AgentDetails({ selected, now, onNavigate, className }: { selected: Selected; now: number; onNavigate: () => void; className?: string }) {
+  const t = useTranslations("pixelCanvas");
+  const { limit } = selected;
   const activityEntity = selected.entity ?? selected.wait?.entity;
   const entity = activityEntity ?? selected.relatedEntity;
   const base = entity?.projectUuid && `/projects/${entity.projectUuid}`;
@@ -115,13 +128,15 @@ function AgentDetails({ selected, onNavigate, className }: { selected: Selected;
     <section aria-label={t("agentActivity")} className={cn("rounded-md border bg-card p-3 text-sm", className)}>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="break-all font-medium">{selected.name}</h3>
-        <Badge variant="secondary">{t(`state.${selected.activity}`)}</Badge>
+        <Badge variant="secondary">{limit ? t(`limit.${limit.state}`) : t(`state.${selected.activity}`)}</Badge>
         <span className="text-xs text-muted-foreground">{t(`source.${selected.source}`)}</span>
       </div>
       <p className="mt-1 wrap-anywhere text-muted-foreground">
-        {selected.wait
-          ? t(selected.wait.kind === "review" ? "waitingForReview" : `waitingOn.${selected.wait.on}`)
-          : selected.reason || t(`reason.${selected.source === "reported" ? "reported" : selected.activity}`)}
+        {limit
+          ? <LimitTime limit={limit} now={now} />
+          : selected.wait
+            ? t(selected.wait.kind === "review" ? "waitingForReview" : `waitingOn.${selected.wait.on}`)
+            : selected.reason || t(`reason.${selected.source === "reported" ? "reported" : selected.activity}`)}
       </p>
       {selected.wait && selected.reason && (
         <p className="mt-1 wrap-anywhere text-muted-foreground">{selected.reason}</p>
@@ -178,6 +193,10 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   const selectedAgents = selectedKeys.flatMap((key) => placed.find((agent) => agent.key === key) ?? []);
   const [overflowCount, setOverflowCount] = useState(0);
   const [refreshFailed, setRefreshFailed] = useState(false);
+  // The clock the details read limit times against: set with every answer to a refresh, and when a limit ends.
+  const [now, setNow] = useState(() => Date.now());
+  // The limit times the view has already refreshed for.
+  const [refreshedFor, setRefreshedFor] = useState<ReadonlySet<number>>(() => new Set());
   // Home slots persist across fetches so agents do not hop between seats.
   const homesRef = useRef<Map<string, number>>(new Map());
   // Only the newest fetch may update homes, so a late response cannot reseat agents.
@@ -266,6 +285,8 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     if (!openRef.current || !scope) return;
     const result = await newest(rosterRequests, () => getWorkspaceAgentsAction(scope));
     if (result === STALE) return;
+    // Also after a failed refresh: the list stays, and its limit times must not fall behind the clock.
+    setNow(Date.now());
     if (!result?.success || !result.data) {
       if (result?.accessDenied) {
         setPlaced([]);
@@ -324,6 +345,30 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
       rosterRequests.seq++;
     };
   }, [open, fetchAgents, key, rosterRequests, resetView]);
+
+  // When a limit ends, its agent goes back to work. The recheck can be half a minute away, so the view refreshes
+  // once at the earliest limit time in the list. Once for each time, also after the view was closed and opened
+  // again: a browser clock that runs ahead gets the same time back from the server, and must not ask again and again.
+  // One request serves every time that has passed by then.
+  const resets = placed
+    .flatMap((agent) => (agent.limit ? [Date.parse(agent.limit.resetsAt)] : []))
+    .filter((at) => !Number.isNaN(at) && !refreshedFor.has(at));
+  const resetsRef = useRef(resets);
+  resetsRef.current = resets;
+  const nextReset = resets.length > 0 ? Math.min(...resets) : null;
+  useEffect(() => {
+    if (!open || nextReset === null) return undefined;
+    const wait = nextReset - Date.now();
+    if (wait > MAX_TIMER_MS) return undefined;
+    const id = setTimeout(() => {
+      const at = Date.now();
+      const passed = resetsRef.current.filter((reset) => reset <= at);
+      setRefreshedFor((times) => new Set([...times, nextReset, ...passed]));
+      setNow(at);
+      void fetchAgents();
+    }, Math.max(0, wait));
+    return () => clearTimeout(id);
+  }, [open, nextReset, fetchAgents]);
 
   // A list, or null for a failed load. The first one of an opening from a project page also decides its scope, once:
   // the project if it is active or the list could not be loaded, otherwise all projects. A scope already picked wins.
@@ -691,7 +736,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
                 </div>
                 <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
                   {selectedAgents.map((selected) => (
-                    <AgentDetails key={selected.key} selected={selected} onNavigate={closeView} className="shrink-0" />
+                    <AgentDetails key={selected.key} selected={selected} now={now} onNavigate={closeView} className="shrink-0" />
                   ))}
                 </div>
               </aside>
@@ -703,7 +748,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
         {!full && selectedAgents.length > 0 && (
           <div ref={detailsRef} className="flex shrink-0 scroll-mb-4 flex-wrap items-start gap-3">
             {selectedAgents.map((selected) => (
-              <AgentDetails key={selected.key} selected={selected} onNavigate={closeView} className="min-w-52 flex-1" />
+              <AgentDetails key={selected.key} selected={selected} now={now} onNavigate={closeView} className="min-w-52 flex-1" />
             ))}
           </div>
         )}

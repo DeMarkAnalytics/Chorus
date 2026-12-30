@@ -248,7 +248,7 @@ The Agent-level **AgentSession** model (used for swarm-mode observability via `c
 
 Chorus ships **seven first-class agent-runtime plugin surfaces** that all speak to this same `/api/mcp` endpoint, plus a runtime-agnostic standalone skill for any other MCP-capable client:
 
-All surfaces are configured with the one-command CLI — install it globally, then run `chorus agents add`: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.9/chorus-aidlc-chorus-0.25.0-demark.9.tgz` then `chorus agents add` (see each CONNECT guide). The legacy per-agent `curl … | bash` installers (`public/install-{codex,opencode,kiro}.sh`, `public/dsh-credentials.sh`) are retired to deprecation stubs that point to `chorus agents add`.
+All surfaces are configured with the one-command CLI — install it globally, then run `chorus agents add`: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.10/chorus-aidlc-chorus-0.25.0-demark.10.tgz` then `chorus agents add` (see each CONNECT guide). The legacy per-agent `curl … | bash` installers (`public/install-{codex,opencode,kiro}.sh`, `public/dsh-credentials.sh`) are retired to deprecation stubs that point to `chorus agents add`.
 
 1. **Claude Code** — `public/chorus-plugin/` (marketplace-installed). See [CONNECT_CLAUDE_CODE.md](./CONNECT_CLAUDE_CODE.md).
 2. **Codex** — `plugins/chorus/`, configured via `chorus agents add`. See [CONNECT_CODEX.md](./CONNECT_CODEX.md).
@@ -1783,7 +1783,7 @@ Every Session tool that takes a `sessionUuid` parameter and successfully resolve
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | sessionUuid | string | Yes | Session UUID |
-| activity | string | No | Self-reported activity: `working`, `waiting`, `researching`, `planning` or `idle`. Overrides the lifecycle-derived pixel-workspace activity for 15 minutes, then falls back. |
+| activity | string | No | Self-reported activity: `working`, `waiting`, `researching`, `planning` or `idle`. Overrides the lifecycle-derived pixel-workspace activity for 15 minutes, then falls back. A token limit that keeps the agent in the arcade goes before the report. |
 | waitingOn | string | No | With `activity: "waiting"`: `human` (comment, review, approval) or `machine` (CI, build, rate limit, Copilot, background job). Ignored for other activities. |
 | activityReason | string | No | Short detail shown with the activity (max 200 chars). |
 | clearActivity | boolean | No | Drop the previous report so the lifecycle-derived activity shows again. Cannot be combined with `activity`. |

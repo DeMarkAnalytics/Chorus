@@ -419,6 +419,21 @@ check "launch file: Chorus not configured -> still appends" [ "$(cat "$LF4")" = 
 
 check "no state written into the plugin root" sh -c '! ls -A "$1" | grep -q -E "^(conv|subs|kv)$"' _ "$DIR"
 
+# Reviewers get neither a Chorus session nor worker instructions.
+for reviewer in chorus-proposal-reviewer chorus-task-reviewer chorus-code-reviewer \
+    chorus:proposal-reviewer chorus:task-reviewer chorus:code-reviewer; do
+  reviewer_state="$WORK/state-${reviewer//:/_}"
+  jq -c --arg type "$reviewer" '.toolCall.args.TypeName = $type' "$SPAWN_PRE" >"$WORK/reviewer-pre.json"
+  jq -c --arg type "$reviewer" '.toolCall.args.TypeName = $type' "$SPAWN_POST" >"$WORK/reviewer-post.json"
+  : >"$MOCK_LOG"
+  run_hook on-pre-tool.sh "$WORK/reviewer-pre.json" PLUGIN_DATA="$reviewer_state" >/dev/null
+  run_hook on-pre-invocation.sh "$PREINV" PLUGIN_DATA="$reviewer_state" >"$WORK/reviewer-parent.json"
+  run_hook on-post-tool.sh "$WORK/reviewer-post.json" PLUGIN_DATA="$reviewer_state" >/dev/null
+  run_hook on-session-start.sh "$SUB_START" PLUGIN_DATA="$reviewer_state" >"$WORK/reviewer-child.json"
+  check "$reviewer: no worker instructions" [ "$(jq -c . "$WORK/reviewer-parent.json")$(jq -c . "$WORK/reviewer-child.json")" = "{}{}" ]
+  check "$reviewer: no Chorus session opened" [ "$(calls chorus_create_session):$(calls chorus_reopen_session)" = "0:0" ]
+done
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 if [ "$FAIL" -gt 0 ]; then

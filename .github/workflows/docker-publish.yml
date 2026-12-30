@@ -13,10 +13,29 @@ on:
 permissions:
   contents: read
 
-env:
-  IMAGE: chorusaidlc/chorus-app
-
 jobs:
+  # A job of its own without secrets: GitHub drops an output that contains a secret's value,
+  # and the image can start with the Docker Hub user name.
+  addresses:
+    if: github.event_name == 'workflow_dispatch' || vars.PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      image: ${{ steps.read.outputs.image }}
+      source: ${{ steps.read.outputs.source }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref }}
+          persist-credentials: false
+      - id: read
+        run: |
+          image=$(jq -r '.images[0] // empty' config/publishing.json)
+          [ -n "$image" ] || echo "::notice::config/publishing.json names no image, so none is published."
+          repository=$(jq -er .repository config/publishing.json)
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "source=https://github.com/$repository" >> "$GITHUB_OUTPUT"
+
   # ─── Per-architecture native builds ────────────────────────────────────────
   # Each architecture builds on its OWN native runner (no QEMU emulation), which
   # is what keeps the arm64 build fast enough to finish in time. Each job pushes
@@ -25,7 +44,9 @@ jobs:
   # repos.
   build:
     name: Build ${{ matrix.platform }}
-    if: github.event_name == 'push' || github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+    # A manual start only builds, so it needs neither the switch nor an image address.
+    if: github.event_name == 'workflow_dispatch' || (vars.PUBLISH_ENABLED == 'true' && needs.addresses.outputs.image != '')
+    needs: addresses
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -79,9 +100,9 @@ jobs:
           platforms: ${{ matrix.platform }}
           target: production
           labels: |
-            org.opencontainers.image.source=https://github.com/chorusaidlc/chorus-app
+            org.opencontainers.image.source=${{ needs.addresses.outputs.source }}
             org.opencontainers.image.revision=${{ github.sha }}
-          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ needs.addresses.outputs.image }},push-by-digest=true,name-canonical=true,push=true
 
       - name: Export digest
         if: github.event_name != 'workflow_dispatch'
@@ -103,8 +124,8 @@ jobs:
   merge:
     name: Merge & tag multi-arch manifest
     # Never runs for workflow_dispatch (build-only smoke test).
-    if: github.event_name == 'push' || github.event_name == 'release'
-    needs: build
+    if: vars.PUBLISH_ENABLED == 'true' && github.event_name != 'workflow_dispatch'
+    needs: [addresses, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -127,6 +148,7 @@ jobs:
       - name: Create multi-arch manifest with tags
         working-directory: ${{ runner.temp }}/digests
         env:
+          IMAGE: ${{ needs.addresses.outputs.image }}
           EVENT_NAME: ${{ github.event_name }}
           # Attacker-influenced inputs are passed via env (never inlined into the
           # run script) and validated below before use.

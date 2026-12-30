@@ -23,7 +23,7 @@ You don't need to persist these. Step 2 writes them to `$TRAE_HOME/.env`.
 ## Step 2: Run chorus agents add
 
 ```bash
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.9/chorus-aidlc-chorus-0.25.0-demark.9.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.10/chorus-aidlc-chorus-0.25.0-demark.10.tgz
 chorus agents add --agents trae
 ```
 

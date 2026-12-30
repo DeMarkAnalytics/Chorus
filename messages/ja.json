@@ -2116,6 +2116,12 @@
       "machine": "システムの処理を待っています"
     },
     "waitingForReview": "タスクのレビューを待っています",
+    "limit": {
+      "out": "トークン切れ",
+      "near": "トークン上限間近",
+      "outUntil": "作業再開：{time}",
+      "nearUntil": "上限リセット：{time}"
+    },
     "entity": {
       "task": "タスクを開く",
       "idea": "アイデアを開く",

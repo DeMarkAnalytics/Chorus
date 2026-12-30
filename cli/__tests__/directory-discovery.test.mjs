@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { promises as fs } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, symlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
+  createRuntimeDirectoryValidator,
   DirectoryDiscoveryError,
   discoverDirectories,
   isPathWithin,
@@ -59,6 +61,38 @@ describe("directory discovery", () => {
     const root = await fixture();
     await expect(validateDirectory({ cwd: path.join(root, "project-a"), browseRoots: [root] }))
       .resolves.toMatchObject({ valid: true, normalizedPath: path.join(root, "project-a") });
+  });
+
+  it("validates a browse-root wake while the served directory cannot resolve", async () => {
+    const root = await fixture();
+    const served = path.join(root, "..", "stalled-served");
+    const cwd = path.join(root, "project-a");
+    const realpath = fs.realpath.bind(fs);
+    const probe = vi.spyOn(fs, "realpath").mockImplementation((candidate) =>
+      candidate === served ? new Promise(() => {}) : realpath(candidate));
+    let timer;
+    try {
+      const validate = createRuntimeDirectoryValidator(served, [root]);
+      await expect(Promise.race([
+        validate(cwd),
+        new Promise((resolve) => { timer = setTimeout(() => resolve(null), 1000); }),
+      ])).resolves.toMatchObject({ normalizedPath: cwd });
+    } finally {
+      clearTimeout(timer);
+      probe.mockRestore();
+    }
+  });
+
+  it("still admits the canonical served directory if browse validation fails", async () => {
+    const root = await fixture();
+    const served = path.join(root, "project-a");
+    const aliases = await mkdtemp(path.join(tmpdir(), "chorus-served-alias-"));
+    cleanup.push(aliases);
+    const alias = path.join(aliases, "served");
+    await symlink(served, alias, "junction");
+    const validate = createRuntimeDirectoryValidator(alias, [root, path.join(root, "missing")]);
+
+    await expect(validate(served)).resolves.toMatchObject({ normalizedPath: served });
   });
 
   it("rejects discovery and validation through an intermediate symlink", async () => {

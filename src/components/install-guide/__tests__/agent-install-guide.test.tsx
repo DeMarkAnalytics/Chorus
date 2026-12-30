@@ -5,6 +5,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { FORK_CLI_INSTALL_COMMAND } from "@/lib/fork-release";
+import publishing from "../../../../config/publishing.json";
 
 /** Matches a code block that installs the fork's CLI and then runs `next` (newlines collapse to spaces). */
 const installThen = (next: string) =>
@@ -293,7 +294,9 @@ describe("AgentInstallGuide dsh onboarding", () => {
     expect(screen.getByText(/agy 1\.5\.25/)).toBeTruthy();
 
     const link = screen.getByRole("link", { name: /CONNECT_AGY\.md/ });
-    expect(link.getAttribute("href")).toBe("https://github.com/DeMarkAnalytics/chorus/blob/demark/main/docs/CONNECT_AGY.md");
+    expect(link.getAttribute("href")).toBe(
+      `https://github.com/${publishing.repository}/blob/${publishing.defaultBranch}/docs/CONNECT_AGY.md`,
+    );
     expect(link.getAttribute("rel")).toContain("noopener");
 
     expect(screen.getByText(/export CHORUS_API_KEY="cho_live_test_key"/)).toBeTruthy();
