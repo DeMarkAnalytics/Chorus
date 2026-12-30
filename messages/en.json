@@ -1585,7 +1585,7 @@
       "reason": "Reason",
       "reasonPlaceholder": "Why can this set start now?",
       "reasonRequired": "Give a reason before you let the set start.",
-      "note": "%PRODUCT% records who allowed it, when and why, and shows this on the idea's page. The idea's owner is told.",
+      "note": "%PRODUCT% records who allowed it, when and why, and shows this on the idea's page. %PRODUCT% may notify the idea's owner that the set can start.",
       "counter": "{count} / {max}",
       "confirm": "Let it start",
       "notWaiting": "This set no longer waits for anything.",

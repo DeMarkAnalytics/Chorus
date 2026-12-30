@@ -69,6 +69,7 @@ interface LoadedSet extends Omit<SetState, "state"> {
   proposalUuid: string;
   /** null: the idea has no branch of its own, so no set of the proposal waits. */
   ideaUuid: string | null;
+  branch: string | undefined;
   tasks: SetTask[];
   records: SetRecord[];
   isDone: boolean;
@@ -187,6 +188,7 @@ async function loadSets(db: ResearchDb, companyUuid: string, proposalUuids: stri
       return {
         proposalUuid: proposal.uuid,
         ideaUuid: idea?.ideaUuid ?? null,
+        branch,
         set: { uuid: row.uuid, position: row.position, title: row.title, reason: row.reason },
         waitingFor, allowed, tasks: ownTasks, records: ownRecords,
         isDone: !unfinished.length && !awaited.length,
@@ -422,6 +424,47 @@ export async function allowSetToStart(auth: AuthContext, setUuid: string, reason
 }
 
 // ===== The records of earlier sets =====
+
+/** Refuse a task removal or move that would drop a branch or PR from a later unfinished set's wait. The caller holds the write locks. */
+export async function assertTaskPullRequestsRemain(
+  tx: ResearchDb,
+  auth: AuthContext,
+  task: { uuid: string; proposalUuid: string; taskSetUuid: string },
+  destinationUuid?: string,
+): Promise<void> {
+  if (auth.type !== "agent") return;
+  const sets = await loadSets(tx, auth.companyUuid, [task.proposalUuid]);
+  const source = sets.find(({ set }) => set.uuid === task.taskSetUuid);
+  if (!source) return;
+
+  const remainingTasks = new Set(source.tasks.filter(({ uuid }) => uuid !== task.uuid).map(({ uuid }) => uuid));
+  const linked = source.records.filter(({ taskUuids }) => taskUuids.includes(task.uuid));
+  const removed = linked.filter(({ pullRequest, taskUuids }) =>
+    pullRequest.branch !== source.branch && !taskUuids.some((uuid) => remainingTasks.has(uuid)));
+  const removedUuids = new Set(removed.map(({ pullRequest }) => pullRequest.uuid));
+  const lostRecords = new Set(unsettled(source.records)
+    .filter(({ pullRequest }) => removedUuids.has(pullRequest.uuid))
+    .map(({ pullRequest }) => pullRequest.uuid));
+  if (!lostRecords.size) return;
+
+  // A record can still count through another earlier set, including the move's destination.
+  const stillAwaited = new Set<string>();
+  for (const { set, records, waitingFor, isDone } of sets) {
+    if (!isDone && waitingFor.pullRequests.some(({ uuid }) => lostRecords.has(uuid) && !stillAwaited.has(uuid))) {
+      throw new ApiError(
+        "TASK_SET_RECORD_IN_USE",
+        "A later set waits for a branch or pull request linked to this task. Ask a person to delete or move the task.",
+        409,
+      );
+    }
+    const after = set.uuid === source.set.uuid
+      ? records.filter(({ pullRequest }) => !removedUuids.has(pullRequest.uuid))
+      : set.uuid === destinationUuid
+        ? [...records, ...linked.filter((record) => !records.includes(record))]
+        : records;
+    for (const { pullRequest } of unsettled(after)) stillAwaited.add(pullRequest.uuid);
+  }
+}
 
 /**
  * An agent can't take a record away from a set while a later set isn't finished: the later set would start without that work.
