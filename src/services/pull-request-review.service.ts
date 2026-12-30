@@ -135,6 +135,8 @@ export interface LoadedGroup {
   records: LoadedRecord[];
   /** When the newest finished task was finished; null when there is none, or when it was not kept. */
   lastFinishedAt: Date | null;
+  /** Whether a change to this task changed this group. `taskSetUuid`: the set it was in, for a task that left the group. */
+  concerns: (task: { uuid: string; taskSetUuid: string | null }) => boolean;
 }
 
 interface IdeaWork {
@@ -196,8 +198,9 @@ function namedBranch(branch: string): { branch: string; branchNameWarning?: stri
 
 /** The pull requests and tasks of one branch. null: nothing was recorded for it. */
 function loadGroup(
-  { branch, taskSet, tasks, records, otherBranches }: {
-    branch: string; taskSet: ReviewGroup["taskSet"]; tasks: GroupTask[]; records: LoadedRecord[]; otherBranches: Set<string>;
+  { branch, taskSet, tasks, holdsSet, records, otherBranches }: {
+    branch: string; taskSet: ReviewGroup["taskSet"]; tasks: GroupTask[]; holdsSet: (taskSetUuid: string | null) => boolean;
+    records: LoadedRecord[]; otherBranches: Set<string>;
   },
   actors: Map<string, { name: string }>,
 ): LoadedGroup | null {
@@ -248,6 +251,7 @@ function loadGroup(
   return {
     records: own,
     lastFinishedAt: finishedAt.length ? new Date(Math.max(...finishedAt)) : null,
+    concerns: ({ uuid, taskSetUuid }) => candidates.has(uuid) ? groupTasks.some((task) => task.uuid === uuid) : holdsSet(taskSetUuid),
     group: {
       branch, taskSet, tasks: { finished, total: groupTasks.length },
       canLeaveDraft: unmerged.length > 0 && !missing.length, missing,
@@ -274,9 +278,10 @@ async function loadGroups(db: ResearchDb, companyUuid: string, ideaUuids: string
     // Sets of two proposals at the same position share a branch, and so a group.
     const inOrder = [...new Set([1, ...positionOf.values()])].sort((a, b) => a - b).map((position) => {
       const set = sets.find((candidate) => candidate.position === position);
+      const holdsSet = (taskSetUuid: string | null) => (positionOf.get(taskSetUuid ?? "") ?? 1) === position;
       return {
         branch: setBranchName(ideaBranch, position), taskSet: set ? { position, title: set.title } : null,
-        tasks: tasks.filter(({ taskSetUuid }) => (positionOf.get(taskSetUuid ?? "") ?? 1) === position),
+        holdsSet, tasks: tasks.filter(({ taskSetUuid }) => holdsSet(taskSetUuid)),
       };
     });
     const names = inOrder.map(({ branch }) => branch);
@@ -486,7 +491,7 @@ export async function recordFinalReview(auth: AuthContext, ideaUuid: string, inp
   if (publish) {
     publish();
     // The agent that recorded it knows what comes next.
-    startReviewRefresh(ideaUuid, auth);
+    startReviewRefresh(ideaUuid, { type: auth.type, actorUuid: auth.actorUuid, branch: review.branch });
     // Chorus can be a few minutes behind the host. This read decides whether the reviewed commit is still the newest one.
     startRefresh(companyUuid, [...named]);
   }

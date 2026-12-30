@@ -18,6 +18,8 @@ vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.au
 // The background read after each recording would change the host fields that these tests set.
 vi.mock("@/services/idea-branches/refresh", async (original) => ({ ...(await original<object>()), startRefresh: () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+// Its messages have tests of their own, and here its reads would be counted at a random time.
+vi.mock("@/services/pull-request-review-notice.service", async (original) => ({ ...(await original<object>()), startReviewRefresh: () => {}, startReviewRefreshOfTasks: () => {} }));
 // A test that counts the reads of one call holds the background refresh of the sets back: it reads the same tables at its own time.
 const refresh = vi.hoisted(() => ({ held: null as string[] | null }));
 vi.mock("@/services/task-set-notice.service", async (original) => {

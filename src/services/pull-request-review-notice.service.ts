@@ -22,8 +22,10 @@ const TELL_AFTER_MS = 15 * MINUTE;
 /** Without the actor of the change nobody knows whether the agent finished the last task itself, so that call may still be on its way. */
 const ACTOR_LOST_AFTER_MS = 5 * MINUTE;
 
-/** Who caused the change. */
 export type ReviewActor = { type: string; actorUuid: string };
+type ChangedTask = { uuid: string; taskSetUuid: string | null };
+/** Who changed which tasks, or recorded the review of which branch. For every other branch of the idea nobody is known to have done anything. */
+export type ReviewChange = ReviewActor & ({ tasks: ChangedTask[] } | { branch: string });
 
 type GroupMarks = { finalAskedAt?: Date | null; canLeaveSince?: Date | null; leaveDraftToldAt?: Date | null };
 type PullRequestMarks = { unreviewedSince?: Date | null; unreviewedToldAt?: Date | null; readyToldAt?: Date | null; sizeToldAt?: Date | null };
@@ -97,10 +99,11 @@ type Due = Pick<Plan, "notices" | "silent">;
 
 /** Messages 1 and 3 of a group: ask for the final review, and take the pull requests out of draft. */
 function planGroup(
-  { group, lastFinishedAt }: LoadedGroup, row: Partial<GroupMarks> | undefined,
-  { ideaUuid, agentUuid, actor }: { ideaUuid: string; agentUuid: string | null; actor?: ReviewActor },
+  { group, lastFinishedAt, concerns }: LoadedGroup, row: Partial<GroupMarks> | undefined,
+  { ideaUuid, agentUuid, change }: { ideaUuid: string; agentUuid: string | null; change?: ReviewChange },
 ): Due {
   const { branch } = group;
+  const actor = change && ("branch" in change ? change.branch === branch : change.tasks.some(concerns)) ? change : null;
   const due: Due = { notices: [], silent: [] };
   const now = new Date();
   const mark = (marks: GroupMarks) => markGroup(ideaUuid, branch, marks);
@@ -159,7 +162,7 @@ function planPullRequest(
 }
 
 /** Everything that is due for the shared branches of an idea. The same call inside the lock decides whether a message is still due. */
-async function plan(db: ResearchDb, ideaUuid: string, actor?: ReviewActor): Promise<Plan | null> {
+async function plan(db: ResearchDb, ideaUuid: string, change?: ReviewChange): Promise<Plan | null> {
   const idea = await db.idea.findUnique({
     where: { uuid: ideaUuid },
     select: {
@@ -182,7 +185,7 @@ async function plan(db: ResearchDb, ideaUuid: string, actor?: ReviewActor): Prom
   const stateRows = await db.pullRequestReviewState.findMany({ where: { branchUuid: { in: [...inGroups.keys()] } } });
 
   const due = [
-    ...loaded.map((found) => planGroup(found, groupRows.find(({ branch }) => branch === found.group.branch), { ideaUuid, agentUuid, actor })),
+    ...loaded.map((found) => planGroup(found, groupRows.find(({ branch }) => branch === found.group.branch), { ideaUuid, agentUuid, change })),
     ...[...inGroups].map(([branchUuid, groups]) => planPullRequest(groups, stateRows.find((row) => row.branchUuid === branchUuid), agentUuid)),
   ];
   const notices = due.flatMap((found) => found.notices);
@@ -197,12 +200,12 @@ async function plan(db: ResearchDb, ideaUuid: string, actor?: ReviewActor): Prom
   };
 }
 
-const saveSilent = (ideaUuid: string, actor?: ReviewActor): Promise<void> => prisma.$transaction(async (tx) => {
+const saveSilent = (ideaUuid: string, change?: ReviewChange): Promise<void> => prisma.$transaction(async (tx) => {
   await lockReviewState(tx, ideaUuid);
-  for (const mark of (await plan(tx, ideaUuid, actor))?.silent ?? []) await mark(tx);
+  for (const mark of (await plan(tx, ideaUuid, change))?.silent ?? []) await mark(tx);
 });
 
-async function send({ companyUuid, idea, projectName }: Plan, recipient: Recipient, { key, to, action, text }: Notice, actor?: ReviewActor): Promise<NoticeOutcome> {
+async function send({ companyUuid, idea, projectName }: Plan, recipient: Recipient, { key, to, action, text }: Notice, change?: ReviewChange): Promise<NoticeOutcome> {
   // From the plan inside the lock: a review can have been recorded since the first look, and the mark must be newer than it.
   let mark: Mark = async () => {};
   return sendOnce(
@@ -210,7 +213,7 @@ async function send({ companyUuid, idea, projectName }: Plan, recipient: Recipie
     { companyUuid, idea, projectName, recipient, action, text, asComment: to === "agent" },
     async (tx) => {
       await lockReviewState(tx, idea.uuid);
-      const now = await plan(tx, idea.uuid, actor);
+      const now = await plan(tx, idea.uuid, change);
       const due = now?.notices.find((found) => found.key === key);
       if (!now || !due) return "stopped";
       ({ mark } = due);
@@ -224,19 +227,19 @@ const ATTEMPTS = 3;
 
 /**
  * Tells what is new about the shared pull requests of an idea, each thing once. Call it after the commit of a change to a task, a
- * branch record or a final review, with who made it when that can have finished the last task. The timer of the pull request check
+ * branch record or a final review, with who changed what when that can have finished the last task. The timer of the pull request check
  * calls it too, so nothing is lost when the server stops in between.
  */
-export async function refreshReviewState(ideaUuid: string, actor?: ReviewActor): Promise<void> {
+export async function refreshReviewState(ideaUuid: string, change?: ReviewChange): Promise<void> {
   // Another round only when a text or a recipient changed between the first look and the lock.
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    const planned = await plan(prisma, ideaUuid, actor);
+    const planned = await plan(prisma, ideaUuid, change);
     if (!planned) return;
-    if (planned.silent.length) await saveSilent(ideaUuid, actor);
+    if (planned.silent.length) await saveSilent(ideaUuid, change);
     let changed = false;
     for (const notice of planned.notices) {
       const recipient = planned.recipients[notice.to];
-      if (recipient) changed = await send(planned, recipient, notice, actor) === "changed" || changed;
+      if (recipient) changed = await send(planned, recipient, notice, change) === "changed" || changed;
     }
     if (!changed) return;
   }
@@ -245,11 +248,11 @@ export async function refreshReviewState(ideaUuid: string, actor?: ReviewActor):
 const logFailure = (ideaUuid: string) => (err: unknown) => log.error({ err, ideaUuid }, "Could not tell what the pull requests of an idea need");
 
 /** Does not wait: no page or tool waits for a message. */
-export function startReviewRefresh(ideaUuid: string, actor?: ReviewActor): void {
-  refreshReviewState(ideaUuid, actor).catch(logFailure(ideaUuid));
+export function startReviewRefresh(ideaUuid: string, change?: ReviewChange): void {
+  refreshReviewState(ideaUuid, change).catch(logFailure(ideaUuid));
 }
 
-type LinkedTask = { uuid: string; companyUuid: string; ideaUuid?: string | null; proposalUuid: string | null; isDesign: boolean };
+type LinkedTask = ChangedTask & { companyUuid: string; ideaUuid?: string | null; proposalUuid: string | null; isDesign: boolean };
 
 /** The same for the ideas of these tasks. A design task is planning work and in no group. */
 export async function refreshReviewsOfTasks(tasks: LinkedTask[], actor?: ReviewActor): Promise<void> {
@@ -257,7 +260,7 @@ export async function refreshReviewsOfTasks(tasks: LinkedTask[], actor?: ReviewA
   if (!linked.length) return;
   const [{ companyUuid }] = linked;
   const ideaOf = await directIdeasOfTasks(prisma, companyUuid, linked.map(({ uuid, ideaUuid, proposalUuid }) => ({ uuid, ideaUuid: ideaUuid ?? null, proposalUuid })));
-  for (const ideaUuid of new Set(ideaOf.values())) if (ideaUuid) await refreshReviewState(ideaUuid, actor).catch(logFailure(ideaUuid));
+  for (const ideaUuid of new Set(ideaOf.values())) if (ideaUuid) await refreshReviewState(ideaUuid, actor && { ...actor, tasks: linked }).catch(logFailure(ideaUuid));
 }
 
 /** Does not wait: no page or tool waits for a message. */

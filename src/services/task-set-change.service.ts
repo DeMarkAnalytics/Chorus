@@ -146,7 +146,7 @@ export async function moveTaskToSet(auth: AuthContext, taskUuid: string, setUuid
     publish();
     eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
     startSetRefresh(proposal.uuid);
-    startReviewRefresh(directIdeaUuidOfProposal(proposal)!, auth);
+    startReviewRefresh(directIdeaUuidOfProposal(proposal)!, { type: auth.type, actorUuid: auth.actorUuid, tasks: [{ uuid: taskUuid, taskSetUuid: move.from.uuid }] });
   }
   return move;
 }
@@ -434,8 +434,10 @@ export async function applyTaskSetAnswer(
   const to = { uuid: set.uuid, position, title: set.title };
   const actor = request.answeredByUuid ? { actorType: "user", actorUuid: request.answeredByUuid } : { actorType: SYSTEM_ACTOR.type, actorUuid: SYSTEM_ACTOR.uuid };
   const publishes: (() => void)[] = [];
+  const moved: { uuid: string; taskSetUuid: string | null }[] = [];
   for (const task of moving) {
     const from = sets.find(({ taskUuids }) => taskUuids.includes(task.uuid));
+    moved.push({ uuid: task.uuid, taskSetUuid: from?.uuid ?? null });
     const { publish } = await createActivityInTx(tx, {
       companyUuid, projectUuid: task.projectUuid, targetType: "task", targetUuid: task.uuid, ...actor,
       action: "task_set_changed", value: { from: from?.uuid ? refOf({ ...from, uuid: from.uuid }) : null, to },
@@ -451,6 +453,6 @@ export async function applyTaskSetAnswer(
       }
     }
     startSetRefresh(proposal.uuid);
-    startReviewRefresh(directIdeaUuidOfProposal(proposal)!, { type: actor.actorType, actorUuid: actor.actorUuid });
+    startReviewRefresh(directIdeaUuidOfProposal(proposal)!, { type: actor.actorType, actorUuid: actor.actorUuid, tasks: moved });
   };
 }

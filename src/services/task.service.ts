@@ -983,6 +983,7 @@ export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams, k
       storyPoints: true,
       isDeploy: true,
       isDesign: true,
+      taskSetUuid: true,
       acceptanceCriteria: true,
       companyUuid: true,
       assigneeType: true,

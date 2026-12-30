@@ -99,6 +99,15 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
   /** Changes a task without the services, so nothing is told in the background. */
   const editTask = (uuid: string, data: TaskData) => db.task.update({ where: { uuid }, data: data as never });
   const reopen = (uuid = tasks[1]) => editTask(uuid, { status: "to_verify", completedAt: null });
+  /** Puts the first task in set 1 and the second in set 2. */
+  const inSets = async () => {
+    const sets: string[] = [];
+    for (const [index, title] of ["Library", "App"].entries()) {
+      sets.push((await db.taskSet.create({ data: { companyUuid: w.companyUuid, proposalUuid, position: index + 1, title } })).uuid);
+      await editTask(tasks[index], { taskSetUuid: sets[index] });
+    }
+    return sets;
+  };
   const editIdea = (data: object) => db.idea.update({ where: { uuid: ideaUuid }, data });
   const actor = (auth: AuthContext) => ({ actorType: auth.type, actorUuid: auth.actorUuid, auth });
   const verify = (auth: AuthContext, uuid = tasks[1]) => updateTask(uuid, { status: "done" }, actor(auth), "to_verify");
@@ -136,7 +145,8 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
   const turns = () => db.daemonSessionTurn.findMany({ where: { session: { companyUuid: w.companyUuid } } });
   const groupRow = (name = branch) => db.ideaReviewGroup.findUnique({ where: { ideaUuid_branch: { ideaUuid, branch: name } } });
   const stateRow = (branchUuid: string) => db.pullRequestReviewState.findUnique({ where: { branchUuid } });
-  const tell = (who?: ReviewActor) => refreshReviewState(ideaUuid, who);
+  /** `who`: the one that has just changed the two tasks. */
+  const tell = (who?: ReviewActor) => refreshReviewState(ideaUuid, who && { ...who, tasks: tasks.map((uuid) => ({ uuid, taskSetUuid: null })) });
   const tick = () => refresh.runPullRequestRefresh();
   /** Lets the 15 minutes pass for everything that waits. */
   const wait15 = async () => {
@@ -305,10 +315,7 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
 
     it("each set is asked for on its own branch", async () => {
       const second = `${branch}-set-2`;
-      for (const [index, title] of ["Library", "App"].entries()) {
-        const { uuid } = await db.taskSet.create({ data: { companyUuid: w.companyUuid, proposalUuid, position: index + 1, title } });
-        await editTask(tasks[index], { taskSetUuid: uuid });
-      }
+      await inSets();
       await reopen();
       await seed(1);
       await seed(2, {}, { name: second });
@@ -316,6 +323,71 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
       expect(await messages()).toEqual([ASK(branch)]);
       await verify(w.person);
       await vi.waitFor(async () => expect((await messages()).filter((text) => text.startsWith("Every task"))).toEqual([ASK(branch), ASK(second)]));
+    });
+
+    describe("with two sets, what the assigned agent does in one", () => {
+      let sets: string[];
+      let second: string;
+      /** The last request about a branch, or the mark that the agent needs none. */
+      const marks = async () => [(await groupRow())?.finalAskedAt ?? null, (await groupRow(second))?.finalAskedAt ?? null];
+      const asked = async () => (await messages()).filter((text) => text.startsWith("Every task"));
+      beforeEach(async () => {
+        sets = await inSets();
+        second = `${branch}-set-2`;
+      });
+
+      it("leaves the other one to be asked for when its reviewed pull request was merged and has a successor", async () => {
+        await reviewed(await seed(1, { reportedStatus: "merged" }));
+        await seed(5, {}, { name: second });
+        await reopen();
+        await verify(homer);
+        await vi.waitFor(async () => expect(await marks()).toEqual([null, expect.any(Date)]));
+        await recordBranch(homer, { ideaUuid }, { repository: WEB, branch, pullRequestUrl: PR(2), status: "draft", headSha: B });
+        await vi.waitFor(async () => expect(await asked()).toEqual([ASK(branch)]));
+      });
+
+      it("leaves the other one's request to the timer when a restart interrupted it", async () => {
+        await seed(1);
+        await seed(5, {}, { name: second });
+        await reopen();
+        // Finished a moment ago by somebody else, and the server stopped before the request was sent.
+        await editTask(tasks[0], { completedAt: minutes(-1) });
+        await verify(homer);
+        await vi.waitFor(async () => expect(await marks()).toEqual([null, expect.any(Date)]));
+        await editTask(tasks[0], { completedAt: minutes(-5) });
+        await tick();
+        expect(await asked()).toEqual([ASK(branch)]);
+      });
+
+      it("a failed review marks only its own branch", async () => {
+        await seed(1);
+        await editTask(tasks[0], { completedAt: minutes(-1) });
+        await recordReview(await seed(5, {}, { name: second }), A, { result: "fail" });
+        await vi.waitFor(async () => expect(await marks()).toEqual([null, expect.any(Date)]));
+      });
+
+      it("the last open task that it moves away or deletes counts for the set that it was in", async () => {
+        await seed(1);
+        await seed(5, {}, { name: second });
+        await editTask(tasks[1], { completedAt: minutes(-1) });
+        const more = await newTask({ status: "open", completedAt: null, taskSetUuid: sets[0] });
+        const open = await newTask({ status: "open", completedAt: null, taskSetUuid: sets[1] });
+        await moveTaskToSet(homer, more, sets[1]);
+        await vi.waitFor(async () => expect(await marks()).toEqual([expect.any(Date), null]));
+        await editTask(more, { status: "closed", completedAt: minutes(-1) });
+        await deleteTask(open, homer);
+        await vi.waitFor(async () => expect(await marks()).toEqual([expect.any(Date), expect.any(Date)]));
+        expect(await asked()).toEqual([]);
+      });
+
+      it("a task that delivered elsewhere finishes nothing on the shared branch", async () => {
+        await reviewed(await seed(1, { reportedStatus: "merged" }));
+        const own = await newTask({ status: "to_verify", completedAt: null, taskSetUuid: sets[0] });
+        await seed(9, {}, { name: "fix/own", taskUuid: own });
+        await verify(homer, own);
+        await settle();
+        expect(await marks()).toEqual([null, null]);
+      });
     });
 
     it("a branch name that a shell could run comes with the warning", async () => {
@@ -556,10 +628,7 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
     });
 
     it("a replacement that is in two groups is told only when it is ready in both", async () => {
-      for (const [index, title] of ["Library", "App"].entries()) {
-        const { uuid } = await db.taskSet.create({ data: { companyUuid: w.companyUuid, proposalUuid, position: index + 1, title } });
-        await editTask(tasks[index], { taskSetUuid: uuid });
-      }
+      await inSets();
       await reopen();
       const uuid = await open({}, { name: "fix/both", taskUuid: tasks[0] });
       await db.ideaBranchTask.create({ data: { branchUuid: uuid, taskUuid: tasks[1] } });
@@ -768,11 +837,7 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
     });
 
     it("a task that moves to a later set", async () => {
-      const sets: string[] = [];
-      for (const [index, title] of ["Library", "App"].entries()) {
-        sets.push((await db.taskSet.create({ data: { companyUuid: w.companyUuid, proposalUuid, position: index + 1, title } })).uuid);
-        await editTask(tasks[index], { taskSetUuid: sets[index] });
-      }
+      const sets = await inSets();
       const more = await newTask({ status: "open", completedAt: null, taskSetUuid: sets[0] });
       await seed(1);
       await tell();

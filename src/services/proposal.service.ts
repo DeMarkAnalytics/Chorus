@@ -29,7 +29,7 @@ import { isPrismaNotFound } from "@/lib/errors";
 import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { assertText } from "./text-field-guard";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
-import { startReviewRefresh, type ReviewActor } from "./pull-request-review-notice.service";
+import { startReviewRefresh, type ReviewChange } from "./pull-request-review-notice.service";
 import { createTasksFromProposal } from "./task.service";
 import { directIdeaUuidOfProposal } from "./lineage.service";
 import { prepareWaitingTaskRefresh } from "./waiting-task-refresh.service";
@@ -1277,9 +1277,9 @@ export async function approveProposal(
 }
 
 /** Its tasks were added or closed, which changes whether the shared branch of its idea has open work. */
-function refreshReviewsOfProposal(proposal: Parameters<typeof directIdeaUuidOfProposal>[0], actor?: ReviewActor): void {
+function refreshReviewsOfProposal(proposal: Parameters<typeof directIdeaUuidOfProposal>[0], change?: ReviewChange): void {
   const ideaUuid = directIdeaUuidOfProposal(proposal);
-  if (ideaUuid) startReviewRefresh(ideaUuid, actor);
+  if (ideaUuid) startReviewRefresh(ideaUuid, change);
 }
 
 export async function getMaterializedEntities(companyUuid: string, proposalUuid: string) {
@@ -1414,7 +1414,8 @@ export async function revokeProposal(
   emitTasksUpdated(companyUuid, projectUuid, closedTasks.map((task) => task.uuid));
   refreshWaitingTasks();
   activity?.publish();
-  if (closedTasks.length) refreshReviewsOfProposal(proposal, actor);
+  // Its sets are deleted by now, so its tasks count on the idea's own branch.
+  if (closedTasks.length) refreshReviewsOfProposal(proposal, actor && { type: actor.type, actorUuid: actor.actorUuid, tasks: closedTasks.map(({ uuid }) => ({ uuid, taskSetUuid: null })) });
 
   return { proposalUuid, projectUuid, closedTasks, deletedDocuments };
 }
