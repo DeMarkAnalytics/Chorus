@@ -33,12 +33,8 @@ const WATCHDOG_TIMEOUT_MS = 75_000;
 
 const NOOP_LOGGER = { info() {}, warn() {}, error() {} };
 
-// chorus CLI version — read from the package's own package.json (the chorus CLI
-// is `@chorus-aidlc/chorus`, whose package.json sits one level above cli/). This
-// is the same source `chorus.mjs` uses for `--version`, so the self-reported
-// version always matches the installed CLI rather than a hardcoded literal.
-// Defensive: fall back to "0.0.0" if the file is unreadable for any reason — a
-// missing version must never block the daemon from connecting.
+// The CLI version from package.json one level above cli/, as `chorus --version` shows it.
+// Falls back to "0.0.0": a missing version must never stop the daemon from connecting.
 function readCliVersion() {
   try {
     const here = dirname(fileURLToPath(import.meta.url));

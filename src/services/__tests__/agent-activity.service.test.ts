@@ -23,6 +23,12 @@ vi.mock("@/services/project-access.service", async (importOriginal) => ({
   privateProjectMembers: getMemberMap,
 }));
 
+const getLimits = vi.hoisted(() => vi.fn());
+vi.mock("@/services/plan-limit.service", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/services/plan-limit.service")>(),
+  agentTokenLimits: getLimits,
+}));
+
 const resolveScope = vi.hoisted(() => vi.fn());
 const listProjects = vi.hoisted(() => vi.fn());
 vi.mock("@/services/workspace-scope.service", () => ({
@@ -54,6 +60,7 @@ beforeEach(() => {
   mockPrisma.proposal.findMany.mockResolvedValue([]);
   mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([]);
   getReported.mockResolvedValue(new Map());
+  getLimits.mockResolvedValue(new Map());
 });
 
 describe("getAgentActivities", () => {
@@ -358,6 +365,115 @@ describe("getWorkspaceAgents", () => {
     expect(shared).not.toHaveProperty("reason");
     const [owned] = await getWorkspaceAgents(company, { kind: "all" }, { auth: { ...auth, actorUuid: "o1" }, now });
     expect(owned.reason).toBe("secret");
+  });
+});
+
+describe("getWorkspaceAgents: token limits", () => {
+  const auth = { type: "user" as const, companyUuid: company, actorUuid: "viewer" };
+  const H = 60 * 60 * 1000;
+  const resetsAt = new Date(now.getTime() + 2 * H);
+  const observedAt = new Date(now.getTime() - H);
+  const limited = (state: "out" | "near") => new Map([["a1", { state, resetsAt, observedAt }], ["a2", null]]);
+  const shown = (state: "out" | "near") => ({ state, resetsAt: resetsAt.toISOString() });
+  const t1 = { type: "task", uuid: "t1", title: "t1", projectUuid: "p1" };
+  // A run for a task of project p2, which the scopes below do not hold.
+  const runElsewhere = (startedAt: Date, agentUuid = "a1") => ({
+    status: "running", trigger: "task_assigned", startedAt, endedAt: null,
+    session: { sessionId: `task:elsewhere:${agentUuid}`, agentUuid, directIdeaUuid: null, cliLeaseHolder: null, cliLeaseExpiresAt: null },
+  });
+  const projectP1 = { kind: "project" as const, projectUuid: "p1" };
+
+  beforeEach(() => {
+    getMembers.mockResolvedValue(null);
+    resolveScope.mockResolvedValue(["p1"]);
+    mockPrisma.agent.findMany.mockResolvedValue([
+      { uuid: "a1", name: "Ember", ownerUuid: "o1" },
+      { uuid: "a2", name: "Onyx", ownerUuid: "o2" },
+    ]);
+    // The task list of the scope, and the lookup of a run's task.
+    mockPrisma.task.findMany.mockImplementation(async ({ where }) => where.uuid
+      ? [{ uuid: "elsewhere", title: "Elsewhere", projectUuid: "p2" }]
+      : [{ uuid: "t1", title: "t1", projectUuid: "p1", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1", sessionCheckins: [] }]);
+  });
+
+  it("reads the limits of the online agents at the time of the view", async () => {
+    await getWorkspaceAgents(company, { kind: "all" }, { auth, now });
+    expect(getLimits).toHaveBeenCalledTimes(1);
+    expect(getLimits).toHaveBeenCalledWith(company, ["a1", "a2"], now);
+  });
+
+  it("sends an agent that is out of tokens to the arcade with its work, and leaves the others alone", async () => {
+    getLimits.mockResolvedValue(limited("out"));
+    expect(await getWorkspaceAgents(company, { kind: "all" }, { auth, now })).toEqual([
+      { key: "a1", name: "Ember", activity: "idle", source: "lifecycle", limit: shown("out"), relatedEntity: t1 },
+      { key: "a2", name: "Onyx", activity: "idle", source: "lifecycle" },
+    ]);
+  });
+
+  it("keeps an agent in the arcade in the view of the project and the group it has work in", async () => {
+    getLimits.mockResolvedValue(limited("out"));
+    for (const scope of [projectP1, { kind: "group" as const, groupUuid: "g1" }]) {
+      expect(await getWorkspaceAgents(company, scope, { auth, now })).toEqual([
+        { key: "a1", name: "Ember", activity: "idle", source: "lifecycle", limit: shown("out"), relatedEntity: t1 },
+      ]);
+    }
+  });
+
+  it("leaves a limited agent without work in the scope out of a project's view, as an idle agent is", async () => {
+    getLimits.mockResolvedValue(new Map([["a1", null], ["a2", { state: "out", resetsAt, observedAt }]]));
+    expect((await getWorkspaceAgents(company, projectP1, { auth, now })).map((agent) => agent.key)).toEqual(["a1"]);
+    expect(await getWorkspaceAgents(company, { kind: "all" }, { auth, now })).toContainEqual(
+      { key: "a2", name: "Onyx", activity: "idle", source: "lifecycle", limit: shown("out") },
+    );
+  });
+
+  it("keeps an agent near its limit in its place while it has a run in another project", async () => {
+    getLimits.mockResolvedValue(limited("near"));
+    const working = { key: "a1", name: "Ember", activity: "working", source: "lifecycle", entity: t1 };
+    expect(await getWorkspaceAgents(company, projectP1, { auth, now })).toEqual([
+      { key: "a1", name: "Ember", activity: "idle", source: "lifecycle", limit: shown("near"), relatedEntity: t1 },
+    ]);
+    mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([runElsewhere(new Date(now.getTime() - 3 * H))]);
+    expect(await getWorkspaceAgents(company, projectP1, { auth, now })).toEqual([working]);
+    // Another agent's run does not count.
+    mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([runElsewhere(new Date(now.getTime() - 3 * H), "a2")]);
+    expect(await getWorkspaceAgents(company, projectP1, { auth, now })).toMatchObject([{ activity: "idle", limit: shown("near") }]);
+  });
+
+  it("keeps an agent that is out of tokens in its place only for a run that started after the reading", async () => {
+    getLimits.mockResolvedValue(limited("out"));
+    mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([runElsewhere(new Date(now.getTime() - 3 * H))]);
+    expect(await getWorkspaceAgents(company, projectP1, { auth, now })).toMatchObject([{ activity: "idle", limit: shown("out") }]);
+    // The newest of its runs decides.
+    mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([
+      runElsewhere(new Date(now.getTime() - 60_000)), runElsewhere(new Date(now.getTime() - 3 * H)),
+    ]);
+    const [agent] = await getWorkspaceAgents(company, projectP1, { auth, now });
+    expect(agent).toEqual({ key: "a1", name: "Ember", activity: "working", source: "lifecycle", entity: t1 });
+  });
+
+  it("does not take a run that has ended, or a self-report, for a live run", async () => {
+    getLimits.mockResolvedValue(limited("near"));
+    mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([
+      { ...runElsewhere(new Date(now.getTime() - 60_000)), endedAt: new Date(now.getTime() - 1000) },
+    ]);
+    getReported.mockResolvedValue(new Map([["a1", { activity: "working", reason: "Still at it", reportedAt: now }]]));
+    expect(await getWorkspaceAgents(company, projectP1, { auth, now })).toEqual([
+      { key: "a1", name: "Ember", activity: "idle", source: "lifecycle", limit: shown("near"), relatedEntity: t1 },
+    ]);
+  });
+
+  it("gives the state and the time to a viewer who is not the owner, and nothing else of the reading", async () => {
+    getLimits.mockResolvedValue(new Map([
+      ["a1", { state: "out", resetsAt, observedAt, usedPercent: 100, credentialKey: "Ember:daemon", account: "acct-1", plan: "max" }],
+    ]));
+    getReported.mockResolvedValue(new Map([["a1", { activity: "working", reason: "secret", reportedAt: now }]]));
+    const [shared] = await getWorkspaceAgents(company, { kind: "all" }, { auth, now });
+    expect(shared).toEqual({ key: "a1", name: "Ember", activity: "idle", source: "lifecycle", limit: shown("out"), relatedEntity: t1 });
+    expect(shared).not.toHaveProperty("reason");
+    expect(JSON.stringify(shared)).not.toMatch(/usedPercent|credentialKey|acct-1|max|observedAt|secret/);
+    const [owned] = await getWorkspaceAgents(company, { kind: "all" }, { auth: { ...auth, actorUuid: "o1" }, now });
+    expect(owned).toEqual(shared);
   });
 });
 

@@ -4,11 +4,19 @@
 Publish the four Chorus npm packages from one GitHub Release with complete preflight checks, tokenless uploads, and recovery after partial publication.
 ## Requirements
 ### Requirement: Release-triggered coordinated publication
-The repository SHALL run one coordinated npm publication workflow when a GitHub Release is published, and the workflow MUST process exactly `@chorus-aidlc/chorus`, `@chorus-aidlc/chorus-openclaw-plugin`, `@chorus-aidlc/chorus-dsh`, and `@chorus-aidlc/chorus-pi`.
+The repository SHALL run one coordinated npm publication workflow when a GitHub Release is published and the repository variable `PUBLISH_ENABLED` is `true`, and the workflow MUST process exactly `@chorus-aidlc/chorus`, `@chorus-aidlc/chorus-openclaw-plugin`, `@chorus-aidlc/chorus-dsh`, and `@chorus-aidlc/chorus-pi`.
 
 #### Scenario: Published GitHub Release starts publication
-- **WHEN** a maintainer publishes a GitHub Release for tag `vX.Y.Z`
+- **WHEN** a maintainer publishes a GitHub Release for tag `vX.Y.Z` and `PUBLISH_ENABLED` is `true`
 - **THEN** the coordinated workflow checks out that tag and prepares all four supported npm packages for version `X.Y.Z`
+
+#### Scenario: The switch is off
+- **WHEN** a GitHub Release is published and `PUBLISH_ENABLED` is not `true`
+- **THEN** the publication job is skipped
+
+#### Scenario: Manual start
+- **WHEN** a maintainer starts the workflow by hand with a version
+- **THEN** the workflow checks the version and publishes no package, with or without the variable
 
 #### Scenario: Non-release repository activity
 - **WHEN** commits or pull requests are created without publishing a GitHub Release

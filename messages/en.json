@@ -2086,6 +2086,12 @@
       "machine": "Waiting on a machine"
     },
     "waitingForReview": "Waiting for task review",
+    "limit": {
+      "out": "Out of tokens",
+      "near": "Near its token limit",
+      "outUntil": "Can work again {time}",
+      "nearUntil": "Limit resets {time}"
+    },
     "entity": {
       "task": "Open task",
       "idea": "Open idea",

@@ -2086,6 +2086,12 @@
       "machine": "正在等待系统处理"
     },
     "waitingForReview": "正在等待任务审核",
+    "limit": {
+      "out": "令牌已用完",
+      "near": "接近令牌限额",
+      "outUntil": "{time}可继续工作",
+      "nearUntil": "限额{time}重置"
+    },
     "entity": {
       "task": "打开任务",
       "idea": "打开想法",

@@ -1,0 +1,14 @@
+{
+  "repository": "DeMarkAnalytics/Chorus",
+  "defaultBranch": "demark/main",
+  "installSource": "https://github.com/DeMarkAnalytics/chorus/releases/download/v{version}/chorus-aidlc-chorus-{version}.tgz",
+  "pluginSource": "DeMarkAnalytics/chorus",
+  "packages": {
+    "cli": "@chorus-aidlc/chorus",
+    "openclaw": "@chorus-aidlc/chorus-openclaw-plugin",
+    "dsh": "@chorus-aidlc/chorus-dsh",
+    "pi": "@chorus-aidlc/chorus-pi"
+  },
+  "images": [],
+  "chart": "ghcr.io/demarkanalytics/charts/chorus"
+}

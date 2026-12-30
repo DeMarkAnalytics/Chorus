@@ -3,14 +3,39 @@ name: Publish coordinated npm release
 on:
   release:
     types: [published]
+  # A manual start builds and publishes nothing yet. GitHub offers it only once it is on the default branch.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to prepare, for example 0.26.0-rc.1
+        type: string
+        required: true
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
 
 jobs:
+  manual:
+    name: Manual start (publishes nothing)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report the requested version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::The version must look like 0.26.0 or 0.26.0-rc.1."
+            exit 1
+          fi
+          echo "Version $VERSION: nothing was built or published." >> "$GITHUB_STEP_SUMMARY"
+
   publish:
     name: Prepare and publish all npm packages
+    if: vars.PUBLISH_ENABLED == 'true' && github.event_name == 'release'
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
