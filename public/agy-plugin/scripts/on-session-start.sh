@@ -59,11 +59,12 @@ if [ -n "$CONV" ] && [ "$CONV" != "$ROOT" ]; then
   mkdir -p "$DIR" 2>/dev/null && : > "$DIR/workflow-pending"
   SESSION_UUID=$(open_sub_session "$CONV" "$NAME" "$ROOT")
   [ -f "$DIR/name" ] && NAME=$(cat "$DIR/name")
-  if [ ! -f "$DIR/status" ] || [ -f "$DIR/stopped" ]; then
+  STATUS=$(cat "$DIR/status" 2>/dev/null)
+  # Closed: the worker has ended. If it is woken, PreInvocation reopens the session first.
+  if [ -z "$STATUS" ] || [ "$STATUS" = "closed" ] || [ -f "$DIR/stopped" ]; then
     emit_json '{}'
     exit 0
   fi
-  STATUS=$(cat "$DIR/status")
   rm -f "$DIR/workflow-pending"
   if [ "$STATUS" = "skipped" ]; then
     emit_json '{}'

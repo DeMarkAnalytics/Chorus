@@ -770,6 +770,48 @@ case_stop_while_starting() {
   check "$CASE: woken again, it gets this session" has_workflow "$O/o2.json"
   check "$CASE: reopened, not created again" [ "$(opened)" = "1+1" ]
 }
+# The worker ends while its start hook still looks for the type.
+case_stop_while_typing() {
+  case_start stop-while-typing "$1"
+  spawn_events typing "$A_ID,$B_ID" "$WORKER" "$REVIEWER"
+  hook on-pre-tool.sh typing-pre >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json" &
+  sleep 1
+  hook on-stop.sh a-stop >/dev/null
+  wait
+  hook on-post-tool.sh typing-post >/dev/null
+  check "$CASE: no session for a worker that has ended" [ "$(opened)" = "0+0" ]
+  hook on-pre-invocation.sh a-inv >"$O/o2.json"
+  check "$CASE: woken again, it gets its session" has_workflow "$O/o2.json"
+}
+# The session is closed before the start hook delivers the workflow.
+case_stop_before_workflow() {
+  case_start stop-before-workflow "$1"
+  spawn_events before "$A_ID" "$WORKER"
+  hook on-pre-tool.sh before-pre >/dev/null
+  hook on-post-tool.sh before-post >/dev/null
+  hook on-stop.sh a-stop >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json"
+  hook on-pre-invocation.sh a-inv >"$O/o2.json"
+  check "$CASE: no workflow with a closed session" is_noop "$O/o1.json"
+  check "$CASE: woken again, it gets this session" has_workflow "$O/o2.json"
+  check "$CASE: reopened, not created again" [ "$(opened)" = "1+1" ]
+}
+# The worker ends and is woken while its session is still being opened.
+case_wake_while_opening() {
+  case_start wake-while-opening "$1"
+  late_mixed_start
+  hook on-post-tool.sh late-post MOCK_CREATE_DELAY=8 >/dev/null &
+  wait_claim
+  hook on-stop.sh a-stop >/dev/null
+  hook on-pre-invocation.sh a-inv >/dev/null
+  wait
+  check "$CASE: a running worker keeps its session" [ "$(calls chorus_close_session)" = "0" ]
+  hook on-pre-invocation.sh a-inv >"$O/o1.json"
+  check "$CASE: the next model call brings it" has_workflow "$O/o1.json"
+  hook on-stop.sh a-stop >/dev/null
+  check "$CASE: its next end closes the session" [ "$(calls chorus_close_session)" = "1" ]
+}
 # A spawn must not slow the hook down until its timeout, least of all under the chorus posture.
 case_big_spawn() {
   local pid
@@ -797,7 +839,7 @@ case_forgotten() {
 # The cases mostly wait for the hooks, so each mode runs them at the same time.
 for mode in jq nojq; do
   RUNS=""
-  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open stop_while_opening stop_while_starting big_spawn; do
+  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open stop_while_opening stop_while_starting stop_while_typing stop_before_workflow wake_while_opening big_spawn; do
     RUNS="$RUNS $c"
     ( "case_$c" "$mode" ) >"$WORK/case-$c.txt" 2>&1 &
   done
