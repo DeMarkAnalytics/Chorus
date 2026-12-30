@@ -75,11 +75,11 @@ A call with `reviewerUuid` SHALL answer with the first form or an error.
 
 **Recipients.** The request names who receives the result, as for a call with `reviewerUuid`: a PASS goes to the agent the Idea is assigned to, and a FAIL on a task to its developer. When Chorus picks the reviewer and the Idea or the task has no agent assignee, the caller SHALL receive that result. A call with `reviewerUuid` SHALL still be refused then.
 
-**Asking again.** An open request is one that was delivered, was not replaced, and has no verdict that answers it. A call for the same target, round and version as an open request SHALL return that request, and post nothing, while its reviewer is still a candidate. For a call with `reviewerUuid` this applies when the open request went to that reviewer and the reviewer is online. Otherwise the open requests of the target SHALL be ended and Chorus picks again, or sends the request to the named reviewer. A request that was sent is ended by marking it `replaced`; one that never got a wake turn is ended as the paragraph "Two calls at the same moment" says. A verdict for a replaced request SHALL still count for the version that request asked for. A whole-Idea target has no version, so for it the round alone decides whether the work is the same. The caller is never a candidate: when the reviewer of the open request itself calls without `reviewerUuid`, that request is ended, and Chorus picks another reviewer or answers `self_review`.
+**Asking again.** An open request is one that was delivered, was not replaced, and has no verdict that answers it. A call for the same target, round and version as an open request SHALL return that request, and post nothing, while its reviewer is still a candidate. For a call with `reviewerUuid` this applies when the open request went to that reviewer and the reviewer is online. In both forms this applies only while the review has not stopped. Otherwise the open requests of the target SHALL be ended and Chorus picks again, or sends the request to the named reviewer, with the round of the call. A review has stopped when the reviewer's turn is over (ended, interrupted or merged into another turn), no later turn of its review session is waiting or running, and the reviewer has no running or queued run for that session on a live connection. From OpenClaw and Hermes, which report runs without their session, a run on the same target counts too. From OpenClaw a run on the direct Idea of the review session counts as well, because it reports a wake that it got by its turn as a run on the Idea. From any other client, a run without a session is not the review and SHALL NOT hold it back. This covers a resumed run, which has no turn of its own for most clients. For a merged turn an earlier turn counts too, because it can be the one that was joined. A turn that is not found counts as not over. A stopped review SHALL start again only when somebody asks again. A request that was sent is ended by marking it `replaced`; one that never got a wake turn is ended as the paragraph "Two calls at the same moment" says. A verdict for a replaced request SHALL still count for the version that request asked for. A whole-Idea target has no version, so for it the round alone decides whether the work is the same. The caller is never a candidate: when the reviewer of the open request itself calls without `reviewerUuid`, that request is ended, and Chorus picks another reviewer or answers `self_review`.
 
 **Two calls at the same moment.** A request SHALL be stored in the transaction that stores its comment, under the lock of the target's row. A call that finds a request it did not see before SHALL post nothing and decide again. So two calls at the same moment create one request and one comment. A call that sees a request whose wake is still being sent SHALL wait for the outcome, at most 10 seconds from when that request was stored. A request that has no wake turn after that time was never sent: it SHALL NOT be returned. The next call that ends the open requests SHALL mark it `delivered: false`, so no verdict can answer it. A wake that still arrives for it SHALL be refused, and the call that sent it SHALL decide again. A call SHALL also decide again when a request it saw without a wake turn has got one since.
 
-**Failed wake.** When the reviewer's wake is not queued, the stored request SHALL get `delivered: false`. Such a request is never open and cannot be answered. Without `reviewerUuid` the answer is `self_review` with `not_delivered`. With `reviewerUuid` it is an error, as before. A request whose reviewer has a queued wake turn SHALL stay delivered when a later step of the call fails: the call returns the error, and asking again returns that request.
+**Failed wake.** When the reviewer's wake is not queued, the stored request SHALL get `delivered: false`. Such a request is never open and cannot be answered. Without `reviewerUuid` the answer is `self_review` with `not_delivered`. With `reviewerUuid` it is an error, as before. A request whose reviewer has a queued wake turn SHALL stay delivered when a later step of the call fails: the call returns the error, and asking again returns that request unless its review has stopped.
 
 **Round limit.** A round above 3 SHALL be refused in both forms, with a message that says to stop the review loop and ask a person. It SHALL never answer `self_review`.
 
@@ -118,12 +118,20 @@ A call with `reviewerUuid` SHALL answer with the first form or an error.
 - **THEN** the request names the caller as the recipient of the result
 
 #### Scenario: Asking twice
-- **WHEN** the same call is made again while the reviewer of the open request is still a candidate and the task was not submitted again
+- **WHEN** the same call is made again while the reviewer of the open request is still a candidate, its turn is waiting or running, and the task was not submitted again
 - **THEN** the answer repeats the open request, and no second comment, activity or wake is created
 
 #### Scenario: The reviewer went offline
 - **WHEN** the call is made again after the reviewer of the open request went offline
 - **THEN** the open request is marked `replaced` and another candidate is picked, or the answer is `self_review` with `offline` when there is none
+
+#### Scenario: The review stopped without a verdict
+- **WHEN** the review of the open request has stopped without a verdict, for example because its turn was interrupted or ended, and the call is made again for the same round
+- **THEN** the open request is marked `replaced`, and a reviewer is woken with a new request for the same round, or the answer is `self_review` with the reason
+
+#### Scenario: The stopped review was resumed
+- **WHEN** a person resumed the interrupted run of the reviewer, and the call is made again while that run is active
+- **THEN** the answer repeats the open request, and nobody is woken
 
 #### Scenario: Two calls at once
 - **WHEN** two agents call `chorus_request_review` for the same task and round at the same moment

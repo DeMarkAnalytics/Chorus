@@ -19,6 +19,7 @@ vi.mock("@/lib/event-bus", () => ({
 import { eventBus } from "@/lib/event-bus";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { createComment } from "../comment.service";
+import { resumeInterruptedRun } from "../daemon-resume.service";
 import { requestReview, type RequestReviewResult } from "../review-request.service";
 import { getReviewStatus } from "../review-status.service";
 
@@ -508,10 +509,168 @@ describe.each(backends)("review routing on $name", { timeout: 30_000 }, ({ start
       expect(await ask(taskUuid)).toEqual(second);
     });
 
-    it("creates one request for two calls at the same moment", async () => {
+    const FORMS = [["Chorus picks the reviewer", false], ["the reviewer is named", true]] as const;
+    /** A task with a sent request, and a call that asks again for the same round in the given form. */
+    async function sentRequest(named: boolean) {
+      const picked = await reviewer("Picked");
+      await team([picked]);
+      await db.idea.update({ where: { uuid: ideaUuid }, data: { assigneeType: "agent", assigneeUuid: caller.actorUuid } });
+      const taskUuid = await newTask();
+      const version = await submit(taskUuid);
+      const again = () => ask(taskUuid, named ? { reviewerUuid: picked.actorUuid } : {});
+      return { picked, taskUuid, version, again, first: await requested(again()) };
+    }
+    const setTurn = (turnUuid: string | null, status: string) =>
+      db.daemonSessionTurn.update({ where: { uuid: turnUuid! }, data: { status, ...(status === "interrupted" && { interruptedReason: "crash" }) } });
+    const turnsOf = (sessionId: string | null) => db.daemonSessionTurn.findMany({
+      where: { session: { companyUuid: world.companyUuid, sessionId: sessionId! } }, orderBy: { seq: "asc" },
+    });
+
+    describe.each(FORMS)("when %s", (_form, named) => {
+      it.each(["ended", "interrupted", "merged"])("starts the review again when its turn is %s without a verdict", async (status) => {
+        const { picked, taskUuid, version, again, first } = await sentRequest(named);
+        await setTurn(first.turnUuid, status);
+
+        const second = await requested(again());
+        expect(second).toMatchObject({ reviewerUuid: picked.actorUuid, round: 1, sessionId: first.sessionId });
+        expect(second.reviewRequestUuid).not.toBe(first.reviewRequestUuid);
+        expect(await requestsOf(taskUuid)).toMatchObject([
+          { uuid: first.reviewRequestUuid, round: 1, reviewedVersion: version, replaced: true },
+          { uuid: second.reviewRequestUuid, round: 1, reviewedVersion: version, turnUuid: second.turnUuid },
+        ]);
+        expect(await turnsOf(first.sessionId)).toMatchObject([{ uuid: first.turnUuid, status }, { uuid: second.turnUuid, status: "pending" }]);
+        // The new turn is waiting, so asking a third time wakes nobody.
+        expect(await again()).toEqual(second);
+        expect(await commentsOf(taskUuid)).toHaveLength(2);
+      });
+
+      it.each(["pending", "running"])("returns the same request while its turn is %s", async (status) => {
+        const { taskUuid, again, first } = await sentRequest(named);
+        await setTurn(first.turnUuid, status);
+        expect(await again()).toEqual(first);
+        expect(await turnsOf(first.sessionId)).toHaveLength(1);
+        expect(await commentsOf(taskUuid)).toHaveLength(1);
+      });
+
+      it.each(["pending", "running"])("returns the same request while another turn of the review session is %s", async (status) => {
+        const { again, first } = await sentRequest(named);
+        await setTurn(first.turnUuid, "interrupted");
+        const [stopped] = await turnsOf(first.sessionId);
+        await db.daemonSessionTurn.create({ data: { sessionUuid: stopped.sessionUuid, seq: stopped.seq + 1, trigger: "resume", status } });
+        expect(await again()).toEqual(first);
+        expect(await turnsOf(first.sessionId)).toHaveLength(2);
+      });
+
+      /** The reviewer of a stopped review, on this client, and a run of theirs on the task as that client reports it. */
+      async function stoppedReview(clientType: string) {
+        const sent = await sentRequest(named);
+        await setTurn(sent.first.turnUuid, "interrupted");
+        const agentUuid = sent.picked.actorUuid;
+        const { uuid: connectionUuid } = await db.daemonConnection.findFirstOrThrow({ where: { agentUuid } });
+        await db.daemonConnection.update({ where: { uuid: connectionUuid }, data: { clientType } });
+        const run = {
+          companyUuid: world.companyUuid, agentUuid, connectionUuid, entityType: "task" as const, entityUuid: sent.taskUuid,
+          sessionId: clientType === "claude_code" ? sent.first.sessionId! : "", directIdeaUuid: ideaUuid,
+        };
+        // Hermes resumes a run in the session of its Idea.
+        await db.daemonSession.create({ data: { companyUuid: world.companyUuid, agentUuid, sessionId: ideaUuid, directIdeaUuid: ideaUuid, originConnectionUuid: connectionUuid } });
+        return { ...sent, run };
+      }
+
+      it.each(["claude_code", "openclaw", "hermes"])("returns the same request while a resumed %s run goes on", async (clientType) => {
+        const { again, first, run } = await stoppedReview(clientType);
+        const { uuid } = await db.daemonExecution.create({ data: { ...run, status: "interrupted", interruptedReason: "crash" } });
+        expect(await resumeInterruptedRun(run)).toEqual({ ok: true });
+        expect(await again()).toEqual(first);
+        expect(await turnsOf(first.sessionId)).toHaveLength(1);
+
+        await db.daemonExecution.update({ where: { uuid }, data: { status: "ended" } });
+        expect((await requested(again())).reviewRequestUuid).not.toBe(first.reviewRequestUuid);
+      });
+
+      it("returns the same request while OpenClaw goes on with a review that it reports as a run on the Idea", async () => {
+        const { again, first, run } = await stoppedReview("openclaw");
+        const { uuid } = await db.daemonExecution.create({ data: { ...run, entityType: "idea", entityUuid: ideaUuid, status: "running" } });
+        expect(await again()).toEqual(first);
+        expect(await turnsOf(first.sessionId)).toHaveLength(1);
+
+        await db.daemonExecution.update({ where: { uuid }, data: { status: "ended" } });
+        expect((await requested(again())).reviewRequestUuid).not.toBe(first.reviewRequestUuid);
+      });
+
+      it("returns the same request while OpenClaw goes on with the review of a task that moved to another Idea", async () => {
+        const { taskUuid, again, first, run } = await stoppedReview("openclaw");
+        await db.daemonExecution.create({ data: { ...run, entityType: "idea", entityUuid: ideaUuid, status: "running" } });
+        await db.task.update({ where: { uuid: taskUuid }, data: { ideaUuid: await world.newIdea() } });
+        expect(await again()).toEqual(first);
+      });
+
+      it.each([
+        ["the reviewer answers a mention on the task", "claude_code", () => ({ sessionId: "" })],
+        ["the reviewer answers a mention on the Idea", "claude_code", () => ({ sessionId: "", entityType: "idea", entityUuid: ideaUuid })],
+        ["a Hermes reviewer works on the Idea", "hermes", () => ({ entityType: "idea", entityUuid: ideaUuid })],
+        ["the reviewer works on another item", "openclaw", () => ({ entityUuid: randomUUID() })],
+        ["the reviewer works on another Idea", "openclaw", () => ({ entityType: "idea", entityUuid: randomUUID() })],
+        ["another agent works on the task", "openclaw", () => ({ agentUuid: author.actorUuid })],
+      ] as const)("starts the review again while %s", async (_label, clientType, difference) => {
+        const { again, first, run } = await stoppedReview(clientType);
+        await db.daemonExecution.create({ data: { ...run, ...difference(), status: "running" } });
+        expect((await requested(again())).reviewRequestUuid).not.toBe(first.reviewRequestUuid);
+      });
+
+      it("starts the review again although a turn of an earlier round never finished", async () => {
+        const { taskUuid, again, first } = await sentRequest(named);
+        await setTurn(first.turnUuid, "running");
+        await submit(taskUuid);
+        const second = await requested(again());
+        await setTurn(second.turnUuid, "ended");
+        const third = await requested(again());
+        expect(third.turnUuid).not.toBe(second.turnUuid);
+        expect(await turnsOf(first.sessionId)).toMatchObject([{ status: "running" }, { status: "ended" }, { uuid: third.turnUuid, status: "pending" }]);
+      });
+
+      it("returns the same request while the older turn that a merged one joined is running", async () => {
+        const { taskUuid, again, first } = await sentRequest(named);
+        await setTurn(first.turnUuid, "running");
+        await submit(taskUuid);
+        const second = await requested(again());
+        await setTurn(second.turnUuid, "merged");
+        expect(await again()).toEqual(second);
+      });
+
+      it("returns the same request when its turn can't be found", async () => {
+        const { again, first } = await sentRequest(named);
+        await db.daemonSessionTurn.delete({ where: { uuid: first.turnUuid! } });
+        expect(await again()).toEqual(first);
+      });
+
+      it.each([["with", true], ["without", false]] as const)(
+        "counts a late PASS for the replaced request, %s the request ID", async (_label, withId) => {
+          const { picked, taskUuid, version, again, first } = await sentRequest(named);
+          await setTurn(first.turnUuid, "ended");
+          const second = await requested(again());
+          const late = await verdict(taskUuid, picked, "VERDICT: PASS", withId ? first.reviewRequestUuid : undefined);
+          expect(await db.reviewVerdict.findUniqueOrThrow({ where: { commentUuid: late.uuid } }))
+            .toMatchObject({ reviewRequestUuid: first.reviewRequestUuid, reviewedVersion: version, requested: true });
+          expect(await getReviewStatus(world.person, { targetType: "task", targetUuid: taskUuid })).toEqual({ applies: true, state: "independent_pass" });
+          expect(await again()).toEqual(second);
+        });
+    });
+
+    it("answers self_review when a review has stopped and nobody else can take it", async () => {
+      const { picked, taskUuid, again, first } = await sentRequest(false);
+      await setTurn(first.turnUuid, "interrupted");
+      await atPlanLimit(picked);
+      expect(await again()).toEqual({ decision: "self_review", reason: "plan_limit" });
+      expect(await requestsOf(taskUuid)).toMatchObject([{ uuid: first.reviewRequestUuid, replaced: true }]);
+    });
+
+    it.each([["new", false], ["stopped", true]])("creates one request for two calls at the same moment, for a %s review", async (_label, stopped) => {
       await team([await reviewer("One"), await reviewer("Two")]);
       const taskUuid = await newTask();
       await submit(taskUuid);
+      const before = stopped ? 1 : 0;
+      if (stopped) await setTurn((await requested(ask(taskUuid))).turnUuid, "ended");
       const calls = [() => ask(taskUuid), () => ask(taskUuid)];
       let answers: RequestReviewResult[] = [];
       if (overlaps) {
@@ -529,9 +688,9 @@ describe.each(backends)("review routing on $name", { timeout: 30_000 }, ({ start
       }
       expect(answers[0]).toMatchObject({ decision: "requested" });
       expect(answers[1]).toEqual(answers[0]);
-      expect(await requestsOf(taskUuid)).toHaveLength(1);
-      expect(await commentsOf(taskUuid)).toHaveLength(1);
-      expect(await db.daemonSessionTurn.count({ where: { session: { sessionId: `review:task:${taskUuid}` } } })).toBe(1);
+      expect(await requestsOf(taskUuid)).toHaveLength(before + 1);
+      expect(await commentsOf(taskUuid)).toHaveLength(before + 1);
+      expect(await db.daemonSessionTurn.count({ where: { session: { sessionId: `review:task:${taskUuid}` } } })).toBe(before + 1);
     });
 
     it.each([["with", true], ["without", false]] as const)(
