@@ -39,9 +39,9 @@ not accept that offer on your own, even if you may edit the document. Taking an 
 designer agent does as a task of its own, so create a task for one. It is taken this way:
 
 - **With one editor open.** Everyone else closes the document before the update and keeps it closed until the update
-  is saved. A second open editor can't export the document, or its save loses the added layer without an error
-  ([open-pencil#3197](https://github.com/open-pencil/open-pencil/issues/3197)).
-- **With every page loaded**, the hidden page that holds the library's components included.
+  is saved. A second open editor can't export the document, or its save loses a layer the update added, without an
+  error ([open-pencil#3197](https://github.com/open-pencil/open-pencil/issues/3197)).
+- **With every page loaded.**
 - **With a named version to go back to**, so the document can be restored if the update goes wrong.
 
 ## Asking for a design change
