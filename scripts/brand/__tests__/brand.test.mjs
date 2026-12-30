@@ -45,9 +45,12 @@ describe('colors.json', () => {
   });
 
   it('has ten roles that point to the main color, so that it is changed in one place', () => {
-    const pointing = Object.entries(list.roles).filter(([, v]) => /^\{main-/.test(v.light) || /^\{main-/.test(v.dark)).map(([role]) => role);
-    expect(pointing).toEqual(expect.arrayContaining([
-      'chart-1', 'highlight-foreground', 'logo', 'logo-tile', 'primary', 'ring', 'ring-halo', 'sidebar-accent-foreground', 'sidebar-primary', 'sidebar-ring',
+    const pointing = (theme) => Object.keys(list.roles).filter((role) => list.roles[role][theme].startsWith('{main-'));
+    expect(pointing('light')).toEqual(expect.arrayContaining([
+      'primary', 'ring', 'ring-halo', 'sidebar-primary', 'sidebar-ring', 'sidebar-accent-foreground', 'logo', 'logo-tile', 'highlight-foreground',
+    ]));
+    expect(pointing('dark')).toEqual(expect.arrayContaining([
+      'primary', 'ring', 'ring-halo', 'sidebar-primary', 'sidebar-ring', 'chart-1', 'logo-tile', 'highlight-foreground',
     ]));
   });
 
@@ -201,12 +204,13 @@ describe('a swap', () => {
     expect(await changedFiles({}, palette('#5A1030'))).toEqual(all.filter((n) => !without.includes(n)).sort());
   });
 
-  it('is refused with a reason when the icon would need two versions, lacks its tile or uses an unknown color', async () => {
+  it('is refused with a reason when the icon would need two versions, lacks its tile, uses an unknown color or is broken', async () => {
     const twoTiles = palette('#102030');
     twoTiles.roles['logo-tile'].dark = '#000000';
     await expect(make({}, twoTiles)).rejects.toThrow(/"logo-tile", so its light and dark value must be the same/);
     await expect(make({ icon: svg(shape('logo-on-tile')) })).rejects.toThrow(/exactly one shape with the role logo-tile/);
     await expect(make({ mark: svg(shape('dot')) })).rejects.toThrow(/role "dot", which colors\.json does not have/);
+    await expect(make({ mark: svg(shape('logo').replace('/>', ' x="1"/>')) })).rejects.toThrow(/mark-on-light\.svg is not a valid picture/);
     await expect(make({ icon: svg(tile).replace('500 500"', '500 400"') })).rejects.toThrow(/must be square/);
   });
 });

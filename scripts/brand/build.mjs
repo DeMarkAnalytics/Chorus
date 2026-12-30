@@ -66,6 +66,10 @@ export async function makeBrandFiles(dir = BRAND_DIR) {
 
   const { width, height, logoWidth, logoHeight } = LINK_PREVIEW;
   files[`link-preview-${width}x${height}.png`] = await onFullTile(drawings.logo, logoOnTile, width, height, logoWidth, logoHeight);
+  // A mistake in a drawing, such as an attribute that is there twice, would otherwise only show in a browser.
+  for (const [file, content] of Object.entries(files).filter(([n]) => n.endsWith('.svg'))) {
+    await sharp(Buffer.from(content)).metadata().catch((error) => fail(`${file} is not a valid picture. Check its drawing: ${error.message}`));
+  }
   return files;
 }
 
