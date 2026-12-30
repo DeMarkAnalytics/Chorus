@@ -149,7 +149,7 @@ export function fill(texts, values) {
 
 /** Our addresses that no rule covers. Links to pull requests and commits are records. */
 export function strayAddresses(texts, values) {
-  const ours = new RegExp(`(?:${either(values.repository, values.pluginSource)})(?!/(?:pulls?[/?]|commit/|tree/[0-9a-f]{7,40}/))|${escape(values.chart)}`, "gi");
+  const ours = new RegExp(`(?:${either(values.repository, values.pluginSource)})(?![\\w-]|/(?:pulls?[/?]|commit/|tree/[0-9a-f]{7,40}/))|${escape(values.chart)}`, "gi");
   const active = rules(values);
   return Object.entries(texts).flatMap(([path, text]) =>
     [...apply(active, path, text, "").matchAll(ours)].map(([address]) => `${path}: ${address}`),

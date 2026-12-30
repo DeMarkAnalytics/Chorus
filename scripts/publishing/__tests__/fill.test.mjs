@@ -32,6 +32,8 @@ describe("texts filled from config/publishing.json", () => {
     ["README.md", /releases\/download\/v[^/]+/, "releases/download/v0.0.1"],
     ["docs/CONNECT_CODEX.md", /github\.com\/[\w-]+\/chorus\/releases\/download/, "github.com/Somebody/else/releases/download"],
     ["docs/CONNECT_CLAUDE_CODE.md", /marketplace add \S+/, "marketplace add Somebody/chorus"],
+    ["docs/CONNECT_HERMES.md", /plugins install [\w-]+\/chorus\//, "plugins install Somebody/chorus/"],
+    ["docs/CONNECT_HERMES.zh.md", /^REPO=.+/m, "REPO=https://github.com/Somebody/chorus.git"],
     ["packages/chorus-dsh/package.json", /git\+https:\/\/github\.com\/[^"]+/, "git+https://github.com/Somebody/else.git"],
     ["src/lib/fork-release.ts", /FORK_CLI_VERSION = "[^"]+/, 'FORK_CLI_VERSION = "0.0.1'],
     ["packages/chorus-hermes/README.md", /^VERSION=\S+/m, "VERSION=0.0.1"],
@@ -51,6 +53,10 @@ describe("texts filled from config/publishing.json", () => {
     expect(stray("wiki")).toHaveLength(1);
     expect(stray(`tree/${values.defaultBranch}/docs`)).toHaveLength(1);
     expect([...stray("tree/ead84dc6/spike"), ...stray("pull/348"), ...stray("commit/ead84dc6")]).toEqual([]);
+
+    const longer = { ...values, repository: `${values.pluginSource}-next` };
+    expect(strayAddresses({ [path]: `github.com/${longer.repository}/pull/12` }, longer)).toEqual([]);
+    expect(strayAddresses({ [path]: `github.com/${longer.repository}/wiki` }, longer)).toHaveLength(1);
   });
 
   it("leaves the addresses of other projects alone", () => {
