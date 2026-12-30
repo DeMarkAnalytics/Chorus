@@ -1765,7 +1765,9 @@ export async function deleteTask(uuid: string, auth?: AuthContext) {
       await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
       // Execution, reopening, or a project move may have committed while the lock was pending.
       const current = await tx.task.findUnique({ where: { uuid } });
-      if (current && current.projectUuid !== anchor.projectUuid) {
+      const { proposalUuid, taskSetUuid } = current ?? {};
+      const guardSetPullRequests = auth?.type === "agent" && current && proposalUuid && taskSetUuid;
+      if (guardSetPullRequests && current.projectUuid !== anchor.projectUuid) {
         throw new ApiError("CONFLICT", "Task changed projects during deletion. Refresh and try again.", 409);
       }
       if (current && (current.proposalUuid || current.ideaUuid) && await hasTaskStarted(tx, current)) {
@@ -1773,8 +1775,8 @@ export async function deleteTask(uuid: string, auth?: AuthContext) {
       }
       // A branch record that links this task commits first, so the delete also removes its link.
       await tx.$queryRaw`SELECT "uuid" FROM "Task" WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
-      if (auth && current?.proposalUuid && current.taskSetUuid) {
-        await assertTaskPullRequestsRemain(tx, auth, { uuid, proposalUuid: current.proposalUuid, taskSetUuid: current.taskSetUuid });
+      if (guardSetPullRequests) {
+        await assertTaskPullRequestsRemain(tx, auth, { uuid, proposalUuid, taskSetUuid });
       }
       refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, anchor.companyUuid, [uuid]);
     }
