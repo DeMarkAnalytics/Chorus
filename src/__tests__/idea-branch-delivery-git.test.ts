@@ -1,9 +1,9 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { deliverySection } from "./helpers/delivery-section";
+import { gitSandbox, type ShellResult } from "./helpers/git-sandbox";
 
 // Runs the git commands of "Deliver to the idea's branch" in the develop skill against a local bare repository and several clones.
 // Every command is taken from the section's own text: `run` refuses a command that the section does not contain, and the last test
@@ -20,44 +20,16 @@ const TASK_B = "22222222-2222-4222-8222-222222222222";
 // The name of the mark is the section's own, so a test that needs a mark of its own worktree fails when the section changes it.
 const SAVED = section.match(/^SAVED="([^"]+)"/m)?.[1] ?? "";
 
-const sandbox = mkdtempSync(path.join(tmpdir(), "chorus-delivery-git-"));
-afterAll(() => rmSync(sandbox, { recursive: true, force: true }));
-
-// The host's own git settings (signing, hooks, a default branch name, an editor) must not change the result.
-const gitEnv = {
-  NODE_ENV: "test" as const,
-  PATH: process.env.PATH ?? "",
-  HOME: sandbox,
-  GIT_CONFIG_GLOBAL: path.join(sandbox, "gitconfig"),
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_TERMINAL_PROMPT: "0",
-  GIT_EDITOR: "true",
-  GIT_AUTHOR_NAME: "Agent", GIT_AUTHOR_EMAIL: "agent@example.invalid",
-  GIT_COMMITTER_NAME: "Agent", GIT_COMMITTER_EMAIL: "agent@example.invalid",
-  LC_ALL: "C",
-};
-writeFileSync(gitEnv.GIT_CONFIG_GLOBAL, "[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n");
-
-interface Result { status: number; stdout: string; stderr: string }
+const { dir: sandbox, env: gitEnv, shell, git, remove } = gitSandbox("chorus-delivery-git-");
+afterAll(remove);
 
 /** One agent's clone, with the variables that the section tells the agent to set. */
 interface Agent { dir: string; task: string }
 
-function shell(dir: string, command: string, env: Record<string, string> = {}): Result {
-  const result = spawnSync("bash", ["-c", command], { cwd: dir, env: { ...gitEnv, ...env }, encoding: "utf8" });
-  if (result.error) throw result.error;
-  return { status: result.status ?? -1, stdout: result.stdout.trim(), stderr: result.stderr.trim() };
-}
-
-/** A git command of the test's own, for setting a scene and for reading the result. It must succeed. */
-function git(dir: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd: dir, env: gitEnv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-}
-
 const used = new Set<string>();
 
 /** Runs a command exactly as the section has it, with the section's variables. `fill` replaces the `<...>` parts. */
-function run(agent: Agent, command: string, fill: Record<string, string> = {}, extraEnv: Record<string, string> = {}): Result {
+function run(agent: Agent, command: string, fill: Record<string, string> = {}, extraEnv: Record<string, string> = {}): ShellResult {
   if (!section.includes(command)) throw new Error(`The section does not contain this command: ${command}`);
   for (const line of command.split("\n")) used.add(line.trim()); // a block of two commands counts for both
   const filled = Object.entries(fill).reduce((text, [name, value]) => text.replaceAll(`<${name}>`, value), command);
@@ -281,7 +253,7 @@ function commit(agent: Agent, file: string, text: string, subject: string): stri
 }
 
 /** Step 3, both commands as one block, as an agent pastes it. */
-const save = (agent: Agent): Result => run(agent, SAVE_BLOCK);
+const save = (agent: Agent): ShellResult => run(agent, SAVE_BLOCK);
 
 /** Step 4 without conflicts: repeats until git accepts the push. Returns how many pushes it took. */
 function deliver(agent: Agent): number {
@@ -294,7 +266,7 @@ function deliver(agent: Agent): number {
 }
 
 /** Step 7. */
-function cleanUp(agent: Agent): Result | null {
+function cleanUp(agent: Agent): ShellResult | null {
   if (run(agent, MARK).stdout === "") return null;
   return run(agent, DELETE_BLOCK); // both commands as one block
 }
