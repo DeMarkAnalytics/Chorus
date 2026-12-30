@@ -60,8 +60,10 @@ if [ -n "$CONV" ] && [ "$CONV" != "$ROOT" ]; then
   SESSION_UUID=$(open_sub_session "$CONV" "$NAME" "$ROOT")
   [ -f "$DIR/name" ] && NAME=$(cat "$DIR/name")
   STATUS=$(cat "$DIR/status" 2>/dev/null)
-  # Closed: the worker has ended. If it is woken, PreInvocation reopens the session first.
-  if [ -z "$STATUS" ] || [ "$STATUS" = "closed" ] || [ -f "$DIR/stopped" ]; then
+  # Closed: the worker has ended. If it is woken, PreInvocation reopens the session first, or
+  # it has already given the worker another one.
+  if [ -z "$STATUS" ] || [ "$STATUS" = "closed" ] || [ -f "$DIR/stopped" ] ||
+    [ "$SESSION_UUID" != "$(cat "$DIR/session" 2>/dev/null)" ]; then
     emit_json '{}'
     exit 0
   fi

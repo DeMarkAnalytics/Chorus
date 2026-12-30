@@ -974,6 +974,24 @@ case_told_session_taken() { # <mode> <exit code of the refusal>
   check "$CASE: a new one, once" [ "$(opened)" = "2+1" ]
   check "$CASE: no further workflow" is_noop "$O/o2.json"
 }
+# The start hook still closes the first session while the woken worker gets a second one.
+case_second_session() {
+  local second="77777777-0000-4000-8000-000000000002"
+  case_start second-session "$1"
+  cp -R "$MOCK_DIR" "$O/mock"
+  printf '{"uuid":"%s"}' "$second" >"$O/mock/chorus_create_session.json"
+  spawn_events second "$A_ID" "$WORKER"
+  hook on-pre-tool.sh second-pre >/dev/null
+  hook on-session-start.sh a-start MOCK_CREATE_DELAY=2 MOCK_CLOSE_DELAY=5 >"$O/o1.json" &
+  wait_claim
+  hook on-stop.sh a-stop >/dev/null
+  while [ "$(calls chorus_close_session)" = "0" ] && kill -0 "$!" 2>/dev/null; do sleep 0.1; done
+  hook on-pre-invocation.sh a-inv MOCK_DIR="$O/mock" MOCK_REFUSE=chorus_reopen_session >"$O/o2.json"
+  wait
+  check "$CASE: the late start hook delivers nothing" is_noop "$O/o1.json"
+  check "$CASE: the worker is told its second session" sh -c 'case "$1" in *"Your Chorus session UUID is: $2"*) exit 0;; esac; exit 1' _ "$(sysmsg "$O/o2.json")" "$second"
+  check "$CASE: which stays open" [ "$(cat "$CASE_STATE/subs/$A_ID/session"):$(cat "$CASE_STATE/subs/$A_ID/status")" = "$second:active" ]
+}
 # A spawn must not slow the hook down until its timeout, least of all under the chorus posture.
 case_big_spawn() {
   local pid
@@ -1001,7 +1019,7 @@ case_forgotten() {
 # The cases mostly wait for the hooks, so each mode runs them at the same time.
 for mode in jq nojq; do
   RUNS=""
-  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open killed_close stop_while_opening stop_while_starting stop_while_typing stop_before_workflow wake_while_opening wake_while_closing start_while_stopping killed_stop killed_delivery curl big_spawn; do
+  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open killed_close stop_while_opening stop_while_starting stop_while_typing stop_before_workflow wake_while_opening wake_while_closing start_while_stopping killed_stop second_session killed_delivery curl big_spawn; do
     RUNS="$RUNS $c"
     ( "case_$c" "$mode" ) >"$WORK/case-$c.txt" 2>&1 &
   done
