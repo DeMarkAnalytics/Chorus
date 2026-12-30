@@ -185,10 +185,10 @@ describe("what the skills say about sets", () => {
   });
 
   it("orchestrate: the two messages come from Chorus, are named by the words the server sends, and need no reply", () => {
-    expect(orchestrate).toContain(`A message arrives as a mention from the sender "${SYSTEM_ACTOR.name}"`);
+    expect(orchestrate).toContain(`A message arrives as a mention from the sender \`${SYSTEM_ACTOR.type}:${SYSTEM_ACTOR.uuid}\``);
     expect(orchestrate).toContain("**These messages need no reply.** Do what the message asks, and do not answer it.");
     expect(orchestrate).toContain(
-      `The wake text of a mention ends with "then respond" and offers \`@[${SYSTEM_ACTOR.name}](${SYSTEM_ACTOR.type}:${SYSTEM_ACTOR.uuid})\`: ` +
+      `The wake text of a mention ends with "then respond" and offers a mention of \`${SYSTEM_ACTOR.type}:${SYSTEM_ACTOR.uuid}\`: ` +
       "that is not a valid mention and reaches nobody.",
     );
     expect(orchestrate).toContain("- **`Set 2 \"<title>\" can start`.**");

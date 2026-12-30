@@ -10,7 +10,7 @@ import { parseDrawing } from '../drawing.mjs';
 import { readIco } from '../ico.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-// Names of the product, old and new. When the product gets a new name, add it here.
+// Names of the product: the one of today, and earlier ones. Add a name here when it is replaced.
 const PRODUCT_NAMES = [JSON.parse(readFileSync(join(BRAND_DIR, 'identity.json'), 'utf8')).name, 'LineShaft', 'Chorus'];
 
 const colorsFile = join(BRAND_DIR, 'colors.json');

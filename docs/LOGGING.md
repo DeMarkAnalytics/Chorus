@@ -77,7 +77,7 @@ Query logs include `duration` (ms) for performance monitoring. In production (`L
 
 `clientLogger` is a zero-dependency wrapper that:
 
-- Prefixes all messages with `[Chorus]` for easy DevTools filtering
+- Prefixes all messages with the product name in brackets for easy DevTools filtering
 - Gates output by level — production suppresses `debug` and `info`
 - Delegates to native `console.debug/info/warn/error` (preserves browser stack traces)
 
@@ -85,7 +85,7 @@ Query logs include `duration` (ms) for performance monitoring. In production (`L
 import { clientLogger } from "@/lib/logger-client";
 
 clientLogger.error("Failed to fetch", error);
-// DevTools: [Chorus] Failed to fetch Error: ...
+// DevTools: [LineShaft] Failed to fetch Error: ...
 ```
 
 ## Environment Variables

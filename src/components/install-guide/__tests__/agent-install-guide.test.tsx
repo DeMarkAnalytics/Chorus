@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import React from "react";
 import { cleanup, render as renderPlain, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
@@ -324,6 +326,16 @@ describe("AgentInstallGuide dsh onboarding", () => {
       "chorus@chorus-plugins", "opencode-chorus", "CHORUS_URL", "CHORUS_API_KEY", "CHORUS_AGENT_PROFILE",
       "~/.claude/settings.json", "~/.codex/.env", "~/.chorus/daemon.json", "--dsh-profile <name>",
     ]));
+  });
+
+  it("has a tag only in the hints that the guide reads with t.rich, in every language", () => {
+    const guide = readFileSync(join(__dirname, "../AgentInstallGuide.tsx"), "utf8");
+    const rich = [...guide.matchAll(/t\.rich\("install\.([\w.]+)"/g)].map(([, key]) => key).sort();
+    const tagged = (node: unknown, path: string): string[] => typeof node === "string"
+      ? (/<\/?[a-zA-Z]/.test(node) ? [path] : [])
+      : Object.entries(node ?? {}).flatMap(([key, value]) => tagged(value, path ? `${path}.${key}` : key));
+    expect(rich).toHaveLength(10);
+    for (const messages of Object.values(LOCALES)) expect(tagged(messages.onboarding.install, "").sort()).toEqual(rich);
   });
 
   it("puts only the names that a client or a shell knows in the code font", () => {

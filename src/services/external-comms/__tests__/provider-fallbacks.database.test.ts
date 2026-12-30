@@ -517,13 +517,14 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
     });
 
     it("still sends a mention, a request and feedback when not even their links fit", async () => {
-      capabilities.maxTextLength = 60;
+      const pointer = `Open ${PRODUCT_NAME} to read a message that is too long to show here`;
+      capabilities.maxTextLength = pointer.length + 1;
       await mention("Hi");
       await raise();
       await drainRelays();
       await drainNotices();
       await receive("Yes", (await notices())[0].ts!);
-      expect(texts()).toEqual(Array(3).fill(`Open ${PRODUCT_NAME} to read a message that is too long to show here`));
+      expect(texts()).toEqual(Array(3).fill(pointer));
       expect([...await relays(), ...await notices()].every(job => job.nextAttemptAt === null)).toBe(true);
     });
 

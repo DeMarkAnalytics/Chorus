@@ -90,7 +90,7 @@ async function graphql(ctx: GitHostContext, query: string, variables: Record<str
       // A redirect is answered as an error, so the token never goes to another address.
       redirect: "manual",
       cache: "no-store",
-      headers: { Authorization: `Bearer ${ctx.token}`, "Content-Type": "application/json", "User-Agent": PRODUCT_NAME },
+      headers: { Authorization: `Bearer ${ctx.token}`, "Content-Type": "application/json", "User-Agent": encodeURIComponent(PRODUCT_NAME) },
       body: JSON.stringify({ query, variables }),
       signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(GITHUB_TIMEOUT_MS)]),
     });

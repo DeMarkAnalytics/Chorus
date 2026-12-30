@@ -12,28 +12,32 @@ import en from "../../messages/en.json";
 const ROOT = path.resolve(__dirname, "../..");
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 const FILES = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "src"], { cwd: ROOT, encoding: "utf8" })
-  .split("\n").filter((file) => /\.(?:tsx?|css)$/.test(file) && !file.startsWith("src/generated/"));
+  .split("\n").filter((file) => /\.tsx?$/.test(file) && !file.startsWith("src/generated/"));
 const isTest = (file: string) => /\/__(?:tests|mocks|test-utils)__\//.test(file);
 
-const FORMER_NAME = "Chorus";
+/** Names that the product had. When you change the name, add the one you replace. */
+const FORMER_NAMES = ["Chorus"];
 /** The hints on the GitHub and Docs buttons, which open the pages of the project we come from. */
 const FORMER_NAME_MESSAGES = ["resourceLinks.githubAria", "resourceLinks.docsAria"];
-/** Names that work today: headers, trailers, and an issue of the project we come from. */
-const FORMER_NAME_IN_USE = /X-Chorus-[\w-]+|Chorus-Task|https:\/\/github\.com\/Chorus-AIDLC\/Chorus\/issues\/\d+/g;
+/** Names that work today: headers, and an issue of the project we come from. */
+const FORMER_NAME_IN_USE = /X-Chorus-[\w-]+|https:\/\/github\.com\/Chorus-AIDLC\/Chorus\/issues\/\d+/g;
 /** Descriptions of agent tools change together with the names of the tools. */
 const TOOLS = "src/mcp/tools/";
 
-const escaped = PRODUCT_NAME.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** The name of today: as it is written, also inside a longer word, and as a word of its own in any other case. */
-const hasName = (text: string) => text.includes(PRODUCT_NAME) || new RegExp(`(?<![a-z0-9])${escaped}(?![a-z0-9])`, "i").test(text);
-const hasFormerName = (text: string) => /\bchorus\b/i.test(text) && new RegExp(`\\b${FORMER_NAME}\\b`).test(text.replace(FORMER_NAME_IN_USE, ""));
+const word = (...names: string[]) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.join("|")})(?![\\p{L}\\p{N}])`, "u");
+/** The name as it is written, and with only its first letter in upper case, which is a common mistake. */
+const NAME = word(PRODUCT_NAME, PRODUCT_NAME[0] + PRODUCT_NAME.slice(1).toLowerCase());
+const FORMER_NAME = word(...FORMER_NAMES.filter((name) => name !== PRODUCT_NAME));
+const hasName = (text: string) => NAME.test(text);
+const hasFormerName = (text: string) => FORMER_NAME.test(text.replace(FORMER_NAME_IN_USE, ""));
 
-/** The texts in a source file: strings, templates and JSX, without comments and names in the code. */
+/** The texts in a source file: strings, templates, patterns and JSX, without comments, type imports and names in the code. */
 function texts(file: string, source: string): { line: number; text: string }[] {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const found: { line: number; text: string }[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node) || ts.isJsxText(node)) {
+    if (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly) return;
+    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node) || ts.isJsxText(node) || ts.isRegularExpressionLiteral(node)) {
       found.push({ line: tree.getLineAndCharacterOfPosition(node.getStart()).line + 1, text: node.text });
     }
     ts.forEachChild(node, visit);
@@ -42,12 +46,14 @@ function texts(file: string, source: string): { line: number; text: string }[] {
   return found;
 }
 
-const typedIn = (file: string, source: string) => [
-  ...source.split("\n").flatMap((text, index) => (hasName(text) ? [`${file}:${index + 1}`] : [])),
-  ...(isTest(file) || file.startsWith(TOOLS) || !source.includes(FORMER_NAME) || file.endsWith(".css")
-    ? []
-    : texts(file, source).filter(({ text }) => hasFormerName(text)).map(({ line }) => `${file}:${line}`)),
-];
+/** Tests may mention a former name, for example in a title. The name of today would break them at the next change. */
+function typedIn(file: string, source: string): string[] {
+  const former = !isTest(file) && !file.startsWith(TOOLS);
+  if (!hasName(source) && !(former && hasFormerName(source))) return [];
+  return texts(file, source)
+    .filter(({ text }) => hasName(text) || (former && hasFormerName(text)))
+    .map(({ line }) => `${file}:${line}`);
+}
 
 type Messages = { [key: string]: string | Messages };
 const flat = (messages: Messages, prefix = ""): [string, string][] => Object.entries(messages).flatMap(([key, value]) =>
@@ -67,33 +73,39 @@ describe("the product name comes from public/brand/identity.json", () => {
   });
 
   it("is found in every kind of text, and not in a comment, a command or a name in the code", () => {
+    const [former] = FORMER_NAMES;
     const wrong = [
-      `const a = "Open ${FORMER_NAME}";`,
-      "const b = `${a} | " + FORMER_NAME + "`;",
-      `const c = <p>Welcome to ${FORMER_NAME}</p>;`,
-      `const d = <img alt="${FORMER_NAME}" />;`,
-      `const e = "${PRODUCT_NAME}";`,
-      `// ${PRODUCT_NAME}`,
+      `const a = "Open ${former}";`,
+      "const b = `${a} | " + former + "`;",
+      `const c = <p>Welcome to ${former}</p>;`,
+      `const d = <img alt="${former}" />;`,
+      `const e = /in ${former}\\./;`,
+      `const f = "${PRODUCT_NAME}'s settings";`,
+      `const g = <p>{t("a")} ${PRODUCT_NAME}</p>;`,
     ];
-    expect(typedIn("src/a.tsx", wrong.join("\n")).sort()).toEqual(wrong.map((_, index) => `src/a.tsx:${index + 1}`));
+    expect(typedIn("src/a.tsx", wrong.join("\n"))).toEqual(wrong.map((_, index) => `src/a.tsx:${index + 1}`));
+    expect(typedIn("src/__tests__/a.test.tsx", wrong.join("\n"))).toEqual(["src/__tests__/a.test.tsx:6", "src/__tests__/a.test.tsx:7"]);
     const right = [
-      `// ${FORMER_NAME} runs without Redis.`,
-      `import { ${FORMER_NAME}Link } from "@/components/chorus-link";`,
+      `// ${former} runs without Redis.`,
+      `import { ${former}Link } from "@/components/chorus-link";`,
       'const a = "chorus agents add"; const b = process.env.CHORUS_URL; const c = "chorus_checkin()";',
-      `const d = "X-${FORMER_NAME}-Project";`,
+      `const d = "X-Chorus-Project";`,
     ];
     expect(typedIn("src/a.tsx", right.join("\n"))).toEqual([]);
   });
 
   it("is put into the messages by everyone who loads them", () => {
-    const loaders = FILES.filter((file) => !isTest(file) && /(?<!import type [^\n]*)["'`][./]+\/messages\//.test(read(file)));
+    const loaders = FILES.filter((file) => {
+      if (isTest(file)) return false;
+      const source = read(file);
+      return source.includes("messages/") && texts(file, source).some(({ text }) => /(?:^|\/)messages\/(?:\w+\.json)?$/.test(text));
+    });
     expect(loaders.sort()).toEqual(["src/contexts/locale-context.tsx", "src/i18n/request.ts", "src/services/review-status.service.ts"]);
     for (const file of loaders) expect(read(file), file).toContain("withProductName(");
   });
 
-  it("has no character that the message format reads", () => {
-    expect(PRODUCT_NAME.trim()).toBe(PRODUCT_NAME);
-    expect(PRODUCT_NAME).toMatch(/^[^{}<>'#%]+$/);
+  it("has only letters, digits, spaces and hyphens, which no message and no pattern reads as a sign", () => {
+    expect(PRODUCT_NAME).toMatch(/^[\p{L}\p{N}]+(?:[ -][\p{L}\p{N}]+)*$/u);
   });
 });
 

@@ -186,7 +186,8 @@ One command makes all the others.
 6. **For a new name,** change `name` in `identity.json`, and this page. All texts of the app follow. Texts in code read
    the name from `src/lib/brand.ts`, and the files in `messages/` hold the marker `%PRODUCT%` in its place. Then read the
    Korean texts: the particle after the name follows its last sound. `pnpm vitest run src/__tests__/product-name.test.ts`
-   finds a name that is typed in somewhere else.
+   finds a name that is typed in somewhere else. A name has letters, digits, spaces and hyphens. Add the name that you
+   replaced to `FORMER_NAMES` in that test, so that it cannot come back.
 
    **For a new address,** change `links` in the same file. `sourceCode` must name the `repository` of
    [`config/publishing.json`](../config/publishing.json).
