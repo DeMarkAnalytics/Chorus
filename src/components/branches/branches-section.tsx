@@ -6,13 +6,14 @@ import { ExternalLink, GitBranch, ListChecks, Pencil, Plus, Trash2 } from "lucid
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCanEditProject } from "@/contexts/project-access-context";
-import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
+import { useRealtimeEntityEvent, useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
+import { useCombinedCalls } from "@/hooks/use-combined-calls";
 import { useReplyOrder } from "@/hooks/use-reply-order";
 import { authFetch } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import type { BranchView, IdeaRepositoryView, RepositoryRef } from "@/services/idea-branches/view.service";
 import type { IdeaReviewView, PullRequestReviewView, PullRequestStateView, ReviewSection } from "@/services/pull-request-review-view.service";
-import { SetLabel } from "@/components/task-sets/set-parts";
+import { COMBINE_MS, SetLabel } from "@/components/task-sets/set-parts";
 import { CopyBranchButton } from "./copy-branch-button";
 import { gitHost } from "./git-hosts";
 import { badgeClass, NoPullRequestBadge, PullRequestLink, PullRequestStatusBadge, ReviewStateBadge, rowProblem, SourceLine, Warning } from "./record-parts";
@@ -169,6 +170,9 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
     });
   }, [load, isIdea, targetUuid]);
   useRealtimeEntityEvent(targetType, targetUuid, () => { void load(); });
+  // A shared pull request's state also depends on the idea's other tasks and on its final review.
+  const readSoon = useCombinedCalls(() => { void load(); }, COMBINE_MS);
+  useRealtimeEntityTypeEvent(["task", "idea"], ({ entityUuid }) => { if (entityUuid !== targetUuid) readSoon(); });
   // A check that changes nothing sends no event, so this keeps the time of the last check right.
   useEffect(() => {
     const timer = setInterval(() => {

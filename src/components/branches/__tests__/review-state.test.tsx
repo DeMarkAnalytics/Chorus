@@ -9,10 +9,11 @@ import ja from "../../../../messages/ja.json";
 import ko from "../../../../messages/ko.json";
 import zh from "../../../../messages/zh.json";
 
-const mocks = vi.hoisted(() => ({ fetch: vi.fn(), live: new Map<string, () => void>() }));
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), live: new Map<string, () => void>(), ofType: new Map<string, (event: { entityUuid: string }) => void>() }));
 vi.mock("@/lib/auth-client", () => ({ authFetch: mocks.fetch }));
 vi.mock("@/contexts/realtime-context", () => ({
   useRealtimeEntityEvent: (type: string, uuid: string, onEvent: () => void) => { mocks.live.set(`${type}:${uuid}`, onEvent); },
+  useRealtimeEntityTypeEvent: (types: string[], onEvent: (event: { entityUuid: string }) => void) => { for (const type of types) mocks.ofType.set(type, onEvent); },
 }));
 
 import { ProjectAccessProvider } from "@/contexts/project-access-context";
@@ -69,9 +70,13 @@ const showOne = async (state: PrState, over: Over = {}, options?: Parameters<typ
 
 beforeEach(() => {
   mocks.live.clear();
+  mocks.ofType.clear();
   mocks.fetch.mockReset().mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ success: true, data: stored }) }));
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("the state of a pull request", () => {
   it.each<[PrState, string, string, string]>([
@@ -238,6 +243,42 @@ it("a live update shows the new state", async () => {
   await act(async () => mocks.live.get("idea:x1")!());
   expect(rows()[0]).toHaveTextContent("Merged");
   expect(rows()[0]).not.toHaveTextContent("Ready to merge");
+});
+
+describe("a change elsewhere that decides the state", () => {
+  const happens = (type: string, entityUuid: string) => act(async () => mocks.ofType.get(type)?.({ entityUuid }));
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+
+  it("an idea's page shows a task that finished", async () => {
+    const waitsFor = (finished: number) => ideaData([review("draft", { group: { tasks: { finished, total: 3 }, missing: ["tasks_open"] } })]);
+    await show(waitsFor(1));
+    stored = waitsFor(2);
+    await happens("task", "t1");
+    await pass(1_000);
+    expect(rows()[0]).toHaveTextContent("1 of 3 tasks is not finished");
+  });
+
+  it.each([["another task", "task"], ["the idea", "idea"]])("a task's page shows what %s changed", async (_, type) => {
+    const state = (value: PrState): Data => ({ repositories: [repository("acme/web", [record(1)])], review: { pullRequests: [review(value)] } });
+    await show(state("ready"), { type: "task" });
+    stored = state("not_finished");
+    await happens(type, "other");
+    await pass(1_000);
+    expect(rows()[0]).toHaveTextContent("Not finished");
+  });
+
+  it("many changes give one read, and its own event isn't read twice", async () => {
+    await show(ideaData([review("ready")]));
+    const reads = () => mocks.fetch.mock.calls.filter(([, init]) => init?.method !== "POST").length;
+    const before = reads();
+    for (const task of ["t1", "t2", "t3"]) await happens("task", task);
+    await pass(1_000);
+    expect(reads()).toBe(before + 1);
+    await happens("idea", "x1");
+    await pass(5_000);
+    expect(reads()).toBe(before + 1);
+  });
 });
 
 it.each(LOCALES)("has every text in %s", async (locale, messages) => {
