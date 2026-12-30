@@ -143,7 +143,7 @@ all the others.
    | `icon-small.svg` | Square icon for 16 to 48 px | the same as `icon.svg` |
 
    Each drawing is one `<svg>` with a `viewBox` that fits the drawing closely. It holds only plain shapes: `path`,
-   `rect`, `circle`, `ellipse` and `polygon`. Turn text into shapes, and resolve groups, outlines and transforms. Then
+   `rect`, `circle`, `ellipse` and `polygon`. Turn text into shapes, and resolve groups, strokes, styles and transforms. Then
    write the color name on each shape: `data-role="logo"`. The `fill` of a shape only helps your drawing tool; the
    command replaces it.
 
@@ -168,6 +168,7 @@ all the others.
    To try a new brand first, copy the folder and give the command the copy:
 
    ```bash
+   rm -rf /tmp/brand-test
    cp -r public/brand /tmp/brand-test
    pnpm brand:build /tmp/brand-test
    ```

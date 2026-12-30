@@ -24,7 +24,7 @@ export async function makeBrandFiles(dir = BRAND_DIR) {
   const drawings = Object.fromEntries(DRAWINGS.map((d) => [d, readDrawing(join(dir, 'source', `${d}.svg`))]));
   const { icon, 'icon-small': iconSmall } = drawings;
 
-  const inTheme = (theme) => (role) => (colors[role] ?? fail(`a drawing uses the role "${role}", which colors.json does not have`))[theme];
+  const inTheme = (theme) => (role) => (Object.hasOwn(colors, role) ? colors[role] : fail(`a drawing uses the role "${role}", which colors.json does not have`))[theme];
   // The icon and the pictures exist once, for light and dark places alike.
   const onTile = (role) => {
     const light = inTheme('light')(role);

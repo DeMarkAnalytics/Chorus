@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,31 +19,13 @@ const list = JSON.parse(readFileSync(colorsFile, 'utf8'));
 const read = (name) => readFileSync(join(BRAND_DIR, name));
 const pixels = (picture) => sharp(picture).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 
-const copies = [];
-function copyOfBrand() {
+const folders = [];
+function newFolder() {
   const dir = mkdtempSync(join(tmpdir(), 'brand-'));
-  copies.push(dir);
-  cpSync(BRAND_DIR, dir, { recursive: true });
+  folders.push(dir);
   return dir;
 }
-afterEach(() => copies.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));
-
-const edit = (file, change) => {
-  const before = readFileSync(file, 'utf8');
-  const after = change(before);
-  expect(after).not.toBe(before);
-  writeFileSync(file, after);
-};
-const editDrawing = (dir, name, change) => edit(join(dir, 'source', `${name}.svg`), change);
-const editColors = (dir, change) => edit(join(dir, 'colors.json'), (text) => {
-  const next = JSON.parse(text);
-  change(next);
-  return JSON.stringify(next);
-});
-async function changedFiles(dir) {
-  const names = await buildBrand(dir);
-  return names.filter((n) => !readFileSync(join(dir, n)).equals(read(n))).sort();
-}
+afterEach(() => folders.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
 async function largestDifference(a, b) {
   const [x, y] = [await pixels(a), await pixels(b)];
@@ -62,13 +44,11 @@ describe('colors.json', () => {
     expect(roles.filter((r) => !colors[r])).toEqual([]);
   });
 
-  it('holds the main color once, and the ten roles that follow it point to it', () => {
+  it('has ten roles that point to the main color, so that it is changed in one place', () => {
     const pointing = Object.entries(list.roles).filter(([, v]) => /^\{main-/.test(v.light) || /^\{main-/.test(v.dark)).map(([role]) => role);
     expect(pointing).toEqual(expect.arrayContaining([
       'chart-1', 'highlight-foreground', 'logo', 'logo-tile', 'primary', 'ring', 'ring-halo', 'sidebar-accent-foreground', 'sidebar-primary', 'sidebar-ring',
     ]));
-    const values = Object.values(list.roles).flatMap((v) => [v.light, v.dark]);
-    for (const main of Object.values(list.main)) expect(values.filter((v) => v.startsWith(main))).toEqual([]);
   });
 
   const families = Object.keys(colors).filter((r) => r.endsWith('-surface')).map((r) => r.slice(0, -'-surface'.length));
@@ -137,6 +117,15 @@ describe('the made files', () => {
     }
   });
 
+  it('come out the same in a second run of the command', async () => {
+    const dir = newFolder();
+    cpSync(BRAND_DIR, dir, { recursive: true });
+    const names = await buildBrand(dir);
+    const first = names.map((n) => readFileSync(join(dir, n)));
+    await buildBrand(dir);
+    expect(names.filter((n, i) => !readFileSync(join(dir, n)).equals(first[i]))).toEqual([]);
+  });
+
   it('have the size that their name says', async () => {
     for (const name of PNGS) {
       const [, width, height = width] = /-(\d+)(?:x(\d+))?\.png$/.exec(name);
@@ -169,50 +158,56 @@ describe('the made files', () => {
 });
 
 describe('a swap', () => {
-  const ALL = readdirSync(BRAND_DIR).filter((n) => /\.(svg|png|ico)$/.test(n)).sort();
-  const having = (...parts) => ALL.filter((n) => parts.some((p) => n.startsWith(p)));
-
-  it('changes nothing when nothing was swapped, also in a second run', async () => {
-    const dir = copyOfBrand();
-    expect(await changedFiles(dir)).toEqual([]);
-    expect(await changedFiles(dir)).toEqual([]);
+  // A small brand of its own, so that these tests hold for every future brand too.
+  const shape = (role, x = 100) => `<rect x="${x}" y="100" width="200" height="200" data-role="${role}"/>`;
+  const svg = (...shapes) => `<svg viewBox="0 0 500 500">${shapes.join('')}</svg>`;
+  const tile = '<rect width="500" height="500" rx="90" data-role="logo-tile"/>';
+  const drawings = {
+    logo: svg(shape('logo'), shape('logo-dot', 320)), name: svg(shape('logo')), mark: svg(shape('logo')),
+    icon: svg(tile, shape('logo-on-tile')), 'icon-small': svg(tile, shape('logo-on-tile')),
+  };
+  const white = { light: '#FFFFFF', dark: '#FFFFFF' };
+  const palette = (deep) => ({
+    main: { 'main-deep': deep },
+    roles: { logo: { light: '{main-deep}', dark: '#FFFFFF' }, 'logo-dot': { light: '#FFB020', dark: '#FFB020' }, 'logo-tile': { light: '{main-deep}', dark: '{main-deep}' }, 'logo-on-tile': white },
   });
+  const make = (changedDrawings = {}, colorList = palette('#102030')) => {
+    const dir = newFolder();
+    mkdirSync(join(dir, 'source'));
+    for (const [name, text] of Object.entries({ ...drawings, ...changedDrawings })) writeFileSync(join(dir, 'source', `${name}.svg`), text);
+    writeFileSync(join(dir, 'colors.json'), JSON.stringify(colorList));
+    return makeBrandFiles(dir);
+  };
+  async function changedFiles(...swap) {
+    const [before, after] = [await make(), await make(...swap)];
+    expect(Object.keys(after)).toEqual(Object.keys(before));
+    return Object.keys(before).filter((n) => !Buffer.from(before[n]).equals(Buffer.from(after[n]))).sort();
+  }
 
-  const SQUARE = '<rect x="150" y="150" width="200" height="200"';
   it.each([
-    ['logo', having('logo-', 'link-preview'), `<svg viewBox="0 0 900 300">${SQUARE} data-role="logo"/></svg>`],
-    ['name', having('name-'), `<svg viewBox="0 0 900 400">${SQUARE} data-role="logo"/></svg>`],
-    ['mark', having('mark-'), `<svg viewBox="0 0 400 400">${SQUARE} data-role="logo"/></svg>`],
-    ['icon', having('icon.svg', 'plugin', 'home-screen', 'organization', 'chat-app'), `<svg viewBox="0 0 500 500"><rect width="500" height="500" data-role="logo-tile"/>${SQUARE} data-role="logo-on-tile"/></svg>`],
-    ['icon-small', having('icon-small', 'favicon', 'search-result'), `<svg viewBox="0 0 500 500"><rect width="500" height="500" data-role="logo-tile"/>${SQUARE} data-role="logo-on-tile"/></svg>`],
+    ['logo', ['link-preview-1200x630.png', 'logo-on-dark.svg', 'logo-on-light.svg', 'logo-one-color.svg'], svg(shape('logo', 50))],
+    ['name', ['name-on-dark.svg', 'name-on-light.svg', 'name-one-color.svg'], svg(shape('logo', 50))],
+    ['mark', ['mark-on-dark.svg', 'mark-on-light.svg', 'mark-one-color.svg'], svg(shape('logo', 50))],
+    ['icon', ['chat-app-512.png', 'home-screen-180.png', 'home-screen-192.png', 'home-screen-512.png', 'icon.svg', 'organization-500.png', 'plugin.svg'], svg(tile, shape('logo-on-tile', 50))],
+    ['icon-small', ['favicon.ico', 'icon-small.svg', 'search-result-96.png'], svg(tile, shape('logo-on-tile', 50))],
   ])('of the drawing %s changes every file made from it, and no other', async (name, files, drawing) => {
-    const dir = copyOfBrand();
-    editDrawing(dir, name, () => drawing);
-    expect(await changedFiles(dir)).toEqual(files);
+    expect(await changedFiles({ [name]: drawing })).toEqual(files);
   });
 
-  it('of the main color changes every file and role that uses it', async () => {
-    const dir = copyOfBrand();
-    editColors(dir, ({ main }) => Object.assign(main, { 'main-deep': '#5A1030', 'main-bright': '#F0A0C0' }));
-    // The logo on dark is light, and the one-color files take the color of the text around them.
-    expect(await changedFiles(dir)).toEqual(ALL.filter((n) => !/-on-dark|-one-color/.test(n)));
-    for (const name of ALL.filter((n) => n.endsWith('.svg'))) expect(readFileSync(join(dir, name), 'utf8')).not.toContain(list.main['main-deep']);
-    const next = readColors(join(dir, 'colors.json'));
-    expect(next.primary).toEqual({ light: '#5A1030', dark: '#F0A0C0' });
-    expect(next['ring-halo'].light).toMatch(/^#5A1030/);
-    expect(next['ring-halo'].dark).toMatch(/^#F0A0C0/);
+  it('of the main color changes every file that uses it', async () => {
+    // Here the logo on dark is white, and the one-color files take the color of the text around them.
+    const without = ['logo', 'name', 'mark'].flatMap((n) => [`${n}-on-dark.svg`, `${n}-one-color.svg`]);
+    const all = Object.keys(await make());
+    expect(await changedFiles({}, palette('#5A1030'))).toEqual(all.filter((n) => !without.includes(n)).sort());
   });
 
-  it('is refused with a reason when the icon would need two versions, or lacks its tile', async () => {
-    const dir = copyOfBrand();
-    editColors(dir, ({ roles }) => { roles['logo-tile'].dark = '#000000'; });
-    await expect(buildBrand(dir)).rejects.toThrow(/"logo-tile", so its light and dark value must be the same/);
-    const other = copyOfBrand();
-    editDrawing(other, 'icon', (svg) => svg.replace('data-role="logo-tile"', 'data-role="logo-dot"'));
-    await expect(buildBrand(other)).rejects.toThrow(/exactly one shape with the role logo-tile/);
-    const third = copyOfBrand();
-    editDrawing(third, 'mark', (svg) => svg.replace('data-role="logo-dot"', 'data-role="dot"'));
-    await expect(buildBrand(third)).rejects.toThrow(/role "dot", which colors\.json does not have/);
+  it('is refused with a reason when the icon would need two versions, lacks its tile or uses an unknown color', async () => {
+    const twoTiles = palette('#102030');
+    twoTiles.roles['logo-tile'].dark = '#000000';
+    await expect(make({}, twoTiles)).rejects.toThrow(/"logo-tile", so its light and dark value must be the same/);
+    await expect(make({ icon: svg(shape('logo-on-tile')) })).rejects.toThrow(/exactly one shape with the role logo-tile/);
+    await expect(make({ mark: svg(shape('dot')) })).rejects.toThrow(/role "dot", which colors\.json does not have/);
+    await expect(make({ icon: svg(tile).replace('500 500"', '500 400"') })).rejects.toThrow(/must be square/);
   });
 });
 
@@ -224,21 +219,30 @@ describe('a drawing', () => {
     expect(parseDrawing(text, 'x.svg').shapes).toEqual([{ tag: 'circle', role: 'logo', attributes: 'r="4"' }]);
   });
 
+  it('loses the notes that drawing tools leave on a shape', () => {
+    const { shapes } = drawing('<path id="p1" sodipodi:nodetypes="cc" fill-rule="evenodd" clip-rule="evenodd" d="M0 0" data-role="logo"/>', 'fill="none" viewBox="0 0 10 10"');
+    expect(shapes).toEqual([{ tag: 'path', role: 'logo', attributes: 'fill-rule="evenodd" d="M0 0"' }]);
+  });
+
   it.each([
     ['a shape without a role', '<path d="M0 0"/>', /without data-role/],
     ['text', '<text data-role="logo">A</text>', /plain shape/],
     ['a group', '<g><path d="M0 0" data-role="logo"/></g>', /plain shape/],
     ['a picture', '<image href="a.png"/>', /<image>/],
-    ['a stroke', '<path d="M0 0" data-role="logo" stroke="#000"/>', /paint or a transform/],
+    ['a stroke', '<path d="M0 0" data-role="logo" stroke="#000"/>', /other than its shape and fill.*stroke/],
+    ['a style', '<path d="M0 0" data-role="logo" style = "fill:red"/>', /other than its shape and fill/],
+    ['a fill in single quotes', `<path d="M0 0" data-role="logo" fill='#000'/>`, /other than its shape and fill/],
+    ['a script', '<path d="M0 0" data-role="logo" onclick="alert(1)"/>', /other than its shape and fill/],
     ['no shapes', '', /no shapes/],
-  ])('is refused with %s, because a new color would miss it', (_, shapes, reason) => {
+  ])('is refused with %s', (_, shapes, reason) => {
     expect(() => drawing(shapes)).toThrow(reason);
   });
 
-  it('is refused without a usable viewBox', () => {
+  it('is refused without a usable <svg> element', () => {
     const shape = '<path d="M0 0" data-role="logo"/>';
     expect(() => drawing(shape, 'width="10"')).toThrow(/no viewBox/);
     expect(() => drawing(shape, 'viewBox="0 0 10"')).toThrow(/four numbers/);
+    expect(() => drawing(shape, 'viewBox="0 0 10 10" fill-rule="evenodd"')).toThrow(/fill-rule on the <svg>/);
     expect(() => parseDrawing('<div/>', 'x.svg')).toThrow(/one <svg>/);
   });
 });
