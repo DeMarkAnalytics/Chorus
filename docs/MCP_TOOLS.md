@@ -2753,7 +2753,7 @@ A task or pull request in a project you can't access is `{ "hidden": true }`.
 
 **Records of an earlier set.** While a later set is not finished, an agent cannot remove a record of an earlier set or point it to another branch or pull request (`TASK_SET_RECORD_IN_USE`). It can still report a status, add the first pull request of a branch, and record a new pull request.
 
-Deleting a task or moving it to another set also returns `TASK_SET_RECORD_IN_USE` (409 in REST for moves) if it would drop a pull request from the wait of a later unfinished set. A pull request on the set's own branch or still linked to another task in the same set stays in the wait. A person can delete or move the task subject to the usual task rules.
+Deleting a task or moving it to another set also returns `TASK_SET_RECORD_IN_USE` (409 in REST for moves) if it would drop a branch or pull request from the wait of a later unfinished set. A record on the set's own branch or still linked to another task in the same set stays in the wait. A person can delete or move the task subject to the usual task rules.
 
 #### Changing sets after approval
 
@@ -2768,7 +2768,7 @@ Only the agent that the Idea is assigned to can change the sets of an approved p
 | `TASK_SET_ORDER` | 409 | After the move the task would depend on a task in a later set, or a task in an earlier set would depend on it. `dependencies` lists the pairs |
 | `TASK_SET_EMPTY` | 409 | The task is the only one of its set |
 | `TASK_SET_MERGED` | 409 | The tasks of the target set are finished and its pull requests are merged |
-| `TASK_SET_RECORD_IN_USE` | 409 | The move would drop a pull request from the wait of a later unfinished set |
+| `TASK_SET_RECORD_IN_USE` | 409 | The move would drop a branch or pull request from the wait of a later unfinished set |
 | `VALIDATION_ERROR` | 422 | The set is not an active set of the task's proposal, or the task is in no set |
 
 **Add a dependency.** A new dependency on a task in a later set of the same proposal is refused with `TASK_SET_ORDER`, over `chorus_update_task`, `chorus_create_tasks` and the task page.
@@ -3071,7 +3071,7 @@ Every verification by an agent, through the tool or the PATCH, is recorded in a 
 
 ### chorus_admin_delete_task
 
-**Description**: Delete a task. An agent is refused with `TASK_SET_RECORD_IN_USE` if deleting the task would remove a pull request that a later unfinished set awaits.
+**Description**: Delete a task. An agent is refused with `TASK_SET_RECORD_IN_USE` if deleting the task would remove a branch or pull request that a later unfinished set awaits.
 
 **Required Permission**: `task:admin`
 

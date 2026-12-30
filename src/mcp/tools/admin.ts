@@ -396,7 +396,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
     "task:admin",
     "chorus_admin_delete_task",
     {
-      description: "Delete a task. Refuses with TASK_SET_RECORD_IN_USE if deletion would drop a pull request that a later unfinished set awaits.",
+      description: "Delete a task. Refuses with TASK_SET_RECORD_IN_USE if deletion would drop a branch or pull request that a later unfinished set awaits.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
       }),

@@ -183,6 +183,19 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
       expect((await evaluateSets(prisma, proposalUuid))[1].waitingFor.pullRequests).toEqual([]);
     });
 
+    it.each(["delete", "move"] as const)("refuses an agent %s of the only link to an awaited branch without a pull request", async (operation) => {
+      const taskUuid = await newTask({ taskSetUuid: sets[0] });
+      await recordBranch(w.person, { taskUuid }, { repository: WEB, branch: "replacement-branch" });
+      expect((await evaluateSets(prisma, proposalUuid))[1].waitingFor.pullRequests).toMatchObject([{ number: null }]);
+
+      const result = operation === "delete"
+        ? await agentDelete(await adminAgent(w), taskUuid)
+        : await tools(pam).call("chorus_update_task", { taskUuid, taskSetUuid: sets[1] });
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.text)).toMatchObject({ error: { code: "TASK_SET_RECORD_IN_USE" } });
+      expect(await setOf(taskUuid)).toBe(sets[0]);
+    });
+
     describe.each(["delete", "move"] as const)("agent %s", (operation) => {
       it.each(["own branch", "another task in the set", "merged pull request", "finished later sets", "later sets allowed to start"])(
         "is allowed with %s",

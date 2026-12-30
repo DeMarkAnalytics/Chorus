@@ -425,7 +425,7 @@ export async function allowSetToStart(auth: AuthContext, setUuid: string, reason
 
 // ===== The records of earlier sets =====
 
-/** Refuse a task removal or move that would drop a PR from a later unfinished set's wait. The caller holds the write locks. */
+/** Refuse a task removal or move that would drop a branch or PR from a later unfinished set's wait. The caller holds the write locks. */
 export async function assertTaskPullRequestsRemain(
   tx: ResearchDb,
   auth: AuthContext,
@@ -442,18 +442,18 @@ export async function assertTaskPullRequestsRemain(
   const removed = linked.filter(({ pullRequest, taskUuids }) =>
     pullRequest.branch !== source.branch && !taskUuids.some((uuid) => remainingTasks.has(uuid)));
   const removedUuids = new Set(removed.map(({ pullRequest }) => pullRequest.uuid));
-  const lostPullRequests = new Set(unsettled(source.records)
-    .filter(({ pullRequest }) => pullRequest.number !== null && removedUuids.has(pullRequest.uuid))
+  const lostRecords = new Set(unsettled(source.records)
+    .filter(({ pullRequest }) => removedUuids.has(pullRequest.uuid))
     .map(({ pullRequest }) => pullRequest.uuid));
-  if (!lostPullRequests.size) return;
+  if (!lostRecords.size) return;
 
   // A record can still count through another earlier set, including the move's destination.
   const stillAwaited = new Set<string>();
   for (const { set, records, waitingFor, isDone } of sets) {
-    if (!isDone && waitingFor.pullRequests.some(({ uuid }) => lostPullRequests.has(uuid) && !stillAwaited.has(uuid))) {
+    if (!isDone && waitingFor.pullRequests.some(({ uuid }) => lostRecords.has(uuid) && !stillAwaited.has(uuid))) {
       throw new ApiError(
         "TASK_SET_RECORD_IN_USE",
-        "A later set waits for a pull request linked to this task. Ask a person to delete or move the task.",
+        "A later set waits for a branch or pull request linked to this task. Ask a person to delete or move the task.",
         409,
       );
     }
