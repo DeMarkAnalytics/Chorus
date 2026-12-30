@@ -80,7 +80,7 @@ describe.each(backends)("sets of task drafts on $name", { timeout: 30_000 }, ({ 
     const agent = await w.newAgent("Planner", roles);
     return mcpTools((server) => registerPmTools(server, agent));
   };
-  const set = (sets: Input[], proposalUuid = draft) => proposals.setProposalTaskSets(proposalUuid, w.companyUuid, sets);
+  const set = (sets: Input[], proposalUuid = draft) => proposals.setProposalTaskSets(proposalUuid, w.companyUuid, w.projectUuid, sets);
   const stored = async (proposalUuid = draft) =>
     (await proposals.getProposal(w.companyUuid, proposalUuid))!.taskSetDrafts.map(({ title, reason, taskDraftUuids }) => ({ title, reason, taskDraftUuids }));
   const TWO_STORED = [{ ...TWO[0], reason: null }, TWO[1]];
@@ -126,6 +126,14 @@ describe.each(backends)("sets of task drafts on $name", { timeout: 30_000 }, ({ 
       expect(await stored()).toEqual([{ ...sets[0], reason: null }]);
     });
 
+    it("keeps the saved sets when the authorized project has changed", async () => {
+      await set(TWO);
+      const destination = await w.newProject("Destination");
+      await db.proposal.update({ where: { uuid: draft }, data: { projectUuid: destination } });
+      await expect(set([])).rejects.toMatchObject({ status: 409, code: "CONFLICT", message: expect.stringContaining("changed projects") });
+      expect(await stored()).toEqual(TWO_STORED);
+    });
+
     it.each<[string, Input[], string]>([
       ["a title of 81 characters", [{ ...TWO[0], title: "t".repeat(81) }], "80 characters"],
       ["a reason of 201 characters", [TWO[0], { ...TWO[1], reason: "r".repeat(201) }], "200 characters"],
@@ -147,7 +155,7 @@ describe.each(backends)("sets of task drafts on $name", { timeout: 30_000 }, ({ 
 
     it("needs proposal:write, and a proposal of the same company", async () => {
       expect((await tools(["developer_agent"])).names).not.toContain("chorus_pm_set_task_sets");
-      await expect(proposals.setProposalTaskSets(draft, (await createWorld(db)).companyUuid, TWO)).rejects.toThrow("not found");
+      await expect(proposals.setProposalTaskSets(draft, (await createWorld(db)).companyUuid, w.projectUuid, TWO)).rejects.toThrow("not found");
       expect(await stored()).toEqual([]);
     });
   });

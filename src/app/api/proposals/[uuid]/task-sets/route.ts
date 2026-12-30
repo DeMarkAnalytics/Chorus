@@ -20,7 +20,7 @@ export const PUT = withErrorHandler<{ uuid: string }>(async (request: NextReques
   const denied = checkAgentPermission(auth, "proposal:write");
   if (denied) return denied;
   const { uuid } = await params;
-  await requireEntityAccess(auth, "proposal", uuid, "editor");
+  const { projectUuid } = await requireEntityAccess(auth, "proposal", uuid, "editor");
 
   const parsed = bodySchema.safeParse(await parseObjectBody(request));
   if (!parsed.success) {
@@ -28,6 +28,6 @@ export const PUT = withErrorHandler<{ uuid: string }>(async (request: NextReques
     throw new ApiError("VALIDATION_ERROR", `${issue.path.join(".")}: ${issue.message}`, 422);
   }
 
-  const proposal = await setProposalTaskSets(uuid, auth.companyUuid, parsed.data.sets);
+  const proposal = await setProposalTaskSets(uuid, auth.companyUuid, projectUuid, parsed.data.sets);
   return success({ proposalUuid: proposal.uuid, taskSetDrafts: proposal.taskSetDrafts });
 });

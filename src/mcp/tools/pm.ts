@@ -668,7 +668,8 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     },
     async ({ proposalUuid, sets }) => {
       try {
-        const proposal = await proposalService.setProposalTaskSets(proposalUuid, auth.companyUuid, sets);
+        const { projectUuid } = await requireEntityAccess(auth, "proposal", proposalUuid, "editor");
+        const proposal = await proposalService.setProposalTaskSets(proposalUuid, auth.companyUuid, projectUuid, sets);
         return { content: [{ type: "text", text: JSON.stringify({ proposalUuid: proposal.uuid, taskSetDrafts: proposal.taskSetDrafts }, null, 2) }] };
       } catch (error) {
         return {
