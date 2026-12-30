@@ -60,6 +60,7 @@ async function show(sets: TaskSetView[], options: Options = {}) {
   stored = sets;
   const view = render(section(options));
   await waitFor(() => expect(onLoaded).toHaveBeenCalled());
+  if (sets.length > 0) await screen.findByTestId("task-sets-section");
   return view;
 }
 const cards = () => within(screen.getByTestId("task-sets-section")).getAllByRole("listitem").filter((item) => item.parentElement?.tagName === "OL");
@@ -222,7 +223,7 @@ describe("a link about the sets", () => {
   it("brings the section into view once, when the sets are first shown", async () => {
     window.history.replaceState(null, "", "/projects/p1/dashboard?panel=i1&tab=overview#sets");
     await show(WAITING);
-    expect(scroll).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
     expect(scroll.mock.contexts[0]).toBe(screen.getByTestId("task-sets-section"));
     expect(scroll).toHaveBeenCalledWith({ block: "start" });
     // A later change must not move the page under the reader.
