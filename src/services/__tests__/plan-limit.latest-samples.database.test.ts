@@ -38,19 +38,19 @@ describe.each(backends)("latestPlanLimitSamples on %s", (_name, start) => {
   const company = randomUUID();
   const otherCompany = randomUUID();
   const id = Object.fromEntries(
-    ["busy", "renamed", "single", "stale", "expired", "empty", "foreign", "shared"].map((name) => [name, randomUUID()]),
+    ["busy", "renamed", "single", "stale", "expired", "edge", "empty", "foreign", "shared"].map((name) => [name, randomUUID()]),
   );
   type Row = PlanLimitSampleRow & { companyUuid: string };
   const rows: Row[] = [];
   let serial = 0;
   /** One reading. Each gets its own time, because neither query defines the order of equal times. */
-  const reading = (agent: string, credential: string, window: string, ageMs: number, companyUuid = company) => {
+  const reading = (agent: string, credential: string, window: string, ageMs: number, companyUuid = company, exact = false) => {
     const kind = credential.split(":")[1];
     serial += 1;
     rows.push({
       companyUuid, agentUuid: id[agent], credentialKey: credential, credentialKind: kind, source: kind === "codex" ? "codex" : "claude_code",
       window, usedPercent: serial % 101, resetsAt: serial % 7 === 0 ? null : new Date(now.getTime() + serial * MIN),
-      status: serial % 5 === 0 ? "rejected" : "allowed", observedAt: new Date(now.getTime() - ageMs - serial),
+      status: serial % 5 === 0 ? "rejected" : "allowed", observedAt: new Date(now.getTime() - ageMs - (exact ? 0 : serial)),
     });
   };
 
@@ -109,6 +109,9 @@ describe.each(backends)("latestPlanLimitSamples on %s", (_name, start) => {
     for (const age of [30 * H, 12 * D]) reading("stale", "Stale:daemon", "seven_day", age);
     reading("stale", "Stale:daemon", "five_hour", 20 * MIN);
     for (const age of [15 * D, 20 * D]) reading("expired", "Expired:daemon", "five_hour", age);
+    // Readings from the first moment of each range.
+    reading("edge", "Edge:daemon", "five_hour", D, company, true);
+    reading("edge", "Edge:daemon", "seven_day", retention, company, true);
     // Another company's agent.
     for (const window of WINDOWS) for (const age of [15 * MIN, 8 * D]) reading("foreign", "Foreign:daemon", window, age, otherCompany);
     // One agent ID with rows of both companies. The application does not write this. It shows that the company is
@@ -160,9 +163,13 @@ describe.each(backends)("latestPlanLimitSamples on %s", (_name, start) => {
     expect(groups(lastDay, "stale")).toEqual(["Stale:daemon five_hour"]);
     expect(groups(twoWeeks, "stale")).toEqual(["Stale:daemon five_hour", "Stale:daemon seven_day"]);
     expect(groups(lastDay, "renamed")).toEqual(["After:daemon five_hour", "After:daemon seven_day"]);
+    // A range begins with its first moment.
+    expect(groups(lastDay, "edge")).toEqual(["Edge:daemon five_hour"]);
+    expect(groups(twoWeeks, "edge")).toEqual(["Edge:daemon five_hour", "Edge:daemon seven_day"]);
     expect(groups(twoWeeks, "renamed")).toEqual(["After:daemon five_hour", "After:daemon seven_day", "Before:daemon five_hour", "Before:daemon seven_day"]);
     for (const list of [lastDay, twoWeeks]) {
       expect(groups(list, "busy")).toHaveLength(6);
+      expect(groups(list, "edge")).toContain("Edge:daemon five_hour");
       expect(groups(list, "expired")).toEqual([]);
       expect(groups(list, "empty")).toEqual([]);
       expect(groups(list, "foreign")).toEqual([]);
