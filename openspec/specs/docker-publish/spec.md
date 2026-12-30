@@ -3,10 +3,31 @@
 ## Purpose
 Automated Docker image build & push for integration branches (`develop`/`main`) and releases, with a tag policy that protects the `latest` tag (only releases update it) and injection-safe handling of branch/release tags.
 ## Requirements
+### Requirement: Publishing needs the switch and an image address
+
+`<image>` in this specification is the first entry of `images` in `config/publishing.json`. The system
+SHALL push an image only when the repository variable `PUBLISH_ENABLED` is `true` and `images` has an
+entry. The other requirements for pushed images apply only then.
+
+#### Scenario: The switch is off
+
+- **WHEN** `PUBLISH_ENABLED` is not `true`, and a commit is pushed to `develop` or `main` or a GitHub Release is published
+- **THEN** every job of the workflow is skipped
+
+#### Scenario: No image address
+
+- **WHEN** `PUBLISH_ENABLED` is `true` and `images` is empty
+- **THEN** the build and merge jobs are skipped, and the workflow does not fail
+
+#### Scenario: Manual start
+
+- **WHEN** the workflow is started by hand, with or without the variable
+- **THEN** the image is built for each architecture and never pushed
+
 ### Requirement: Branch image auto-publish without `latest`
 
 The system SHALL automatically build and push a multi-arch Docker image to
-`chorusaidlc/chorus-app` on every push to the `develop` or `main` branch. Each
+`<image>` on every push to the `develop` or `main` branch. Each
 such image SHALL be tagged only with its moving branch name and SHALL NOT update
 the `latest` tag or add any commit-SHA tag.
 
@@ -14,14 +35,14 @@ the `latest` tag or add any commit-SHA tag.
 
 - **WHEN** a commit is pushed (including via merged PR) to the `develop` branch
 - **THEN** a `linux/amd64` + `linux/arm64` image is built from the `Dockerfile`
-  `production` target and pushed as `chorusaidlc/chorus-app:develop`
-- **AND** the `chorusaidlc/chorus-app:latest` tag is NOT modified
+  `production` target and pushed as `<image>:develop`
+- **AND** the `<image>:latest` tag is NOT modified
 - **AND** no commit-SHA tag is pushed
 
 #### Scenario: Push to main publishes a branch-tagged image
 
 - **WHEN** a commit is pushed to the `main` branch
-- **THEN** a multi-arch image is pushed as `chorusaidlc/chorus-app:main`
+- **THEN** a multi-arch image is pushed as `<image>:main`
 - **AND** the `latest` tag is NOT modified
 
 ### Requirement: Release image auto-publish with `latest`
@@ -34,8 +55,8 @@ GitHub Release is published, tagged with the release version AND updating the
 
 - **WHEN** a GitHub Release with tag `vX.Y.Z` is published
 - **THEN** the workflow checks out the immutable release tag ref
-- **AND** a multi-arch image is pushed as `chorusaidlc/chorus-app:vX.Y.Z`
-- **AND** the `chorusaidlc/chorus-app:latest` tag is updated to the same image
+- **AND** a multi-arch image is pushed as `<image>:vX.Y.Z`
+- **AND** the `<image>:latest` tag is updated to the same image
 
 ### Requirement: Same-branch build de-duplication
 
@@ -61,7 +82,8 @@ The Docker publish flow SHALL reuse the repository's `Dockerfile`, multi-arch
 build capability, and `scripts/docker-push.sh`. The script SHALL support an
 opt-in `--no-latest` mode that omits the `latest` tag, and SHALL not abort its
 login guard in a CI environment. Its default (local, no-flag) behavior SHALL
-remain unchanged — producing the resolved tag plus `latest`.
+remain unchanged — producing the resolved tag plus `latest`. It SHALL refuse to
+push when `config/publishing.json` names no image.
 
 #### Scenario: Script omits latest when --no-latest is passed
 

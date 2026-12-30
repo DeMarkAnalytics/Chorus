@@ -199,6 +199,9 @@ version changes, run `pnpm publishing:fill`. It writes the new version into ever
 `VERSION=` lines and `FORK_CLI_VERSION`. The addresses come from `config/publishing.json` (see
 `docs/PUBLISHING.md`).
 
+The command does not change the versions of the Hermes manifests and skills. Set those too: see "Version sync" in the
+Hermes section below.
+
 This edits plugin text, so bump the Claude, Codex, Antigravity and Kiro plugin versions too.
 The OpenClaw, Pi and dsh packages keep upstream's version: the fork does not publish them.
 `src/__tests__/fork-install-sources.test.ts` fails on a stale link or an upstream install command.
