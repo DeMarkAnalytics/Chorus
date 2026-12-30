@@ -2,7 +2,9 @@
 set -euo pipefail
 
 # ─── Config ──────────────────────────────────────────────────────────────────
-IMAGE="chorusaidlc/chorus-app"
+CONFIG="$(cd "$(dirname "$0")/.." && pwd)/config/publishing.json"
+IMAGE="$(node -p "require(process.argv[1]).images[0] ?? ''" "$CONFIG")"
+SOURCE="https://github.com/$(node -p "require(process.argv[1]).repository" "$CONFIG")"
 PLATFORMS="linux/amd64,linux/arm64"
 BUILDER_NAME="chorus-multiarch"
 
@@ -29,6 +31,14 @@ for arg in "$@"; do
     *)             TAG="$arg" ;;
   esac
 done
+
+if [ -z "$IMAGE" ]; then
+  if [ "$NO_PUSH" != true ]; then
+    echo "config/publishing.json names no image, so there is nowhere to push it. Use --no-push to only build." >&2
+    exit 1
+  fi
+  IMAGE="chorus-app"
+fi
 
 GIT_SHA=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 GIT_BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
@@ -89,7 +99,7 @@ BUILD_ARGS=(
   buildx build
   --platform "${PLATFORMS}"
   --target production
-  --label "org.opencontainers.image.source=https://github.com/chorusaidlc/chorus-app"
+  --label "org.opencontainers.image.source=${SOURCE}"
   --label "org.opencontainers.image.revision=${GIT_SHA}"
   --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   "${TAG_ARGS[@]}"

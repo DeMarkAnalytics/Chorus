@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Publish @chorus-aidlc/chorus to npm
+# Publish the CLI package to npm
 # Usage:
 #   ./scripts/npm-publish.sh           # publish current version
 #   ./scripts/npm-publish.sh --dry-run # test without publishing

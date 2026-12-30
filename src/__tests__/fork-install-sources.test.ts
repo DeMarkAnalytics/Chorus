@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FORK_REPO, isForkVersion } from "../../cli/fork-release.mjs";
+import { FORK_RELEASES_URL, isForkVersion } from "../../cli/fork-release.mjs";
 import { FORK_CLI_INSTALL_COMMAND, FORK_CLI_VERSION } from "@/lib/fork-release";
 
 // DeMark fork: every install instruction we ship must fetch our release tarball, at the version
@@ -28,7 +28,7 @@ describe("fork install sources", () => {
     expect(isForkVersion(version)).toBe(true);
     expect(FORK_CLI_VERSION).toBe(version);
     expect(FORK_CLI_INSTALL_COMMAND).toBe(
-      `npm install -g https://github.com/${FORK_REPO}/releases/download/v${version}/chorus-aidlc-chorus-${version}.tgz`,
+      `npm install -g ${FORK_RELEASES_URL}/download/v${version}/chorus-aidlc-chorus-${version}.tgz`,
     );
   });
 

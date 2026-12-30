@@ -14,16 +14,24 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { parseReleaseTag } from "../lib.mjs";
+import { loadManifest, parseReleaseTag } from "../lib.mjs";
 
 const testDirectory = dirname(fileURLToPath(import.meta.url));
 const sourceDirectory = resolve(testDirectory, "..");
 const repositoryRoot = resolve(sourceDirectory, "../..");
 const releaseTag = "v0.17.0";
 const version = "0.17.0";
-const releaseManifest = JSON.parse(
-  await readFile(resolve(sourceDirectory, "manifest.json"), "utf8"),
-);
+// The fixture has its own names, so that a rename in config/publishing.json does not change these tests.
+const publishing = {
+  packages: {
+    cli: "@chorus-aidlc/chorus",
+    openclaw: "@chorus-aidlc/chorus-openclaw-plugin",
+    dsh: "@chorus-aidlc/chorus-dsh",
+    pi: "@chorus-aidlc/chorus-pi",
+  },
+};
+const releaseManifest = await loadManifest();
+for (const entry of releaseManifest.packages) entry.packageName = publishing.packages[entry.package];
 const packageDefinitions = [
   {
     label: "Chorus CLI",
@@ -161,6 +169,7 @@ async function createFixture(t, { failPrepareFor } = {}) {
     })),
   };
   await writeJson(resolve(scripts, "manifest.json"), manifest);
+  await writeJson(resolve(root, "config/publishing.json"), publishing);
 
   for (const definition of packageDefinitions) {
     const packageRoot = resolve(root, definition.directory);
@@ -546,7 +555,7 @@ test("a scope registry redirected off npmjs fails before any upload", async (t) 
   assert.match(summary, /chorus-dsh` \| not-attempted/);
 });
 
-test("workflow is release-only, tokenless, minimally privileged, and provenance-aware", async () => {
+test("workflow publishes only for a release, tokenless, minimally privileged, and provenance-aware", async () => {
   const workflow = await readFile(
     resolve(repositoryRoot, ".github/workflows/publish-npm.yml"),
     "utf8",

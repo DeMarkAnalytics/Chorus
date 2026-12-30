@@ -334,7 +334,8 @@ Session tokens are verified with the current secret. Changing `NEXTAUTH_SECRET` 
 
 Images are published automatically by the
 [`.github/workflows/docker-publish.yml`](../.github/workflows/docker-publish.yml)
-GitHub Actions workflow. Two triggers, two tag policies:
+GitHub Actions workflow, once the repository variable `PUBLISH_ENABLED` is `true` and
+`config/publishing.json` names an image. See [PUBLISHING.md](PUBLISHING.md). Two triggers, two tag policies:
 
 | Trigger | Tags produced | `latest` updated? | De-dup |
 |---|---|---|---|
@@ -368,7 +369,7 @@ two **repository secrets** that must be configured before the first run
 
 | Secret | Description |
 |---|---|
-| `DOCKERHUB_USERNAME` | Docker Hub username with push access to `chorusaidlc/chorus-app`. |
+| `DOCKERHUB_USERNAME` | Docker Hub username with push access to the image in `config/publishing.json`. |
 | `DOCKERHUB_TOKEN` | Docker Hub access token (create at Docker Hub → Account Settings → Personal access tokens). Prefer a scoped token over the account password. |
 
 If these secrets are missing, the workflow fails fast at the login step.

@@ -7,6 +7,7 @@ vi.mock("next-intl", () => ({
 }));
 
 import { SourceCodeNotice } from "@/components/source-code-notice";
+import publishing from "../../../config/publishing.json";
 
 describe("SourceCodeNotice", () => {
   afterEach(() => {
@@ -17,7 +18,7 @@ describe("SourceCodeNotice", () => {
   it("links to the fork's source in a new tab and names the licence", () => {
     render(<SourceCodeNotice />);
     const link = screen.getByRole("link", { name: "sourceNotice.aria" });
-    expect(link.getAttribute("href")).toBe("https://github.com/DeMarkAnalytics/Chorus");
+    expect(link.getAttribute("href")).toBe(`https://github.com/${publishing.repository}`);
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     expect(screen.getByText("(AGPL-3.0)")).toBeTruthy();

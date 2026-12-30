@@ -22,7 +22,7 @@ import { OUTCOME_ACTIONS } from "./contracts.mjs";
 import { CHORUS_PLUGIN_ID, CHORUS_MARKETPLACE_NAME, CHORUS_MARKETPLACE_SOURCE } from "./chorus-plugin-consts.mjs";
 import { writeCodexMcpServer, resolveFamilyConfigPath } from "./codex-mcp-config.mjs";
 import { CODEX_FAMILY } from "../codex-family.mjs";
-import { FORK_REPO } from "../fork-release.mjs";
+import { PACKAGES, PLUGIN_SOURCE } from "../fork-release.mjs";
 import {
   writeHermesMcpServer,
   resolveHermesConfigPath,
@@ -193,7 +193,7 @@ export function installCodexFamily(profile, ctx) {
   if (!installArgs) throw new Error(`no plugin install command for ${agentId}`);
   const installCmd = `${bin} ${installArgs.slice(0, 2).join(" ")}`;
   // Both forks accept owner/repo; allow an override, else the canonical repo slug.
-  const source = env[profile.marketplaceSourceEnv] || FORK_REPO;
+  const source = env[profile.marketplaceSourceEnv] || PLUGIN_SOURCE;
   const state = safeState(ctx);
   const writeMcp = ctx.writeCodexMcpServer ?? writeCodexMcpServer;
   const resolveCreds = ctx.resolveCredentials ?? resolveCredentials;
@@ -336,7 +336,7 @@ export function installOpencode(ctx) {
 // once a dsh CLI is available. Credentials are handled elsewhere ($DSH_HOME/.env via
 // the credential flow) — this installer writes no secret.
 // ---------------------------------------------------------------------------
-const DSH_BUNDLE = "@chorus-aidlc/chorus-dsh";
+const DSH_BUNDLE = PACKAGES.dsh;
 
 export function readDshInstallState({ env = process.env, profile } = {}) {
   // Best-effort, per-profile idempotency probe. A dsh profile is a pnpm workspace
@@ -446,7 +446,7 @@ export async function installDsh(ctx) {
 // is the task-directed probe.
 // ---------------------------------------------------------------------------
 const OPENCLAW_PLUGIN_ID = "chorus-openclaw-plugin";
-const OPENCLAW_NPM_SPEC = "npm:@chorus-aidlc/chorus-openclaw-plugin";
+const OPENCLAW_NPM_SPEC = `npm:${PACKAGES.openclaw}`;
 
 // The chorus CLI is published (root package.json `files`) WITHOUT packages/, so
 // this file is not co-located in a published npm layout — openclawMinHostVersion
@@ -676,12 +676,12 @@ export async function installKiro(ctx) {
 // $HERMES_HOME/config.yaml (literal URL + `Bearer ${CHORUS_API_KEY}` placeholder) via
 // writeHermesMcpServer — see cli/init/hermes-mcp-config.mjs for why not `hermes config set`.
 // ---------------------------------------------------------------------------
-export const HERMES_GIT_URL = `https://github.com/${FORK_REPO}.git`;
+export const HERMES_GIT_URL = `https://github.com/${PLUGIN_SOURCE}.git`;
 /** The two plugin directories `chorus agents add` installs, in order. `name` is the
  *  installed plugin name (Hermes uses the last subdir segment). */
 export const HERMES_PLUGINS = Object.freeze([
-  Object.freeze({ name: "chorus", source: `${FORK_REPO}/packages/chorus-hermes/chorus` }),
-  Object.freeze({ name: "chorus-mcp", source: `${FORK_REPO}/packages/chorus-hermes/chorus-mcp` }),
+  Object.freeze({ name: "chorus", source: `${PLUGIN_SOURCE}/packages/chorus-hermes/chorus` }),
+  Object.freeze({ name: "chorus-mcp", source: `${PLUGIN_SOURCE}/packages/chorus-hermes/chorus-mcp` }),
 ]);
 export const HERMES_INSTALL_DOCS_URL = "https://hermes-agent.nousresearch.com/docs/getting-started/installation";
 

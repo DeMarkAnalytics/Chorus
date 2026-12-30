@@ -3,10 +3,10 @@
   "version": "0.25.0",
   "description": "Chorus lifecycle, MCP, prompt, and skill bundle for DeepSeek Harness",
   "license": "AGPL-3.0",
-  "homepage": "https://github.com/Chorus-AIDLC/Chorus",
+  "homepage": "https://github.com/DeMarkAnalytics/Chorus",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Chorus-AIDLC/Chorus.git",
+    "url": "git+https://github.com/DeMarkAnalytics/Chorus.git",
     "directory": "packages/chorus-dsh"
   },
   "keywords": [
