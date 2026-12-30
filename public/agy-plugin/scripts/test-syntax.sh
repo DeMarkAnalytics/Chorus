@@ -876,8 +876,6 @@ case_session_taken() { # <mode> <exit code of the refusal>
   wait_claim
   hook on-stop.sh a-stop >/dev/null
   wait
-  mkdir -p "$CASE_STATE/subs/$B_ID"; cp "$CASE_STATE/subs/$A_ID/session" "$CASE_STATE/subs/$B_ID/session"
-  printf active >"$CASE_STATE/subs/$B_ID/status"
   hook on-pre-invocation.sh a-inv MOCK_REFUSE=chorus_reopen_session MOCK_REFUSE_EXIT="$2" >"$O/o1.json"
   hook on-pre-invocation.sh a-inv MOCK_REFUSE=chorus_reopen_session MOCK_REFUSE_EXIT="$2" >"$O/o2.json"
   check "$CASE: woken again, it gets a session of its own" has_workflow "$O/o1.json"
@@ -936,28 +934,26 @@ case_curl() {
   hook on-pre-invocation.sh a-inv CHORUS_MCP_NO_CLI=1 >/dev/null
   check "$CASE: woken again, the session is open" [ "$(cat "$status")" = "active" ]
   hook on-stop.sh a-stop CHORUS_MCP_NO_CLI=1 >/dev/null
-  hook on-pre-invocation.sh a-inv CHORUS_MCP_NO_CLI=1 MOCK_REFUSE=chorus_reopen_session >/dev/null
-  check "$CASE: also if Chorus had not closed it" [ "$(cat "$status")" = "active" ]
+  hook on-pre-invocation.sh a-inv CHORUS_MCP_NO_CLI=1 MOCK_REFUSE=chorus_reopen_session >"$O/o2.json"
+  check "$CASE: a session that is still open is not taken back" [ "$(opened)" = "2+2" ]
+  check "$CASE: the worker is told the new one" has_workflow "$O/o2.json"
   hook on-stop.sh a-stop CHORUS_MCP_NO_CLI=1 >/dev/null
   hook on-pre-invocation.sh a-inv CHORUS_MCP_NO_CLI=1 MOCK_REFUSE=chorus_reopen_session MOCK_TEXT="Session not found" >/dev/null
   check "$CASE: any other refusal is none" [ "$(cat "$status")" = "closed" ]
 }
-# Chorus reopened the session, but the answer was lost: the next try is refused.
-case_lost_answer() { # <mode> <exit code of the refusal>
-  local dir
-  case_start "lost-answer-exit-$2" "$1"
-  dir="$CASE_STATE/subs/$A_ID"
-  spawn_events lost "$A_ID" "$WORKER"
-  hook on-pre-tool.sh lost-pre >/dev/null
-  hook on-post-tool.sh lost-post >/dev/null
+# The same for a worker that already had the workflow, with the session that is taken now.
+case_told_session_taken() { # <mode> <exit code of the refusal>
+  case_start "told-session-taken-exit-$2" "$1"
+  spawn_events told "$A_ID" "$WORKER"
+  hook on-pre-tool.sh told-pre >/dev/null
+  hook on-post-tool.sh told-post >/dev/null
   hook on-session-start.sh a-start >/dev/null
   hook on-stop.sh a-stop >/dev/null
-  mkdir -p "$CASE_STATE/subs/$B_ID"; cp "$dir/session" "$CASE_STATE/subs/$B_ID/session"
-  printf closed >"$CASE_STATE/subs/$B_ID/status"   # an earlier user of the session, ended
-  hook on-pre-invocation.sh a-inv MOCK_REFUSE=chorus_reopen_session MOCK_REFUSE_EXIT="$2" >/dev/null
-  check "$CASE: the worker keeps its session" [ "$(cat "$dir/status")" = "active" ]
-  hook on-stop.sh a-stop >/dev/null
-  check "$CASE: its next end closes the session" [ "$(calls chorus_close_session):$(cat "$dir/status")" = "2:closed" ]
+  hook on-pre-invocation.sh a-inv MOCK_REFUSE=chorus_reopen_session MOCK_REFUSE_EXIT="$2" >"$O/o1.json"
+  hook on-pre-invocation.sh a-inv MOCK_REFUSE=chorus_reopen_session MOCK_REFUSE_EXIT="$2" >"$O/o2.json"
+  check "$CASE: woken again, it is told a session of its own" has_workflow "$O/o1.json"
+  check "$CASE: a new one, once" [ "$(opened)" = "2+1" ]
+  check "$CASE: no further workflow" is_noop "$O/o2.json"
 }
 # A spawn must not slow the hook down until its timeout, least of all under the chorus posture.
 case_big_spawn() {
@@ -991,8 +987,8 @@ for mode in jq nojq; do
     ( "case_$c" "$mode" ) >"$WORK/case-$c.txt" 2>&1 &
   done
   for code in 0 1; do
-    RUNS="$RUNS lost-$code taken-$code"
-    ( case_lost_answer "$mode" "$code" ) >"$WORK/case-lost-$code.txt" 2>&1 &
+    RUNS="$RUNS told-$code taken-$code"
+    ( case_told_session_taken "$mode" "$code" ) >"$WORK/case-told-$code.txt" 2>&1 &
     ( case_session_taken "$mode" "$code" ) >"$WORK/case-taken-$code.txt" 2>&1 &
   done
   if [ "$mode" = jq ]; then

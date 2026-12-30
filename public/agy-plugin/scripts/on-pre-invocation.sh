@@ -45,17 +45,12 @@ if [ -f "$SDIR/status" ] && [ "$(cat "$SDIR/status")" = "closed" ] && [ -f "$SDI
   SID=$(cat "$SDIR/session")
   RESP=$("$API" mcp-tool chorus_reopen_session "{\"sessionUuid\":\"${SID}\"}" 2>&1) || true
   # The answer decides: without the CLI, chorus-api.sh returns a refusal with exit code 0.
-  REOPENED=0
-  case "$RESP" in
-    # Still open: its close or an earlier reopen went wrong, or a sibling of the same name has it.
-    *"only closed sessions can be reopened"*) sub_session_in_use "$SDIR" || REOPENED=1 ;;
-    *) [ -n "$(extract_uuid "$RESP")" ] && REOPENED=1 ;;
-  esac
-  if [ "$REOPENED" -eq 1 ]; then
+  if [ -n "$(extract_uuid "$RESP")" ]; then
     printf 'active' > "$SDIR/status"
-  elif [ -f "$SDIR/workflow-pending" ]; then
-    # Never told about this session, which a sibling of the same name may have now: open another.
-    rm -rf "$SDIR/session" "$SDIR/status" "$SDIR/claim"
+  else
+    # Still open: a sibling of the same name may work in it, so never take it back.
+    case "$RESP" in *"only closed sessions can be reopened"*) : > "$SDIR/workflow-pending" ;; esac
+    if [ -f "$SDIR/workflow-pending" ]; then rm -rf "$SDIR/session" "$SDIR/status" "$SDIR/claim"; fi
   fi
 fi
 
