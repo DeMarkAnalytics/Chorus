@@ -1,5 +1,7 @@
 // Pixel workspace activity model: which zone an online agent belongs in.
 
+import type { TokenLimitState } from "@/lib/plan-limit-state";
+
 export const AGENT_ACTIVITIES = ["working", "waiting", "researching", "planning", "idle"] as const;
 export type AgentActivity = (typeof AGENT_ACTIVITIES)[number];
 
@@ -51,6 +53,13 @@ export interface ReportedActivity {
   reportedAt: Date | string;
 }
 
+// What the browser gets of a token limit: the state and when it ends, nothing else of the reading. It is not an
+// activity of its own: agents report themselves with AGENT_ACTIVITIES, and none of them can report this.
+export interface ActivityLimit {
+  state: TokenLimitState;
+  resetsAt: string;
+}
+
 export interface ResolvedActivity {
   activity: AgentActivity;
   source: "reported" | "lifecycle";
@@ -58,6 +67,8 @@ export interface ResolvedActivity {
   entity?: ActivityEntityRef;
   relatedEntity?: ActivityEntityRef;
   reason?: string;
+  // Set only when the limit is why the agent is idle. `relatedEntity` is then the work it keeps.
+  limit?: ActivityLimit;
 }
 
 export interface ResolveActivityInput {
@@ -65,6 +76,10 @@ export interface ResolveActivityInput {
   reported?: ReportedActivity | null;
   now?: Date;
   ttlMs?: number;
+  // The agent's token limit, with the time of the newest reading behind it.
+  limit?: { state: TokenLimitState; resetsAt: Date; observedAt: Date } | null;
+  // When the agent's newest live run started, in any project. A self-report is not a run: it can outlive one.
+  liveRunStartedAt?: Date | null;
 }
 
 export function isAgentActivity(value: unknown): value is AgentActivity {
@@ -91,12 +106,34 @@ function firstOf(list: ActivityEntityRef[] | undefined): ActivityEntityRef | und
   return list && list.length > 0 ? list[0] : undefined;
 }
 
-export function resolveActivity({
+const waitsOnHuman = (activity: ResolvedActivity) => activity.activity === "waiting" && activity.wait?.on === "human";
+
+export function resolveActivity({ limit, liveRunStartedAt, ...input }: ResolveActivityInput): ResolvedActivity {
+  const resolved = resolveWork(input);
+  // The limit comes last: it moves an agent that cannot run to the idle zone, and leaves every other one alone.
+  if (!limit || waitsOnHuman(resolved)) return resolved;
+  // Near its limit, a run that is going goes on. Used up, only a run that started after the reading shows that
+  // the provider lets the agent run again: readings arrive when a run ends, so that run has sent none yet.
+  if (liveRunStartedAt && (limit.state === "near" || liveRunStartedAt > limit.observedAt)) return resolved;
+  // A fresh self-report can hide a wait for a person for as long as it lasts, and this agent cannot renew it.
+  const lifecycle = resolveLifecycle(input.lifecycle);
+  if (waitsOnHuman(lifecycle)) return lifecycle;
+  // No `entity`: the work is kept, not done, so the details name it as related work.
+  const relatedEntity = resolved.entity ?? resolved.relatedEntity ?? lifecycle.entity;
+  return {
+    activity: "idle",
+    source: "lifecycle",
+    limit: { state: limit.state, resetsAt: limit.resetsAt.toISOString() },
+    ...(relatedEntity ? { relatedEntity } : {}),
+  };
+}
+
+function resolveWork({
   lifecycle,
   reported,
   now = new Date(),
   ttlMs = REPORTED_ACTIVITY_TTL_MS,
-}: ResolveActivityInput): ResolvedActivity {
+}: Omit<ResolveActivityInput, "limit" | "liveRunStartedAt">): ResolvedActivity {
   if (isReportFresh(reported, now, ttlMs)) {
     const result: ResolvedActivity = { activity: reported.activity, source: "reported" };
     if (reported.reason) result.reason = reported.reason;

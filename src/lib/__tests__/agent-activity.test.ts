@@ -224,3 +224,133 @@ describe("isReportFresh", () => {
     );
   });
 });
+
+describe("resolveActivity: token limit", () => {
+  const resetsAt = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+  const observedAt = ago(60 * 60 * 1000);
+  const out = { state: "out" as const, resetsAt, observedAt };
+  const near = { state: "near" as const, resetsAt, observedAt };
+  const shown = (state: "out" | "near") => ({ state, resetsAt: resetsAt.toISOString() });
+  const runBefore = ago(2 * 60 * 60 * 1000);
+  const runAfter = ago(60 * 1000);
+  const review = { on: "human" as const, kind: "review", entity: task };
+  const ci = { on: "machine" as const, kind: "ci", entity: task };
+  const places: Array<[string, AgentLifecycleSignals, typeof task | typeof idea | typeof proposal]> = [
+    ["working", { workingTasks: [task] }, task],
+    ["working on live project work", { activeWork: [task] }, task],
+    ["researching", { researching: [idea] }, idea],
+    ["planning", { planning: [proposal] }, proposal],
+    ["waiting on a machine", { workingTasks: [task], waitingOnMachine: [ci] }, task],
+  ];
+
+  it("changes nothing without a limit", () => {
+    for (const [, lifecycle] of places) {
+      const plain = resolveActivity({ lifecycle, now });
+      expect(resolveActivity({ lifecycle, now, limit: null })).toEqual(plain);
+      expect(resolveActivity({ lifecycle, now, limit: undefined, liveRunStartedAt: runAfter })).toEqual(plain);
+    }
+  });
+
+  it.each(places)("sends an agent that is %s to the arcade when it is out of tokens, and keeps its work", (_, lifecycle, kept) => {
+    const arcade = { activity: "idle", source: "lifecycle", limit: shown("out"), relatedEntity: kept };
+    expect(resolveActivity({ lifecycle, now, limit: out })).toEqual(arcade);
+    // A run that began before the limit was reported is the run that used it up.
+    expect(resolveActivity({ lifecycle, now, limit: out, liveRunStartedAt: runBefore })).toEqual(arcade);
+    expect(resolveActivity({ lifecycle, now, limit: out, liveRunStartedAt: observedAt })).toEqual(arcade);
+  });
+
+  it.each(places)("leaves an agent that is %s in its place when a run started after the limit was reported", (_, lifecycle) => {
+    const plain = resolveActivity({ lifecycle, now });
+    expect(resolveActivity({ lifecycle, now, limit: out, liveRunStartedAt: runAfter })).toEqual(plain);
+    expect(plain).not.toHaveProperty("limit");
+  });
+
+  it.each(places)("sends an agent that is %s to the arcade when it is near its limit and has no run", (_, lifecycle, kept) => {
+    expect(resolveActivity({ lifecycle, now, limit: near })).toEqual({
+      activity: "idle", source: "lifecycle", limit: shown("near"), relatedEntity: kept,
+    });
+    expect(resolveActivity({ lifecycle, now, limit: near, liveRunStartedAt: null })).toMatchObject({ activity: "idle" });
+  });
+
+  it.each(places)("leaves an agent that is %s in its place, with today's details, while it runs near its limit", (_, lifecycle) => {
+    const plain = resolveActivity({ lifecycle, now });
+    for (const liveRunStartedAt of [runBefore, runAfter]) {
+      expect(resolveActivity({ lifecycle, now, limit: near, liveRunStartedAt })).toEqual(plain);
+    }
+    expect(plain).not.toHaveProperty("limit");
+  });
+
+  it("keeps an agent that waits on a person in the waiting area, in both states and with or without a run", () => {
+    const lifecycle = { workingTasks: [task], waitingOnHuman: [review] };
+    const waiting = { activity: "waiting", source: "lifecycle", wait: review, entity: task };
+    for (const limit of [out, near]) {
+      for (const liveRunStartedAt of [undefined, runBefore, runAfter]) {
+        expect(resolveActivity({ lifecycle, now, limit, liveRunStartedAt })).toEqual(waiting);
+      }
+    }
+    // Reported by the agent itself, with its own text.
+    const reported = { activity: "waiting" as const, waitingOn: "human" as const, reason: "Needs a decision", reportedAt: ago(60_000) };
+    expect(resolveActivity({ lifecycle: { workingTasks: [task] }, reported, now, limit: out })).toEqual({
+      activity: "waiting", source: "reported", wait: { on: "human" }, reason: "Needs a decision", entity: task,
+    });
+  });
+
+  it("sends an agent that reports a wait on a machine to the arcade", () => {
+    const reported = { activity: "waiting" as const, waitingOn: "machine" as const, reason: "rate limit", reportedAt: ago(60_000) };
+    expect(resolveActivity({ lifecycle: { workingTasks: [task] }, reported, now, limit: out })).toEqual({
+      activity: "idle", source: "lifecycle", limit: shown("out"), relatedEntity: task,
+    });
+  });
+
+  it("shows the wait for review that a fresh working report hides, when the agent has no run", () => {
+    const lifecycle = { workingTasks: [task], waitingOnHuman: [review] };
+    const reported = { activity: "working" as const, reason: "Finishing up", reportedAt: ago(60_000) };
+    const waiting = { activity: "waiting", source: "lifecycle", wait: review, entity: task };
+    expect(resolveActivity({ lifecycle, reported, now }).activity).toBe("working");
+    expect(resolveActivity({ lifecycle, reported, now, limit: near })).toEqual(waiting);
+    expect(resolveActivity({ lifecycle, reported, now, limit: out })).toEqual(waiting);
+    expect(resolveActivity({ lifecycle, reported, now, limit: out, liveRunStartedAt: runBefore })).toEqual(waiting);
+  });
+
+  it("leaves that agent in its place while a run keeps it there: the run goes before the hidden wait", () => {
+    const lifecycle = { workingTasks: [task], waitingOnHuman: [review] };
+    const reported = { activity: "working" as const, reason: "Finishing up", reportedAt: ago(60_000) };
+    const working = resolveActivity({ lifecycle, reported, now });
+    expect(working).toMatchObject({ activity: "working", source: "reported", reason: "Finishing up" });
+    expect(resolveActivity({ lifecycle, reported, now, limit: near, liveRunStartedAt: runBefore })).toEqual(working);
+    expect(resolveActivity({ lifecycle, reported, now, limit: out, liveRunStartedAt: runAfter })).toEqual(working);
+    expect(working).not.toHaveProperty("limit");
+  });
+
+  it("keeps the work link when a fresh idle report has none", () => {
+    const reported = { activity: "idle" as const, reportedAt: ago(60_000) };
+    expect(resolveActivity({ lifecycle: { workingTasks: [task] }, reported, now })).toEqual({ activity: "idle", source: "reported" });
+    expect(resolveActivity({ lifecycle: { workingTasks: [task] }, reported, now, limit: out })).toEqual({
+      activity: "idle", source: "lifecycle", limit: shown("out"), relatedEntity: task,
+    });
+  });
+
+  it("keeps the related work of a fresh report, and drops its text and its source", () => {
+    // Reports research while it holds a task: the task is the report's related work.
+    const reported = { activity: "researching" as const, reason: "Reading the docs", reportedAt: ago(60_000) };
+    expect(resolveActivity({ lifecycle: { workingTasks: [task] }, reported, now })).toMatchObject({ relatedEntity: task, reason: "Reading the docs" });
+    const arcade = resolveActivity({ lifecycle: { workingTasks: [task] }, reported, now, limit: near });
+    expect(arcade).toEqual({ activity: "idle", source: "lifecycle", limit: shown("near"), relatedEntity: task });
+    for (const key of ["entity", "wait", "reason"]) expect(arcade).not.toHaveProperty(key);
+  });
+
+  it("shows the state and the time for an idle agent, without a work link", () => {
+    for (const state of ["out", "near"] as const) {
+      const arcade = resolveActivity({ lifecycle: {}, now, limit: { state, resetsAt, observedAt } });
+      expect(arcade).toEqual({ activity: "idle", source: "lifecycle", limit: shown(state) });
+      expect(arcade).not.toHaveProperty("relatedEntity");
+    }
+  });
+
+  it("passes on the state and the reset time only", () => {
+    const limit = { ...out, usedPercent: 100, credentialKey: "Ember:daemon", status: "rejected" };
+    const arcade = resolveActivity({ lifecycle: { workingTasks: [task] }, now, limit });
+    expect(arcade.limit).toEqual({ state: "out", resetsAt: resetsAt.toISOString() });
+    expect(JSON.stringify(arcade)).not.toMatch(/usedPercent|credentialKey|rejected|observedAt/);
+  });
+});

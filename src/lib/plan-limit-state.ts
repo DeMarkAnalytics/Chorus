@@ -5,6 +5,8 @@ import { PLAN_LIMIT_STALE_MS, PLAN_LIMIT_WINDOWS, type PlanLimitWindow } from "@
 
 export type LimitState = "ok" | "slow" | "stop";
 export type LimitSource = "agent" | "global" | "default";
+/** Why an agent cannot run now: its plan limit is used up, or it is at its stop threshold. */
+export type TokenLimitState = "out" | "near";
 export type StaleReason = "no_reading" | "older_than_6h" | "reset_since_reading";
 
 const STATE_RANK: Record<LimitState, number> = { ok: 0, slow: 1, stop: 2 };
