@@ -9,7 +9,9 @@
 # A subagent whose Chorus session was closed at an idle Stop and that is
 # re-awakened by a message gets its session reopened here (same session UUID).
 #
-# Fast path (nothing queued, nothing to reopen): local file checks only.
+# A worker subagent whose type was unknown at its start gets its session here.
+#
+# Fast path (nothing queued, nothing to open or reopen): local file checks only.
 # Output: injectSteps JSON or {}; exit 0 always. Bash 3.2 compatible.
 
 set -u
@@ -28,6 +30,20 @@ if [ -f "$SDIR/status" ] && [ "$(cat "$SDIR/status")" = "closed" ] && [ -f "$SDI
   SID=$(cat "$SDIR/session")
   if "$API" mcp-tool chorus_reopen_session "{\"sessionUuid\":\"${SID}\"}" >/dev/null 2>&1; then
     printf 'active' > "$SDIR/status"
+  fi
+fi
+
+# Subagent whose type was still open at its SessionStart: once it is named, that
+# hook opens the session and injects the workflow (or nothing for a reviewer).
+if [ -f "$SDIR/awaiting-type" ]; then
+  rm -f "$SDIR/stopped"
+  if [ -f "$SDIR/name" ]; then
+    rm -f "$SDIR/awaiting-type"
+    OUT=$(printf '%s' "$EVENT" | "$BASH" "${SCRIPT_DIR}/on-session-start.sh") || OUT=""
+    if [ -n "$OUT" ]; then
+      emit_json "$OUT"
+      exit 0
+    fi
   fi
 fi
 

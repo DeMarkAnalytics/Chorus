@@ -43,6 +43,9 @@ if [ -n "$CONV" ] && [ "$CONV" != "$ROOT" ]; then
     if "$API" mcp-tool chorus_close_session "{\"sessionUuid\":\"${SID}\"}" >/dev/null 2>&1; then
       printf 'closed' > "$SDIR/status"
     fi
+  elif [ -f "$SDIR/awaiting-type" ]; then
+    # Ended before its type was known: PostToolUse must not open a session now.
+    : > "$SDIR/stopped"
   fi
   emit_json '{}'
   exit 0

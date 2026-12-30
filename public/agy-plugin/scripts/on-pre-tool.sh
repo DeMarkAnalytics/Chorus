@@ -5,7 +5,9 @@
 #    CHORUS_PERMISSION_MODE=chorus (set by the Chorus daemon's restricted
 #    posture, design.md T1 P7): auto_approve Chorus MCP calls (call_mcp_tool with
 #    ServerName "chorus", eager mcp_chorus_chorus_* — every Chorus tool is named chorus_*), read_file and send_message; deny everything else.
-# 2. invoke_subagent (worker spawn): queue the Claude-plugin "Sub-agent Spawn"
+# 2. invoke_subagent: record the spawn's types for subagents that start before
+#    PostToolUse has named them (hook-lib.sh, "sub-agent sessions").
+#    With at least one worker, also queue the Claude-plugin "Sub-agent Spawn"
 #    note (on-pre-spawn-agent.sh parity) for the spawner's next model call —
 #    PreToolUse output cannot inject steps. Queued once per conversation.
 #
@@ -22,8 +24,14 @@ NAME=$(tool_name)
 
 if [ "$NAME" = "invoke_subagent" ] && chorus_configured; then
   CONV=$(json_str conversationId)
-  TYPE_NAME=$(tool_arg TypeName)
-  if [ -n "$CONV" ] && ! sub_skipped_name "$TYPE_NAME"; then
+  NAMES=$(spawn_names)
+  # The chorus posture denies the spawn below, so no subagent will come of it.
+  if [ "${CHORUS_PERMISSION_MODE:-}" != "chorus" ]; then
+    SPAWN=$(spawn_file)
+    [ -n "$SPAWN" ] && write_file "$SPAWN" "$NAMES"
+  fi
+  COMMON=$(printf '%s\n' "$NAMES" | common_sub_name) || COMMON=""
+  if [ -n "$CONV" ] && ! sub_skipped_name "$COMMON"; then
     MARK="$(conv_dir "$CONV")/spawn-note-queued"
     if [ ! -f "$MARK" ]; then
       queue_reminder "$CONV" "[Chorus Plugin — Sub-agent Spawn]

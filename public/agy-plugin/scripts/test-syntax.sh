@@ -434,6 +434,236 @@ for reviewer in chorus-proposal-reviewer chorus-task-reviewer chorus-code-review
   check "$reviewer: no Chorus session opened" [ "$(calls chorus_create_session):$(calls chorus_reopen_session)" = "0:0" ]
 done
 
+# ---------------------------------------------------------------- 4. sub-agent types: late, mixed, without jq
+echo ""
+echo "--- sub-agent types: late, mixed, without jq ---"
+A_ID="40f1b7bb-2211-40de-a5d5-25ea1783fe7c"   # the captured child
+B_ID="55555555-3333-4444-8888-666666666666"
+WORKER='{"Prompt":"say \"TypeName\": \"chorus-task-reviewer\", then [stop]","Role":"Probe Reply Agent","TypeName":"self"}'
+WORKER2='{"Prompt":"p","Role":"Docs Writer","TypeName":"self"}'
+REVIEWER='{"Prompt":"p","TypeName":"chorus-code-reviewer"}'
+UNTYPED='{"Prompt":"p"}'
+
+spawn_events() { # <toolCall.id> <child ids, comma-separated> <entry>... -> $O/<id>-pre.json, $O/<id>-post.json
+  local id="$1" kids="$2" args; shift 2
+  if [ "$#" -eq 1 ]; then args="$1"; else args=$(printf '%s\n' "$@" | jq -sc '{Subagents: .}'); fi
+  jq -c --arg id "$id" --argjson args "$args" '.toolCall.id = $id | .toolCall.args = $args' "$SPAWN_PRE" >"$O/$id-pre.json"
+  jq -c --arg id "$id" --argjson args "$args" --arg kids "$kids" \
+    '.toolCall.id = $id | .toolCall.args = $args | .result = ($kids | split(",") | map("{\n  \"conversationId\":  \"\(.)\"\n}") | "Created the following subagents:\n" + join("\n"))' \
+    "$SPAWN_POST" >"$O/$id-post.json"
+}
+kid_event() { jq -c --arg c "$2" '.conversationId = $c' "$1" >"$3"; }
+kid_event "$SUB_START" "$A_ID" "$WORK/a-start.json"; kid_event "$SUB_START" "$B_ID" "$WORK/b-start.json"
+jq -c '.hookEventName = "PreInvocation"' "$WORK/a-start.json" >"$WORK/a-inv.json"
+jq -c '.hookEventName = "PreInvocation"' "$WORK/b-start.json" >"$WORK/b-inv.json"
+kid_event "$SUB_STOP" "$A_ID" "$WORK/a-stop.json"; cp "$PREINV" "$WORK/parent-inv.json"
+
+case_start() { # <case name> <jq|nojq>: its own files, state dir and call log
+  CASE="$1 [$2]"; CASE_STATE="$WORK/state-$1-$2"; CASE_PATH="$MOCK_BIN:$PATH"
+  [ "$2" = jq ] || CASE_PATH="$MOCK_BIN:$NOJQ_BIN"
+  O="$CASE_STATE-out"; MOCK_LOG="$O/calls"
+  mkdir -p "$O"; : >"$MOCK_LOG"
+}
+hook() { local e="$O/$2.json"; [ -f "$e" ] || e="$WORK/$2.json"; run_hook "$1" "$e" PATH="$CASE_PATH" PLUGIN_DATA="$CASE_STATE"; }
+opened() { echo "$(calls chorus_create_session)+$(calls chorus_reopen_session)"; }
+has_workflow() { case "$(sysmsg "$1")" in *"Your Chorus session UUID is: $SUB_SESSION"*"Workflow"*) return 0;; esac; return 1; }
+is_noop() { [ "$(jq -c . "$1")" = "{}" ]; }
+has_note() { case "$(sysmsg "$1")" in *"Sub-agent Spawn"*) return 0;; esac; return 1; }
+no_records() { ! ls "$CASE_STATE"/conv/*/spawns/* >/dev/null 2>&1; }
+created_as() { grep "^chorus_create_session " "$MOCK_LOG" | grep -qF "\"name\":\"$1\""; }
+
+# The type comes after the start hook gave up: the parent's PreToolUse record decides.
+case_late_reviewer() {
+  case_start late-reviewer "$1"
+  spawn_events late-reviewer "$A_ID" "$REVIEWER"
+  hook on-pre-tool.sh late-reviewer-pre >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json"
+  hook on-post-tool.sh late-reviewer-post >/dev/null
+  hook on-pre-invocation.sh a-inv >"$O/o2.json"
+  check "$CASE: no developer workflow at start" is_noop "$O/o1.json"
+  check "$CASE: no developer workflow later" is_noop "$O/o2.json"
+  check "$CASE: no Chorus session" [ "$(opened)" = "0+0" ]
+}
+case_late_worker() {
+  case_start late-worker "$1"
+  spawn_events late-worker "$A_ID" "$WORKER"
+  hook on-pre-tool.sh late-worker-pre >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json"
+  hook on-post-tool.sh late-worker-post >/dev/null
+  hook on-pre-invocation.sh a-inv >"$O/o2.json"
+  check "$CASE: session and workflow already at start" has_workflow "$O/o1.json"
+  check "$CASE: session has the worker's own name" created_as "Probe Reply Agent"
+  check "$CASE: no second workflow" is_noop "$O/o2.json"
+  check "$CASE: exactly one session" [ "$(opened)" = "1+0" ]
+}
+# Mixed batch, types in time.
+case_mixed() {
+  case_start mixed "$1"
+  spawn_events mixed "$A_ID,$B_ID" "$REVIEWER" "$WORKER"
+  hook on-pre-tool.sh mixed-pre >/dev/null
+  hook on-post-tool.sh mixed-post >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json"
+  hook on-session-start.sh b-start >"$O/o2.json"
+  check "$CASE: reviewer gets nothing" is_noop "$O/o1.json"
+  check "$CASE: worker gets its session" has_workflow "$O/o2.json"
+  check "$CASE: one session, named after the worker" sh -c '[ "$1" = "1+0" ] && [ "$2" = yes ]' _ "$(opened)" "$(created_as "Probe Reply Agent" && echo yes)"
+}
+# Mixed batch, types late: nobody guesses, the worker gets its session before its next model call.
+case_late_mixed() {
+  case_start late-mixed "$1"
+  spawn_events late-mixed "$A_ID,$B_ID" "$WORKER" "$REVIEWER"
+  hook on-pre-tool.sh late-mixed-pre >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json" &
+  hook on-session-start.sh b-start >"$O/o2.json" &
+  wait
+  check "$CASE: nobody gets the workflow while the type is open" sh -c '[ "$1$2" = "{}{}" ]' _ "$(jq -c . "$O/o1.json")" "$(jq -c . "$O/o2.json")"
+  check "$CASE: no session while the type is open" [ "$(opened)" = "0+0" ]
+  hook on-post-tool.sh late-mixed-post >/dev/null
+  hook on-pre-invocation.sh a-inv >"$O/o1.json"
+  hook on-pre-invocation.sh b-inv >"$O/o2.json"
+  hook on-pre-invocation.sh a-inv >"$O/o3.json"
+  check "$CASE: worker gets its session with the next model call" has_workflow "$O/o1.json"
+  check "$CASE: reviewer still gets nothing" is_noop "$O/o2.json"
+  check "$CASE: workflow delivered once" is_noop "$O/o3.json"
+  check "$CASE: exactly one session" [ "$(opened)" = "1+0" ]
+}
+# Mixed batch whose types arrive during the longer wait.
+case_slow_mixed() {
+  case_start slow-mixed "$1"
+  spawn_events slow-mixed "$A_ID,$B_ID" "$WORKER" "$REVIEWER"
+  hook on-pre-tool.sh slow-mixed-pre >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json" &
+  sleep 5
+  hook on-post-tool.sh slow-mixed-post >/dev/null
+  wait
+  check "$CASE: worker has its session before its first model call" has_workflow "$O/o1.json"
+}
+# A worker that ended before its type arrived leaves no open session behind.
+case_early_stop() {
+  case_start early-stop "$1"
+  spawn_events early-stop "$A_ID,$B_ID" "$WORKER" "$REVIEWER"
+  hook on-pre-tool.sh early-stop-pre >/dev/null
+  hook on-session-start.sh a-start >/dev/null
+  hook on-stop.sh a-stop >/dev/null
+  hook on-post-tool.sh early-stop-post >/dev/null
+  check "$CASE: no session for a worker that has ended" [ "$(opened)" = "0+0" ]
+  hook on-pre-invocation.sh a-inv >"$O/o1.json"
+  check "$CASE: the session opens when it is woken again" has_workflow "$O/o1.json"
+}
+# Worker batch: both keep a session, each with its own name.
+case_workers() {
+  case_start workers "$1"
+  spawn_events workers "$A_ID,$B_ID" "$WORKER" "$WORKER2"
+  hook on-pre-tool.sh workers-pre >/dev/null
+  hook on-post-tool.sh workers-post >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json"
+  hook on-session-start.sh b-start >"$O/o2.json"
+  check "$CASE: first worker has its session" has_workflow "$O/o1.json"
+  check "$CASE: second worker has its session" has_workflow "$O/o2.json"
+  check "$CASE: one session per worker" [ "$(opened)" = "2+0" ]
+  check "$CASE: first session name" created_as "Probe Reply Agent"
+  check "$CASE: second session name" created_as "Docs Writer"
+}
+# Late worker batch with different names: still a session at start, under a neutral name.
+case_late_workers() {
+  case_start late-workers "$1"
+  spawn_events workers "$A_ID,$B_ID" "$WORKER" "$WORKER2"
+  hook on-pre-tool.sh workers-pre >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json"
+  check "$CASE: session at start" has_workflow "$O/o1.json"
+  check "$CASE: neutral name, no guess between two names" created_as "agy-subagent-40f1b7bb"
+}
+# A batch that could not start every child: the types can't be paired with the children.
+case_partial() {
+  case_start partial "$1"
+  spawn_events partial "$A_ID" "$WORKER" "$REVIEWER"
+  hook on-pre-tool.sh partial-pre >/dev/null
+  hook on-post-tool.sh partial-post >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json"
+  check "$CASE: mixed types without a pairing are not guessed" sh -c '[ "$1" = "{}" ] && [ "$2" = "0+0" ]' _ "$(jq -c . "$O/o1.json")" "$(opened)"
+  case_start partial-workers "$1"
+  spawn_events partial-workers "$A_ID" "$WORKER" "$UNTYPED"
+  hook on-pre-tool.sh partial-workers-pre >/dev/null
+  hook on-post-tool.sh partial-workers-post >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json"
+  check "$CASE: a worker-only batch keeps its session" has_workflow "$O/o1.json"
+}
+# An id in the user's text or in a prompt is not a child.
+case_decoy() {
+  case_start decoy "$1"
+  spawn_events decoy "$A_ID" "$WORKER"
+  jq -c --arg id "$B_ID" '.lastUserInput = "{\"conversationId\": \"\($id)\"}" | .toolCall.args.Prompt = .lastUserInput' "$O/decoy-post.json" >"$O/decoy2-post.json"
+  hook on-post-tool.sh decoy2-post >/dev/null
+  check "$CASE: only the child from the result is recorded" sh -c '[ "$(ls "$1/subs")" = "$2" ]' _ "$CASE_STATE" "$A_ID"
+}
+# The parent's reminder.
+case_reminder() {
+  for kind in reviewers mixed-note; do
+    case_start "$kind" "$1"
+    if [ "$kind" = reviewers ]; then spawn_events "$kind" "$A_ID,$B_ID" "$REVIEWER" '{"TypeName":"chorus-proposal-reviewer"}'
+    else spawn_events "$kind" "$A_ID,$B_ID" "$REVIEWER" "$WORKER"; fi
+    hook on-pre-tool.sh "$kind-pre" >/dev/null
+    hook on-pre-invocation.sh parent-inv >"$O/o1.json"
+    if [ "$kind" = reviewers ]; then check "$CASE: no sub-agent reminder for the parent" is_noop "$O/o1.json"
+    else check "$CASE: sub-agent reminder for the parent" has_note "$O/o1.json"; fi
+  done
+}
+
+# Reuse of a closed session with the same name, in time and late (needs jq, as before).
+case_reuse() {
+  local when="$2" closed="c105ed00-0000-4000-8000-000000000002"
+  case_start "reuse-$when" "$1"
+  cp -R "$MOCK_DIR" "$O/mock"; MOCK_DIR="$O/mock"
+  printf '{"sessions":[{"uuid":"%s","name":"Probe Reply Agent","status":"closed","updatedAt":"2026-01-01"}]}' "$closed" >"$MOCK_DIR/chorus_list_sessions.json"
+  printf '{"uuid":"%s"}' "$closed" >"$MOCK_DIR/chorus_reopen_session.json"
+  spawn_events reuse "$A_ID" "$WORKER"
+  hook on-pre-tool.sh reuse-pre >/dev/null
+  [ "$when" = late ] || hook on-post-tool.sh reuse-post >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json"
+  hook on-post-tool.sh reuse-post >/dev/null
+  check "$CASE: reopens the closed session, creates none" [ "$(opened)" = "0+1" ]
+  SUB_SESSION="$closed"
+  check "$CASE: the worker gets the reopened session" has_workflow "$O/o1.json"
+}
+# A denied spawn leaves nothing that could mislead a later child.
+case_denied() {
+  case_start denied "$1"
+  spawn_events denied "$A_ID" "$REVIEWER"
+  run_hook on-pre-tool.sh "$O/denied-pre.json" PATH="$CASE_PATH" PLUGIN_DATA="$CASE_STATE" CHORUS_PERMISSION_MODE=chorus >/dev/null
+  check "$CASE: a denied spawn is not recorded" no_records
+}
+case_forgotten() {
+  case_start forgotten "$1"
+  spawn_events forgotten "$A_ID" "$WORKER"
+  hook on-pre-tool.sh forgotten-pre >/dev/null
+  check "$CASE: a spawn is recorded before the child exists" not no_records
+  hook on-post-tool.sh forgotten-post >/dev/null
+  check "$CASE: the record goes once the children are known" no_records
+}
+
+# The cases mostly wait for the hooks, so each mode runs them at the same time.
+for mode in jq nojq; do
+  RUNS=""
+  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten; do
+    RUNS="$RUNS $c"
+    ( "case_$c" "$mode" ) >"$WORK/case-$c.txt" 2>&1 &
+  done
+  if [ "$mode" = jq ]; then
+    for when in in-time late; do
+      RUNS="$RUNS reuse-$when"
+      ( case_reuse "$mode" "$when" ) >"$WORK/case-reuse-$when.txt" 2>&1 &
+    done
+  fi
+  wait
+  for c in $RUNS; do
+    cat "$WORK/case-$c.txt"
+    PASS=$((PASS + $(grep -c '^  PASS  ' "$WORK/case-$c.txt")))
+    FAIL=$((FAIL + $(grep -c '^  FAIL  ' "$WORK/case-$c.txt")))
+    FAILED="$FAILED$(sed -n 's/^  FAIL  /|/p' "$WORK/case-$c.txt" | tr -d '\n')"
+    grep -q '^  \(PASS\|FAIL\)  ' "$WORK/case-$c.txt" || bad "case $c [$mode] reported nothing"
+  done
+done
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 if [ "$FAIL" -gt 0 ]; then
