@@ -120,7 +120,7 @@ Wraps any entity card or panel. When agents are present:
 
 **File:** `src/lib/icon-colors.ts`
 
-`nameIconColors(name)` picks one of the eight pairs `icon-1` to `icon-8` of `public/brand/colors.json` by hashing the agent name. This ensures the same agent always appears in the same color across all views and sessions, making it easy for humans to visually track a specific agent's activity.
+`nameIconColors(name)` picks one of the eight pairs `icon-1` to `icon-8` of `public/brand/colors.json` by hashing the agent name. The same agent therefore has the same color on every presence indicator and in every session, so people can follow its activity. Comments, the mind map and the folder summary still use the older palette of `src/lib/agent-color.ts`.
 
 ## Usage Across the UI
 
