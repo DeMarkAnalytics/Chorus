@@ -155,6 +155,21 @@ describe("findOrCreateUserByOidc", () => {
     });
   });
 
+  it("keeps the returning user's email when the provider reports the new email is unverified", async () => {
+    const user = makeUser();
+    mockPrisma.user.findFirst.mockResolvedValue(user);
+
+    const result = await findOrCreateUserByOidc({
+      oidcSub: user.oidcSub,
+      email: "unverified@test.com",
+      emailVerified: false,
+      companyUuid,
+    });
+
+    expect(result).toMatchObject({ uuid: userUuid, email: user.email });
+    expect(mockPrisma.user.update).not.toHaveBeenCalled();
+  });
+
   it("should not update when email and name are unchanged", async () => {
     const user = makeUser();
     mockPrisma.user.findFirst.mockResolvedValue(user);
@@ -170,8 +185,8 @@ describe("findOrCreateUserByOidc", () => {
     expect(mockPrisma.user.update.mock.calls.map(([arg]) => arg.data)).toEqual([{ name: user.name }]);
   });
 
-  it("should link oidcSub to existing user by email", async () => {
-    const existingUser = makeUser({ oidcSub: null });
+  it.each(["", "default_user@test.com"])("links the existing email with stored subject %j", async storedSubject => {
+    const existingUser = makeUser({ oidcSub: storedSubject });
     mockPrisma.user.findFirst
       .mockResolvedValueOnce(null) // First call: no user by oidcSub
       .mockResolvedValueOnce(existingUser); // Second call: found by email
@@ -186,10 +201,29 @@ describe("findOrCreateUserByOidc", () => {
 
     expect(mockPrisma.user.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 1 },
+        where: { id: 1, companyUuid, email: "user@test.com", oidcSub: storedSubject, authType: "oidc", status: "active", deletedAt: null },
         data: { oidcSub: "new-oidc-sub" },
       })
     );
+  });
+
+  it.each([
+    { storedSubject: "different-subject" },
+    { storedSubject: "default_other@test.com" },
+    { storedSubject: "", emailVerified: false },
+  ])("refuses ineligible email linking for $storedSubject", async ({ storedSubject, emailVerified }) => {
+    mockPrisma.user.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(makeUser({ oidcSub: storedSubject }));
+
+    await expect(findOrCreateUserByOidc({
+      oidcSub: "new-oidc-sub",
+      email: "user@test.com",
+      emailVerified,
+      companyUuid,
+    })).rejects.toMatchObject({ status: 401 });
+    expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    expect(mockPrisma.user.create).not.toHaveBeenCalled();
   });
 
   it("should create new user when not found by oidcSub or email", async () => {
