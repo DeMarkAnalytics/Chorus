@@ -113,6 +113,6 @@ match the tooltip mechanism:
 This is a small refinement to an existing action-row control (hint text →
 tooltip), not a new screen or component. The idea-detail panel action row is
 already part of the design; this change does not add or restructure screens.
-If a reviewer requires the action-row annotation refreshed, that is a small
-correction for a designer agent, as `docs/design/README.md` describes.
+If a reviewer requires the action-row annotation refreshed, that is a design
+task for a designer agent, as `docs/design/README.md` describes.
 `docs/design.pen` is a read-only archive.

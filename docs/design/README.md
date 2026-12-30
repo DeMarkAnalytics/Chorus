@@ -36,12 +36,12 @@ edit the design, in OpenPencil or anywhere else.
 
 When the UI Kit is published again, each document that uses it offers the update under Libraries ("Update all"). Do
 not accept that offer on your own, even if you may edit the document. Taking an update is a planned step that a
-designer agent does as a task of its own, so tell one. It is taken this way:
+designer agent does as a task of its own, so create a task for one. It is taken this way:
 
 - **With one editor open.** Everyone else closes the document before the update and keeps it closed until the update
-  is saved. A second open editor can't save, or its save loses a layer without an error
+  is saved. A second open editor can't export the document, or its save loses the added layer without an error
   ([open-pencil#3197](https://github.com/open-pencil/open-pencil/issues/3197)).
-- **With every page loaded.**
+- **With every page loaded**, the hidden page that holds the library's components included.
 - **With a named version to go back to**, so the document can be restored if the update goes wrong.
 
 ## Asking for a design change
