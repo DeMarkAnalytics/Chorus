@@ -167,7 +167,7 @@ async function recordsOfIdeas(db: ResearchDb, companyUuid: string, ideaUuids: st
   const rows = await db.ideaBranch.findMany({
     where: { companyUuid, repository: { ideaUuid: { in: ideaUuids } } },
     orderBy: [{ repository: { createdAt: "asc" } }, { repositoryUuid: "asc" }, { prNumber: { sort: "asc", nulls: "first" } }],
-    include: { repository: { select: { ideaUuid: true, hostId: true, repo: true } }, tasks: { select: { taskUuid: true } }, reviewState: true },
+    include: { repository: { select: { ideaUuid: true, hostId: true, repo: true } }, tasks: { select: { taskUuid: true } }, reviewStates: true },
   });
   const result = new Map<string, LoadedRecord[]>();
   if (!rows.length) return result;
@@ -178,7 +178,7 @@ async function recordsOfIdeas(db: ResearchDb, companyUuid: string, ideaUuids: st
     result.set(ideaUuid, [...(result.get(ideaUuid) ?? []), {
       uuid: row.uuid, repositoryUuid: row.repositoryUuid, repository: repo, branch: row.branch, url: row.prUrl,
       taskUuids: row.tasks.map(({ taskUuid }) => taskUuid), facts,
-      reviewedSha: row.reviewState?.reviewedSha ?? null, reviewedAt: row.reviewState?.reviewedAt ?? null,
+      reviewedSha: row.reviewStates[0]?.reviewedSha ?? null, reviewedAt: row.reviewStates[0]?.reviewedAt ?? null,
       pullRequest: { number: row.prNumber, status: row.prNumber === null ? null : facts.status },
     }]);
   }

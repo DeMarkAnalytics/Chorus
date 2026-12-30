@@ -687,12 +687,19 @@ describe.each(backends)("shared pull requests on $name", { timeout: 30_000 }, ({
       expect(await groups()).toEqual([]);
     });
 
-    it("deleting the idea deletes its reviews", async () => {
+    it.each<[string, () => Promise<unknown>]>([
+      ["idea", () => db.idea.delete({ where: { uuid: ideaUuid } })],
+      ["project", () => db.project.delete({ where: { uuid: w.projectUuid } })],
+      ["repository's record", () => db.ideaRepository.deleteMany({ where: { ideaUuid } })],
+    ])("deleting the %s deletes the reviews of all its pull requests", async (name, remove) => {
       await call();
+      const { repositoryUuid } = await db.ideaBranch.findUniqueOrThrow({ where: { uuid: web } });
+      const other = await db.ideaBranch.create({ data: { companyUuid: w.companyUuid, repositoryUuid, branch, prNumber: 99, reviewStates: { create: { reviewedSha: B } } } });
       await db.ideaReviewGroup.create({ data: { ideaUuid, branch } });
-      await db.idea.delete({ where: { uuid: ideaUuid } });
+      await remove();
+      expect(await db.pullRequestReviewState.count({ where: { branchUuid: { in: [web, other.uuid] } } })).toBe(0);
+      if (name === "repository's record") return;
       expect(await db.ideaFinalReview.count({ where: { ideaUuid } })).toBe(0);
-      expect(await db.pullRequestReviewState.count({ where: { branchUuid: web } })).toBe(0);
       expect(await db.ideaReviewGroup.count({ where: { ideaUuid } })).toBe(0);
     });
 
