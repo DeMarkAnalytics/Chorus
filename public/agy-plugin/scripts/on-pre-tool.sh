@@ -15,6 +15,7 @@
 
 set -u
 HOOK_FALLBACK='{"decision":"allow"}'
+[ "${CHORUS_PERMISSION_MODE:-}" = "chorus" ] && HOOK_FALLBACK='{"decision":"deny","reason":"chorus posture: the hook did not finish"}'
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=hook-lib.sh
 . "${SCRIPT_DIR}/hook-lib.sh"
@@ -22,14 +23,12 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 read_event
 NAME=$(tool_name)
 
-if [ "$NAME" = "invoke_subagent" ] && chorus_configured; then
+# The chorus posture denies the spawn below, so there is nothing to record.
+if [ "$NAME" = "invoke_subagent" ] && [ "${CHORUS_PERMISSION_MODE:-}" != "chorus" ] && chorus_configured; then
   CONV=$(json_str conversationId)
   NAMES=$(spawn_names)
-  # The chorus posture denies the spawn below, so no subagent will come of it.
-  if [ "${CHORUS_PERMISSION_MODE:-}" != "chorus" ]; then
-    SPAWN=$(spawn_file)
-    [ -n "$SPAWN" ] && write_file "$SPAWN" "$NAMES"
-  fi
+  SPAWN=$(spawn_file)
+  [ -n "$SPAWN" ] && write_file "$SPAWN" "$NAMES"
   COMMON=$(printf '%s\n' "$NAMES" | common_sub_name) || COMMON=""
   if [ -n "$CONV" ] && ! sub_skipped_name "$COMMON"; then
     MARK="$(conv_dir "$CONV")/spawn-note-queued"

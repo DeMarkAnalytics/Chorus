@@ -188,13 +188,13 @@ spawn_names() {
   json_strings | LC_ALL=C awk -F '\t' '
     function name(t, r) { return (t != "" && t != "self") ? t : (r != "" ? r : "self") }
     $1 ~ /^toolCall\.args\.Subagents\.[0-9]+\.[^.]+$/ {
-      split($1, a, "."); i = a[4] + 0; if (i >= n) n = i + 1
+      split($1, a, "."); i = a[4]; if (!(i in seen)) { seen[i] = 1; order[n++] = i }
       if (a[5] == "TypeName") type[i] = $2
       if (a[5] == "Role") role[i] = $2
     }
     $1 == "toolCall.args.TypeName" { t = $2 }
     $1 == "toolCall.args.Role" { r = $2 }
-    END { if (!n) print name(t, r); for (i = 0; i < n; i++) print name(type[i], role[i]) }' || true
+    END { if (!n) print name(t, r); for (i = 0; i < n; i++) print name(type[order[i]], role[order[i]]) }' || true
 }
 
 # spawned_sub_ids — subagent conversationIds from an invoke_subagent result
@@ -302,7 +302,9 @@ queue_reminder() {
 #      the record. A subagent without a name therefore still has its record.
 #   3. A subagent whose name is late takes what all open records agree on
 #      (late_sub_name). If they mix reviewers and workers, it stays without a
-#      session (subs/<subId>/awaiting-type) until PreInvocation finds the name.
+#      session until PreInvocation finds the name.
+# subs/<subId>/workflow-pending marks a subagent that PreInvocation still has to
+# serve, and subs/<subId>/stopped one of these that has ended meanwhile.
 
 sub_dir() {
   printf '%s/subs/%s' "$STATE_DIR" "$(printf '%s' "$1" | tr -c '[:alnum:]._-' '_')"
@@ -311,10 +313,13 @@ sub_dir() {
 # Reviewer subagents (proposal, task, code) are read-only and need no session —
 # same skip list as the Claude Code plugin's on-subagent-start.sh.
 sub_skipped_name() {
-  case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
-    chorus-proposal-reviewer|chorus-task-reviewer|chorus-code-reviewer|chorus:proposal-reviewer|chorus:task-reviewer|chorus:code-reviewer|research|browser) return 0 ;;
+  local skipped=1
+  shopt -s nocasematch   # no subprocess: a spawn can have many names
+  case "$1" in
+    chorus-proposal-reviewer|chorus-task-reviewer|chorus-code-reviewer|chorus:proposal-reviewer|chorus:task-reviewer|chorus:code-reviewer|research|browser) skipped=0 ;;
   esac
-  return 1
+  shopt -u nocasematch
+  return "$skipped"
 }
 
 # common_sub_name — reads spawn_names lines. Reviewers only: prints a reviewer's name.
@@ -372,6 +377,10 @@ open_sub_session() {
   local id="$1" name="$2" root="$3" dir i uuid="" list match_uuid="" match_status="" resp payload
   dir=$(sub_dir "$id")
   mkdir -p "$dir" 2>/dev/null || return 0
+  # No hook runs for over a minute, so an old claim without a status is a killed hook's.
+  if [ ! -f "$dir/status" ] && [ -n "$(find "$dir/claim" -mmin +1 2>/dev/null)" ]; then
+    rmdir "$dir/claim" 2>/dev/null || true
+  fi
   # A status without a claim comes from an older plugin version: join that session.
   if [ ! -f "$dir/status" ] && mkdir "$dir/claim" 2>/dev/null; then
     write_file "$dir/name" "$name"
@@ -417,6 +426,16 @@ open_sub_session() {
     i=$((i + 1))
   done
   return 0
+}
+
+# close_sub_session <subId> — PreInvocation reopens it when the subagent is woken again.
+close_sub_session() {
+  local dir
+  dir=$(sub_dir "$1")
+  [ -f "$dir/session" ] || return 0
+  if "$API" mcp-tool chorus_close_session "{\"sessionUuid\":\"$(cat "$dir/session")\"}" >/dev/null 2>&1; then
+    printf 'closed' > "$dir/status"
+  fi
 }
 
 # sub_session_name <spawn name> <subId>

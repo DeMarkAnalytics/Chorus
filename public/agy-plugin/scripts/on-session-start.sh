@@ -50,14 +50,20 @@ if [ -n "$CONV" ] && [ "$CONV" != "$ROOT" ]; then
     NAME=$(sub_session_name "$LATE" "$CONV")
   else
     # Could be a reviewer: no session and no workflow until PreInvocation finds the name.
-    mkdir -p "$DIR" 2>/dev/null && : > "$DIR/awaiting-type"
+    mkdir -p "$DIR" 2>/dev/null && : > "$DIR/workflow-pending"
     emit_json '{}'
     exit 0
   fi
   SESSION_UUID=$(open_sub_session "$CONV" "$NAME" "$ROOT")
   [ -f "$DIR/name" ] && NAME=$(cat "$DIR/name")
-  STATUS=""
-  [ -f "$DIR/status" ] && STATUS=$(cat "$DIR/status")
+  if [ ! -f "$DIR/status" ]; then
+    # Another hook is still opening the session: PreInvocation delivers it.
+    [ -d "$DIR" ] && : > "$DIR/workflow-pending"
+    emit_json '{}'
+    exit 0
+  fi
+  STATUS=$(cat "$DIR/status")
+  rm -f "$DIR/workflow-pending"
   if [ "$STATUS" = "skipped" ]; then
     emit_json '{}'
     exit 0

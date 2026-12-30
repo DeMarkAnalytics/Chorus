@@ -38,26 +38,29 @@ if [ "$NAME" = "invoke_subagent" ]; then
   COMMON=$(printf '%s\n' "$NAMES" | common_sub_name) || COMMON=""
   PAIRED=0
   [ "$(printf '%s\n' "$IDS" | wc -l)" -eq "$(printf '%s\n' "$NAMES" | wc -l)" ] && PAIRED=1
-  # Not one id per name: which spawn failed is unknown, so only a common name is safe.
-  if [ "$PAIRED" -eq 1 ] || [ -n "$COMMON" ] || [ -z "$IDS" ]; then
-    # Name every subagent before the first (slow) session call: each one waits for its name.
-    IDX=0
-    for SUB in $IDS; do
-      IDX=$((IDX + 1))
-      SNAME="$COMMON"
-      [ "$PAIRED" -eq 1 ] && SNAME=$(printf '%s\n' "$NAMES" | sed -n "${IDX}p")
-      SDIR=$(sub_dir "$SUB")
-      [ -d "$SDIR/claim" ] || write_file "$SDIR/name" "$(sub_session_name "$SNAME" "$SUB")"
-    done
-    SPAWN=$(spawn_file)
-    [ -n "$SPAWN" ] && rm -f "$SPAWN"
-  fi
+  # Name every subagent before the first (slow) session call: each one waits for its name.
+  IDX=0
   for SUB in $IDS; do
+    IDX=$((IDX + 1))
     SDIR=$(sub_dir "$SUB")
-    # A subagent that ended before it was named gets its session if it is woken again.
-    if [ -f "$SDIR/name" ] && [ ! -f "$SDIR/stopped" ]; then
-      open_sub_session "$SUB" "$(cat "$SDIR/name")" "$CONV" >/dev/null
+    SNAME="$COMMON"
+    [ "$PAIRED" -eq 1 ] && SNAME=$(printf '%s\n' "$NAMES" | sed -n "${IDX}p")
+    if [ -z "$SNAME" ]; then
+      # A mixed batch without one id per name: any of them could be a reviewer.
+      write_file "$SDIR/status" skipped
+      SNAME=self
     fi
+    [ -d "$SDIR/claim" ] || write_file "$SDIR/name" "$(sub_session_name "$SNAME" "$SUB")"
+  done
+  # Without ids or an error, unnamed subagents may be running: they need the record.
+  SPAWN=$(spawn_file)
+  if [ -n "$SPAWN" ] && [ -n "$IDS$ERR" ]; then rm -f "$SPAWN"; fi
+  for SUB in $IDS; do
+    # A subagent that has ended before it had a session gets one if it is woken again.
+    SDIR=$(sub_dir "$SUB")
+    [ -f "$SDIR/stopped" ] && continue
+    open_sub_session "$SUB" "$(cat "$SDIR/name" 2>/dev/null)" "$CONV" >/dev/null
+    [ -f "$SDIR/stopped" ] && close_sub_session "$SUB"
   done
   emit_json '{}'
   exit 0

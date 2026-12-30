@@ -73,7 +73,7 @@ is_one_json() {
 # A PATH without jq: symlinks to everything the hooks may call.
 NOJQ_BIN="$WORK/nojq-bin"
 mkdir -p "$NOJQ_BIN"
-for t in bash sh cat grep sed awk tr mktemp mv rm mkdir date head tail cut sort ls sleep dirname basename curl wc chmod printf touch env uname; do
+for t in bash sh cat grep sed awk tr mktemp mv rm mkdir date head tail cut sort ls sleep dirname basename curl wc chmod printf touch env uname find rmdir; do
   p=$(command -v "$t" 2>/dev/null) || continue
   case "$p" in /*) ln -s "$p" "$NOJQ_BIN/$t" ;; esac
 done
@@ -130,6 +130,7 @@ cat >"$MOCK_BIN/chorus" <<'MOCK'
 if [ "${1:-}" = "--version" ]; then echo "0.25.0"; exit 0; fi
 if [ "${1:-}" = "mcp" ] && [ "${2:-}" = "call" ]; then
   printf '%s %s\n' "$3" "${4:-}" >>"$MOCK_LOG"
+  [ "$3" != chorus_create_session ] || sleep "${MOCK_CREATE_DELAY:-0}"
   if [ -f "$MOCK_DIR/$3.json" ]; then cat "$MOCK_DIR/$3.json"; else echo '{}'; fi
   exit 0
 fi
@@ -464,7 +465,11 @@ case_start() { # <case name> <jq|nojq>: its own files, state dir and call log
   O="$CASE_STATE-out"; MOCK_LOG="$O/calls"
   mkdir -p "$O"; : >"$MOCK_LOG"
 }
-hook() { local e="$O/$2.json"; [ -f "$e" ] || e="$WORK/$2.json"; run_hook "$1" "$e" PATH="$CASE_PATH" PLUGIN_DATA="$CASE_STATE"; }
+hook() { # <script> <event name> [VAR=value ...]
+  local script="$1" e="$O/$2.json"; shift
+  [ -f "$e" ] || e="$WORK/$1.json"; shift
+  run_hook "$script" "$e" PATH="$CASE_PATH" PLUGIN_DATA="$CASE_STATE" "$@"
+}
 opened() { echo "$(calls chorus_create_session)+$(calls chorus_reopen_session)"; }
 has_workflow() { case "$(sysmsg "$1")" in *"Your Chorus session UUID is: $SUB_SESSION"*"Workflow"*) return 0;; esac; return 1; }
 is_noop() { [ "$(jq -c . "$1")" = "{}" ]; }
@@ -584,6 +589,7 @@ case_partial() {
   hook on-session-start.sh a-start >"$O/o1.json"
   check "$CASE: mixed types without a pairing are not guessed" is_noop "$O/o1.json"
   check "$CASE: no session without a pairing" [ "$(opened)" = "0+0" ]
+  check "$CASE: the record does not stay" no_records
   case_start partial-workers "$1"
   spawn_events partial-workers "$A_ID" "$WORKER" "$UNTYPED"
   hook on-pre-tool.sh partial-workers-pre >/dev/null
@@ -636,6 +642,99 @@ case_denied() {
   run_hook on-pre-tool.sh "$O/denied-pre.json" PATH="$CASE_PATH" PLUGIN_DATA="$CASE_STATE" CHORUS_PERMISSION_MODE=chorus >/dev/null
   check "$CASE: a denied spawn is not recorded" no_records
 }
+# Two spawns at once: a late type counts only if all open spawns agree.
+case_overlap() {
+  case_start overlap "$1"
+  spawn_events overlap-r "$A_ID" "$REVIEWER"
+  spawn_events overlap-w "$B_ID" "$WORKER"
+  hook on-pre-tool.sh overlap-r-pre >/dev/null
+  hook on-pre-tool.sh overlap-w-pre >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json"
+  check "$CASE: late reviewer gets nothing next to a worker spawn" is_noop "$O/o1.json"
+  check "$CASE: no session" [ "$(opened)" = "0+0" ]
+}
+# A result without readable ids: the record is all that the sub-agents have.
+case_unreadable() {
+  case_start unreadable-worker "$1"
+  spawn_events u "$A_ID" "$WORKER"
+  jq -c '.result = "Subagent started."' "$O/u-post.json" >"$O/u2-post.json"
+  hook on-pre-tool.sh u-pre >/dev/null
+  hook on-post-tool.sh u2-post >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json"
+  check "$CASE: worker keeps its session" has_workflow "$O/o1.json"
+  case_start unreadable-reviewer "$1"
+  spawn_events u "$A_ID" "$REVIEWER"
+  spawn_events w "$B_ID" "$WORKER"
+  jq -c '.result = "Subagent started."' "$O/u-post.json" >"$O/u2-post.json"
+  hook on-pre-tool.sh u-pre >/dev/null
+  hook on-pre-tool.sh w-pre >/dev/null
+  hook on-post-tool.sh u2-post >/dev/null
+  hook on-session-start.sh a-start >"$O/o1.json"
+  check "$CASE: reviewer gets nothing next to a worker spawn" is_noop "$O/o1.json"
+  case_start failed-spawn "$1"
+  spawn_events f "$A_ID" "$WORKER"
+  jq -c '.result = "" | .error = "boom"' "$O/f-post.json" >"$O/f2-post.json"
+  hook on-pre-tool.sh f-pre >/dev/null
+  hook on-post-tool.sh f2-post >/dev/null
+  check "$CASE: a failed spawn leaves no record" no_records
+}
+late_mixed_start() { # the worker's start hook has given up, its type is still open
+  spawn_events late "$A_ID,$B_ID" "$WORKER" "$REVIEWER"
+  hook on-pre-tool.sh late-pre >/dev/null
+  hook on-session-start.sh a-start >/dev/null
+}
+# The parent opens the session so slowly that the worker's hook stops waiting for it.
+case_slow_open() {
+  case_start slow-open "$1"
+  late_mixed_start
+  hook on-post-tool.sh late-post MOCK_CREATE_DELAY=14 >/dev/null &
+  sleep 2
+  hook on-pre-invocation.sh a-inv >"$O/o1.json"
+  wait
+  hook on-pre-invocation.sh a-inv >"$O/o2.json"
+  check "$CASE: no false warning while the session is being opened" is_noop "$O/o1.json"
+  check "$CASE: the next model call brings the session" has_workflow "$O/o2.json"
+  check "$CASE: exactly one session" [ "$(opened)" = "1+0" ]
+}
+# A hook that was killed while it opened the session leaves a claim without a result.
+case_killed_open() {
+  local dir
+  case_start killed-open "$1"
+  late_mixed_start
+  dir="$CASE_STATE/subs/$A_ID"
+  hook on-post-tool.sh late-post >/dev/null
+  rm "$dir/status" "$dir/session"; touch -t 202601010000 "$dir/claim"
+  hook on-pre-invocation.sh a-inv >"$O/o1.json"
+  check "$CASE: the next model call opens the session" has_workflow "$O/o1.json"
+}
+# The worker ends while the parent opens its session.
+case_stop_while_opening() {
+  case_start stop-while-opening "$1"
+  late_mixed_start
+  hook on-post-tool.sh late-post MOCK_CREATE_DELAY=4 >/dev/null &
+  sleep 2
+  hook on-stop.sh a-stop >/dev/null
+  wait
+  check "$CASE: the session is closed again" [ "$(calls chorus_close_session)" = "1" ]
+  hook on-pre-invocation.sh a-inv >"$O/o1.json"
+  check "$CASE: woken again, it gets this session" has_workflow "$O/o1.json"
+  check "$CASE: reopened, not created again" [ "$(opened)" = "1+1" ]
+}
+# A spawn must not slow the hook down until its timeout, least of all under the chorus posture.
+case_big_spawn() {
+  local pid
+  case_start big-spawn "$1"
+  spawn_events big "$A_ID" '{"Subagents":{"300000":{"TypeName":"w"}}}'
+  hook on-pre-tool.sh big-pre >/dev/null
+  check "$CASE: only entries that exist count" [ "$(cat "$CASE_STATE"/conv/*/spawns/* | wc -l)" -eq 1 ]
+  mkfifo "$O/fifo"; exec 9<>"$O/fifo"
+  env -i HOME="$WORK/home" PATH="$CASE_PATH" CHORUS_PERMISSION_MODE=chorus PLUGIN_DATA="$CASE_STATE" \
+    "$BASH" "$DIR/on-pre-tool.sh" <"$O/fifo" >"$O/o1.json" 2>/dev/null 9>&- &
+  pid=$!
+  sleep 1; kill -TERM "$pid"; exec 9>&-
+  wait "$pid" 2>/dev/null
+  check "$CASE: a stopped hook denies under the chorus posture" [ "$(jq -r .decision "$O/o1.json")" = "deny" ]
+}
 case_forgotten() {
   case_start forgotten "$1"
   spawn_events forgotten "$A_ID" "$WORKER"
@@ -648,7 +747,7 @@ case_forgotten() {
 # The cases mostly wait for the hooks, so each mode runs them at the same time.
 for mode in jq nojq; do
   RUNS=""
-  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten; do
+  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable slow_open killed_open stop_while_opening big_spawn; do
     RUNS="$RUNS $c"
     ( "case_$c" "$mode" ) >"$WORK/case-$c.txt" 2>&1 &
   done

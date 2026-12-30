@@ -33,12 +33,11 @@ if [ -f "$SDIR/status" ] && [ "$(cat "$SDIR/status")" = "closed" ] && [ -f "$SDI
   fi
 fi
 
-# Subagent whose type was still open at its SessionStart: once it is named, that
-# hook opens the session and injects the workflow (or nothing for a reviewer).
-if [ -f "$SDIR/awaiting-type" ]; then
+# Subagent whose type or session was still open at its SessionStart: once it is named,
+# that hook delivers the workflow (nothing for a reviewer) and removes the mark.
+if [ -f "$SDIR/workflow-pending" ]; then
   [ -f "$SDIR/stopped" ] && rm -f "$SDIR/stopped"
   if [ -f "$SDIR/name" ]; then
-    rm -f "$SDIR/awaiting-type"
     OUT=$(printf '%s' "$EVENT" | "$BASH" "${SCRIPT_DIR}/on-session-start.sh") || OUT=""
     if [ -n "$OUT" ] && [ "$OUT" != "{}" ]; then
       emit_json "$OUT"
