@@ -24,7 +24,8 @@ const FORMER_NAME_IN_USE = /X-Chorus-[\w-]+|https:\/\/github\.com\/Chorus-AIDLC\
 /** Descriptions of agent tools change together with the names of the tools. */
 const TOOLS = "src/mcp/tools/";
 
-const word = (...names: string[]) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.join("|")})(?![\\p{L}\\p{N}])`, "u");
+/** Only Latin letters continue a name: Korean and Japanese add particles to it without a space. */
+const word = (...names: string[]) => new RegExp(`(?<![\\p{Script=Latin}\\p{N}])(?:${names.join("|")})(?![\\p{Script=Latin}\\p{N}])`, "u");
 /** The name as it is written, and with only its first letter in upper case, which is a common mistake. */
 const NAME = word(PRODUCT_NAME, PRODUCT_NAME[0] + PRODUCT_NAME.slice(1).toLowerCase());
 const FORMER_NAME = word(...FORMER_NAMES.filter((name) => name !== PRODUCT_NAME));
@@ -92,6 +93,11 @@ describe("the product name comes from public/brand/identity.json", () => {
       `const d = "X-Chorus-Project";`,
     ];
     expect(typedIn("src/a.tsx", right.join("\n"))).toEqual([]);
+  });
+
+  it.each(["%에 오신 것을 환영합니다", "%へようこそ", "欢迎使用%。", "Welcome to %"])("is found next to the letters of every language: %s", (text) => {
+    expect(hasName(text.replace("%", PRODUCT_NAME))).toBe(true);
+    expect(hasFormerName(text.replace("%", FORMER_NAMES[0]))).toBe(true);
   });
 
   it("is put into the messages by everyone who loads them", () => {
