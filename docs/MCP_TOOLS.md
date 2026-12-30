@@ -2178,7 +2178,7 @@ Approval copies the list to the Idea the proposal is based on. A repository the 
 
 **Description**: Split the task drafts of a draft Proposal into ordered sets. Use sets only when tasks can't work until an earlier pull request is merged, for example because they need a published package or a deployed service. Other dependent tasks stay in the same set.
 
-**Required Permission**: `proposal:write`
+**Required Permission**: `proposal:write` and Editor access to the proposal’s project
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -2192,7 +2192,7 @@ Approval copies the list to the Idea the proposal is based on. A repository the 
 
 The call replaces all sets together. An empty title or a list, title or reason over its limit is refused, and the sets stay as they were. Everything else about the grouping is checked by `chorus_pm_validate_proposal` (`E-SET-*` and `W-SET-*`), and an error there blocks submitting. Removing a task draft also removes it from its set.
 
-REST accepts the same `{ sets }` body at `PUT /api/proposals/:uuid/task-sets` for callers with Editor access to the proposal. An oversized `taskDraftUuids` list returns 422 `VALIDATION_ERROR`.
+REST accepts the same `{ sets }` body at `PUT /api/proposals/:uuid/task-sets` for callers with Editor access to the proposal’s project. Agents also need `proposal:write`. An oversized `taskDraftUuids` list returns 422 `VALIDATION_ERROR`.
 
 Only one proposal of an idea can have sets. Approval creates the sets together with the tasks. Revoking the approval deletes them and keeps the grouping in the draft.
 
@@ -3071,7 +3071,7 @@ Every verification by an agent, through the tool or the PATCH, is recorded in a 
 
 ### chorus_admin_delete_task
 
-**Description**: Delete a Task
+**Description**: Delete a task. An agent is refused with `TASK_SET_RECORD_IN_USE` if deleting the task would remove a pull request that a later unfinished set awaits.
 
 **Required Permission**: `task:admin`
 

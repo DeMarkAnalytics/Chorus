@@ -396,7 +396,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
     "task:admin",
     "chorus_admin_delete_task",
     {
-      description: "Delete a Task (Admin exclusive, can delete any Task)",
+      description: "Delete a task. Refuses with TASK_SET_RECORD_IN_USE if deletion would drop a pull request that a later unfinished set awaits.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
       }),
@@ -410,7 +410,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
       try {
         await taskService.deleteTask(taskUuid, auth);
       } catch (error) {
-        if (error instanceof ApiError && error.code === "TASK_SET_RECORD_IN_USE") return setRefusal(error);
+        if (error instanceof ApiError && (error.code === "TASK_SET_RECORD_IN_USE" || error.code === "CONFLICT")) return setRefusal(error);
         throw error;
       }
 

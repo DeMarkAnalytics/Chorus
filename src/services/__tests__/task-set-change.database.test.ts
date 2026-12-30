@@ -36,12 +36,13 @@ import { deleteAgent } from "@/services/agent.service";
 import { answerRequest, createRequest, withdrawRequest } from "@/services/approval-request.service";
 import { setBranchName, suggestBranchName } from "@/services/idea-branches/branch-name";
 import { recordBranch } from "@/services/idea-branches/record.service";
+import { moveIdea } from "@/services/idea.service";
 import { getPendingActions } from "@/services/pending-actions.service";
 import { revokeProposal } from "@/services/proposal.service";
 import { getTaskDelivery } from "@/services/task-delivery.service";
 import { listTaskSets, moveTaskToSet, requestTaskSet, TASK_SET_REFERENCE } from "@/services/task-set-change.service";
 import { evaluateSets } from "@/services/task-set.service";
-import { addTaskDependency, updateTask } from "@/services/task.service";
+import { addTaskDependency, deleteTask, updateTask } from "@/services/task.service";
 
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
 const APP = "task-set-change";
@@ -133,6 +134,23 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
 
     const agentDelete = (auth: AgentAuthContext, taskUuid: string) =>
       mcpTools((server) => registerAdminTools(server, auth)).call("chorus_admin_delete_task", { taskUuid });
+
+    it.runIf(concurrent)("refuses deletion when the task changes projects before its project is locked", async () => {
+      const taskUuid = tasks[0];
+      const other = await newTask({ taskSetUuid: sets[0] });
+      await linkPullRequest(taskUuid);
+      await linkPullRequest(other);
+      const agent = await adminAgent(w);
+      const target = await w.newProject("target");
+      const [deletion, move] = await overlapCalls(
+        db, APP, (client) => { state.db = client; }, () => deleteTask(taskUuid, agent),
+        { after: isOperation("Task", "findUnique") },
+        () => moveIdea(w.companyUuid, ideaUuid, target, w.person.actorUuid),
+      ).finally(() => { state.db = db; });
+      expect(move.error).toBeUndefined();
+      expect(deletion.error).toMatchObject({ code: "CONFLICT", status: 409 });
+      expect(await taskRow(taskUuid)).toMatchObject({ projectUuid: target, taskSetUuid: sets[0] });
+    });
 
     it("refuses an agent deletion that drops the only link to an awaited pull request", async () => {
       const taskUuid = tasks[0];

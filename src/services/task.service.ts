@@ -1756,7 +1756,6 @@ export async function releaseTask(
   }
 }
 
-// Delete Task
 export async function deleteTask(uuid: string, auth?: AuthContext) {
   let publishFixedIdeas = () => {};
   let refreshWaitingTasks = () => {};
@@ -1764,8 +1763,11 @@ export async function deleteTask(uuid: string, auth?: AuthContext) {
     const anchor = await tx.task.findUnique({ where: { uuid }, select: { companyUuid: true, projectUuid: true } });
     if (anchor) {
       await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
-      // Re-read after the lock: an execution/reopen may have committed while waiting.
+      // Execution, reopening, or a project move may have committed while the lock was pending.
       const current = await tx.task.findUnique({ where: { uuid } });
+      if (current && current.projectUuid !== anchor.projectUuid) {
+        throw new ApiError("CONFLICT", "Task changed projects during deletion. Refresh and try again.", 409);
+      }
       if (current && (current.proposalUuid || current.ideaUuid) && await hasTaskStarted(tx, current)) {
         publishFixedIdeas = await preserveIdeaExecution(tx, current);
       }
