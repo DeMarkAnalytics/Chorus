@@ -744,6 +744,20 @@ case_killed_open() {
   check "$CASE: then the worker is told to work without a session" has_warning "$O/o3.json"
   check "$CASE: told once" is_noop "$O/o4.json"
 }
+# A hook that was killed while it closed the session of an ended worker: nobody knows if it is open.
+case_killed_close() {
+  local dir
+  case_start killed-close "$1"
+  late_mixed_start
+  dir="$CASE_STATE/subs/$A_ID"
+  hook on-post-tool.sh late-post >/dev/null
+  rm "$dir/status"; touch -t 202601010000 "$dir/claim"
+  hook on-pre-invocation.sh a-inv >"$O/o1.json"
+  hook on-stop.sh a-stop >/dev/null
+  check "$CASE: the woken worker has an open session" [ "$(opened)" = "1+1" ]
+  check "$CASE: and its workflow" has_workflow "$O/o1.json"
+  check "$CASE: its next end closes the session" [ "$(calls chorus_close_session)" = "1" ]
+}
 # The worker ends while the parent opens its session.
 case_stop_while_opening() {
   case_start stop-while-opening "$1"
@@ -881,7 +895,7 @@ case_forgotten() {
 # The cases mostly wait for the hooks, so each mode runs them at the same time.
 for mode in jq nojq; do
   RUNS=""
-  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open stop_while_opening stop_while_starting stop_while_typing stop_before_workflow wake_while_opening wake_while_closing session_taken close_refused big_spawn; do
+  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open killed_close stop_while_opening stop_while_starting stop_while_typing stop_before_workflow wake_while_opening wake_while_closing session_taken close_refused big_spawn; do
     RUNS="$RUNS $c"
     ( "case_$c" "$mode" ) >"$WORK/case-$c.txt" 2>&1 &
   done

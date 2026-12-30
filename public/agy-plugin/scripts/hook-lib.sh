@@ -373,10 +373,10 @@ extract_uuid() {
 }
 
 # expire_sub_claim <sub dir> — a claim without a status after minutes belongs to a killed
-# hook (they run for 30 s at most): the session counts as failed, so nobody waits for it.
+# hook (they run for 30 s at most), so nobody waits for it: no session, or one to reopen.
 expire_sub_claim() {
   if [ ! -f "$1/status" ] && [ -n "$(find "$1/claim" -mmin +1 2>/dev/null)" ]; then
-    printf 'failed' > "$1/status"
+    if [ -f "$1/session" ]; then printf 'closed' > "$1/status"; else printf 'failed' > "$1/status"; fi
   fi
 }
 
