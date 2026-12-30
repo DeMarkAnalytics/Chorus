@@ -202,6 +202,15 @@ describe("agentTokenLimit: two clients", () => {
     expect(limitOf(both, samples)).toEqual({ state: "near", resetsAt: ahead(3 * D), observedAt: ago(2 * H) });
   });
 
+  it("counts a refused window of the client that is out, whatever percentage came with the refusal", () => {
+    const samples = [
+      reading("five_hour", 20, ahead(2 * H)),
+      reading("seven_day", 60, ahead(3 * D), { status: "rejected" }),
+      reading("seven_day", 95, ahead(4 * D), { client: "codex" }),
+    ];
+    expect(limitOf(both, samples)).toMatchObject({ state: "near", resetsAt: ahead(3 * D) });
+  });
+
   it("names the 5-hour reset of the client that is out when nothing else holds it", () => {
     const samples = [
       reading("five_hour", 100, ahead(2 * H)),

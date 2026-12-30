@@ -277,13 +277,17 @@ describe("a limit time that passes while the view is open", () => {
     expect(stateLine("Onyx")).toBe("Limit resets now");
   });
 
-  it("keeps the time up to date with each recheck", async () => {
+  it("keeps the time up to date with each recheck, also with one that fails", async () => {
     fetchAction.mockResolvedValue(list(limited("ember", "Ember", "out", inMs(H + 20 * 60_000), receipt)));
     await mount();
     select("ember");
     expect(stateLine("Ember")).toBe("Can work again in 1 hour");
     await passed(30 * 60_000);
     expect(stateLine("Ember")).toBe("Can work again in 50 minutes");
+    fetchAction.mockRejectedValue(new Error("offline"));
+    await passed(30 * 60_000);
+    expect(screen.getByRole("status").textContent).toBe("Could not refresh workspace activity.");
+    expect(stateLine("Ember")).toBe("Can work again in 20 minutes");
   });
 
   it("sets no timer for a time further away than a browser timer can wait", async () => {
