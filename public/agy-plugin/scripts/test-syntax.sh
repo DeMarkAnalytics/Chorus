@@ -132,7 +132,8 @@ if [ "${1:-}" = "mcp" ] && [ "${2:-}" = "call" ]; then
   printf '%s %s\n' "$3" "${4:-}" >>"$MOCK_LOG"
   [ "$3" != chorus_create_session ] || sleep "${MOCK_CREATE_DELAY:-0}"
   [ "$3" != chorus_close_session ] || sleep "${MOCK_CLOSE_DELAY:-0}"
-  [ "$3" != "${MOCK_REFUSE:-}" ] || exit 1
+  # The CLI reports a refusal with its exit code, the curl path of chorus-api.sh only as text.
+  [ "$3" != "${MOCK_REFUSE:-}" ] || { echo "Session is active, only closed sessions can be reopened"; exit "${MOCK_REFUSE_EXIT:-1}"; }
   if [ -f "$MOCK_DIR/$3.json" ]; then cat "$MOCK_DIR/$3.json"; else echo '{}'; fi
   exit 0
 fi
@@ -143,6 +144,7 @@ chmod 755 "$MOCK_BIN/chorus"
 SUB_SESSION="5e55e55e-0000-4000-8000-000000000001"
 printf '%s' '{"agent":{"name":"agy-probe-agent","owner":{"uuid":"0wner000-0000-4000-8000-000000000000","name":"Owner \"Q\"","email":"o@example.com"},"permissions":{"task":["read","write"]}},"note":"tab\there back\\slash"}' >"$MOCK_DIR/chorus_checkin.json"
 printf '{"uuid":"%s","name":"x"}' "$SUB_SESSION" >"$MOCK_DIR/chorus_create_session.json"
+printf '{"uuid":"%s","status":"active"}' "$SUB_SESSION" >"$MOCK_DIR/chorus_reopen_session.json"
 printf '%s' '{"sessions":[]}' >"$MOCK_DIR/chorus_list_sessions.json"
 printf '{"uuid":"%s","checkins":[{"taskUuid":"7a5c0000-0000-4000-8000-000000000009","checkoutAt":null}]}' "$SUB_SESSION" >"$MOCK_DIR/chorus_get_session.json"
 
@@ -842,15 +844,15 @@ case_wake_while_closing() {
   check "$CASE: with a session that is open again" [ "$(opened)" = "1+1" ]
 }
 # A sibling of the same name has reopened the session in the meantime: Chorus refuses a second reopen.
-case_session_taken() {
-  case_start session-taken "$1"
+case_session_taken() { # <mode> <exit code of the refusal>
+  case_start "session-taken-exit-$2" "$1"
   late_mixed_start
   hook on-post-tool.sh late-post MOCK_CREATE_DELAY=2 >/dev/null &
   wait_claim
   hook on-stop.sh a-stop >/dev/null
   wait
-  hook on-pre-invocation.sh a-inv MOCK_REFUSE=chorus_reopen_session >"$O/o1.json"
-  hook on-pre-invocation.sh a-inv MOCK_REFUSE=chorus_reopen_session >"$O/o2.json"
+  hook on-pre-invocation.sh a-inv MOCK_REFUSE=chorus_reopen_session MOCK_REFUSE_EXIT="$2" >"$O/o1.json"
+  hook on-pre-invocation.sh a-inv MOCK_REFUSE=chorus_reopen_session MOCK_REFUSE_EXIT="$2" >"$O/o2.json"
   check "$CASE: woken again, it gets a session of its own" has_workflow "$O/o1.json"
   check "$CASE: a new one, once" [ "$(opened)" = "2+1" ]
   check "$CASE: no second workflow" is_noop "$O/o2.json"
@@ -867,6 +869,28 @@ case_close_refused() {
   hook on-pre-invocation.sh a-inv >"$O/o2.json"
   check "$CASE: no workflow for a worker that has ended" is_noop "$O/o1.json"
   check "$CASE: woken again, it gets this session" has_workflow "$O/o2.json"
+}
+# PreInvocation is killed while the session opens: the workflow that nobody received comes again.
+case_killed_delivery() {
+  local pid
+  case_start killed-delivery "$1"
+  late_mixed_start
+  mkdir -p "$CASE_STATE/subs/$A_ID"; echo "Probe Reply Agent" >"$CASE_STATE/subs/$A_ID/name"
+  env -i HOME="$WORK/home" PATH="$CASE_PATH" MOCK_DIR="$MOCK_DIR" MOCK_LOG="$MOCK_LOG" MOCK_CREATE_DELAY=3 \
+    CHORUS_URL="http://127.0.0.1:9" CHORUS_API_KEY="cho_test" PLUGIN_DATA="$CASE_STATE" \
+    "$BASH" "$DIR/on-pre-invocation.sh" <"$WORK/a-inv.json" >/dev/null 2>&1 &
+  pid=$!
+  wait_claim
+  kill -KILL "$pid"; wait "$pid" 2>/dev/null
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    [ -f "$CASE_STATE/subs/$A_ID/status" ] && break; sleep 0.5
+  done
+  sleep 1
+  hook on-pre-invocation.sh a-inv >"$O/o1.json"
+  hook on-pre-invocation.sh a-inv >"$O/o2.json"
+  check "$CASE: the next model call brings the workflow" has_workflow "$O/o1.json"
+  check "$CASE: once" is_noop "$O/o2.json"
+  check "$CASE: exactly one session" [ "$(opened)" = "1+0" ]
 }
 # A spawn must not slow the hook down until its timeout, least of all under the chorus posture.
 case_big_spawn() {
@@ -895,9 +919,13 @@ case_forgotten() {
 # The cases mostly wait for the hooks, so each mode runs them at the same time.
 for mode in jq nojq; do
   RUNS=""
-  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open killed_close stop_while_opening stop_while_starting stop_while_typing stop_before_workflow wake_while_opening wake_while_closing session_taken close_refused big_spawn; do
+  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open killed_close stop_while_opening stop_while_starting stop_while_typing stop_before_workflow wake_while_opening wake_while_closing close_refused killed_delivery big_spawn; do
     RUNS="$RUNS $c"
     ( "case_$c" "$mode" ) >"$WORK/case-$c.txt" 2>&1 &
+  done
+  for code in 0 1; do
+    RUNS="$RUNS taken-$code"
+    ( case_session_taken "$mode" "$code" ) >"$WORK/case-taken-$code.txt" 2>&1 &
   done
   if [ "$mode" = jq ]; then
     for when in in-time late; do

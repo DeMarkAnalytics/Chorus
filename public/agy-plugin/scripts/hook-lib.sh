@@ -26,7 +26,7 @@ HAVE_JQ=0
 if command -v jq >/dev/null 2>&1; then HAVE_JQ=1; fi
 
 # Print the fallback JSON and exit 0 if anything below trips `set -e` or a
-# signal. Each hook sets HOOK_FALLBACK before sourcing ({} or {"decision":"allow"}).
+# signal. Each hook sets HOOK_FALLBACK before sourcing ({} or a decision).
 HOOK_EMITTED=0
 hook_exit_guard() {
   if [ "$HOOK_EMITTED" -eq 0 ]; then
@@ -290,21 +290,9 @@ queue_reminder() {
 }
 
 # ----- sub-agent sessions -----
-# One Chorus session per spawned worker subagent, keyed by the subagent's
-# conversationId under $STATE_DIR/subs/<subId>/. `mkdir claim` is atomic, so
-# whichever of PostToolUse(invoke_subagent) / the subagent's SessionStart runs
-# first opens the session and the other waits for it: exactly one per subagent.
-#
-# A reviewer must never get a session, so a subagent's type has to be known first:
-#   1. PreToolUse(invoke_subagent), before the subagent exists, records the names
-#      of the spawn under the root conversation (spawn_file).
-#   2. PostToolUse maps them to conversationIds (subs/<subId>/name), then drops
-#      the record. A subagent without a name therefore still has its record.
-#   3. A subagent whose name is late takes what all open records agree on
-#      (late_sub_name). If they mix reviewers and workers, it stays without a
-#      session until PreInvocation finds the name.
-# subs/<subId>/workflow-pending marks a subagent that PreInvocation still has to
-# serve, and subs/<subId>/stopped one of these that has ended meanwhile.
+# One Chorus session per worker subagent, state in $STATE_DIR/subs/<subId>/. `mkdir claim` is atomic:
+# the first hook opens the session, the others wait for `status`. `workflow-pending`: PreInvocation
+# still has to serve this subagent. `stopped`: it ended before that.
 
 sub_dir() {
   printf '%s/subs/%s' "$STATE_DIR" "$(printf '%s' "$1" | tr -c '[:alnum:]._-' '_')"

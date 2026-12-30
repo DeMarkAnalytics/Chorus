@@ -65,7 +65,7 @@ if [ -n "$CONV" ] && [ "$CONV" != "$ROOT" ]; then
     emit_json '{}'
     exit 0
   fi
-  rm -f "$DIR/workflow-pending"
+  [ -n "${CHORUS_KEEP_WORKFLOW_MARK:-}" ] || rm -f "$DIR/workflow-pending"
   if [ "$STATUS" = "skipped" ]; then
     emit_json '{}'
     exit 0

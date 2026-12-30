@@ -43,7 +43,9 @@ fi
 # Re-awakened subagent: reopen its closed session.
 if [ -f "$SDIR/status" ] && [ "$(cat "$SDIR/status")" = "closed" ] && [ -f "$SDIR/session" ] && chorus_configured; then
   SID=$(cat "$SDIR/session")
-  if "$API" mcp-tool chorus_reopen_session "{\"sessionUuid\":\"${SID}\"}" >/dev/null 2>&1; then
+  RESP=$("$API" mcp-tool chorus_reopen_session "{\"sessionUuid\":\"${SID}\"}" 2>/dev/null) || RESP=""
+  # A refusal can come as plain text with exit code 0 (chorus-api.sh without the CLI).
+  if [ -n "$(extract_uuid "$RESP")" ]; then
     printf 'active' > "$SDIR/status"
   elif [ -f "$SDIR/workflow-pending" ]; then
     # Never told about this session, which a sibling of the same name may have now: open another.
@@ -51,12 +53,14 @@ if [ -f "$SDIR/status" ] && [ "$(cat "$SDIR/status")" = "closed" ] && [ -f "$SDI
   fi
 fi
 
-# Once the subagent is named, the start hook delivers the workflow (nothing for a reviewer)
-# and removes the mark.
+# Once the subagent is named, the start hook writes the workflow (nothing for a reviewer). The
+# mark goes only when its output is here: if this hook is killed before, the next one delivers.
 if [ -f "$SDIR/workflow-pending" ]; then
   if [ -f "$SDIR/name" ] && { [ -f "$SDIR/status" ] || [ ! -d "$SDIR/claim" ]; }; then
-    OUT=$(printf '%s' "$EVENT" | "$BASH" "${SCRIPT_DIR}/on-session-start.sh") || OUT=""
+    OUT=$(printf '%s' "$EVENT" | CHORUS_KEEP_WORKFLOW_MARK=1 "$BASH" "${SCRIPT_DIR}/on-session-start.sh") || OUT=""
+    [ "$(cat "$SDIR/status" 2>/dev/null)" = "skipped" ] && rm -f "$SDIR/workflow-pending"
     if [ -n "$OUT" ] && [ "$OUT" != "{}" ]; then
+      rm -f "$SDIR/workflow-pending"
       emit_json "$OUT"
       exit 0
     fi
