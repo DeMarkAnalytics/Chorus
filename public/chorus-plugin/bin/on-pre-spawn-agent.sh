@@ -45,7 +45,7 @@ AGENT_NAME="${AGENT_NAME:-$AGENT_TYPE}"
 # a type skipped by only one hook leaves an orphan pending file that a later
 # internal/cleanup agent could FIFO-claim, defeating the spawn gate.
 case "$(printf '%s' "$AGENT_TYPE" | tr '[:upper:]' '[:lower:]')" in
-  explore|plan|haiku|claude-code-guide|statusline-setup|chorus:proposal-reviewer|chorus:task-reviewer)
+  explore|plan|haiku|claude-code-guide|statusline-setup|chorus:proposal-reviewer|chorus:task-reviewer|chorus:code-reviewer)
     exit 0
     ;;
 esac
@@ -68,7 +68,7 @@ PENDING_DIR="${CHORUS_STATE_DIR:-${CLAUDE_PROJECT_DIR:-.}/.chorus}/pending"
 mkdir -p "$PENDING_DIR" 2>/dev/null || true
 
 # Filename stem: sanitized subagent_type (":" and "/" in namespaced types such as
-# chorus:code-reviewer become "_"), plus epoch seconds and the PID for uniqueness.
+# vendor:worker become "_"), plus epoch seconds and the PID for uniqueness.
 # $$ is required: BSD date (macOS) has no %N, so two same-second spawns of the same
 # type would otherwise collide on a single filename and one would be lost.
 PENDING_STEM=$(printf '%s' "${AGENT_TYPE:-worker}" | tr -c '[:alnum:]._-' '_')

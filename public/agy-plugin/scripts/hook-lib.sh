@@ -260,7 +260,7 @@ sub_dir() {
 # Claude Code plugin's on-subagent-start.sh (task + proposal reviewer).
 sub_skipped_name() {
   case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
-    chorus-proposal-reviewer|chorus-task-reviewer|chorus:proposal-reviewer|chorus:task-reviewer|research|browser) return 0 ;;
+    chorus-proposal-reviewer|chorus-task-reviewer|chorus-code-reviewer|chorus:proposal-reviewer|chorus:task-reviewer|chorus:code-reviewer|research|browser) return 0 ;;
   esac
   return 1
 }

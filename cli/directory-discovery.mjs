@@ -91,7 +91,7 @@ export async function discoverDirectories(options) {
   const maxScan = options.maxScan ?? 10_000;
   const maxResults = options.maxResults ?? 1_000;
   const maxLimit = options.maxLimit ?? 100;
-  const timeoutMs = options.timeoutMs ?? 2_000;
+  const timeoutMs = options.timeoutMs;
   const limit = options.limit ?? 50;
   if (!Number.isInteger(limit) || limit < 1 || limit > maxLimit) {
     throw new DirectoryDiscoveryError("LIMIT_EXCEEDED");
@@ -159,10 +159,14 @@ export async function discoverDirectories(options) {
     };
   };
 
+  return withDirectoryTimeout(scan, timeoutMs);
+}
+
+async function withDirectoryTimeout(operation, timeoutMs = 2_000) {
   let timer;
   try {
     return await Promise.race([
-      scan(),
+      operation(),
       new Promise((_, reject) => {
         timer = setTimeout(() => reject(new DirectoryDiscoveryError("TIMEOUT")), timeoutMs);
       }),
@@ -181,4 +185,45 @@ export async function validateDirectory(options) {
     limit: 1,
   });
   return { valid: true, normalizedPath: (options.pathApi ?? path).normalize(options.cwd), ...result };
+}
+
+// A wake may reuse this connection's configured directory. Keep this exception
+// out of directory discovery and pin it to the target resolved at startup.
+export function createRuntimeDirectoryValidator(servedCwd, browseRoots) {
+  const startupPath = path.resolve(servedCwd);
+  const realServedCwd = fs.realpath(servedCwd).catch(() => null);
+  return async (cwd) => {
+    const requested = path.resolve(cwd);
+    let browseError;
+    if (requested !== startupPath && browseRoots.some((root) => isPathWithin(root, requested))) {
+      try {
+        return await validateDirectory({ cwd, browseRoots });
+      } catch (err) {
+        browseError = err;
+      }
+    }
+
+    const match = await withDirectoryTimeout(async () => {
+      const served = await realServedCwd;
+      if (!served || !path.isAbsolute(cwd) || (requested !== startupPath && requested !== served)) {
+        return null;
+      }
+      const candidate = await fs.realpath(cwd).catch(() => null);
+      if (candidate !== served) return null;
+      let stat;
+      try {
+        stat = await fs.stat(candidate);
+        await fs.access(candidate);
+      } catch (err) {
+        throw new DirectoryDiscoveryError(fsError(err));
+      }
+      if (!stat.isDirectory()) throw new DirectoryDiscoveryError("NOT_DIRECTORY");
+      return { valid: true, normalizedPath: candidate };
+    }).catch((err) => {
+      throw browseError ?? err;
+    });
+    if (match) return match;
+    if (browseError) throw browseError;
+    return validateDirectory({ cwd, browseRoots });
+  };
 }

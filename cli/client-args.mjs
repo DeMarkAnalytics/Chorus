@@ -145,8 +145,9 @@ OPTIONS
                            local paths at once. Default: the directory it was launched
                            from. (Also configurable as "cwds":[…] in ~/.chorus/daemon.json.)
   --browse-root <path>     A directory root exposed to remote cwd discovery.
-                           Repeatable; independent from --cwd and does not create
-                           Agent connections. (env: CHORUS_DAEMON_BROWSE_ROOTS;
+                           Repeatable; creates no Agent connections. A wake can also
+                           run in the connection's served --cwd, even outside
+                           these roots. (env: CHORUS_DAEMON_BROWSE_ROOTS;
                            config: "browseRoots":[…]; default: OS user home.)
   -d, --detach             Run detached in the background (pidfile + logfile)
   -y, --yes                Non-interactive install: skip all 'chorus daemon
