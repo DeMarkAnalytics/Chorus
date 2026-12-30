@@ -231,15 +231,13 @@ function loadGroup(
 
   const unmerged = pullRequests.filter(isUnmerged);
   const awaited = unsettled(own);
-  const needsPullRequest = [...new Set(own.map(({ repositoryUuid }) => repositoryUuid))].some((repositoryUuid) => {
-    const inRepository = own.filter((record) => record.repositoryUuid === repositoryUuid);
-    return inRepository.some(({ pullRequest }) => pullRequest.number === null)
-      && !inRepository.some(({ pullRequest: { number, status } }) => number !== null && status !== "closed");
-  });
+  // A closed pull request is none: until a new one is there, or the record is removed, the others don't leave draft alone.
+  const withOpen = new Set(own.filter(({ uuid }) => unmerged.some(({ branchUuid }) => branchUuid === uuid)).map(({ repositoryUuid }) => repositoryUuid));
+  const needsPullRequest = awaited.some(({ repositoryUuid }) => !withOpen.has(repositoryUuid));
   const missing: Missing[] = [
     ...(everyTaskFinished ? [] : ["tasks_open" as const]),
     // Nothing is missing once everything is merged, although nothing can leave draft then.
-    ...(needsPullRequest || (!unmerged.length && awaited.length) ? ["pull_request" as const] : []),
+    ...(needsPullRequest ? ["pull_request" as const] : []),
     ...(unmerged.some(({ reviewedSha }) => !reviewedSha) ? ["final_review" as const] : []),
     ...(unmerged.some(({ headSha, reviewedSha }) => reviewedSha && headSha !== reviewedSha) ? ["new_commits" as const] : []),
   ];

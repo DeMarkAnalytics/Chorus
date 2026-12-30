@@ -2753,7 +2753,7 @@ The verdict comment is written by an agent on this Idea, is newer than the last 
 
 **What it changes**: a `pass` sets `reviewedSha` of each named pull request. It sets `reviewedAt` too, unless the commit was covered already or the kind is `main_update`. A `fail` of `full` clears `reviewedSha`, so the final review is missing again. A `fail` of `new_commits` changes nothing. A `headSha` that Chorus has not seen yet is accepted. Tasks may still wait for verification.
 
-**Output**: The stored review: `uuid`, `ideaUuid`, `branch`, `kind`, `result`, `commentUuid`, `pullRequests`, `recordedBy` and `createdAt`. The same call again returns the same review and changes nothing.
+**Output**: The stored review: `uuid`, `ideaUuid`, `branch`, `kind`, `result`, `commentUuid`, `pullRequests`, `recordedBy` and `createdAt`. The same call again returns the same review and changes nothing. That holds for a repeated `main_update` too, also when a review after it failed or covered another commit. So read `reviewGroups[]` of `chorus_get_idea` after the call.
 
 A refusal returns `isError: true` with `{ error: { code, message } }`:
 
@@ -2776,7 +2776,7 @@ When an Idea uses its own feature branch, several of its tasks share one pull re
 |---|---|
 | `branch`, `taskSet` | The branch, and the `position` and `title` of its set, or `null` |
 | `tasks` | `{ finished, total }`. Finished is `done` or `closed` |
-| `canLeaveDraft` | Every task is finished, every repository has a pull request, and a passed review covers the newest commit of every pull request that is not merged or closed |
+| `canLeaveDraft` | Every task is finished, every repository that still needs a merge has an open pull request, and a passed review covers the newest commit of each of these. A closed pull request needs a new one, or remove its record when the repository needs none |
 | `missing` | What is still needed for that: `tasks_open`, `pull_request`, `final_review`, `new_commits`. Empty when everything is merged |
 | `merged` | Nothing in the group waits for a merge. `pullRequestsMerged` is `true` when this is so for every group |
 | `pullRequests[]` | `branchUuid`, `repository`, `branch`, `number`, `url`, `state`, `headSha` (newest commit), `reviewedSha` (the commit that a review covers), `reviewedAt`, `size` (`lines`, `files`, `tooLarge`), `source`, `at` and `by` |

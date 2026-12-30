@@ -198,6 +198,18 @@ describe.each(backends)("shared pull requests on $name", { timeout: 30_000 }, ({
       expect(await leave()).toEqual(no("pull_request"));
     });
 
+    it("a repository whose only pull request was closed holds back the others until it has a new one or its record is removed", async () => {
+      await reviewed(await draft(1));
+      const other = await draft(7, { repository: API, pullRequestUrl: PR(7, API), status: "closed" });
+      expect(await leave()).toEqual(no("pull_request"));
+      await reviewed(await draft(8, { repository: API, pullRequestUrl: PR(8, API), branch: "fix/api" }, { taskUuid: tasks[0] }));
+      expect(await leave()).toEqual(YES);
+      await db.ideaBranch.deleteMany({ where: { branch: "fix/api" } });
+      expect(await leave()).toEqual(no("pull_request"));
+      await removeBranchRecord(w.person, ideaUuid, other);
+      expect(await leave()).toEqual(YES);
+    });
+
     it("with sets, each set on its own", async () => {
       await newSets();
       await setStatus(tasks[1], "in_progress");
@@ -355,6 +367,13 @@ describe.each(backends)("shared pull requests on $name", { timeout: 30_000 }, ({
       });
       await editRecord(uuid, { headSha: null, additions: null });
       expect((await group()).pullRequests[0]).toMatchObject({ state: "new_commits", headSha: null, size: null });
+    });
+
+    it("a report that doesn't say whether it can merge isn't filled up from the host's older answer", async () => {
+      const uuid = await report(1, { canMerge: undefined });
+      await reviewed(uuid);
+      await editRecord(uuid, { ...host, hostReadAt: new Date(0) });
+      expect((await group()).pullRequests[0]).toMatchObject({ state: "in_review", source: "report" });
     });
 
     it.each(["rate_limited", "timeout", "upstream"])("the short error %s changes no state", async (hostError) => {
@@ -520,6 +539,15 @@ describe.each(backends)("shared pull requests on $name", { timeout: 30_000 }, ({
         await call({ kind: "new_commits", commentUuid: comments[index], pullRequests: [{ branchUuid: [web, other][index], headSha: B }] });
       }
       expect([await stored(web), await stored(other)]).toMatchObject([{ sha: B }, { sha: B }]);
+    });
+
+    it("a replacement that is in two groups counts for the one that the review covers", async () => {
+      await newSets();
+      const shared = await report(3, { repository: API, pullRequestUrl: PR(3, API), branch: "fix/both" }, { taskUuid: tasks[0] });
+      await db.ideaBranchTask.create({ data: { ...(await db.ideaBranchTask.findFirstOrThrow({ where: { branchUuid: shared } })), taskUuid: tasks[1] } });
+      await record({ repository: API, branch: `${branch}-set-2` });
+      expect((await groups()).map(statesOf)).toEqual([{ 1: "not_finished", 3: "not_finished" }, { 3: "not_finished" }]);
+      expect(await call({ pullRequests: [{ branchUuid: shared, headSha: A }] })).toMatchObject({ branch: `${branch}-set-2` });
     });
 
     describe("who may record", () => {
