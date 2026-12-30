@@ -152,7 +152,14 @@ export interface PlanLimitSampleRow {
   observedAt: Date;
 }
 
-/** Newest sample per (agent, credentialKey, window) of the last 24 hours, or since `since`. One query for any agent count. */
+/**
+ * Newest sample per (agent, credentialKey, window) of the last 24 hours, or since `since`. One query for any agent count.
+ *
+ * PostgreSQL has no skip scan, so a `DISTINCT ON` over the range reads every sample in it: with the 14-day range
+ * that is every stored sample of the agents. This query reads a few index entries for each group instead. For each
+ * agent it steps through the (credentialKey, window) groups of the (agentUuid, credentialKey, window, observedAt)
+ * index, and takes the newest row of each group. That index has no `companyUuid`, so the company is checked on the rows.
+ */
 export async function latestPlanLimitSamples(
   companyUuid: string,
   agentUuids: string[],
@@ -161,15 +168,32 @@ export async function latestPlanLimitSamples(
 ): Promise<PlanLimitSampleRow[]> {
   if (agentUuids.length === 0) return [];
   return prisma.$queryRaw<PlanLimitSampleRow[]>`
-    -- All-DESC order lets a backward scan of the (agentUuid, credentialKey, window, observedAt) index serve it.
-    SELECT DISTINCT ON ("agentUuid", "credentialKey", "window")
-      "agentUuid", "credentialKey", "credentialKind", "source", "window",
-      "usedPercent", "resetsAt", "status", "observedAt"
-    FROM "AgentPlanLimitSample"
-    WHERE "companyUuid" = ${companyUuid}
-      AND "agentUuid" = ANY(${agentUuids}::text[])
-      AND "observedAt" >= ${since}
-    ORDER BY "agentUuid" DESC, "credentialKey" DESC, "window" DESC, "observedAt" DESC`;
+    SELECT newest.*
+    FROM (SELECT DISTINCT unnest(${agentUuids}::text[]) AS uuid) agent
+    CROSS JOIN LATERAL (
+      WITH RECURSIVE grp AS (
+        (SELECT "credentialKey", "window" FROM "AgentPlanLimitSample"
+          WHERE "agentUuid" = agent.uuid
+          ORDER BY "credentialKey" DESC, "window" DESC LIMIT 1)
+        UNION ALL
+        SELECT following."credentialKey", following."window"
+        FROM grp CROSS JOIN LATERAL (
+          SELECT "credentialKey", "window" FROM "AgentPlanLimitSample"
+          WHERE "agentUuid" = agent.uuid AND ("credentialKey", "window") < (grp."credentialKey", grp."window")
+          ORDER BY "credentialKey" DESC, "window" DESC LIMIT 1) following
+      )
+      SELECT "credentialKey", "window" FROM grp
+    ) grp
+    CROSS JOIN LATERAL (
+      SELECT "agentUuid", "credentialKey", "credentialKind", "source", "window",
+        "usedPercent", "resetsAt", "status", "observedAt"
+      FROM "AgentPlanLimitSample"
+      WHERE "agentUuid" = agent.uuid AND "credentialKey" = grp."credentialKey" AND "window" = grp."window"
+        AND "companyUuid" = ${companyUuid}
+        AND "observedAt" >= ${since}
+      ORDER BY "observedAt" DESC LIMIT 1
+    ) newest
+    ORDER BY newest."agentUuid" DESC, newest."credentialKey" DESC, newest."window" DESC`;
 }
 
 const KIND_BY_CLIENT = new Map<string, CredentialKind>([["claude_code", "daemon"], ["codex", "codex"]]);

@@ -206,9 +206,11 @@ describe("latestPlanLimitSamples / recentClientTypes", () => {
     await latestPlanLimitSamples(companyUuid, ["a", "b"], now);
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
     const [strings, ...values] = mockPrisma.$queryRaw.mock.calls[0];
-    expect(strings.join("?")).toContain('DISTINCT ON ("agentUuid", "credentialKey", "window")');
+    expect(strings.join("?")).toContain("unnest(?::text[])");
+    expect(strings.join("?")).toContain('"companyUuid" = ?');
     expect(strings.join("?")).toContain('"observedAt" >= ?');
-    expect(values).toEqual([companyUuid, ["a", "b"], at(24 * H)]);
+    expect(strings.join("?")).toContain('ORDER BY "observedAt" DESC LIMIT 1');
+    expect(values).toEqual([["a", "b"], companyUuid, at(24 * H)]);
   });
 
   it("returns client types per agent from connections seen in 14 days", async () => {

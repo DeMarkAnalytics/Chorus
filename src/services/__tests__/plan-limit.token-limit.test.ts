@@ -262,7 +262,7 @@ describe("agentTokenLimits", () => {
   it("reads the whole retention period, not the last 24 hours, in three queries for any number of agents", async () => {
     await agentTokenLimits(companyUuid, ["a", "b", "c"], now);
     const [, ...values] = mockPrisma.$queryRaw.mock.calls[0];
-    expect(values).toEqual([companyUuid, ["a", "b", "c"], ago(PLAN_LIMIT_RETENTION_MS)]);
+    expect(values).toEqual([["a", "b", "c"], companyUuid, ago(PLAN_LIMIT_RETENTION_MS)]);
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
     expect(mockPrisma.daemonConnection.findMany).toHaveBeenCalledTimes(1);
     expect(mockPrisma.daemonConnection.findMany).toHaveBeenCalledWith({
