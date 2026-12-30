@@ -35,15 +35,14 @@ edit the design, in OpenPencil or anywhere else.
 ## Updates from the UI Kit
 
 When the UI Kit is published again, each document that uses it offers the update under Libraries ("Update all"). Do
-not accept that offer on your own, even if you may edit the document. Leave it, and tell a designer agent. An update is
-taken this way:
+not accept that offer on your own, even if you may edit the document. Taking an update is a planned step that a
+designer agent does as a task of its own, so tell one. It is taken this way:
 
-- **With one editor open.** Nobody else has the document open from before the update is taken until it is saved. With
-  a second editor open, that editor can't save, or its save loses a layer without an error
+- **With one editor open.** Everyone else closes the document before the update and keeps it closed until the update
+  is saved. A second open editor can't save, or its save loses a layer without an error
   ([open-pencil#3197](https://github.com/open-pencil/open-pencil/issues/3197)).
-- **With every page loaded** before the update is taken.
-- **With a named version to go back to.** It is saved in the document before the update, so the document can be
-  restored if the update goes wrong.
+- **With every page loaded.**
+- **With a named version to go back to**, so the document can be restored if the update goes wrong.
 
 ## Asking for a design change
 

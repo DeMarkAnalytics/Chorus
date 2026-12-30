@@ -59,7 +59,7 @@ The net experience we want: a human only ever **answers questions, then clicks o
   - `src/app/(dashboard)/projects/[uuid]/dashboard/panels/idea-detail-panel.tsx` — add the same "Verify Elaborate" button to the footer.
   - `src/components/elaboration-panel.tsx` may expose whether all rounds are answered (or the panel computes it from the elaboration data already in props).
 - **i18n**: `messages/en.json` + `messages/zh.json` — new keys.
-- **Docs**: `docs/MCP_TOOLS.md` unchanged (no new MCP tool — the verify path is a server action, not an MCP tool). Skill docs (`public/skill/`, `public/chorus-plugin/skills/chorus/`) get a one-line note that the daemon wakes to write a proposal on human verify. `docs/design.pen` updated.
+- **Docs**: `docs/MCP_TOOLS.md` unchanged (no new MCP tool — the verify path is a server action, not an MCP tool). Skill docs (`public/skill/`, `public/chorus-plugin/skills/chorus/`) get a one-line note that the daemon wakes to write a proposal on human verify. The design is updated as `docs/design/README.md` describes.
 - **Runtime**: no new dependencies, no migrations, no new MCP tool, no new permission bit.
 - **Backward compat**: fully additive. The existing agent-only resolve and the existing `elaboration` wake are unchanged. Ideas that reach `elaborated` via `skip_elaboration` or an agent's own MCP `validate` (i.e. **without** a human verify click) are explicitly **out of scope** — this change adds no new way to wake the agent for those.
 
