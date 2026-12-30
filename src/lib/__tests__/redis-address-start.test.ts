@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import * as nodeModule from "node:module";
 import path from "node:path";
 import { NextRequest } from "next/server";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 // Every password here is made up.
 
@@ -35,6 +36,8 @@ registerHooks({
     if (process.env.TEST_WITHOUT_ADDRESS_CHECK === "1" && specifier === "@/lib/redis-address") return next(noCheck, context);
     return next(specifier.startsWith("@/") ? pathToFileURL(path.join(src, specifier.slice(2) + ".ts")).href : specifier, context);
   },
+  // The bundler loads JSON without the attribute that Node asks for.
+  load: (url, context, next) => next(url, url.endsWith(".json") ? { ...context, importAttributes: { type: "json" } } : context),
 });
 const redis = await import(pathToFileURL(path.join(src, "lib/redis.ts")).href);
 // A second copy of the module in the same process, as a hot reload or a second bundle gives.
@@ -113,7 +116,7 @@ describe.skipIf(!canStart)("start with a Redis address, in a process of its own"
     // One clear error, and no Redis client.
     expect(logLines).toHaveLength(1);
     expect(logLines[0]).toMatchObject({ level: 50, module: "redis" });
-    expect(logLines[0].msg).toMatch(/^REDIS_URL is not valid, so Chorus runs without Redis\./);
+    expect(logLines[0].msg).toContain(`REDIS_URL is not valid, so ${PRODUCT_NAME} runs without Redis.`);
     expect(logLines[0].msg).toMatch(/Reserved characters in the user name and the password .* must be percent-encoded/);
     expect(result).toMatchObject({ enabled: false, client: false });
   }, 30_000);
@@ -131,7 +134,7 @@ describe.skipIf(!canStart)("start with a Redis address, in a process of its own"
       expect(output).not.toContain("example");
     }
     expect(logLines).toHaveLength(1);
-    expect(logLines[0].msg).toMatch(/^REDIS_URL is not valid, so Chorus runs without Redis\./);
+    expect(logLines[0].msg).toContain(`REDIS_URL is not valid, so ${PRODUCT_NAME} runs without Redis.`);
     expect(result).toMatchObject({ enabled: false, client: false });
   }, 30_000);
 
@@ -161,7 +164,7 @@ describe.skipIf(!canStart)("start with a Redis address, in a process of its own"
     }
     expect(stderr).not.toContain("DEP0170");
     expect(logLines).toHaveLength(1);
-    expect(logLines[0].msg).toMatch(/^REDIS_URL is not valid, so Chorus runs without Redis\./);
+    expect(logLines[0].msg).toContain(`REDIS_URL is not valid, so ${PRODUCT_NAME} runs without Redis.`);
     // Node raises its warning once in a process, so the second copy of the module cannot
     // find the address out again: it has to keep the refusal of the first.
     expect(result).toMatchObject({ enabled: false, enabledAgain: false, client: false });

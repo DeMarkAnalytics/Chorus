@@ -3,6 +3,7 @@ import { open, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve as absolutePath } from "node:path";
 import { z } from "zod";
+import { PRODUCT_NAME } from "@/lib/brand";
 import logger from "@/lib/logger";
 import { DesignProviderError, type DesignFailure, type DesignProviderErrorCode, type SnapshotBatch, type SnapshotArtifacts } from "../provider";
 
@@ -41,7 +42,7 @@ const failureMessages = {
   document_too_large: ["upstream", "The OpenPencil revision and its images exceed the renderer's 384 MiB download limit"],
   untrusted_storage: ["upstream", "OpenPencil returned a storage address outside the allowed origins or transport"],
   insecure_endpoint: ["unsupported", "OpenPencil rendering requires HTTPS or a literal loopback IP"],
-  certificate: ["upstream", "Chorus does not trust the OpenPencil server's certificate"],
+  certificate: ["upstream", `${PRODUCT_NAME} does not trust the OpenPencil server's certificate`],
   // People see one message for these. The code in the log says which step failed.
   network: stepFailed, api_status: stepFailed, wrong_document: stepFailed, download: stepFailed, storage: stepFailed,
   storage_certificate: stepFailed, redirect: stepFailed,

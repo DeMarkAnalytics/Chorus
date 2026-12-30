@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { fadeInUp, staggerContainer, staggerItem } from "@/lib/animation";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 interface WelcomeStepProps {
   onNext: () => void;
@@ -41,7 +42,7 @@ export function WelcomeStep({ onNext }: WelcomeStepProps) {
     >
       {/* Logo and title */}
       <div className="flex flex-col items-center gap-3 text-center">
-        <img src="/chorus-icon.png" alt="Chorus" className="h-16 w-16" />
+        <img src="/chorus-icon.png" alt={PRODUCT_NAME} className="h-16 w-16" />
         <h1 className="text-2xl font-semibold text-foreground">
           {t("welcome.title")}
         </h1>

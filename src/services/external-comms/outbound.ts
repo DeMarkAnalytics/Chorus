@@ -1,4 +1,5 @@
 import logger from "@/lib/logger";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { prisma } from "@/lib/prisma";
 import { canActorAccessProject, requireEntityAccess, resolveEntityProjectUuid } from "@/services/project-access.service";
 import type { AgentAuthContext } from "@/types/auth";
@@ -103,7 +104,7 @@ export async function resolveRecipient(provider: ExternalChannelProvider, auth: 
     where: { uuid: chorusUserUuid, companyUuid: auth.companyUuid, status: "active", deletedAt: null },
     select: { uuid: true },
   })) {
-    throw new Error(`No ${providerModule(provider.id).displayName} user is mapped to this Chorus user`);
+    throw new Error(`No ${providerModule(provider.id).displayName} user is mapped to this ${PRODUCT_NAME} user`);
   }
   return identity.externalUser;
 }
@@ -191,7 +192,7 @@ export async function postExternal(
       await recordLaterParts(tx, provider.id, sent);
     });
   } catch {
-    throw new Error(`Message already sent to ${sent.channel} at ${sent.ts}, but Chorus could not record it`);
+    throw new Error(`Message already sent to ${sent.channel} at ${sent.ts}, but ${PRODUCT_NAME} could not record it`);
   }
 
   // A permalink lookup failure must not turn an already completed send into a retry.

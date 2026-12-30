@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as React from "react";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 // Radix ScrollArea (used inside the popup) calls ResizeObserver during layout
 // effects; jsdom doesn't ship one, so polyfill it before the component imports.
@@ -283,7 +284,7 @@ describe("NotificationPopup — pending staleness + digest (D8/D9)", () => {
       entityTitle: "Test Project",
       action: "pending_digest",
       actorType: "system",
-      actorName: "Chorus",
+      actorName: PRODUCT_NAME,
     };
     fixtureQueue.push({ notifications: [digest], unreadCount: 1 }, { notifications: [digest], unreadCount: 1 });
     render(<NotificationPopup onClose={vi.fn()} />);
@@ -378,7 +379,7 @@ describe("NotificationPopup — approval requests", () => {
     ["task_set_can_start", "A set of tasks can start"],
     ["task_set_pr_closed", "A pull request that a set waits for was closed without merging"],
   ])("opens the idea on its Overview tab with the sets in view for %s", async (action, label) => {
-    const payload = { notifications: [requestNotification({ entityType: "idea", entityUuid: "item-1", action, actorName: "Chorus", stillPending: undefined })], unreadCount: 1 };
+    const payload = { notifications: [requestNotification({ entityType: "idea", entityUuid: "item-1", action, actorName: PRODUCT_NAME, stillPending: undefined })], unreadCount: 1 };
     fixtureQueue.push(payload, payload);
     render(<NotificationPopup onClose={vi.fn()} />);
     const user = userEvent.setup({ pointerEventsCheck: 0 });

@@ -11,7 +11,7 @@ import { readIco } from '../ico.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 // Names of the product, old and new. When the product gets a new name, add it here.
-const PRODUCT_NAMES = ['LineShaft', 'Chorus'];
+const PRODUCT_NAMES = [JSON.parse(readFileSync(join(BRAND_DIR, 'identity.json'), 'utf8')).name, 'LineShaft', 'Chorus'];
 
 const colorsFile = join(BRAND_DIR, 'colors.json');
 const colors = readColors(colorsFile);
@@ -103,9 +103,9 @@ describe('names', () => {
 describe('the made files', () => {
   const PNGS = readdirSync(BRAND_DIR).filter((n) => n.endsWith('.png'));
 
-  it('match the drawings and the color list, and nothing else is in the folder', async () => {
+  it('match the drawings and the color list, and nothing else but the name and the links is in the folder', async () => {
     const made = await makeBrandFiles();
-    const expected = [...Object.keys(made), 'colors.json', 'source', ...DRAWINGS.map((d) => join('source', `${d}.svg`))];
+    const expected = [...Object.keys(made), 'colors.json', 'identity.json', 'source', ...DRAWINGS.map((d) => join('source', `${d}.svg`))];
     expect(readdirSync(BRAND_DIR, { recursive: true }).sort()).toEqual(expected.sort());
     for (const [name, content] of Object.entries(made)) {
       if (name.endsWith('.svg')) {

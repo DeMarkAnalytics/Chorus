@@ -5,7 +5,8 @@ How to write the name, how to use the logo and the colors, who may use them, and
 All files are in [`public/brand/`](../public/brand/). No file, folder or color name contains the product name, so a new
 name or a new logo changes the content of the files and never their names.
 
-> The app does not use these files yet. It still shows its earlier name, logo and colors.
+> The app takes its name and its links from [`identity.json`](../public/brand/identity.json). It does not use the logo and
+> the colors yet.
 
 ## The name
 
@@ -129,8 +130,8 @@ build command are code.
 
 ## Replace the brand
 
-You change up to six files by hand: the five drawings in `public/brand/source/`, and `colors.json`. One command makes
-all the others.
+You change up to seven files by hand: the five drawings in `public/brand/source/`, `colors.json` and `identity.json`.
+One command makes all the others.
 
 1. **Replace the drawings** in `public/brand/source/` and keep their file names.
 
@@ -182,8 +183,13 @@ all the others.
 
 5. **Look at the pictures**, also at their real size: the browser icon at 16 px, and the logo on light and dark.
 
-6. **For a new name,** also change this page, and add the name to `PRODUCT_NAMES` in
-   `scripts/brand/__tests__/brand.test.mjs`. That test keeps product names out of the file and color names.
+6. **For a new name,** change `name` in `identity.json`, and this page. All texts of the app follow. Texts in code read
+   the name from `src/lib/brand.ts`, and the files in `messages/` hold the marker `%PRODUCT%` in its place. Then read the
+   Korean texts: the particle after the name follows its last sound. `pnpm vitest run src/__tests__/product-name.test.ts`
+   finds a name that is typed in somewhere else.
 
-7. **Commit** the drawings, `colors.json` and all made files together. Upload the new pictures by hand where another
+   **For a new address,** change `links` in the same file. `sourceCode` must name the `repository` of
+   [`config/publishing.json`](../config/publishing.json).
+
+7. **Commit** the files that you changed and all made files together. Upload the new pictures by hand where another
    service keeps its own copy, for example GitHub and Slack.

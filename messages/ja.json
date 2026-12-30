@@ -11,8 +11,8 @@
       },
       "unknownAuthor": {
         "title": "独立したレビューがありません",
-        "task": "レビューは合格しましたが、誰が作業したかを Chorus は判断できません。このまま検収できます。",
-        "proposal": "レビューは合格しましたが、誰が作業したかを Chorus は判断できません。このまま承認できます。"
+        "task": "レビューは合格しましたが、誰が作業したかを %PRODUCT% は判断できません。このまま検収できます。",
+        "proposal": "レビューは合格しましたが、誰が作業したかを %PRODUCT% は判断できません。このまま承認できます。"
       },
       "noPass": {
         "title": "現在有効な PASS はありません",
@@ -311,7 +311,7 @@
     "handedOff": "Ideaを引き継ぎました。Taskの担当は変更されません。"
   },
   "common": {
-    "appName": "Chorus",
+    "appName": "%PRODUCT%",
     "deployment": "デプロイ",
     "loading": "読み込み中...",
     "save": "保存",
@@ -650,7 +650,7 @@
     "link": "リンク",
     "you": "あなた",
     "nobody": "対応者未特定",
-    "outside": "Chorus の外部",
+    "outside": "%PRODUCT% の外部",
     "agent": "エージェント",
     "or": "他の対応者：{names}",
     "separator": "、",
@@ -711,7 +711,7 @@
       "mention": "このタスクのメンションが{named, select, yes {{names} からの} other {}}返信待ちです。",
       "manual": "ブロック中：{reason}{punctuated, select, yes {} other {。}}{details}。",
       "waitingOn": "{name} の対応待ち",
-      "outside": "Chorus 外での対応待ち",
+      "outside": "%PRODUCT% 外での対応待ち",
       "until": "{time} まで",
       "setBy": "{name} が設定",
       "detailSeparator": " · ",
@@ -785,7 +785,7 @@
     },
     "coverageNote": "集計対象外：{sources}。",
     "uncounted": {
-      "unreportedSessions": "Chorus に報告しないセッション",
+      "unreportedSessions": "%PRODUCT% に報告しないセッション",
       "handStartedCodex": "手動で開始した Codex セッション",
       "handStartedClaude": "手動で開始した Claude セッション（まだ報告なし）"
     },
@@ -845,7 +845,7 @@
   "admin": {
     "title": "スーパー管理者",
     "dashboard": "ダッシュボード",
-    "welcome": "Chorus スーパー管理者へようこそ",
+    "welcome": "%PRODUCT% スーパー管理者へようこそ",
     "email": "メールアドレス",
     "emailPlaceholder": "you@company.com",
     "password": "パスワード",
@@ -957,7 +957,7 @@
   "dashboard": {
     "title": "ダッシュボード",
     "subtitle": "プロジェクトのアクティビティの概要",
-    "welcome": "Chorus へようこそ",
+    "welcome": "%PRODUCT% へようこそ",
     "welcomeDesc": "最初のプロジェクトを作成するか、既存のプロジェクトを選択して始めましょう。",
     "viewProjects": "プロジェクトを表示",
     "createProject": "プロジェクトを作成",
@@ -1056,8 +1056,8 @@
     "noProjectsDesc": "最初のプロジェクトを作成して、AI エージェントとの協働を始めましょう。",
     "createFirst": "最初のプロジェクトを作成",
     "onboarding": {
-      "welcomeTitle": "Chorus へようこそ",
-      "welcomeDesc": "Chorus は作業をプロジェクトグループとプロジェクトに整理します。ワークスペースをセットアップしましょう。",
+      "welcomeTitle": "%PRODUCT% へようこそ",
+      "welcomeDesc": "%PRODUCT% は作業をプロジェクトグループとプロジェクトに整理します。ワークスペースをセットアップしましょう。",
       "whatIsGroupTitle": "プロジェクトグループ",
       "whatIsGroupDesc": "関連するプロジェクトをまとめる入れ物です。チーム、製品ライン、または取り組み（例：「モバイルアプリ」や「Q3 ローンチ」）として考えてください。",
       "whatIsProjectTitle": "プロジェクト",
@@ -1267,7 +1267,7 @@
       "reasonPlaceholder": "作業を続けるには何が必要ですか？",
       "reasonRequired": "理由を入力してください。",
       "waitingOnUnavailable": "待機先は利用できません",
-      "waitingOnHint": "Chorus から相手に一度だけ通知します。Chorus にいない人は理由に書いてください。",
+      "waitingOnHint": "%PRODUCT% から相手に一度だけ通知します。%PRODUCT% にいない人は理由に書いてください。",
       "typeToSearch": "入力してユーザーとエージェントを検索します。",
       "people": "ユーザー",
       "agents": "エージェント",
@@ -1585,7 +1585,7 @@
       "reason": "理由",
       "reasonPlaceholder": "このセットを今開始できる理由",
       "reasonRequired": "セットの開始を許可する前に、理由を入力してください。",
-      "note": "Chorus は、誰が、いつ、なぜ許可したかを記録し、着想のページに表示します。着想の担当者に通知されます。",
+      "note": "%PRODUCT% は、誰が、いつ、なぜ許可したかを記録し、着想のページに表示します。着想の担当者に通知されます。",
       "counter": "{count} / {max}",
       "confirm": "開始を許可",
       "notWaiting": "このセットはもう何も待っていません。",
@@ -1626,7 +1626,7 @@
   "branches": {
     "title": "ブランチと PR",
     "loading": "ブランチと PR を読み込み中…",
-    "loadFailed": "ブランチと PR を読み込めませんでした。Chorus は 1 分後に再試行します。",
+    "loadFailed": "ブランチと PR を読み込めませんでした。%PRODUCT% は 1 分後に再試行します。",
     "emptyIdea": "このアイデアにはまだブランチも PR も記録されていません。",
     "emptyTask": "このタスクにはまだブランチも PR も記録されていません。",
     "goesToIdeaBranch": "このタスクにはまだブランチも PR も記録されていません。作業はアイデアのブランチで行います：",
@@ -1660,10 +1660,10 @@
       "not_connected": "{host} に接続されていません。以下の{count, plural, other {ステータス}}は古い可能性があります。",
       "token_unreadable": "保存済みのトークンを使用できないため、{host} を読み取れません。管理者は「設定 → 連携」で理由を確認できます。以下の{count, plural, other {ステータス}}は古い可能性があります。",
       "auth": "{host} がトークンを拒否したため、読み取れません。管理者は「設定 → 連携」またはサーバーで置き換えられます。以下の{count, plural, other {ステータス}}は古い可能性があります。",
-      "rate_limited": "現在 {host} を読み取れません。Chorus は後で再試行します。以下の{count, plural, other {ステータス}}は古い可能性があります。",
+      "rate_limited": "現在 {host} を読み取れません。%PRODUCT% は後で再試行します。以下の{count, plural, other {ステータス}}は古い可能性があります。",
       "no_access": "{host} でこの PR が見つかりません。番号が間違っているか、トークンでこのリポジトリを読み取れない可能性があります。",
-      "timeout": "{host} から時間内に応答がありませんでした。Chorus は数分後に再試行します。",
-      "upstream": "{host} がエラーを返しました。Chorus は数分後に再試行します。"
+      "timeout": "{host} から時間内に応答がありませんでした。%PRODUCT% は数分後に再試行します。",
+      "upstream": "{host} がエラーを返しました。%PRODUCT% は数分後に再試行します。"
     },
     "repository": "リポジトリ",
     "repositoryHelp": "所有者と名前、または {host} のリポジトリへのリンク。",
@@ -1673,7 +1673,7 @@
     "pullRequestHelp": "PR がまだない場合は空のままにします。",
     "otherPullRequestHelp": "別のプルリクエストにすると、以前のプルリクエストの情報はすべて置き換えられます。",
     "statusLabel": "ステータス",
-    "statusHelp": "プルリクエストのリンクがある場合に必要です。Chorus が PR を読み取れるようになると、代わりに {host} のステータスを表示します。",
+    "statusHelp": "プルリクエストのリンクがある場合に必要です。%PRODUCT% が PR を読み取れるようになると、代わりに {host} のステータスを表示します。",
     "removeTitle": "この記録を削除しますか？",
     "removePullRequestText": "{repo} のこのブランチの PR #{number} は、このアイデアとそのタスクに表示されなくなります。{host} では何も変わりません。",
     "removeBranchText": "{repo} のこのブランチは、このアイデアとそのタスクに表示されなくなります。{host} では何も変わりません。",
@@ -1828,7 +1828,7 @@
     },
     "displayName": {
       "title": "表示名",
-      "description": "Chorus で表示する名前を設定します。ログイン情報は変更されません。",
+      "description": "%PRODUCT% で表示する名前を設定します。ログイン情報は変更されません。",
       "label": "表示名",
       "hint": "先頭と末尾の空白は削除されます。複数の Unicode コードポイントで構成される絵文字は複数として数えます。",
       "count": "{count} / {max} コードポイント",
@@ -1858,11 +1858,11 @@
     },
     "title": "設定",
     "subtitle": "アカウントとエージェントの設定を管理します",
-    "breadcrumb": "Chorus / 設定",
+    "breadcrumb": "%PRODUCT% / 設定",
     "language": "言語",
     "languageDesc": "使用する言語を選択してください",
     "agents": "エージェント",
-    "agentsDesc": "API キーを作成して、個人のエージェントが Chorus にアクセスできるようにします。各キーには異なるロールを割り当てられます。",
+    "agentsDesc": "API キーを作成して、個人のエージェントが %PRODUCT% にアクセスできるようにします。各キーには異なるロールを割り当てられます。",
     "createApiKey": "API キーを作成",
     "noApiKeys": "まだ API キーはありません。作成して始めましょう。",
     "roles": "ロール：",
@@ -1906,10 +1906,10 @@
   },
   "sourceNotice": {
     "link": "ソースコード",
-    "aria": "この Chorus フォークのソースコードを GitHub で開く（新しいタブで開きます）"
+    "aria": "%PRODUCT% のソースコードを GitHub で開く（新しいタブで開きます）"
   },
   "login": {
-    "title": "Chorus",
+    "title": "%PRODUCT%",
     "subtitle": "AI と人間の協働プラットフォーム",
     "email": "ユーザー名またはメールアドレス",
     "emailPlaceholder": "you@company.com",
@@ -2071,7 +2071,7 @@
       "idle": "アイドル"
     },
     "source": {
-      "lifecycle": "Chorus の状態から判定",
+      "lifecycle": "%PRODUCT% の状態から判定",
       "reported": "エージェントの報告"
     },
     "reason": {
@@ -2487,8 +2487,8 @@
       "completion": "完了"
     },
     "welcome": {
-      "title": "Chorus へようこそ",
-      "description": "Chorus は AI と人間の協働プラットフォームです。AI エージェントが提案し、人間が検証します — 構造化された開発ライフサイクルを通じて。",
+      "title": "%PRODUCT% へようこそ",
+      "description": "%PRODUCT% は AI と人間の協働プラットフォームです。AI エージェントが提案し、人間が検証します — 構造化された開発ライフサイクルを通じて。",
       "getStarted": "始める",
       "pipelineTitle": "AI 駆動開発ライフサイクル",
       "pipeline": {
@@ -2546,28 +2546,28 @@
         "other": "その他のエージェント"
       },
       "profileStep": {
-        "title": "ステップ 3（任意）：Chorus CLI のデフォルトエージェントを設定",
+        "title": "ステップ 3（任意）：%PRODUCT% CLI のデフォルトエージェントを設定",
         "desc": "chorus agents add は設定した各エージェントについて export CHORUS_AGENT_PROFILE の行を出力します。そのうちの1行をシェルに追加すると、chorus CLI がデフォルトでどのエージェントとして動作するかを設定できます。鍵は ~/.chorus/daemon.json から解決されます。"
       },
       "claudeCode": {
         "step1Title": "ステップ 1：環境変数を設定",
         "step1Tip": "永続化は不要です。ステップ 2 の chorus agents add が読み取ります。",
         "step2Title": "ステップ 2：chorus agents add を実行",
-        "step2Tip": "chorus agents add は Chorus プラグインを Claude Code にインストールし、CHORUS_URL・CHORUS_API_KEY・CHORUS_AGENT_PROFILE を ~/.claude/settings.json に書き込みます。そのため対話的な Claude Code では手動の export は不要です。"
+        "step2Tip": "<code>chorus agents add</code> は %PRODUCT% プラグインを Claude Code にインストールし（Claude Code では <code>chorus</code> と表示されます）、<code>CHORUS_URL</code>・<code>CHORUS_API_KEY</code>・<code>CHORUS_AGENT_PROFILE</code> を <code>~/.claude/settings.json</code> に書き込みます。そのため対話的な Claude Code では手動の export は不要です。"
       },
       "codex": {
         "step1Title": "ステップ 1：環境変数を設定",
         "step1Tip": "永続化は不要です。ステップ 2 の chorus agents add が ~/.codex/.env に書き込みます。",
         "step2Title": "ステップ 2：chorus agents add を実行",
-        "step2Tip": "chorus agents add は Chorus プラグインをインストールし、CHORUS_URL・CHORUS_API_KEY・CHORUS_AGENT_PROFILE を ~/.codex/.env に書き込みます。そのため対話的な Codex では手動の export は不要です。"
+        "step2Tip": "<code>chorus agents add</code> は %PRODUCT% プラグインをインストールし（Codex では <code>chorus</code> と表示されます）、<code>CHORUS_URL</code>・<code>CHORUS_API_KEY</code>・<code>CHORUS_AGENT_PROFILE</code> を <code>~/.codex/.env</code> に書き込みます。そのため対話的な Codex では手動の export は不要です。"
       },
       "trae": {
         "step1Title": "ステップ 1：環境変数を設定",
         "step1Tip": "永続化は不要です。ステップ 2 の chorus agents add が ~/.trae/.env（または $TRAE_HOME/.env）に書き込みます。",
         "step2Title": "ステップ 2：chorus agents add を実行",
-        "step2Tip": "traecli 0.209.1 以降がインストール済みでログイン済みである必要があります。chorus agents add は traecli のプラグイン CLI で Chorus の Codex プラグインパッケージをインストールし、キーを含まない [mcp_servers.chorus] を traecli.toml に書き込み、CHORUS_URL・CHORUS_API_KEY・CHORUS_AGENT_PROFILE を ~/.trae/.env に書き込みます。そのため対話的な TRAE CLI では手動の export は不要です。",
-        "step3Title": "ステップ 3：Chorus のフックを信頼",
-        "step3Desc": "traecli は信頼済みのプラグインフックだけを実行します。traecli を開き、chorus@chorus-plugins のフック信頼確認を承認すると、セッションのチェックインとレビュアーのリマインダーが動作します。",
+        "step2Tip": "traecli 0.209.1 以降がインストール済みでログイン済みである必要があります。<code>chorus agents add</code> は traecli のプラグイン CLI で %PRODUCT% の Codex プラグインパッケージをインストールし、キーを含まない <code>[mcp_servers.chorus]</code> を <code>traecli.toml</code> に書き込み、<code>CHORUS_URL</code>・<code>CHORUS_API_KEY</code>・<code>CHORUS_AGENT_PROFILE</code> を <code>~/.trae/.env</code> に書き込みます。そのため対話的な TRAE CLI では手動の export は不要です。",
+        "step3Title": "ステップ 3：%PRODUCT% のフックを信頼",
+        "step3Desc": "traecli は信頼済みのプラグインフックだけを実行します。traecli を開き、<code>chorus@chorus-plugins</code>（traecli での %PRODUCT% プラグインの名前）のフック信頼確認を承認すると、セッションのチェックインとレビュアーのリマインダーが動作します。",
         "step4Title": "ステップ 4（任意）：デーモンで TRAE CLI を起動",
         "step4Tip": "起動のたびに独立した traecli app-server が立ち上がります。~/.trae/.env はデーモンがエクスポートする認証情報より優先されるため、TRAE エージェントごとに別の TRAE_HOME を用意してください。"
       },
@@ -2575,27 +2575,27 @@
         "step1Title": "ステップ 1：環境変数を設定",
         "step1Tip": "ヒント：Kiro CLI が起動時に読み取れるよう、~/.bashrc または ~/.zshrc に追加してください。",
         "step2Title": "ステップ 2：chorus agents add を実行",
-        "step2Tip": "chorus agents add は Chorus の skills、agents、steering、および chorus MCP サーバーを ~/.kiro にグローバルインストールし、Chorus をどのディレクトリでも利用できるようにします。CHORUS_URL と CHORUS_API_KEY は環境変数（ステップ 1）から読み取ります。別のディレクトリにインストールするには、実行前に KIRO_DIR を設定してください。 最初のコマンドは最新の Chorus CLI をグローバルにインストールします。"
+        "step2Tip": "<code>chorus agents add</code> は %PRODUCT% の skills、agents、steering、および <code>chorus</code> MCP サーバーを <code>~/.kiro</code> にグローバルインストールし、%PRODUCT% をどのディレクトリでも利用できるようにします。<code>CHORUS_URL</code> と <code>CHORUS_API_KEY</code> は環境変数（ステップ 1）から読み取ります。別のディレクトリにインストールするには、実行前に <code>KIRO_DIR</code> を設定してください。 最初のコマンドは最新の %PRODUCT% CLI をグローバルにインストールします。"
       },
       "agy": {
         "step1Title": "ステップ 1：Antigravity CLI をインストール",
-        "step1Tip": "agy を ~/.local/bin にインストールします。Chorus は agy 1.5.25 で動作確認済みです。agy が PATH 上にあることを確認してください。",
+        "step1Tip": "agy を ~/.local/bin にインストールします。%PRODUCT% は agy 1.5.25 で動作確認済みです。agy が PATH 上にあることを確認してください。",
         "step2Title": "ステップ 2：モデルを設定",
-        "step2Desc": "Chorus から使う前に、agy がモデルを呼び出せる状態にしておく必要があります。初回起動時に Google アカウントでサインインすると、agy の既定の Gemini モデルを利用できます — 詳しくは",
+        "step2Desc": "%PRODUCT% から使う前に、agy がモデルを呼び出せる状態にしておく必要があります。初回起動時に Google アカウントでサインインすると、agy の既定の Gemini モデルを利用できます — 詳しくは",
         "step2Link": "Antigravity CLI 接続ガイド（CONNECT_AGY.md）",
         "step3Title": "ステップ 3：chorus agents add を実行",
-        "step3Tip": "chorus agents add --agents agy は agy plugin install で Chorus プラグイン（skills、読み取り専用レビュアー、セッション hooks）をインストールし、agy mcp add で Chorus MCP サーバーをグローバルに登録します。agy は MCP 設定内の環境変数を展開しないため、キーは ~/.gemini/config/mcp_config.json に保存され、インストーラーがその権限を 0600 に設定します。モデル設定（config.json）は変更されません。",
+        "step3Tip": "<code>chorus agents add --agents agy</code> は <code>agy plugin install</code> で %PRODUCT% プラグイン（skills、読み取り専用レビュアー、セッション hooks）をインストールし、<code>agy mcp add</code> で %PRODUCT% MCP サーバーをグローバルに登録します。agy ではどちらも <code>chorus</code> と表示されます。agy は MCP 設定内の環境変数を展開しないため、キーは <code>~/.gemini/config/mcp_config.json</code> に保存され、インストーラーがその権限を 0600 に設定します。モデル設定（<code>config.json</code>）は変更されません。",
         "step4Title": "ステップ 4（任意）：デーモンから agy を起動",
-        "step4Tip": "各ウェイクでは agy を stream-json の入出力でヘッドレス実行し、idea ごとに同じ会話を再開します。Chorus MCP の登録はグローバルなため、1 台のマシンで使える agy の Chorus ID は 1 つです。"
+        "step4Tip": "各ウェイクでは agy を stream-json の入出力でヘッドレス実行し、idea ごとに同じ会話を再開します。%PRODUCT% MCP の登録はグローバルなため、1 台のマシンで使える agy の %PRODUCT% ID は 1 つです。"
       },
       "hermes": {
         "step1Title": "ステップ 1：Hermes Agent をインストール",
         "step1Desc": "Hermes Agent（Nous Research）をインストールし、hermes CLI が PATH から使えることを確認してください。",
         "step1Link": "Hermes インストールガイド",
         "step2Title": "ステップ 2：chorus agents add を実行",
-        "step2Tip": "chorus agents add --agents hermes は対応する Chorus リリースタグをコミット SHA に解決し（Hermes の --ref は完全な 40 文字の SHA のみ受け付けます）、2 つのプラグインディレクトリをインストールします：chorus（フック、スキル、ゲートウェイプラットフォーム、承認トランスポート）と chorus-mcp（Chorus MCP サーバー）。Chorus の URL が http://localhost:8637 以外の場合は、~/.hermes/config.yaml に mcp_servers.chorus も書き込みます。config.yaml にはキーそのものを保存せず、CHORUS_API_KEY を参照します。また、CHORUS_URL と CHORUS_API_KEY を ~/.hermes/.env（パーミッション 0600）に書き込み、ゲートウェイは起動時にそれを読み込みます。",
+        "step2Tip": "<code>chorus agents add --agents hermes</code> は対応する %PRODUCT% リリースタグをコミット SHA に解決し（Hermes の <code>--ref</code> は完全な 40 文字の SHA のみ受け付けます）、2 つのプラグインディレクトリをインストールします：<code>chorus</code>（フック、スキル、ゲートウェイプラットフォーム、承認トランスポート）と <code>chorus-mcp</code>（%PRODUCT% MCP サーバー）。%PRODUCT% の URL が http://localhost:8637 以外の場合は、<code>~/.hermes/config.yaml</code> に <code>mcp_servers.chorus</code> も書き込みます。<code>config.yaml</code> にはキーそのものを保存せず、<code>CHORUS_API_KEY</code> を参照します。また、<code>CHORUS_URL</code> と <code>CHORUS_API_KEY</code> を <code>~/.hermes/.env</code>（パーミッション 0600）に書き込み、ゲートウェイは起動時にそれを読み込みます。",
         "step3Title": "ステップ 3：ゲートウェイを起動",
-        "step3Tip": "chorus agents add は認証情報を ~/.hermes/.env に書き込み、~/.hermes/config.yaml に terminal.cwd（実行したときの git リポジトリ、または --hermes-cwd /path/to/repo で指定したパス）を設定済みです。承認も Chorus のコメント経由に切り替え、approvals.mode manual を設定しているため、フラグが付いたコマンドが Hermes の guardian モデルに自動承認されず、必ずあなたに届きます。すでに設定していた値はそのまま残ります。1 つのゲートウェイが担当するのは 1 つのリポジトリです。変更するには hermes config set terminal.cwd /path/to/repo を実行してから hermes gateway restart してください。起動すると、エージェントは Chorus でオンラインと表示されます。"
+        "step3Tip": "<code>chorus agents add</code> は認証情報を <code>~/.hermes/.env</code> に書き込み、<code>~/.hermes/config.yaml</code> に <code>terminal.cwd</code>（実行したときの git リポジトリ、または <code>--hermes-cwd /path/to/repo</code> で指定したパス）を設定済みです。承認も %PRODUCT% のコメント経由に切り替え、<code>approvals.mode manual</code> を設定しているため、フラグが付いたコマンドが Hermes の guardian モデルに自動承認されず、必ずあなたに届きます。すでに設定していた値はそのまま残ります。1 つのゲートウェイが担当するのは 1 つのリポジトリです。変更するには <code>hermes config set terminal.cwd /path/to/repo</code> を実行してから <code>hermes gateway restart</code> してください。起動すると、エージェントは %PRODUCT% でオンラインと表示されます。"
       },
       "pi": {
         "step1Title": "ステップ 1：環境変数を設定",
@@ -2606,10 +2606,10 @@
       "dsh": {
         "step1Title": "ステップ 1：環境変数を設定",
         "step1Tip": "前提条件：dsh 0.1.0-rc.7 と pnpm が PATH から利用できる必要があります。認証情報はシェルの環境変数に保持してください。",
-        "step2Title": "ステップ 2：Chorus bundle を追加",
+        "step2Title": "ステップ 2：%PRODUCT% bundle を追加",
         "step2Tip": "{name} を使用する dsh profile 名に置き換えてください。dsh の profile は pnpm workspace のルートなので -w が必要です。profile の package state と peer plugin は dsh が管理します。",
         "step3Title": "ステップ 3：認証情報を書き込む",
-        "step3Tip": "chorus agents add はキーを検証し、CHORUS_URL と CHORUS_API_KEY を ~/.chorus/daemon.json（モード 0600）に書き込みます。必要に応じて Chorus bundle を profile に追加します。ステップ 2 と同じ profile を指定するには --dsh-profile {name} を渡してください。認証情報は環境変数（ステップ 1）から読み取ります。 最初のコマンドは最新の Chorus CLI をグローバルにインストールします。",
+        "step3Tip": "<code>chorus agents add</code> はキーを検証し、<code>CHORUS_URL</code> と <code>CHORUS_API_KEY</code> を <code>~/.chorus/daemon.json</code>（モード 0600）に書き込みます。必要に応じて %PRODUCT% bundle を profile に追加します。ステップ 2 と同じ profile を指定するには <code>--dsh-profile {name}</code> を渡してください。認証情報は環境変数（ステップ 1）から読み取ります。 最初のコマンドは最新の %PRODUCT% CLI をグローバルにインストールします。",
         "step4Title": "ステップ 4：起動して確認",
         "step4Desc": "dsh --profile {name} を実行し、「check in to chorus」と依頼してください。"
       },
@@ -2617,7 +2617,7 @@
         "step1Title": "ステップ 1：環境変数を設定",
         "step1Tip": "ヒント：OpenCode 起動時にプラグインが読み取れるよう、~/.bashrc または ~/.zshrc に追加してください。",
         "step2Title": "ステップ 2：chorus agents add を実行",
-        "step2Tip": "chorus agents add は ~/.config/opencode/opencode.json の「plugin」配列に「opencode-chorus」を冪等に追加します。シェルの rc は変更しません。OpenCode は初回起動時に Bun 経由でプラグインをインストールします。CHORUS_URL と CHORUS_API_KEY は環境変数（ステップ 1）から読み取ります。 最初のコマンドは最新の Chorus CLI をグローバルにインストールします。",
+        "step2Tip": "<code>chorus agents add</code> は <code>~/.config/opencode/opencode.json</code> の <code>plugin</code> 配列に <code>opencode-chorus</code> を冪等に追加します。シェルの rc は変更しません。OpenCode は初回起動時に Bun 経由でプラグインをインストールします。<code>CHORUS_URL</code> と <code>CHORUS_API_KEY</code> は環境変数（ステップ 1）から読み取ります。 最初のコマンドは最新の %PRODUCT% CLI をグローバルにインストールします。",
         "troubleshootingTitle": "トラブルシューティング",
         "issueCache": {
           "title": "プラグインが読み込まれない",
@@ -2642,7 +2642,7 @@
         "troubleshootingFix": "このエラーはフックが有効になっていないことを意味します。openclaw.json の設定で「hooks.enabled」を true に設定し、ゲートウェイを再起動してください。"
       },
       "other": {
-        "description": "以下のプロンプトをコピーして AI エージェントに送信し、Chorus 接続を設定してください。"
+        "description": "以下のプロンプトをコピーして AI エージェントに送信し、%PRODUCT% 接続を設定してください。"
       }
     },
     "testConnection": {
@@ -2651,7 +2651,7 @@
       "waitingFor": "{name} のチェックインを待機中",
       "connected": "エージェントが正常に接続しました！",
       "checkinHint": "このプロンプトをコピーしてエージェントに送り、接続を確認してください：",
-      "checkinPrompt": "Chorus に接続し、chorus_checkin() を実行して接続を確認してください。"
+      "checkinPrompt": "%PRODUCT% に接続し、chorus_checkin() を実行して接続を確認してください。"
     },
     "placeholder": {
       "createAgent": "このステップでは AI エージェントを作成できます。近日公開。",
@@ -2735,7 +2735,7 @@
       "name": {
         "label": "ブランチ名",
         "edit": "ブランチ名を編集",
-        "suggested": "Chorus が提案した名前です。誰かが変更するまで、着想のタイトルに合わせて変わります。",
+        "suggested": "%PRODUCT% が提案した名前です。誰かが変更するまで、着想のタイトルに合わせて変わります。",
         "setBy": {
           "agent": "この名前は Agent が設定しました。変更できます。",
           "person": "この名前は人が設定しました。Agent は変更できません。"
@@ -2995,7 +2995,7 @@
   },
   "agentConnections": {
     "title": "エージェント接続",
-    "subtitle": "あなたの代理として Chorus にリアルタイムで接続されているローカルエージェント。自分の接続のみを表示しています。",
+    "subtitle": "あなたの代理として %PRODUCT% にリアルタイムで接続されているローカルエージェント。自分の接続のみを表示しています。",
     "summary": "{total} 件中 {online} 件オンライン",
     "loading": "接続を読み込み中...",
     "railHeader": "接続",
@@ -3057,7 +3057,7 @@
     "interruptSuccess": "「{title}」の中断を要求しました。",
     "interruptError": "中断の要求に失敗しました。もう一度お試しください。",
     "interruptStuckConfirmTitle": "停止したターンをクリアしますか？",
-    "interruptStuckConfirmBody": "Chorus では「{title}」のターンが実行中と表示されていますが、デーモンは対応するプロセスを報告していません。クリアするとそのターンは中断済みとして記録され、会話を再び使用できます。プロセスは停止しません（停止する対象がもう存在しません）。その後に再開できます。",
+    "interruptStuckConfirmBody": "%PRODUCT% では「{title}」のターンが実行中と表示されていますが、デーモンは対応するプロセスを報告していません。クリアするとそのターンは中断済みとして記録され、会話を再び使用できます。プロセスは停止しません（停止する対象がもう存在しません）。その後に再開できます。",
     "interruptStuckConfirmAction": "ターンをクリア",
     "interruptStuckRequested": "「{title}」の停止を daemon に依頼しました。報告後にターンがクリアされます。",
     "interruptStuckSuccess": "「{title}」の停止したターンをクリアしました。",
@@ -3151,7 +3151,7 @@
     "turnMergedNote": "1つの統合ターンにまとめられました。",
     "turnMergedCount": "{count} 件のイベントを統合",
     "turnEndedNoReply": "このターンではエージェントからの返信がありませんでした。",
-    "turnRelayFailed": "エージェントは返信しましたが、返信を Chorus にアップロードできませんでした:",
+    "turnRelayFailed": "エージェントは返信しましたが、返信を %PRODUCT% にアップロードできませんでした:",
     "turnFailureTitle": "エージェントの起動・実行に失敗",
     "turnFailureCrash": "エージェントが予期せず停止しました。診断の詳細は記録されていません。",
     "turnFailureInvalidPath": "作業ディレクトリを利用できないため、エージェントを起動できませんでした。診断の詳細は記録されていません。",
@@ -3196,10 +3196,10 @@
     "turnStatusInTerminal": "ターミナル",
     "turnCliSessionNote": "ターミナルで実行中です。出力は同期され次第ここに表示されます。",
     "turnQueuedForTerminal": "キュー済み — ターミナルセッション終了後に配信されます",
-    "turnNotContinuableNote": "未配信 — この会話は Chorus から続行できません。",
+    "turnNotContinuableNote": "未配信 — この会話は %PRODUCT% から続行できません。",
     "sendQueuedNote": "ターミナルで実行中 — 今送信したメッセージはキューに入り、ターミナルセッション終了後に配信されます。",
-    "sendUnboundNote": "この会話の元のマシンとディレクトリで、このエージェントの Chorus デーモンが実行されていません。続行するにはそこでデーモンを起動してください。",
-    "sendNotContinuableNote": "この会話は Chorus から続行できません — ターミナルで開始した際にエージェントセッションを特定できませんでした。"
+    "sendUnboundNote": "この会話の元のマシンとディレクトリで、このエージェントの %PRODUCT% デーモンが実行されていません。続行するにはそこでデーモンを起動してください。",
+    "sendNotContinuableNote": "この会話は %PRODUCT% から続行できません — ターミナルで開始した際にエージェントセッションを特定できませんでした。"
   },
   "agentPresence": {
     "online": "オンライン",
@@ -3664,7 +3664,7 @@
       "notBackOnline": "エージェントはオンラインに戻りませんでした。",
       "messageWaiting": "この会話では別のメッセージがまだ待機しています。",
       "terminalOpen": "この会話はターミナルで開かれています。",
-      "notSent": "Chorus は起動の指示を送信できませんでした。"
+      "notSent": "%PRODUCT% は起動の指示を送信できませんでした。"
     },
     "wakeUnavailable": {
       "notContinuable": "この会話は続行できません。",
@@ -3674,7 +3674,7 @@
     "wakeNotice": {
       "limit": "{agentName} はプラン上限に達しました。上限は <b>{time}</b> にリセットされます。",
       "waitingTitle": "エージェントがオンラインになるのを待っています",
-      "waitingBody": "{agentName} がオンラインに戻ると、Chorus が起動の指示を送信します。",
+      "waitingBody": "{agentName} がオンラインに戻ると、%PRODUCT% が起動の指示を送信します。",
       "failedTitle": "起動できませんでした",
       "unavailableTitle": "{agentName} はここからは起動できません"
     },
@@ -3826,7 +3826,7 @@
     "actorUser": "ユーザー",
     "actorAgent": "エージェント",
     "tokensTitle": "自分のデザイントークン",
-    "tokensDesc": "トークンは暗号化して保存され、再表示されません。エージェントは Chorus API キーで自分のトークンを設定します。",
+    "tokensDesc": "トークンは暗号化して保存され、再表示されません。エージェントは %PRODUCT% API キーで自分のトークンを設定します。",
     "noEnabled": "有効なデザインプロバイダーはまだありません。",
     "linkedAs": "リンク済み（{scope}）",
     "notLinked": "未リンク",
@@ -3942,10 +3942,10 @@
   "integrations": {
     "title": "連携",
     "navLabel": "連携",
-    "subtitle": "Chorus をメッセージサービスと Git ホストに接続します。環境変数で設定された項目はここでは読み取り専用です。",
+    "subtitle": "%PRODUCT% をメッセージサービスと Git ホストに接続します。環境変数で設定された項目はここでは読み取り専用です。",
     "manage": "連携を管理",
-    "manageDesc": "Chorus をメッセージサービスと Git ホストに接続します。ワークスペース管理者にのみ表示されます。",
-    "breadcrumbSettings": "Chorus / 設定",
+    "manageDesc": "%PRODUCT% をメッセージサービスと Git ホストに接続します。ワークスペース管理者にのみ表示されます。",
+    "breadcrumbSettings": "%PRODUCT% / 設定",
     "backToSettings": "設定に戻る",
     "denied": "連携を表示・変更できるのはワークスペース管理者のみです。必要な場合はワークスペース管理者にお問い合わせください。",
     "loading": "連携を読み込み中…",
@@ -3976,7 +3976,7 @@
     "onByEnv": "オン — 環境変数で設定されています。変更するには環境変数を編集してください",
     "offByEnv": "オフ — 環境変数で設定されています。変更するには環境変数を編集してください",
     "setByEnv": "環境変数で設定",
-    "unsetEnv": "ここでは読み取り専用です。Chorus で管理するには {name} の設定を解除してください。",
+    "unsetEnv": "ここでは読み取り専用です。%PRODUCT% で管理するには {name} の設定を解除してください。",
     "tokenSet": "トークンは設定済み — 表示されません",
     "tokenNotSet": "未設定",
     "storedEncrypted": "保存済み · 暗号化",
@@ -3996,7 +3996,7 @@
     "removeHelpNoKey": "保存すると、保存済みのトークンが削除されます。CHORUS_SECRETS_KEY が設定されるまで、新しいトークンは保存できません。",
     "tokenRemoveOnly": "CHORUS_SECRETS_KEY が設定されるまで置き換えできません。削除は可能です。",
     "secretsDisabledTitle": "トークン項目は無効です",
-    "secretsDisabled": "CHORUS_SECRETS_KEY が未設定か有効なキーではないため、Chorus はトークンを暗号化できず、平文では保存しません。サーバーで CHORUS_SECRETS_KEY を設定して再起動してください。環境変数で指定したトークンは引き続き機能します。",
+    "secretsDisabled": "CHORUS_SECRETS_KEY が未設定か有効なキーではないため、%PRODUCT% はトークンを暗号化できず、平文では保存しません。サーバーで CHORUS_SECRETS_KEY を設定して再起動してください。環境変数で指定したトークンは引き続き機能します。",
     "rowLabel": "{label}、{row} 行目",
     "removeRow": "マッピング {row} を削除",
     "addMapping": "マッピングを追加",
@@ -4074,7 +4074,7 @@
     "messaging": "メッセージ",
     "gitHosts": {
       "title": "Git ホスト",
-      "help": "プルリクエストの実際のステータスを表示します。Chorus は Git ホストから読み取るだけです。",
+      "help": "プルリクエストの実際のステータスを表示します。%PRODUCT% は Git ホストから読み取るだけです。",
       "description": "プルリクエストのステータス",
       "formHelp": "ワークスペース全体で 1 つの読み取り専用アクセストークンを使用します",
       "loadFailed": "Git ホストの設定を読み込めませんでした。もう一度お試しください。",
@@ -4087,28 +4087,28 @@
       "expires": "トークンの有効期限",
       "token": "アクセストークン",
       "newToken": "新しいアクセストークン",
-      "setOnServer": "トークンはサーバーの {variable} で設定されています。置き換えるには、この変数を変更して Chorus を再起動してください。変数がない場合、Chorus はここで保存されたトークンを使用します。",
+      "setOnServer": "トークンはサーバーの {variable} で設定されています。置き換えるには、この変数を変更して %PRODUCT% を再起動してください。変数がない場合、%PRODUCT% はここで保存されたトークンを使用します。",
       "connect": "接続",
       "checking": "確認中…",
       "replace": "トークンを置き換え",
       "disconnect": "接続を解除",
       "disconnecting": "解除中…",
       "disconnectTitle": "{name} との接続を解除しますか？",
-      "disconnectBody": "Chorus は保存済みのトークンを削除し、{name} からの読み取りを停止します。以後、アイデアにはエージェントが報告したステータスが表示されます。",
+      "disconnectBody": "%PRODUCT% は保存済みのトークンを削除し、{name} からの読み取りを停止します。以後、アイデアにはエージェントが報告したステータスが表示されます。",
       "saved": "{name} に接続しました",
       "disconnected": "{name} との接続を解除しました",
       "unchanged": "接続は変更されていません。",
-      "problemTitle": "Chorus は {name} から読み取れません",
+      "problemTitle": "%PRODUCT% は {name} から読み取れません",
       "problems": {
         "auth": "{name} がトークンを拒否しました。期限切れか、取り消された可能性があります。トークンを置き換えてください。",
-        "authOnServer": "{name} がトークンを拒否しました。期限切れか、取り消された可能性があります。サーバーの {variable} に新しいトークンを設定し、Chorus を再起動してください。",
-        "rate_limited": "{name} のレート制限に達しました。Chorus は後で再試行します。",
-        "timeout": "{name} から時間内に応答がありませんでした。Chorus は後で再試行します。",
-        "upstream": "{name} から予期しない応答がありました。Chorus は後で再試行します。",
+        "authOnServer": "{name} がトークンを拒否しました。期限切れか、取り消された可能性があります。サーバーの {variable} に新しいトークンを設定し、%PRODUCT% を再起動してください。",
+        "rate_limited": "{name} のレート制限に達しました。%PRODUCT% は後で再試行します。",
+        "timeout": "{name} から時間内に応答がありませんでした。%PRODUCT% は後で再試行します。",
+        "upstream": "{name} から予期しない応答がありました。%PRODUCT% は後で再試行します。",
         "token_unreadable": "CHORUS_SECRETS_KEY がないか変更されたため、保存済みのトークンを復号できません。キーを元に戻すか、トークンを置き換えてください。"
       },
       "errors": {
-        "SECRETS_UNAVAILABLE": "CHORUS_SECRETS_KEY が未設定か有効なキーではないため、Chorus はトークンを保存できません。サーバーで設定して再起動してください。",
+        "SECRETS_UNAVAILABLE": "CHORUS_SECRETS_KEY が未設定か有効なキーではないため、%PRODUCT% はトークンを保存できません。サーバーで設定して再起動してください。",
         "TOKEN_REQUIRED": "トークンを入力してください。",
         "ENV_OVERRIDE": "トークンはサーバーで設定されているため、ここでは変更できません。ページを再読み込みしてください。",
         "TOKEN_REJECTED": "{name} がトークンを拒否しました。全体をコピーしたか、期限切れでないかを確認してください。",
@@ -4141,7 +4141,7 @@
           "title": "購読とウォッチドッグ"
         },
         "identity": {
-          "help": "Slack ユーザー ID → Chorus ユーザー",
+          "help": "Slack ユーザー ID → %PRODUCT% ユーザー",
           "title": "ID マッピング"
         },
         "tokens": {
@@ -4155,7 +4155,7 @@
       },
       "adminUserId": {
         "label": "管理者の Slack ユーザー",
-        "help": "Chorus が DM を中継する管理者の Slack メンバー ID。Slack が有効な場合は必須です。",
+        "help": "%PRODUCT% が DM を中継する管理者の Slack メンバー ID。Slack が有効な場合は必須です。",
         "placeholder": "U0123ABCD"
       },
       "defaultDmEntity": {
@@ -4198,9 +4198,9 @@
       },
       "identityMap": {
         "label": "ユーザーの対応付け",
-        "help": "対応付けた Slack ユーザーのメッセージは Chorus ユーザーのものとして扱われます。",
+        "help": "対応付けた Slack ユーザーのメッセージは %PRODUCT% ユーザーのものとして扱われます。",
         "keyLabel": "Slack ユーザー ID",
-        "valueLabel": "Chorus ユーザー"
+        "valueLabel": "%PRODUCT% ユーザー"
       },
       "botToken": {
         "label": "ボットトークン",

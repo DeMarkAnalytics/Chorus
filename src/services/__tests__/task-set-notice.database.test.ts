@@ -7,6 +7,7 @@ import type { AgentAuthContext, AuthContext } from "@/types/auth";
 import type { PrismaClient } from "../../generated/prisma/client";
 import type { GitHostFailure, GitHostProvider, PullRequestFacts, PullRequestRef } from "../git-hosts/provider";
 import { createWorld, isOperation, mcpTools, overlapCalls, startDatabase, startPostgresDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown, lockUrl: "" }));
@@ -185,7 +186,7 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       expect(await notices()).toMatchObject([{
         recipientType: "user", recipientUuid: w.person.actorUuid, action: "task_set_can_start", message: text,
         entityType: "idea", entityUuid: ideaUuid, entityTitle: "CSV export", projectUuid: w.projectUuid,
-        actorType: "system", actorUuid: "system", actorName: "Chorus", readAt: null,
+        actorType: "system", actorUuid: "system", actorName: PRODUCT_NAME, readAt: null,
       }]);
       expect(await comments()).toMatchObject([{ content: text, authorType: "system", authorUuid: "system" }]);
       expect((await setRow(1)).openNotifiedAt!.getTime()).toBeGreaterThanOrEqual(before);
@@ -202,12 +203,12 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       await finishFirst();
       await tell();
       const listed = await commentService.listComments({ companyUuid: w.companyUuid, targetType: "idea", targetUuid: ideaUuid, skip: 0, take: 10 });
-      expect(listed.comments).toMatchObject([{ content: CAN_START(2, "App"), author: { type: "system", uuid: "system", name: "Chorus" } }]);
+      expect(listed.comments).toMatchObject([{ content: CAN_START(2, "App"), author: { type: "system", uuid: "system", name: PRODUCT_NAME } }]);
       expect(listed.comments[0].author).not.toHaveProperty("avatarSeed");
       expect((await commentService.resolveAgentOwners(listed.comments))[0].author).toEqual(SYSTEM_ACTOR);
       const tools = mcpTools((server) => registerPublicTools(server, homer));
       const shown = JSON.parse((await tools.call("chorus_get_comments", { targetType: "idea", targetUuid: ideaUuid })).text);
-      expect(shown.comments).toMatchObject([{ author: { type: "system", name: "Chorus" } }]);
+      expect(shown.comments).toMatchObject([{ author: { type: "system", name: PRODUCT_NAME } }]);
       await tools.call("chorus_add_comment", { targetType: "idea", targetUuid: ideaUuid, content: "Seen" });
       expect((await comments()).map(({ authorType }) => authorType)).toEqual(["system", "agent"]);
       await expect(commentService.deleteComment({ companyUuid: w.companyUuid, commentUuid: listed.comments[0].uuid, actingUserUuid: w.person.actorUuid }))
@@ -221,10 +222,10 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       await tell();
       const text = CAN_START(2, "App");
       const [notice] = await notices();
-      expect(notice).toMatchObject({ recipientType: "agent", recipientUuid: homer.actorUuid, action: "mentioned", message: text, actorType: "system", actorName: "Chorus" });
+      expect(notice).toMatchObject({ recipientType: "agent", recipientUuid: homer.actorUuid, action: "mentioned", message: text, actorType: "system", actorName: PRODUCT_NAME });
       expect(await turns()).toMatchObject([{
         trigger: "mentioned", status: "pending", wakeNotificationUuid: notice.uuid,
-        wakeContext: { notification: { action: "mentioned", message: text, entityType: "idea", entityUuid: ideaUuid, actorName: "Chorus" } },
+        wakeContext: { notification: { action: "mentioned", message: text, entityType: "idea", entityUuid: ideaUuid, actorName: PRODUCT_NAME } },
       }]);
       expect(bus.emit).toHaveBeenCalledWith(`notification:agent:${homer.actorUuid}`, expect.objectContaining({ action: "mentioned", wakeContext: expect.anything() }));
       await tell();
@@ -342,7 +343,7 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       const before = Date.now();
       await tell();
       const text = CLOSED(PR(7), 2, "App");
-      expect(await notices()).toMatchObject([{ recipientUuid: w.person.actorUuid, action: "task_set_pr_closed", message: text, actorName: "Chorus", entityUuid: ideaUuid }]);
+      expect(await notices()).toMatchObject([{ recipientUuid: w.person.actorUuid, action: "task_set_pr_closed", message: text, actorName: PRODUCT_NAME, entityUuid: ideaUuid }]);
       expect(await comments()).toMatchObject([{ content: text, authorType: "system" }]);
       expect((await record(closed)).closedNotifiedAt!.getTime()).toBeGreaterThanOrEqual(before);
       await tell();
@@ -534,7 +535,7 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       await tell();
       expect(await notices()).toEqual([]);
       await recordBranch(homer, { ideaUuid }, { repository: WEB, branch, status: "merged" });
-      await vi.waitFor(async () => expect(await notices()).toMatchObject([{ recipientUuid: homer.actorUuid, message: CAN_START(2, "App"), actorName: "Chorus" }]));
+      await vi.waitFor(async () => expect(await notices()).toMatchObject([{ recipientUuid: homer.actorUuid, message: CAN_START(2, "App"), actorName: PRODUCT_NAME }]));
     });
 
     it("a task that is reopened makes the set wait again, and a deleted task and a removed record let it start", async () => {

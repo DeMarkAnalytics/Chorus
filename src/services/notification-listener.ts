@@ -10,6 +10,7 @@ import * as notificationService from "./notification.service";
 import type { AssignmentDeliveryState, NotificationCreateParams } from "./notification.service";
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { filterRecipientsByProjectAccess } from "./project-access.service";
+import { PRODUCT_NAME } from "@/lib/brand";
 import logger from "@/lib/logger";
 import { getIdeaTeamOrchestrators } from "./idea-team.service";
 import { resolveProposalHandlerUserUuids } from "./pending-actions.service";
@@ -633,7 +634,7 @@ const TEAM_HANDOFF_LABELS: Record<string, string> = {
 
 // Only the orchestrator of a managed Idea gets this text, so it is the one agent that asks. Chorus picks the reviewer.
 const TEAM_HANDOFF_REVIEW_ANSWER =
-  "On decision 'requested', Chorus woke the reviewer: end your turn. On 'self_review', run your own reviewer sub-agent now.";
+  `On decision 'requested', ${PRODUCT_NAME} woke the reviewer: end your turn. On 'self_review', run your own reviewer sub-agent now.`;
 
 // The Yolo rule for UI proposals. The yolo, orchestrate and review skills carry the same sentence.
 const TEAM_HANDOFF_DESIGN_GATE =

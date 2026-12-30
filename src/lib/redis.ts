@@ -1,6 +1,7 @@
 // src/lib/redis.ts
 // Redis client singleton for Pub/Sub — lazy-initialized, graceful fallback
 import Redis, { type RedisOptions } from "ioredis";
+import { PRODUCT_NAME } from "@/lib/brand";
 import logger from "@/lib/logger";
 import { isUsableRedisAddress } from "@/lib/redis-address";
 import { redisErrorForLog } from "@/lib/redis-error";
@@ -85,10 +86,10 @@ function getUsableRedisUrl(): string | undefined {
   globalForRedis.redisAddressRefused = url;
   redisLogger.error(
     process.env.REDIS_URL?.trim()
-      ? "REDIS_URL is not valid, so Chorus runs without Redis. Reserved characters in the user name and the password " +
+      ? `REDIS_URL is not valid, so ${PRODUCT_NAME} runs without Redis. Reserved characters in the user name and the password ` +
         "(such as / ? # @ : % and \\) must be percent-encoded, the host must be a valid host name and the port a number. " +
         "The address is not shown because it holds the password."
-      : "The Redis address from REDIS_HOST, REDIS_PORT and REDIS_USERNAME is not valid, so Chorus runs without Redis. " +
+      : `The Redis address from REDIS_HOST, REDIS_PORT and REDIS_USERNAME is not valid, so ${PRODUCT_NAME} runs without Redis. ` +
         "REDIS_HOST must be a host name and REDIS_PORT a number, and reserved characters in REDIS_USERNAME " +
         "(such as / ? # @ : % and \\) must be percent-encoded. The address is not shown because it holds the password.",
   );

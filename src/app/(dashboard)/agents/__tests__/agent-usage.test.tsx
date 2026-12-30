@@ -7,8 +7,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WindowLimitState } from "@/lib/plan-limit-state";
 import type { AgentTokens, TokenTotals } from "@/services/agent-token-usage.service";
 import type { PlanLimitEntry } from "@/services/plan-limit.service";
-import en from "../../../../../messages/en.json";
+import enFile from "../../../../../messages/en.json";
 import { AgentLimits, AgentUsage, uncountedSources } from "../agent-usage";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { withProductName } from "@/i18n/product-name";
+
+const en = withProductName(enFile);
 
 const NOW = new Date("2026-12-09T12:00:00.000Z");
 
@@ -180,11 +184,11 @@ describe("AgentUsage", () => {
   it("names every source this agent's numbers leave out", () => {
     const daemonOnly = renderUsage({ ...TOKENS, coverage: ["daemon"] }, []);
     expect(daemonOnly.getByTestId("coverage-note")).toHaveTextContent(
-      "Not counted: sessions that never report to Chorus, hand-started Codex sessions, hand-started Claude sessions (none reported yet).",
+      `Not counted: sessions that never report to ${PRODUCT_NAME}, hand-started Codex sessions, hand-started Claude sessions (none reported yet).`,
     );
     cleanup();
     expect(renderUsage(TOKENS, []).getByTestId("coverage-note")).toHaveTextContent(
-      /^Not counted: sessions that never report to Chorus, hand-started Codex sessions\.$/,
+      new RegExp(`^Not counted: sessions that never report to ${PRODUCT_NAME}, hand-started Codex sessions\\.$`),
     );
     expect(uncountedSources(undefined)).toContain("handStartedClaude");
   });

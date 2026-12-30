@@ -4,10 +4,14 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import en from "../../../../../../messages/en.json";
+import enFile from "../../../../../../messages/en.json";
 import zh from "../../../../../../messages/zh.json";
 import { resolveFields, toFieldView, type FieldView } from "@/services/external-comms/config/schema";
 import { SLACK_DECLARATION, SLACK_FIELDS } from "@/services/external-comms/providers/slack/settings";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { withProductName } from "@/i18n/product-name";
+
+const en = withProductName(enFile);
 
 const { authFetch } = vi.hoisted(() => ({ authFetch: vi.fn() }));
 vi.mock("@/lib/auth-client", () => ({ authFetch }));
@@ -99,7 +103,7 @@ describe("integrations settings page", () => {
     await user.type(storm, "7");
     await user.click(screen.getByRole("button", { name: "Add mapping" }));
     await user.type(screen.getByLabelText("Slack user ID, row 1"), "U0ABC123");
-    await user.click(await screen.findByRole("combobox", { name: "Chorus user, row 1" }));
+    await user.click(await screen.findByRole("combobox", { name: `${PRODUCT_NAME} user, row 1` }));
     await user.click(await screen.findByRole("option", { name: "Bill (bill@example.com)" }));
     await user.click(screen.getByRole("button", { name: "Set Bot token" }));
     await user.type(screen.getByLabelText("Bot token — replacing"), "xoxb-new");
@@ -403,14 +407,14 @@ describe("integrations settings page", () => {
   it("names mapped users and stays unedited", async () => {
     setup(slackView({ values: { identityMap: { U0ABC123: OLGA } } }));
     mount();
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Chorus user, row 1" })).toHaveTextContent("olga@example.com"));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: `${PRODUCT_NAME} user, row 1` })).toHaveTextContent("olga@example.com"));
     expect(save()).toBeDisabled();
   });
 
   it("takes user UUIDs as text when the user list cannot be loaded", async () => {
     setup(slackView({ values: { identityMap: { U0ABC123: ANN } } }), { [`${URL}/users`]: () => fail(500, "INTERNAL_ERROR") });
     mount();
-    expect(await screen.findByRole("textbox", { name: "Chorus user, row 1" })).toHaveValue(ANN);
+    expect(await screen.findByRole("textbox", { name: `${PRODUCT_NAME} user, row 1` })).toHaveValue(ANN);
   });
 
   it("does not load or show settings for non-admins", async () => {

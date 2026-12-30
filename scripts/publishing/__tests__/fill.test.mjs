@@ -24,6 +24,11 @@ describe("texts filled from config/publishing.json", () => {
     expect(lost).toEqual([]);
   });
 
+  it("name the same source code as the links that people see; change public/brand/identity.json by hand", () => {
+    const { links } = JSON.parse(read("public/brand/identity.json"));
+    expect(links.sourceCode).toBe(`https://github.com/${values.repository}`);
+  });
+
   it("hold no address of ours that the command would miss", () => {
     expect(strayAddresses(texts, values)).toEqual([]);
   });

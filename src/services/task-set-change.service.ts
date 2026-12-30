@@ -4,6 +4,7 @@ import { eventBus } from "@/lib/event-bus";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { SYSTEM_ACTOR } from "@/lib/system-actor";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { Prisma, type ApprovalRequest, type TaskSet } from "@/generated/prisma/client";
 import type { ApprovalRequestView } from "@/types/approval-request";
@@ -339,7 +340,7 @@ export async function requestTaskSet(auth: AuthContext, input: TaskSetRequestInp
     companyUuid, actor: { type: "agent", uuid: auth.actorUuid }, targetType: "idea", targetUuid: ideaUuid,
     question: `Add the set "${title}" to the proposal "${cut(oneLine(proposal.title), 150)}"?`,
     options: [
-      { id: TASK_SET_ANSWERS.approve, label: "Approve", description: "Chorus adds the set and moves into it the tasks that haven't started." },
+      { id: TASK_SET_ANSWERS.approve, label: "Approve", description: `${PRODUCT_NAME} adds the set and moves into it the tasks that haven't started.` },
       { id: TASK_SET_ANSWERS.decline, label: "Decline", description: "Every task stays where it is." },
     ],
     details: [

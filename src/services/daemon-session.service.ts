@@ -46,6 +46,7 @@ type SessionTransactionClient = Omit<typeof prisma, "$connect" | "$disconnect" |
 // Only the exact, origin-fenced wake reporter may bypass the pending-turn FSM.
 const OPERATION_LAUNCH_ABORT = Symbol("operationLaunchAbort");
 import { eventBus } from "@/lib/event-bus";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { executionSessionId, parseSessionAnchor } from "@/lib/session-anchor";
 import { dispatchControl } from "@/services/daemon-control.service";
 import { WAKE_NOT_STARTED } from "@/services/pending-stops";
@@ -1842,7 +1843,7 @@ export class SessionUnboundError extends Error {
   readonly code = "session_unbound";
   constructor() {
     super(
-      "This conversation is not yet bound to a daemon: no Chorus daemon is running for this " +
+      `This conversation is not yet bound to a daemon: no ${PRODUCT_NAME} daemon is running for this ` +
         "agent on its origin machine and directory. Start a daemon there to continue it.",
     );
     this.name = "SessionUnboundError";
@@ -1858,7 +1859,7 @@ export class SessionNotContinuableError extends Error {
   readonly code = "session_not_continuable";
   constructor() {
     super(
-      "This conversation cannot be continued from Chorus: its agent backend session could " +
+      `This conversation cannot be continued from ${PRODUCT_NAME}: its agent backend session could ` +
         "not be identified when it was started from the terminal.",
     );
     this.name = "SessionNotContinuableError";

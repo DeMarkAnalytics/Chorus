@@ -53,7 +53,7 @@ messages/
 └── zh.json                 # Chinese translations
 
 public/skill/               # MCP Skill documentation served as static files
-public/brand/               # Logo files and color list, made by `pnpm brand:build`; rules in docs/BRAND.md
+public/brand/               # Product name and links (identity.json), logo files and color list; rules in docs/BRAND.md
 docs/                       # Architecture, PRD, MCP tools reference, design/ (where the UI design lives), design.pen (archive)
 packages/chorus-cdk/        # AWS CDK for deployment
 ```
@@ -172,6 +172,7 @@ Use `withErrorHandler<T>()` from `src/lib/api-handler.ts` to wrap route handlers
 Rules:
 - Two locales: `en`, `zh` (messages in `/messages/en.json`, `/messages/zh.json`)
 - Always add keys to **both** locale files when adding UI strings
+- Never type the product name. Write `%PRODUCT%` in `messages/`, and use `PRODUCT_NAME` from `@/lib/brand` in code. Name and links are set in `public/brand/identity.json`
 - Use `useTranslations()` hook in client components, `getTranslations()` in server components
 - Keys are nested objects: `common.save`, `sessions.reopen`, `activity.taskAssigned`
 - Server Components read the locale from the `chorus-locale` cookie (set by `LocaleProvider`). The `src/i18n/request.ts` config reads this cookie — do not hardcode `defaultLocale` there.

@@ -10,6 +10,7 @@ import {
 } from "@/contexts/notification-context";
 import { AgentPresenceProvider } from "@/contexts/agent-presence-context";
 import { RealtimeProvider } from "@/contexts/realtime-context";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 const authFetch = vi.fn();
 const toast = vi.fn();
@@ -152,7 +153,7 @@ describe("NotificationProvider shared transport", () => {
     act(() => {
       MockEventSource.instances[0].onmessage?.({
         data: JSON.stringify({
-          type: "new_notification", unreadCount: 2, action: "task_set_can_start", actorName: "Chorus",
+          type: "new_notification", unreadCount: 2, action: "task_set_can_start", actorName: PRODUCT_NAME,
           entityTitle: "CSV export", entityType: "idea", entityUuid: "idea-9", projectUuid: "project-a",
         }),
       } as MessageEvent);

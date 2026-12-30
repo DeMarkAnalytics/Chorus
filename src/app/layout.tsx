@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { LocaleProvider } from "@/contexts/locale-context";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ProgressProvider } from "@/components/progress-provider";
+import { PRODUCT_NAME } from "@/lib/brand";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -17,15 +18,15 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Chorus",
-    template: "%s | Chorus",
+    default: PRODUCT_NAME,
+    template: `%s | ${PRODUCT_NAME}`,
   },
   description: "AI Agent & Human collaboration platform for the AI-Driven Development Lifecycle",
   openGraph: {
-    title: "Chorus",
+    title: PRODUCT_NAME,
     description: "AI Agent & Human collaboration platform for the AI-Driven Development Lifecycle",
     type: "website",
-    siteName: "Chorus",
+    siteName: PRODUCT_NAME,
   },
 };
 

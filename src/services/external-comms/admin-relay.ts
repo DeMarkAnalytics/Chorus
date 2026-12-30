@@ -1,6 +1,7 @@
 import type { ExternalAdminRelay } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
 import { didUpdate } from "@/lib/conditional-update";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { prisma } from "@/lib/prisma";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
 import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
@@ -138,7 +139,7 @@ async function deliverAdminRelay(
   if (job.attemptedAt && !sendReceipts) {
     // The earlier send may have arrived, and nothing can tell.
     await prisma.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: null, thread: null } });
-    log.warn({ provider: provider.id, relayUuid: job.uuid }, "A Chorus mention may not have arrived and is not sent again");
+    log.warn({ provider: provider.id, relayUuid: job.uuid }, `A ${PRODUCT_NAME} mention may not have arrived and is not sent again`);
     return;
   }
   const { agent, agentUuid, entityType, entityUuid, content } = comment;
@@ -273,7 +274,7 @@ export async function drainAdminRelays(provider: ExternalChannelProvider, curren
       await didUpdate(prisma.externalAdminRelay.update({
         where: lease, data: { nextAttemptAt: new Date(retryAt) }, select: { uuid: true },
       }));
-      log.warn({ provider: job.provider, relayUuid: job.uuid }, "Could not relay a Chorus mention and will try again");
+      log.warn({ provider: job.provider, relayUuid: job.uuid }, `Could not relay a ${PRODUCT_NAME} mention and will try again`);
     }
   }
 }

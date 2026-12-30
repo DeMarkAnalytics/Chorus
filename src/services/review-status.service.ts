@@ -1,4 +1,5 @@
-import en from "../../messages/en.json";
+import messages from "../../messages/en.json";
+import { withProductName } from "@/i18n/product-name";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import type { AuthContext } from "@/types/auth";
 import { ProjectNotFoundError, canActorAccessProject, requireProjectAccess, resolveEntityProjectUuid } from "./project-access.service";
@@ -95,5 +96,5 @@ export async function getReviewWarningInTx(
   db: ExtendedTransactionClient, target: ScopedTarget, location: ReviewLocation,
 ): Promise<ReviewWarning | undefined> {
   const { warningCode } = await readReviewStatus(db, target, location);
-  if (warningCode) return { code: warningCode, message: en.reviewWarnings[warningCode] };
+  if (warningCode) return { code: warningCode, message: withProductName(messages.reviewWarnings[warningCode]) };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -9,8 +10,12 @@ import {
   CollapsibleContent,
 } from "@/components/ui/collapsible";
 import { ChevronDown } from "lucide-react";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { FORK_CLI_INSTALL_COMMAND, PLUGIN_PACKAGES, SOURCE_DOCS_URL } from "@/lib/fork-release";
 import { CodeBlock } from "./CodeBlock";
+
+/** Commands, settings and file paths inside a sentence. */
+const code = (chunks: ReactNode) => <code className="font-mono text-foreground">{chunks}</code>;
 
 interface AgentInstallGuideProps {
   apiKey: string | null;
@@ -97,7 +102,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents claude`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.claudeCode.step2Tip")}
+                {t.rich("install.claudeCode.step2Tip", { code })}
               </p>
             </div>
           </TabsContent>
@@ -126,7 +131,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents codex`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.codex.step2Tip")}
+                {t.rich("install.codex.step2Tip", { code })}
               </p>
             </div>
 
@@ -156,7 +161,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents trae`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.trae.step2Tip")}
+                {t.rich("install.trae.step2Tip", { code })}
               </p>
             </div>
 
@@ -165,7 +170,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 {t("install.trae.step3Title")}
               </h3>
               <p className="text-sm text-muted-foreground">
-                {t("install.trae.step3Desc")}
+                {t.rich("install.trae.step3Desc", { code })}
               </p>
             </div>
 
@@ -204,7 +209,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents kiro`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.kiro.step2Tip")}
+                {t.rich("install.kiro.step2Tip", { code })}
               </p>
             </div>
 
@@ -253,7 +258,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`export CHORUS_URL="${origin}"\nexport CHORUS_API_KEY="${displayKey}"\n${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents agy`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.agy.step3Tip")}
+                {t.rich("install.agy.step3Tip", { code })}
               </p>
             </div>
 
@@ -336,7 +341,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents dsh --dsh-profile <name>`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.dsh.step3Tip", { name: "<name>" })}
+                {t.rich("install.dsh.step3Tip", { name: "<name>", code })}
               </p>
             </div>
 
@@ -374,7 +379,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents opencode`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.opencode.step2Tip")}
+                {t.rich("install.opencode.step2Tip", { code })}
               </p>
             </div>
 
@@ -511,7 +516,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`export CHORUS_URL="${origin}"\nexport CHORUS_API_KEY="${displayKey}"\n${FORK_CLI_INSTALL_COMMAND}\ncd /path/to/your/repo\nchorus agents add --agents hermes`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.hermes.step2Tip")}
+                {t.rich("install.hermes.step2Tip", { code })}
               </p>
             </div>
 
@@ -525,7 +530,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
 hermes gateway start`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.hermes.step3Tip")}
+                {t.rich("install.hermes.step3Tip", { code })}
               </p>
             </div>
           </TabsContent>
@@ -536,9 +541,9 @@ hermes gateway start`}
               {t("install.other.description")}
             </p>
             <CodeBlock
-              code={`Please install and configure the Chorus AI-DLC collaboration platform.
+              code={`Please install and configure the ${PRODUCT_NAME} AI-DLC collaboration platform.
 
-Chorus URL: ${origin}
+${PRODUCT_NAME} URL: ${origin}
 API Key: ${displayKey}
 
 Read the setup instructions from:

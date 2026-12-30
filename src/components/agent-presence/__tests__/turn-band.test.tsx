@@ -11,18 +11,20 @@
 
 import { describe, expect, it, afterEach, beforeEach, vi } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 let currentLocale = "en";
 vi.mock("next-intl", async () => {
-  const en = (await import("../../../../messages/en.json")).default as Record<
+  const { withProductName } = await import("@/i18n/product-name");
+  const en = withProductName((await import("../../../../messages/en.json")).default) as Record<
     string,
     unknown
   >;
   const locales: Record<string, Record<string, unknown>> = {
     en,
-    zh: (await import("../../../../messages/zh.json")).default,
-    ja: (await import("../../../../messages/ja.json")).default,
-    ko: (await import("../../../../messages/ko.json")).default,
+    zh: withProductName((await import("../../../../messages/zh.json")).default),
+    ja: withProductName((await import("../../../../messages/ja.json")).default),
+    ko: withProductName((await import("../../../../messages/ko.json")).default),
   };
   function resolve(namespace: string, key: string): string {
     const fullKey = namespace ? `${namespace}.${key}` : key;
@@ -241,7 +243,7 @@ describe("TurnBand empty-terminal instruction (fix #444)", () => {
 });
 
 describe("TurnBand transcript-relay failure (fix #444 follow-up)", () => {
-  const RELAY_MSG = "The agent replied, but the reply could not be uploaded to Chorus:";
+  const RELAY_MSG = `The agent replied, but the reply could not be uploaded to ${PRODUCT_NAME}:`;
   const NO_REPLY_MSG = "No reply was received from the agent on this turn.";
 
   it("shows the 'reply couldn't be uploaded' band (not 'no reply') when relayError is set", () => {

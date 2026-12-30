@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 const mocks = vi.hoisted(() => ({
   orchestrators: vi.fn(),
@@ -52,7 +53,7 @@ describe("Idea Team lifecycle handoff", () => {
     await notifyIdeaTeamHandoff(event({ targetType: "proposal", targetUuid: "proposal" }));
     const message = mocks.createBatch.mock.calls[0][0][0].message;
     expect(message).toContain("Ask for the proposal review with chorus_request_review({targetType:'proposal', targetUuid:'proposal', round:<current round>}) without a reviewerUuid.");
-    expect(message).toContain("On decision 'requested', Chorus woke the reviewer: end your turn. On 'self_review', run your own reviewer sub-agent now.");
+    expect(message).toContain(`On decision 'requested', ${PRODUCT_NAME} woke the reviewer: end your turn. On 'self_review', run your own reviewer sub-agent now.`);
     expect(message).not.toContain("role:'review'");
     expect(message).toContain("A human approves");
     expect(message).toContain("only under human-requested YOLO for this Idea");
@@ -75,7 +76,7 @@ describe("Idea Team lifecycle handoff", () => {
     // Only the orchestrator is told to ask: the developer that submitted gets no such text.
     expect(mocks.createBatch.mock.calls[0][0].map(({ recipientUuid }: { recipientUuid: string }) => recipientUuid)).toEqual(["orchestrator"]);
     expect(message).toContain("Ask for the task review with chorus_request_review({targetType:'task', targetUuid:'task', round:<current round>}) without a reviewerUuid.");
-    expect(message).toContain("On decision 'requested', Chorus woke the reviewer: end your turn. On 'self_review', run your own reviewer sub-agent now.");
+    expect(message).toContain(`On decision 'requested', ${PRODUCT_NAME} woke the reviewer: end your turn. On 'self_review', run your own reviewer sub-agent now.`);
     expect(message).not.toContain("role:'review'");
     expect(message).toContain("Verify only after a current-round PASS or PASS WITH NOTES VERDICT");
     expect(message).toContain("also start the whole-Idea code review with chorus_request_review({targetType:'idea', targetUuid:<that ideaUuid>, round:<current round>}) without a reviewerUuid");

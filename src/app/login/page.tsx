@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { clientLogger } from "@/lib/logger-client";
 import type { IdentifyRoleOption } from "@/types/admin";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { isImeComposing } from "@/lib/ime";
 import { SourceCodeNotice } from "@/components/source-code-notice";
 import { getProjectIconColor, getProjectInitials, projectIconStyle } from "@/lib/project-colors";
@@ -289,7 +290,7 @@ export default function LoginPage() {
         <CardContent className="p-10">
           {/* Logo Section */}
           <div className={`${showRolePicker ? "mb-6" : "mb-8"} flex flex-col items-center gap-2`}>
-            <img src="/chorus-icon.png" alt="Chorus" className="h-12 w-12" />
+            <img src="/chorus-icon.png" alt={PRODUCT_NAME} className="h-12 w-12" />
             <h1 className={`${showRolePicker ? "text-[22px]" : "text-[28px]"} font-semibold text-foreground`}>
               {t(showRolePicker ? "login.pickWorkspace.title" : "login.title")}
             </h1>

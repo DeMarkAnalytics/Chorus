@@ -2,6 +2,7 @@ import type { ExternalUserNotice } from "@/generated/prisma/client";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { storeExternalCommentInTx } from "@/services/comment.service";
 import { storeNotificationInTx } from "@/services/notification.service";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { escapeMentions } from "@/lib/mention-format";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
 import { findNotice, recordQuestion } from "./admin-thread";
@@ -342,7 +343,7 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
     const windowMs = typeof quietWindow === "function" ? quietWindow() : quietWindow;
     const thread = message.thread ? await threadRoutes(db, event, windowMs, provider) : null;
     const pointer = thread?.inNotice && noticeReplyFeedback(provider.text);
-    const failure = { thread: threaded ? message.thread : undefined, text: withinLimit(provider, [provider.text.errorMark + " Couldn't send that to Chorus.", pointer].filter(Boolean).join(" ")) };
+    const failure = { thread: threaded ? message.thread : undefined, text: withinLimit(provider, [provider.text.errorMark + " Couldn't send that to " + PRODUCT_NAME + ".", pointer].filter(Boolean).join(" ")) };
     const direct = !thread?.matched && inDm ? await defaultRoute(db, event) : null;
     if (!thread?.groups.length && !direct) {
       return { countAsActivity: false, feedback: thread?.matched || inDm ? failure : undefined };

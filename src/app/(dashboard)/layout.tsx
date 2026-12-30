@@ -55,6 +55,7 @@ import { PageTransition } from "@/components/page-transition";
 import { Toaster } from "@/components/ui/sonner";
 import { motion, AnimatePresence } from "framer-motion";
 import { dropdownVariants } from "@/lib/animation";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { clientLogger } from "@/lib/logger-client";
 import { SourceCodeNotice } from "@/components/source-code-notice";
 
@@ -351,7 +352,7 @@ export default function DashboardLayout({
         {/* Logo + Notification Bell */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <img src="/chorus-icon.png" alt="Chorus" className="h-7 w-7" />
+            <img src="/chorus-icon.png" alt={PRODUCT_NAME} className="h-7 w-7" />
             <span className="text-base font-semibold text-foreground">
               {t("common.appName")}
             </span>
@@ -661,7 +662,7 @@ export default function DashboardLayout({
             <Menu className="h-5 w-5 text-muted-foreground" />
           </button>
           <div className="flex items-center gap-2">
-            <img src="/chorus-icon.png" alt="Chorus" className="h-6 w-6" />
+            <img src="/chorus-icon.png" alt={PRODUCT_NAME} className="h-6 w-6" />
             <span className="text-sm font-semibold text-foreground">{t("common.appName")}</span>
           </div>
           <div className="flex items-center gap-2">

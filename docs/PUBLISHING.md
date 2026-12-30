@@ -20,7 +20,8 @@ still install from the old place.
 
 To change a value:
 
-1. Edit `config/publishing.json`.
+1. Edit `config/publishing.json`. For a new `repository`, also change `links.sourceCode` in
+   `public/brand/identity.json`, the address that people see in the app.
 2. Run `pnpm publishing:fill` before you commit. It finds the old values in the committed file, and changes skills,
    READMEs, guides, `package.json` files and install scripts. To correct a value that you have filled but not
    committed, first restore the filled files with `git checkout`, but not `config/publishing.json`.

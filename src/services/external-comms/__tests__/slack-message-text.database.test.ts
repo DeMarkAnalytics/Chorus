@@ -10,6 +10,7 @@ import { SlackProvider } from "../providers/slack/adapter";
 import { createInboundRouter } from "../routing";
 import { drainUserNotices } from "../user-notices";
 import { enqueuePendingSummaries } from "../user-notices-enqueue";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
@@ -25,7 +26,7 @@ const NAME_UNLINKED = `Bob **B** \`x\` &lt;y&gt; &amp; z.${ZWSP}test`;
 const TITLE_UNLINKED = "[Bug] Fix `login` for **all** &lt;b&gt; &amp; "
   + `[docs](https:${ZWSP}//a.${ZWSP}test/x_y) at https:${ZWSP}//b.${ZWSP}test/c?d=1&amp;e=2`;
 const ORIGIN = "https://chorus.example.test";
-const DEPLOY_NOTE = "Note: to approve a deploy, answer in Chorus. A Slack reply doesn't count.";
+const DEPLOY_NOTE = `Note: to approve a deploy, answer in ${PRODUCT_NAME}. A Slack reply doesn't count.`;
 
 // What Slack's Web API receives, whichever part of Chorus builds it.
 describe.skipIf(!databaseUrl)("exact Slack messages", () => {
@@ -227,10 +228,10 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
     await reply("Yes", thread);
     await reply("Yes", notice!);
     expect(posts).toEqual([
-      { channel, thread_ts: thread, text: ":x: Couldn't send that to Chorus." },
+      { channel, thread_ts: thread, text: `:x: Couldn't send that to ${PRODUCT_NAME}.` },
       {
         channel, thread_ts: notice,
-        text: `:x: Couldn't send that to Chorus. A reply here doesn't answer a request. <${ORIGIN}/pending|Answer on the Pending page> in Chorus.`,
+        text: `:x: Couldn't send that to ${PRODUCT_NAME}. A reply here doesn't answer a request. <${ORIGIN}/pending|Answer on the Pending page> in ${PRODUCT_NAME}.`,
       },
     ]);
   });
@@ -246,7 +247,7 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
     expect(posts).toEqual([
       {
         channel, thread_ts: notice,
-        text: `A reply here doesn't answer a request. <${ORIGIN}/pending|Answer on the Pending page> in Chorus.`,
+        text: `A reply here doesn't answer a request. <${ORIGIN}/pending|Answer on the Pending page> in ${PRODUCT_NAME}.`,
       },
     ]);
     const contents = (await db.comment.findMany({ where: { companyUuid, targetUuid: taskUuid } })).map(row => row.content).join("\n");

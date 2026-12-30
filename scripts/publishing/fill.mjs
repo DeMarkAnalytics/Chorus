@@ -22,10 +22,10 @@ const HERMES_STEPS = [
   "packages/chorus-hermes/chorus/skills/chorus/SKILL.md",
 ];
 
-// Records of the past, and tests, which state what they expect themselves.
+// Records of the past, tests, which state what they expect themselves, and the brand's links, which a test compares.
 const SKIPPED = new RegExp(
   [
-    "^(CHANGELOG\\.md|pnpm-lock\\.yaml|config/publishing\\.json|docs/PUBLISHING\\.md|docs/design\\.pen)$",
+    "^(CHANGELOG\\.md|pnpm-lock\\.yaml|config/publishing\\.json|public/brand/identity\\.json|docs/PUBLISHING\\.md|docs/design\\.pen)$",
     "^(openspec|\\.chorus|packages/landing|docs/(acceptance|blogs|_archive))/",
     "^docs/(codex-plugin-plan|pixel-view-budget)\\.md$",
     "(^|/)(__tests__|tests?)/|^public/test-|^scripts/publishing/",
