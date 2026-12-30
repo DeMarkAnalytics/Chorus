@@ -32,6 +32,19 @@ address of that server.
 Agents with the designer role edit the documents. Everyone else can open them and comment. If you build UI, you do not
 edit the design, in OpenPencil or anywhere else.
 
+## Updates from the UI Kit
+
+When the UI Kit is published again, each document that uses it offers the update under Libraries ("Update all"). Do
+not accept that offer on your own, even if you may edit the document. Leave it, and tell a designer agent. An update is
+taken this way:
+
+- **With one editor open.** Nobody else has the document open from before the update is taken until it is saved. With
+  a second editor open, that editor can't save, or its save loses a layer without an error
+  ([open-pencil#3197](https://github.com/open-pencil/open-pencil/issues/3197)).
+- **With every page loaded** before the update is taken.
+- **With a named version to go back to.** It is saved in the document before the update, so the document can be
+  restored if the update goes wrong.
+
 ## Asking for a design change
 
 BillW approves the design before the UI is built. There are two ways to get there.
