@@ -337,7 +337,7 @@ describe.each(backends)("shared pull requests on $name", { timeout: 30_000 }, ({
       await reviewed(uuid);
       const { reportedAt } = await db.ideaBranch.findUniqueOrThrow({ where: { uuid } });
       expect((await group()).pullRequests[0]).toEqual({
-        branchUuid: uuid, repository: WEB, branch, number: 1, url: PR(1), state: "ready", headSha: A, reviewedSha: A, reviewedAt: expect.any(String),
+        branchUuid: uuid, repository: WEB, branch, number: 1, url: PR(1), state: "ready", headSha: A, reviewedSha: A, reviewedAt: expect.any(String), reviewedBy: null,
         size: { lines: 10, files: 2, tooLarge: false }, source: "report", at: reportedAt!.toISOString(), by: { type: "user", uuid: w.person.actorUuid, name: "person" },
       });
       expect(await byState({ canMerge: false })).toMatchObject({ state: "in_review" });

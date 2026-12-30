@@ -107,6 +107,7 @@ function idea(over: Partial<TrackerIdeaItem> = {}): TrackerIdeaItem {
     parentUuid: null,
     childCount: 0,
     isContainer: false,
+    awaitsMerge: false,
     referenceCount: 0,
     ...over,
   };

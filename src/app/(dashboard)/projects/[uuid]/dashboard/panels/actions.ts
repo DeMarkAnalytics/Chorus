@@ -5,6 +5,7 @@ import {
   moveIdea,
   moveIdeaPreview,
   getIdeaWithDerivedStatus,
+  doneIdeasAwaitingMerge,
   getIdeaByUuid,
   setIdeaParent,
   listIdeas,
@@ -37,7 +38,8 @@ export async function getIdeaAction(ideaUuid: string) {
 
   // The idea panel shows "Includes UI" only in projects that require a design. The access check above loaded the project.
   const requireDesign = !!idea.project && (await getProjectAccess(auth, idea.project.uuid)).project?.requireDesign === true;
-  return { success: true as const, data: idea, requireDesign };
+  const awaitsMerge = (await doneIdeasAwaitingMerge(auth.companyUuid, [idea])).has(idea.uuid);
+  return { success: true as const, data: { ...idea, awaitsMerge }, requireDesign };
 }
 
 export async function getTaskAction(taskUuid: string) {

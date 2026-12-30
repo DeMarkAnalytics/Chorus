@@ -765,6 +765,7 @@ describe("getTrackerGroups", () => {
       isContainer: undefined,
       childProgress: null,
       referenceCount: 0,
+      awaitsMerge: false,
     });
   });
 

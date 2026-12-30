@@ -46,6 +46,8 @@ export interface ReviewedPullRequest {
   reviewedSha: string | null;
   /** When a review last covered new commits. */
   reviewedAt: string | null;
+  /** Who recorded that review. */
+  reviewedBy: ActorRef | null;
   size: { lines: number; files: number; tooLarge: boolean } | null;
   /** Where the status, the newest commit and the size come from. */
   source: "host" | "report";
@@ -62,6 +64,8 @@ export interface ReviewGroup {
   tasks: { finished: number; total: number };
   canLeaveDraft: boolean;
   missing: Missing[];
+  /** The repositories behind `pull_request` in `missing`. `closed`: every pull request there was closed without merging. */
+  missingPullRequests: { repository: string; closed: boolean }[];
   /** Every pull request of the group is merged, or was closed after another one was merged. */
   merged: boolean;
   pullRequests: ReviewedPullRequest[];
@@ -126,6 +130,7 @@ interface LoadedRecord {
   facts: ReviewFacts;
   reviewedSha: string | null;
   reviewedAt: Date | null;
+  reviewedBy: { type: string; uuid: string } | null;
   /** As `unsettled` reads it. */
   pullRequest: { number: number | null; status: CountedStatus | null };
 }
@@ -168,6 +173,19 @@ async function workOfIdeas(db: ResearchDb, companyUuid: string, projectOf: Map<s
   }]));
 }
 
+const recorderKey = (branchUuid: string, reviewedAt?: Date | null) => `${branchUuid} ${reviewedAt?.getTime()}`;
+
+/** Who recorded each passed review. A review and the `reviewedAt` that it set have the same time. */
+async function recordersOf(db: ResearchDb, companyUuid: string, ideaUuids: string[]): Promise<Map<string, { type: string; uuid: string }>> {
+  if (!ideaUuids.length) return new Map();
+  const reviews = await db.ideaFinalReview.findMany({
+    where: { companyUuid, ideaUuid: { in: [...new Set(ideaUuids)] }, result: "pass", kind: { not: "main_update" } },
+    select: { pullRequests: true, createdAt: true, recordedByType: true, recordedByUuid: true },
+  });
+  return new Map(reviews.flatMap(({ pullRequests, createdAt, recordedByType, recordedByUuid }) =>
+    reviewedCommits(pullRequests).map(({ branchUuid }) => [recorderKey(branchUuid, createdAt), { type: recordedByType, uuid: recordedByUuid }] as const)));
+}
+
 async function recordsOfIdeas(db: ResearchDb, companyUuid: string, ideaUuids: string[]): Promise<Map<string, LoadedRecord[]>> {
   const rows = await db.ideaBranch.findMany({
     where: { companyUuid, repository: { ideaUuid: { in: ideaUuids } } },
@@ -177,6 +195,7 @@ async function recordsOfIdeas(db: ResearchDb, companyUuid: string, ideaUuids: st
   const result = new Map<string, LoadedRecord[]>();
   if (!rows.length) return result;
   const connected = await connectedGitHosts(companyUuid, db);
+  const recorders = await recordersOf(db, companyUuid, rows.flatMap(({ repository, reviewStates }) => (reviewStates[0]?.reviewedAt ? repository.ideaUuid : [])));
   for (const row of rows) {
     const { ideaUuid, hostId, repo } = row.repository;
     const facts = reviewFacts(row, { connected: connected.has(hostId) });
@@ -184,6 +203,7 @@ async function recordsOfIdeas(db: ResearchDb, companyUuid: string, ideaUuids: st
       uuid: row.uuid, repositoryUuid: row.repositoryUuid, repository: repo, branch: row.branch, url: row.prUrl,
       taskUuids: row.tasks.map(({ taskUuid }) => taskUuid), facts,
       reviewedSha: row.reviewStates[0]?.reviewedSha ?? null, reviewedAt: row.reviewStates[0]?.reviewedAt ?? null,
+      reviewedBy: recorders.get(recorderKey(row.uuid, row.reviewStates[0]?.reviewedAt)) ?? null,
       pullRequest: { number: row.prNumber, status: row.prNumber === null ? null : facts.status },
     }]);
   }
@@ -223,27 +243,30 @@ function loadGroup(
 
   const newest = new Map<string, number>();
   for (const { repositoryUuid, pullRequest } of own) newest.set(repositoryUuid, Math.max(newest.get(repositoryUuid) ?? 0, pullRequest.number ?? 0));
+  const named = (actor: { type: string; uuid: string } | null) => actor && { ...actor, name: actors.get(`${actor.type}:${actor.uuid}`)?.name ?? null };
   const pullRequests = own
     .filter(({ repositoryUuid, pullRequest: { number, status } }) => number !== null && (status !== "closed" || number === newest.get(repositoryUuid)))
-    .map(({ uuid, repository, branch, url, facts, reviewedSha, reviewedAt, pullRequest }): ReviewedPullRequest => ({
+    .map(({ uuid, repository, branch, url, facts, reviewedSha, reviewedAt, reviewedBy, pullRequest }): ReviewedPullRequest => ({
       branchUuid: uuid, repository, ...namedBranch(branch), number: pullRequest.number!, url,
       state: stateOf(facts, reviewedSha, everyTaskFinished),
       headSha: facts.headSha, reviewedSha,
       // After a failed review the old time would read like a review that still counts.
       reviewedAt: reviewedSha ? reviewedAt?.toISOString() ?? null : null,
+      reviewedBy: reviewedSha ? named(reviewedBy) : null,
       size: sizeOf(facts), source: facts.source, at: facts.at?.toISOString() ?? null,
-      by: facts.by && { ...facts.by, name: actors.get(`${facts.by.type}:${facts.by.uuid}`)?.name ?? null },
+      by: named(facts.by),
     }));
 
   const unmerged = pullRequests.filter(isUnmerged);
   const awaited = unsettled(own);
   // A closed pull request is none: until a new one is there, or the record is removed, the others don't leave draft alone.
   const withOpen = new Set(own.filter(({ uuid }) => unmerged.some(({ branchUuid }) => branchUuid === uuid)).map(({ repositoryUuid }) => repositoryUuid));
-  const needsPullRequest = awaited.some(({ repositoryUuid }) => !withOpen.has(repositoryUuid));
+  const withoutOpen = new Map(awaited.filter(({ repositoryUuid }) => !withOpen.has(repositoryUuid)).map(({ repositoryUuid, repository }) =>
+    [repositoryUuid, { repository, closed: awaited.every((record) => record.repositoryUuid !== repositoryUuid || record.pullRequest.number !== null) }]));
   const missing: Missing[] = [
     ...(everyTaskFinished ? [] : ["tasks_open" as const]),
     // Nothing is missing once everything is merged, although nothing can leave draft then.
-    ...(needsPullRequest ? ["pull_request" as const] : []),
+    ...(withoutOpen.size ? ["pull_request" as const] : []),
     ...(unmerged.some(({ reviewedSha }) => !reviewedSha) ? ["final_review" as const] : []),
     ...(unmerged.some(({ headSha, reviewedSha }) => reviewedSha && headSha !== reviewedSha) ? ["new_commits" as const] : []),
   ];
@@ -254,7 +277,7 @@ function loadGroup(
     concerns: ({ uuid, taskSetUuid }) => candidates.has(uuid) ? groupTasks.some((task) => task.uuid === uuid) : holdsSet(taskSetUuid),
     group: {
       branch, taskSet, tasks: { finished, total: groupTasks.length },
-      canLeaveDraft: unmerged.length > 0 && !missing.length, missing,
+      canLeaveDraft: unmerged.length > 0 && !missing.length, missing, missingPullRequests: [...withoutOpen.values()],
       merged: !awaited.length, pullRequests,
     },
   };
@@ -268,8 +291,8 @@ async function loadGroups(db: ResearchDb, companyUuid: string, ideaUuids: string
   const recordsOf = await recordsOfIdeas(db, companyUuid, [...branches.keys()]);
   if (!recordsOf.size) return result;
   const workOf = await workOfIdeas(db, companyUuid, new Map([...recordsOf.keys()].map((uuid) => [uuid, branches.get(uuid)!.projectUuid])));
-  const reporters = [...recordsOf.values()].flat().flatMap(({ facts }) => facts.by ?? []);
-  const actors = reporters.length ? await batchResolveActorIdentities(companyUuid, reporters, false, db) : new Map();
+  const people = [...recordsOf.values()].flat().flatMap(({ facts, reviewedBy }) => [facts.by, reviewedBy].flatMap((actor) => actor ?? []));
+  const actors = people.length ? await batchResolveActorIdentities(companyUuid, people, false, db) : new Map();
 
   for (const [ideaUuid, records] of recordsOf) {
     const ideaBranch = branches.get(ideaUuid)!.branch;
@@ -326,6 +349,12 @@ export async function findIdeasWithOpenReviews(db: ResearchDb, companyUuid: stri
 /** Whether everything on the shared branches is merged; null when no group has a pull request. */
 export const pullRequestsMerged = (groups: ReviewGroup[]): boolean | null =>
   groups.some(({ pullRequests }) => pullRequests.length) ? groups.every(({ merged }) => merged) : null;
+
+/** Those of these ideas with a pull request on a shared branch that still has to be merged. The number of queries is fixed. */
+export async function ideasAwaitingMerge(db: ResearchDb, companyUuid: string, ideaUuids: string[]): Promise<Set<string>> {
+  const loaded = await loadGroups(db, companyUuid, ideaUuids);
+  return new Set([...loaded].flatMap(([ideaUuid, groups]) => (pullRequestsMerged(groups.map(({ group }) => group)) === false ? ideaUuid : [])));
+}
 
 export interface ReviewScope {
   /** The line that every commit of the task carries. */

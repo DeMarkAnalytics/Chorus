@@ -2778,8 +2778,9 @@ When an Idea uses its own feature branch, several of its tasks share one pull re
 | `tasks` | `{ finished, total }`. Finished is `done` or `closed` |
 | `canLeaveDraft` | Every task is finished, every repository that still needs a merge has an open pull request, and a passed review covers the newest commit of each of these. A closed pull request needs a new one, or remove its record when the repository needs none |
 | `missing` | What is still needed for that: `tasks_open`, `pull_request`, `final_review`, `new_commits`. Empty when everything is merged |
+| `missingPullRequests[]` | The repositories behind `pull_request` in `missing`: `repository`, and `closed` when every pull request there was closed without merging |
 | `merged` | Nothing in the group waits for a merge. `pullRequestsMerged` is `true` when this is so for every group |
-| `pullRequests[]` | `branchUuid`, `repository`, `branch`, `number`, `url`, `state`, `headSha` (newest commit), `reviewedSha` (the commit that a review covers), `reviewedAt`, `size` (`lines`, `files`, `tooLarge`), `source`, `at` and `by` |
+| `pullRequests[]` | `branchUuid`, `repository`, `branch`, `number`, `url`, `state`, `headSha` (newest commit), `reviewedSha` (the commit that a review covers), `reviewedAt`, `reviewedBy` (who recorded that review), `size` (`lines`, `files`, `tooLarge`), `source`, `at` and `by` |
 
 The `state` of a pull request is the first row that matches:
 
