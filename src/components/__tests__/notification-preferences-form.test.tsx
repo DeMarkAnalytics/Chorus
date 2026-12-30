@@ -81,6 +81,20 @@ describe("NotificationPreferencesForm", () => {
     expect(saved()[1]).toMatchObject({ approvalRequested: true, taskAssigned: false });
   });
 
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("%s switches the pull request notifications off with the idea events", async (locale, messages) => {
+    fetchMock.mockResolvedValue(reply(STORED));
+    renderForm(locale);
+    const texts = messages.notifications.preferences;
+    const toggle = await screen.findByLabelText(texts.pullRequests);
+    expect(screen.getByText(texts.ideaEvents).parentElement!.contains(toggle)).toBe(true);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    fakeSaveTimer();
+    fireEvent.click(toggle);
+    await act(async () => { vi.advanceTimersByTime(500); });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(saved()).toEqual([{ ...STORED, pullRequests: false }]);
+  });
+
   it("treats a preference the server did not send as on", async () => {
     const { approvalRequested: _approval, mentioned: _mentioned, pendingDigest: _digest, ...older } = STORED;
     fetchMock.mockResolvedValue(reply(older));

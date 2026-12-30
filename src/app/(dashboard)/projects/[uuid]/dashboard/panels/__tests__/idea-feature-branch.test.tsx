@@ -127,6 +127,18 @@ describe("dashboard IdeaDetailPanel: feature branch", () => {
     expect(inCard.getByText(en.featureBranch.notFollowedYet)).toBeTruthy();
   });
 
+  it("says beside the status that a pull request isn't merged yet, until it is", async () => {
+    const done = (awaitsMerge: boolean) => ideaResponse(FIXED_ON, { status: "elaborated", derivedStatus: "done", awaitsMerge });
+    mocks.getIdea.mockResolvedValue(done(true));
+    renderPanel();
+    const badge = await screen.findByTestId("pr-not-merged-yet");
+    expect(badge.textContent).toBe("PR not merged yet");
+    expect(badge.previousElementSibling?.textContent).toBe(en.status.done);
+    mocks.getIdea.mockResolvedValue(done(false));
+    await emit("idea");
+    await waitFor(() => expect(screen.queryByTestId("pr-not-merged-yet")).toBeNull());
+  });
+
   it("shows the idea's branches and PRs", async () => {
     renderPanel();
     expect((await screen.findByTestId("branches")).getAttribute("data-target")).toBe(`idea:${IDEA}`);

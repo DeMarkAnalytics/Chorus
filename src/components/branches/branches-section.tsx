@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ExternalLink, GitBranch, ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -11,14 +11,19 @@ import { useReplyOrder } from "@/hooks/use-reply-order";
 import { authFetch } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import type { BranchView, IdeaRepositoryView, RepositoryRef } from "@/services/idea-branches/view.service";
+import type { IdeaReviewView, PullRequestReviewView, PullRequestStateView, ReviewSection } from "@/services/pull-request-review-view.service";
+import { SetLabel } from "@/components/task-sets/set-parts";
 import { CopyBranchButton } from "./copy-branch-button";
 import { gitHost } from "./git-hosts";
-import { badgeClass, NoPullRequestBadge, PullRequestLink, PullRequestStatusBadge, rowProblem, SourceLine, Warning } from "./record-parts";
+import { badgeClass, NoPullRequestBadge, PullRequestLink, PullRequestStatusBadge, ReviewStateBadge, rowProblem, SourceLine, Warning } from "./record-parts";
 import { RecordDialog, RemoveDialog } from "./record-dialogs";
+import { ReviewLines } from "./review-lines";
 
 export type RecordView = BranchView & { tasks?: IdeaRepositoryView["branches"][number]["tasks"] };
 type RepositoryView = RepositoryRef & { branches: RecordView[] };
 type Problem = NonNullable<BranchView["status"]["problem"]>;
+/** What the server says about shared pull requests. A task's page gets only the states of its own ones. */
+type ReviewView = IdeaReviewView | { pullRequests: PullRequestStateView[]; sections?: undefined; needsAssignee?: undefined; sizeLimits?: undefined };
 type OpenDialog = { type: "add" } | { type: "edit" | "remove"; repository: RepositoryRef; record: RecordView } | { type: "removeRepository"; repository: RepositoryRef };
 
 // Problems of the whole connection, most important first. They are said once, above the repositories.
@@ -31,16 +36,20 @@ const trashIcon = "size-3.5 text-destructive dark:text-[#F28B8B]";
 interface RecordRowProps {
   record: RecordView;
   hostId: string;
-  /** Marks a record in use, where a repository has several records. */
+  /** Its state on a shared branch, instead of the plain status. */
+  review?: PullRequestStateView | PullRequestReviewView;
+  sizeLimits?: IdeaReviewView["sizeLimits"];
+  /** Marks a record in use. */
   showCurrent: boolean;
   now: number;
   onEdit?: (event: MouseEvent<HTMLElement>) => void;
   onRemove?: (event: MouseEvent<HTMLElement>) => void;
 }
 
-function RecordRow({ record, hostId, showCurrent, now, onEdit, onRemove }: RecordRowProps) {
+function RecordRow({ record, hostId, review, sizeLimits, showCurrent, now, onEdit, onRemove }: RecordRowProps) {
   const t = useTranslations("branches");
-  const { branch, pullRequest, status, finished, tasks } = record;
+  const { branch, pullRequest, status, tasks } = record;
+  const finished = review ? review.state === "merged" || review.state === "closed" : record.finished;
   const name = pullRequest ? t("pullRequestName", { number: String(pullRequest.number) }) : branch;
   const problem = rowProblem(status);
   return (
@@ -56,11 +65,12 @@ function RecordRow({ record, hostId, showCurrent, now, onEdit, onRemove }: Recor
         )}
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {status.status ? <PullRequestStatusBadge status={status.status} /> : !pullRequest && <NoPullRequestBadge />}
+        {review ? <ReviewStateBadge state={review.state} /> : status.status ? <PullRequestStatusBadge status={status.status} /> : !pullRequest && <NoPullRequestBadge />}
         {pullRequest && <PullRequestLink pullRequest={pullRequest} muted={finished} />}
         {showCurrent && !finished && <Badge variant="outline" className={cn(badgeClass, "text-foreground")}>{t("current")}</Badge>}
       </div>
-      <SourceLine status={status} hostId={hostId} now={now} />
+      {review && sizeLimits && "group" in review && <ReviewLines review={review} sizeLimits={sizeLimits} host={gitHost(hostId).name} />}
+      {review?.state !== "unknown" && <SourceLine status={review ?? status} hostId={hostId} now={now} />}
       {!!tasks?.length && (
         <p className="flex items-start gap-1.5 text-[11px] leading-[17px] text-muted-foreground">
           <ListChecks aria-hidden="true" className="mt-[2.5px] size-3 shrink-0" />
@@ -74,6 +84,8 @@ function RecordRow({ record, hostId, showCurrent, now, onEdit, onRemove }: Recor
   );
 }
 
+const noticeClass = "rounded-lg border border-[#F3D98B] bg-amber-100 px-3 py-[9px] dark:border-[#5A4216] dark:bg-[#2E2310]";
+
 const withPullRequest = (repositories: RepositoryView[]) => repositories.flatMap(({ branches }) => branches).filter(({ pullRequest }) => pullRequest);
 
 /** One sentence for each host that can't be read at all. */
@@ -83,6 +95,22 @@ function connectionProblems(repositories: RepositoryView[]) {
     const problem = CONNECTION_PROBLEMS.find((code) => records.some(({ status }) => status.problem === code));
     return problem ? [{ hostId, problem, count: records.length }] : [];
   });
+}
+
+/** The records of one set, or those outside every shared branch, with their heading. */
+function SectionBlock({ section: { taskSet, other }, children }: { section: ReviewSection; children: ReactNode }) {
+  const t = useTranslations("branches");
+  const headingId = useId();
+  if (!taskSet && !other) return <div className="space-y-2.5">{children}</div>;
+  return (
+    <div role="group" aria-labelledby={headingId} className="space-y-2.5">
+      <div id={headingId} className="flex items-start gap-2">
+        {taskSet && <SetLabel position={taskSet.position} />}
+        <span className="min-w-0 text-[13px] font-medium leading-5 text-foreground wrap-anywhere">{taskSet?.title ?? t("otherPullRequests")}</span>
+      </div>
+      {children}
+    </div>
+  );
 }
 
 interface BranchesSectionProps {
@@ -101,6 +129,7 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
   const isIdea = targetType === "idea";
   const canEdit = useCanEditProject() && isIdea;
   const [repositories, setRepositories] = useState<RepositoryView[] | null>(null);
+  const [review, setReview] = useState<ReviewView | null>(null);
   const [ideaBranch, setIdeaBranch] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -122,6 +151,7 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
     }
     if (order.accept(mine)) {
       setRepositories(result.data.repositories);
+      setReview(result.data.review ?? null);
       setIdeaBranch(result.data.ideaBranch ?? null);
       setNow(Date.now());
       setFailed(false);
@@ -163,6 +193,43 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
     close();
     void load();
   };
+  const reviewByBranch = new Map(review?.pullRequests.map((pullRequest) => [pullRequest.branchUuid, pullRequest]));
+  const inSection = (section: ReviewSection) => section.repositories.flatMap(({ uuid, branchUuids }) => {
+    const repository = repositories.find((candidate) => candidate.uuid === uuid);
+    return repository ? [{ ...repository, branches: repository.branches.filter((record) => branchUuids.includes(record.uuid)) }] : [];
+  });
+  const repositoryCard = (repository: RepositoryView) => {
+    const { uuid, hostId, repo, url, branches } = repository;
+    const { name: host, icon: HostIcon } = gitHost(hostId);
+    return (
+      <section key={uuid} aria-label={repo} className="overflow-hidden rounded-lg border border-border bg-background">
+        <div className={cn("flex items-center gap-2 px-3", canEdit && !branches.length ? "h-[41px]" : "h-[35px]")}>
+          <HostIcon aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground" title={repo}>{repo}</span>
+          <a href={url} target="_blank" rel="noopener noreferrer" aria-label={t("openRepository", { repo, host })} className="shrink-0 rounded-sm p-1 text-muted-foreground hover:text-foreground">
+            <ExternalLink aria-hidden="true" className="size-3" />
+          </a>
+          {canEdit && !branches.length && (
+            <Button type="button" variant="ghost" size="icon" className={iconButton} aria-label={t("remove", { name: repo })} onClick={(event) => open(event, { type: "removeRepository", repository })}>
+              <Trash2 className={trashIcon} />
+            </Button>
+          )}
+        </div>
+        {branches.length ? (
+          <ul>
+            {branches.map((record) => (
+              <RecordRow key={record.uuid} record={record} hostId={hostId} review={reviewByBranch.get(record.uuid)} sizeLimits={review?.sizeLimits}
+                showCurrent={Boolean(review?.sections) || branches.length > 1} now={now}
+                {...(canEdit && {
+                  onEdit: (event) => open(event, { type: "edit", repository, record }),
+                  onRemove: (event) => open(event, { type: "remove", repository, record }),
+                })} />
+            ))}
+          </ul>
+        ) : <p className="border-t border-border px-3 py-2.5 text-xs italic leading-[17px] text-muted-foreground">{t("noBranch")}</p>}
+      </section>
+    );
+  };
   return (
     <div className={isIdea ? "space-y-2.5" : "space-y-2"}>
       {repositories.length === 0 && (ideaBranch ? (
@@ -176,41 +243,18 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
         </div>
       ) : <p className="text-[13px] italic text-muted-foreground">{t(isIdea ? "emptyIdea" : "emptyTask")}</p>)}
       {connectionProblems(repositories).map(({ hostId, problem, count }) => (
-        <div key={hostId} role="note" className="rounded-lg border border-[#F3D98B] bg-amber-100 px-3 py-[9px] dark:border-[#5A4216] dark:bg-[#2E2310]">
+        <div key={hostId} role="note" className={noticeClass}>
           <Warning>{t(`problems.${problem}`, { host: gitHost(hostId).name, count })}</Warning>
         </div>
       ))}
-      {repositories.map((repository) => {
-        const { uuid, hostId, repo, url, branches } = repository;
-        const { name: host, icon: HostIcon } = gitHost(hostId);
-        return (
-          <section key={uuid} aria-label={repo} className="overflow-hidden rounded-lg border border-border bg-background">
-            <div className={cn("flex items-center gap-2 px-3", canEdit && !branches.length ? "h-[41px]" : "h-[35px]")}>
-              <HostIcon aria-hidden="true" className="size-3.5 shrink-0" />
-              <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground" title={repo}>{repo}</span>
-              <a href={url} target="_blank" rel="noopener noreferrer" aria-label={t("openRepository", { repo, host })} className="shrink-0 rounded-sm p-1 text-muted-foreground hover:text-foreground">
-                <ExternalLink aria-hidden="true" className="size-3" />
-              </a>
-              {canEdit && !branches.length && (
-                <Button type="button" variant="ghost" size="icon" className={iconButton} aria-label={t("remove", { name: repo })} onClick={(event) => open(event, { type: "removeRepository", repository })}>
-                  <Trash2 className={trashIcon} />
-                </Button>
-              )}
-            </div>
-            {branches.length ? (
-              <ul>
-                {branches.map((record) => (
-                  <RecordRow key={record.uuid} record={record} hostId={hostId} showCurrent={branches.length > 1} now={now}
-                    {...(canEdit && {
-                      onEdit: (event) => open(event, { type: "edit", repository, record }),
-                      onRemove: (event) => open(event, { type: "remove", repository, record }),
-                    })} />
-                ))}
-              </ul>
-            ) : <p className="border-t border-border px-3 py-2.5 text-xs italic leading-[17px] text-muted-foreground">{t("noBranch")}</p>}
-          </section>
-        );
-      })}
+      {review?.needsAssignee && <div role="note" className={noticeClass}><Warning>{t("review.nobodyAssigned")}</Warning></div>}
+      {review?.sections ? (
+        <div className="space-y-[18px]">
+          {review.sections.map((section) => (
+            <SectionBlock key={section.other ? "other" : section.taskSet?.position ?? 0} section={section}>{inSection(section).map(repositoryCard)}</SectionBlock>
+          ))}
+        </div>
+      ) : repositories.map(repositoryCard)}
       {canEdit && (
         <Button ref={addRef} type="button" variant="outline" size="sm" className="h-8 w-full gap-1.5 border-dashed border-border text-xs text-muted-foreground" onClick={(event) => open(event, { type: "add" })}>
           <Plus className="size-3.5" />{t("add")}

@@ -53,6 +53,7 @@ import type { ElaborationResponse } from "@/types/elaboration";
 import { canVerifyElaboration } from "@/lib/elaboration-verify";
 import { IdeaActionsMenu } from "./idea-actions-menu";
 import { BranchesSection } from "@/components/branches/branches-section";
+import { NotMergedYetBadge } from "@/components/branches/record-parts";
 import { ReferencesSection } from "@/components/references-section";
 import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { ActiveSessionIndicator } from "@/components/active-session-indicator";
@@ -64,10 +65,12 @@ import { WakeCwdPickerDialog } from "@/components/agent-presence/wake-cwd-picker
 import { reassignIdeaInstanceNoWakeAction } from "@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/actions";
 import { clientLogger } from "@/lib/logger-client";
 import { formatDateTime } from "@/lib/format-date";
+import { cn } from "@/lib/utils";
 
 type IdeaWithDerivedStatus = IdeaResponse & {
   derivedStatus: string;
   badgeHint: string | null;
+  awaitsMerge?: boolean;
   childProgress?: { done: number; total: number } | null;
 };
 
@@ -825,7 +828,7 @@ function IdeaDetailPanelContent({
                     {idea.title}
                   </h2>
                   <div className="mt-1.5 flex min-w-0 items-center gap-2">
-                    <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+                    <div className={cn("flex min-w-0 flex-1 items-center gap-2 overflow-hidden", idea.awaitsMerge && "flex-wrap gap-y-1")}>
                       <Badge
                         className={
                           derivedStatusColors[status] || derivedStatusColors.todo
@@ -835,6 +838,7 @@ function IdeaDetailPanelContent({
                           ? tTracker(`badge.${BADGE_HINT_I18N_KEYS[idea.badgeHint] || "open"}`)
                           : tStatus(derivedStatusI18nKeys[status] || "todo")}
                       </Badge>
+                      {idea.awaitsMerge && <NotMergedYetBadge />}
                       {isContainer && idea.childProgress && idea.childProgress.total > 0 && (
                         // Theme rollup: x/y ring reflecting child completion, so the
                         // header shows real progress rather than a stuck "elaborated".

@@ -58,7 +58,10 @@ const PREFERENCE_GROUPS: PreferenceGroup[] = [
   },
   {
     labelKey: "ideaEvents",
-    items: [{ key: "ideaClaimed", labelKey: "ideaClaimed" }],
+    items: [
+      { key: "ideaClaimed", labelKey: "ideaClaimed" },
+      { key: "pullRequests", labelKey: "pullRequests" },
+    ],
   },
   {
     labelKey: "elaborationEvents",
