@@ -46,8 +46,12 @@ Left: the image captured when the proposal was approved. Right: the frame in the
 - **Against the approved image:** the approved images were drawn by the snapshot service, which draws text slightly
   differently. The differing pixels are at letter edges and underlines. The largest difference is the underline of
   the task link in the details panel, which the snapshot service draws thicker.
-- The only change to the frames is the name of each top-level frame, which got the prefix
-  "Pixel Workspace zoom and pan - ".
+- The only change to the design of the frames is the name of each top-level frame, which got the prefix
+  "Pixel Workspace zoom and pan - ". The frames were drawn again from their exported description, not copied node by
+  node. The task review compared the 956 layers one by one: size, position, fills, text, fonts and effects are the
+  same. It found that 126 layers keep editor data in another stored form (78 text layers without a "text direction:
+  automatic" entry, 48 icon frames with an added "layout direction: automatic" entry) and that 76 shadows store one
+  default setting explicitly. Both forms read as the same values, so nothing that is read or drawn differs.
 - The 23 scene pictures in the frames are the same files as in the draft (same SHA-1 for each).
 
 ## No other frame changed
@@ -71,6 +75,13 @@ under it.
 | After | "Scene art: captures of the real canvas (SceneCanvas) drawn alone in a test page with 20 agents, with the canvas's transparent background, so each serves both themes: one picture for the desktop frames, and one each for the portrait and the landscape phone frames (name tags keep their size on a small scene, so they crowd as shown). The commit and the picture sizes are in the waiting agents note." |
 
 The rest of the note's text is the same, character for character.
+
+## The agents in the scene pictures
+
+The new frames show 20 invented agents that were made for the draft. The `pvfs*` and `ppa*` frames show another 20.
+Four names are in both sets (Atlas, Nova, Orion, Quill); they are not meant as the same agents and stand in other
+places. The new note says "20 invented agents of their own, not the 20 agents of the pvfs* and ppa* frames" and does
+not name the four shared names. The task review noted this.
 
 ## After the last check
 
