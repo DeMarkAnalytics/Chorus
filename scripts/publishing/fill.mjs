@@ -6,23 +6,22 @@
 
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { releasesPage } from "../../cli/fork-release.mjs";
+import { expectedPackages } from "../coordinated-npm-release/lib.mjs";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
-const PACKAGE_FILES = {
-  cli: "package.json",
-  openclaw: "packages/openclaw-plugin/package.json",
-  dsh: "packages/chorus-dsh/package.json",
-  pi: "packages/chorus-pi/package.json",
-};
+const PACKAGE_FILES = Object.fromEntries(
+  expectedPackages.map(([directory, key]) => [key, posix.join(directory, "package.json")]),
+);
 
 // Records of the past, and tests, which state what they expect themselves.
 const SKIPPED = new RegExp(
   [
     "^(CHANGELOG\\.md|pnpm-lock\\.yaml|config/publishing\\.json|docs/PUBLISHING\\.md|docs/design\\.pen)$",
-    "^(openspec|\\.chorus|\\.github/workflows|packages/landing|docs/(acceptance|blogs|_archive))/",
+    "^(openspec|\\.chorus|packages/landing|docs/(acceptance|blogs|_archive))/",
     "^docs/(codex-plugin-plan|pixel-view-budget)\\.md$",
     "(^|/)(__tests__|tests?)/|^public/test-|^scripts/publishing/",
     "\\.(png|jpe?g|gif|webp|ico|woff2?|ttf|glb|fig|pdf|mp4)$",
@@ -56,14 +55,12 @@ function rules(values) {
   return [
     { key: "installSource", value: install, pattern: new RegExp(`https://github\\.com/${REPO}/releases/download/[^\\s"'\`)\\\\]+?\\.tgz`, "g") },
     { key: "installSource", value: install, pattern: new RegExp(`(?<=npm install -g )(?:${either(install, previousNames.cli)})(?![-\\w@/])`, "g") },
-    {
-      key: "installSource",
-      value: install.replace(/\/download\/.*$/, ""),
-      // A package name has no releases page: these sentences then need new words.
-      skip: !install.includes("/releases/download/"),
-      files: ["README.md", "README.zh.md"],
-      pattern: new RegExp(`(?<=\\()https://github\\.com/${REPO}/releases(?=\\))`, "g"),
-    },
+    // A package name has no releases page: these sentences then need new words.
+    ...(install.includes("/releases/download/")
+      ? [{ key: "installSource", value: releasesPage(install), files: ["README.md", "README.zh.md"], pattern: new RegExp(`(?<=\\()https://github\\.com/${REPO}/releases(?=\\))`, "g") }]
+      : []),
+    { key: "version", value: version, pattern: /(?<=^VERSION=)\d\S*/gm },
+    { key: "version", value: version, files: ["src/lib/fork-release.ts"], pattern: /(?<=FORK_CLI_VERSION = ")[^"]+/g },
 
     { key: "pluginSource", value: pluginSource, pattern: new RegExp(`(?<=marketplace add (?:https://github\\.com/)?)${REPO}`, "g") },
     { key: "pluginSource", value: pluginSource, pattern: new RegExp(`(?<=plugins install )${REPO}(?=/packages/chorus-hermes/)`, "g") },
@@ -88,7 +85,14 @@ function rules(values) {
     })),
 
     { key: "chart", value: chart, files: ["docs/KUBERNETES.md", "docs/KUBERNETES.zh.md"], pattern: /(?<=oci:\/\/)ghcr\.io\/[\w.-]+\/charts\/[\w.-]+/g },
-  ].filter((rule) => !rule.skip);
+  ];
+}
+
+/** The text after every rule for its path, with the rule's value or `replacement` in each place. */
+function apply(active, path, text, replacement) {
+  return active
+    .filter(({ files }) => !files || files.includes(path))
+    .reduce((left, { pattern, value }) => left.replace(pattern, () => replacement ?? value), text);
 }
 
 /** The tracked text files that the command looks at, as `{ path: text }`. */
@@ -114,10 +118,7 @@ export function fill(texts, values) {
     }
   }
   for (const [path, text] of Object.entries(texts)) {
-    let filled = text;
-    for (const { files, pattern, value } of active) {
-      if (!files || files.includes(path)) filled = filled.replace(pattern, () => value);
-    }
+    const filled = apply(active, path, text);
     if (filled !== text) changed[path] = filled;
   }
   return { changed, lost };
@@ -127,13 +128,9 @@ export function fill(texts, values) {
 export function strayAddresses(texts, values) {
   const ours = new RegExp(`(?:${either(values.repository, values.pluginSource)})(?!/(?:pulls?|commit|tree)[/?])|${escape(values.chart)}`, "gi");
   const active = rules(values);
-  return Object.entries(texts).flatMap(([path, text]) => {
-    const rest = active.reduce(
-      (left, { files, pattern }) => (!files || files.includes(path) ? left.replace(pattern, "") : left),
-      text,
-    );
-    return [...rest.matchAll(ours)].map(([address]) => `${path}: ${address}`);
-  });
+  return Object.entries(texts).flatMap(([path, text]) =>
+    [...apply(active, path, text, "").matchAll(ours)].map(([address]) => `${path}: ${address}`),
+  );
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -142,10 +139,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   // The package files come last: they hold the old names that a repeated run needs.
   const last = (path) => Number(Object.values(PACKAGE_FILES).includes(path));
   const paths = Object.keys(changed).sort((a, b) => last(a) - last(b));
+  const stale = check && paths.length > 0;
   if (!check) for (const path of paths) writeFileSync(join(ROOT, path), changed[path]);
   for (const path of paths) console.log(`${check ? "differs" : "filled"}: ${path}`);
   for (const problem of lost) console.error(`missing: ${problem}`);
   if (!paths.length && !lost.length) console.log("All texts match config/publishing.json.");
-  if (check && paths.length) console.error("Run: pnpm publishing:fill");
-  if (lost.length || (check && paths.length)) process.exitCode = 1;
+  if (stale) console.error("Run: pnpm publishing:fill");
+  if (lost.length || stale) process.exitCode = 1;
 }

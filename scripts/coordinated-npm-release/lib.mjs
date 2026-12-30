@@ -9,7 +9,8 @@ export const repositoryRoot = resolve(scriptDirectory, "../..");
 export const artifactDirectory = resolve(repositoryRoot, ".release-artifacts/npm");
 export const prepareResultPath = resolve(artifactDirectory, "prepare-result.json");
 
-const expectedPackages = [
+/** Directory and key of each npm package, in publish order. */
+export const expectedPackages = [
   [".", "cli"],
   ["packages/openclaw-plugin", "openclaw"],
   ["packages/chorus-dsh", "dsh"],

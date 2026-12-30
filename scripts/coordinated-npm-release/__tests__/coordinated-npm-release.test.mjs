@@ -14,22 +14,17 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { parseReleaseTag } from "../lib.mjs";
+import { loadManifest, parseReleaseTag } from "../lib.mjs";
 
 const testDirectory = dirname(fileURLToPath(import.meta.url));
 const sourceDirectory = resolve(testDirectory, "..");
 const repositoryRoot = resolve(sourceDirectory, "../..");
 const releaseTag = "v0.17.0";
 const version = "0.17.0";
-const releaseManifest = JSON.parse(
-  await readFile(resolve(sourceDirectory, "manifest.json"), "utf8"),
-);
+const releaseManifest = await loadManifest();
 const publishing = JSON.parse(
   await readFile(resolve(repositoryRoot, "config/publishing.json"), "utf8"),
 );
-for (const entry of releaseManifest.packages) {
-  entry.packageName = publishing.packages[entry.package];
-}
 const packageDefinitions = [
   {
     label: "Chorus CLI",

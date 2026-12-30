@@ -195,14 +195,9 @@ dsh tracks the **app version** (currently `0.16.3`), NOT the 0.9.x skill sequenc
 
 The fork's CLI is not on npm. Skills, hook scripts, READMEs, docs and the web install guide link to
 the tarball on the fork's GitHub release, at this tree's root `package.json` version. When that
-version changes, replace the old version in every link and in the Hermes `VERSION=` lines. The addresses
-themselves come from `config/publishing.json` (see `docs/PUBLISHING.md`):
-
-```bash
-OLD=0.25.0-demark.4 NEW=0.25.0-demark.5
-git grep -lF "$OLD" -- 'README*.md' docs plugins public packages src/lib/fork-release.ts \
-  | xargs sed -i "s/${OLD//./\\.}/$NEW/g"
-```
+version changes, run `pnpm publishing:fill`. It writes the new version into every link, the Hermes
+`VERSION=` lines and `FORK_CLI_VERSION`. The addresses come from `config/publishing.json` (see
+`docs/PUBLISHING.md`).
 
 This edits plugin text, so bump the Claude, Codex, Antigravity and Kiro plugin versions too.
 The OpenClaw, Pi and dsh packages keep upstream's version: the fork does not publish them.

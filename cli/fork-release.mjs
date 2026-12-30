@@ -10,8 +10,10 @@ const publishing = JSON.parse(readFileSync(new URL("../config/publishing.json", 
 export const PACKAGES = Object.freeze(publishing.packages);
 /** `owner/repo` that holds the plugin catalogs and the Hermes plugin. */
 export const PLUGIN_SOURCE = publishing.pluginSource;
+/** The releases page that a tarball address belongs to. */
+export const releasesPage = (installSource) => installSource.replace(/\/download\/.*$/, "");
 /** Page with the CLI tarballs: the releases of the repository in `installSource`. */
-export const FORK_RELEASES_URL = publishing.installSource.replace(/\/download\/.*$/, "");
+export const FORK_RELEASES_URL = releasesPage(publishing.installSource);
 
 /** True for a fork build's version, e.g. `0.25.0-demark.4`. */
 export function isForkVersion(version) {

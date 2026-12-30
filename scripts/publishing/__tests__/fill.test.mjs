@@ -29,11 +29,13 @@ describe("texts filled from config/publishing.json", () => {
     ["README.md", /releases\/download\/v[^/]+/, "releases/download/v0.0.1"],
     ["docs/CONNECT_CLAUDE_CODE.md", /marketplace add \S+/, "marketplace add Somebody/else"],
     ["packages/chorus-dsh/package.json", /git\+https:\/\/github\.com\/[^"]+/, "git+https://github.com/Somebody/else.git"],
+    ["src/lib/fork-release.ts", /FORK_CLI_VERSION = "[^"]+/, 'FORK_CLI_VERSION = "0.0.1'],
+    ["packages/chorus-hermes/README.md", /^VERSION=\S+/m, "VERSION=0.0.1"],
     ["docs/KUBERNETES.md", /oci:\/\/ghcr\.io\/\S+/, "oci://ghcr.io/somebody/charts/chorus"],
   ])("reports and repairs a wrong address in %s", (path, right, wrong) => {
     const edited = texts[path].replace(right, () => wrong);
     expect(edited).not.toBe(texts[path]);
-    expect(fill({ ...texts, [path]: edited }, values).changed).toEqual({ [path]: texts[path] });
+    expect(fill({ [path]: edited }, values).changed).toEqual({ [path]: texts[path] });
   });
 
   it("reports a place that is gone, and an address in a new form", () => {
