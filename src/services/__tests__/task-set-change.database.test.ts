@@ -18,6 +18,12 @@ vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.au
 // The background read after each recording would change the host fields that these tests set.
 vi.mock("@/services/idea-branches/refresh", async (original) => ({ ...(await original<object>()), startRefresh: () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+// A test that counts the reads of one call holds the background refresh of the sets back: it reads the same tables at its own time.
+const refresh = vi.hoisted(() => ({ held: null as string[] | null }));
+vi.mock("@/services/task-set-notice.service", async (original) => {
+  const real = await original<typeof import("@/services/task-set-notice.service")>();
+  return { ...real, startSetRefresh: (proposalUuid: string) => { if (refresh.held) refresh.held.push(proposalUuid); else real.startSetRefresh(proposalUuid); } };
+});
 
 import { registerPmTools } from "@/mcp/tools/pm";
 import { registerPublicTools } from "@/mcp/tools/public";
@@ -336,13 +342,18 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
 
     it("a batch loads the proposal's sets once, and a second task of the batch is still checked", async () => {
       const item = (title: string, taskSetUuid = sets[1]) => ({ title, taskSetUuid, acceptanceCriteriaItems: [{ description: "Works" }] });
-      /** How often the records of the idea's branches are read, which only loading the sets does here. */
+      /**
+       * How often the call reads the records of the idea's branches, which only loading the sets does here. The refresh that
+       * the call starts for the proposal's sets reads them too, at its own time, so it is held back and only counted.
+       */
       const recordReads = async (items: object[]) => {
         const models: string[] = [];
         state.db = db.$extends({ query: { $allOperations: ({ model, args, query }) => { models.push(model ?? "raw"); return query(args); } } });
+        refresh.held = [];
         try {
           expect((await tools(pam).call("chorus_create_tasks", { projectUuid: w.projectUuid, proposalUuid, tasks: items })).isError).toBe(false);
-        } finally { state.db = db; }
+          expect(refresh.held).toEqual([proposalUuid]);
+        } finally { state.db = db; refresh.held = null; }
         return models.filter((model) => model === "IdeaBranch").length;
       };
       const one = await recordReads([item("One")]);
