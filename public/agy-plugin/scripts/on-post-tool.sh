@@ -60,7 +60,6 @@ if [ "$NAME" = "invoke_subagent" ]; then
     SDIR=$(sub_dir "$SUB")
     [ -f "$SDIR/stopped" ] && continue
     open_sub_session "$SUB" "$(cat "$SDIR/name" 2>/dev/null)" "$CONV" >/dev/null
-    [ -f "$SDIR/stopped" ] && close_sub_session "$SUB"
   done
   emit_json '{}'
   exit 0

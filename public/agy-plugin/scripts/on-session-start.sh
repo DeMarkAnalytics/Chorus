@@ -59,7 +59,7 @@ if [ -n "$CONV" ] && [ "$CONV" != "$ROOT" ]; then
   mkdir -p "$DIR" 2>/dev/null && : > "$DIR/workflow-pending"
   SESSION_UUID=$(open_sub_session "$CONV" "$NAME" "$ROOT")
   [ -f "$DIR/name" ] && NAME=$(cat "$DIR/name")
-  if [ ! -f "$DIR/status" ]; then
+  if [ ! -f "$DIR/status" ] || [ -f "$DIR/stopped" ]; then
     emit_json '{}'
     exit 0
   fi
