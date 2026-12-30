@@ -40,6 +40,10 @@ const DESIGN_ROUTE = /^src\/app\/api\/design\/(?:links|snapshots)\//;
 const DESIGN_SERVICE = /@\/services\/design-plugins\/(?:link|snapshot|session|assets|embed)\.service/;
 const DESIGN_SERVICE_FILES = ["link", "snapshot", "session", "assets", "embed"].map((n) => `src/services/design-plugins/${n}.service.ts`);
 
+// A set of tasks belongs to a proposal, which its service looks up and checks.
+const TASK_SET_ROUTE = /^src\/app\/api\/task-sets\//;
+const TASK_SET_SERVICE = /@\/services\/task-set\.service/;
+
 const GROUP_ROUTE = /^src\/app\/api\/project-groups(?:\/|\/\[uuid\]\/)/;
 const GROUP_ACCESS = /\b(requireGroupOperation|getGroupAccess)\b|project-group(-member|-preview)?\.service/;
 
@@ -163,9 +167,17 @@ describe("API route access inventory", () => {
       .filter((r) => !GROUP_ROUTE.test(r.path))
       .filter((r) => !SCHEDULE_ROUTE.test(r.path))
       .filter((r) => !DESIGN_ROUTE.test(r.path))
+      .filter((r) => !TASK_SET_ROUTE.test(r.path))
       .filter((r) => !(r.path in NON_PROJECT_ROUTES))
       .map((r) => r.path);
     expect(unclassified).toEqual([]);
+  });
+
+  it("every task set route delegates to the service that checks access", () => {
+    const setRoutes = routes.filter((r) => TASK_SET_ROUTE.test(r.path));
+    expect(setRoutes).not.toEqual([]);
+    expect(setRoutes.filter((r) => !TASK_SET_SERVICE.test(readFileSync(r.file, "utf8"))).map((r) => r.path)).toEqual([]);
+    expect(readFileSync(join(ROOT, "src/services/task-set.service.ts"), "utf8")).toMatch(ROUTE_ACCESS);
   });
 
   it("every group route delegates discovery and explicit authority to a shared group service", () => {
@@ -211,6 +223,8 @@ const NON_PROJECT_ACTIONS: Record<string, string> = {
     "dropdown options come from accessibleProjectWhere(auth); no project argument",
   "src/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/actions.ts#getPmAgentsAction":
     "company-wide assignee candidates (caller's agents + company users); no project argument",
+  "src/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/actions.ts#allowSetToStartAction":
+    "allowSetToStart looks up the proposal of the set and requires a person with editor access",
   "src/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions.ts#getDeveloperAgentsAction":
     "company-wide assignee candidates (caller's agents + company users); no project argument",
   "src/app/(dashboard)/pending/actions.ts#approveProposalFromPending":

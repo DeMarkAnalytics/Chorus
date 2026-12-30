@@ -26,6 +26,7 @@ import {
   CircleHelp,
 } from "lucide-react";
 import { authFetch } from "@/lib/auth-client";
+import { ideaNotificationPath } from "@/lib/idea-panel-tab";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
 import {
   DashboardEventProvider,
@@ -83,7 +84,7 @@ function getEntityPath(entityType: string, entityUuid: string, projectUuid: stri
     case "at_job": return "/schedules";
     case "task": return taskNotificationPath(base, entityUuid, action);
     // Ideas open in the Dashboard side panel (the /ideas page was removed).
-    case "idea": return `${base}/dashboard?panel=${entityUuid}`;
+    case "idea": return ideaNotificationPath(base, entityUuid, action);
     case "proposal": return `${base}/proposals/${entityUuid}`;
     case "document": return `${base}/documents/${entityUuid}`;
     default: return base;

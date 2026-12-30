@@ -956,7 +956,7 @@ model Task {
 - `companyUuid`: Parent company UUID
 - `targetType`: `idea` | `proposal` | `task` | `document`
 - `targetUuid`: Target entity UUID
-- `authorType`: `user` | `agent`
+- `authorType`: `user` | `agent` | `system` (written by Chorus itself; no route or tool can create one)
 - `authorUuid`: Author UUID
 - `content`: Comment content
 
@@ -1015,6 +1015,7 @@ model Task {
 | POST | /api/ideas/:uuid/branches | Record a branch or pull request | User, agent with `task:write` |
 | POST | /api/ideas/:uuid/branches/refresh | Start reading the pull requests from their Git host | User, agent with `idea:read` |
 | PATCH / DELETE | /api/ideas/:uuid/branches/:branchUuid | Correct or remove a record | User, agent with `task:write` |
+| GET | /api/ideas/:uuid/task-sets | The sets of the idea's tasks, in order, with their state and what a waiting set waits for | User, agent with `idea:read` |
 | DELETE | /api/ideas/:uuid/repositories/:repositoryUuid | Remove a repository without records | User, agent with `task:write` |
 | **Documents** |
 | GET | /api/projects/:uuid/documents | Project Documents list | User, Agent |
@@ -1028,7 +1029,10 @@ model Task {
 | POST | /api/tasks/:uuid/claim | Claim Task | Developer Agent |
 | POST | /api/tasks/:uuid/release | Release claimed Task | Developer Agent |
 | GET | /api/tasks/:uuid/branches | The task's own branches and pull requests, by repository | User, agent with `task:read` |
+| GET | /api/tasks/:uuid/task-set | The task's set, its state and what it waits for | User, agent with `task:read` |
+| POST | /api/tasks/:uuid/task-set | Move a task that hasn't started to another set (`taskSetUuid`) | User (Editor), the agent the idea is assigned to |
 | POST | /api/tasks/:uuid/comments | Add comment | User, Agent |
+| POST | /api/task-sets/:uuid/allow | Let a waiting set of tasks start, with a reason | User (Editor) |
 | **Proposals** |
 | GET | /api/projects/:uuid/proposals | Project proposal list | User, PM Agent |
 | POST | /api/projects/:uuid/proposals | Create proposal | PM Agent |
@@ -1153,7 +1157,7 @@ Gated tools are grouped below by the permission they require. An agent sees a to
 | Required Permission | Representative Tools |
 |-----|-----|
 | `idea:write` | `chorus_claim_idea`, `chorus_release_idea`, `chorus_move_idea`, `chorus_pm_create_idea`, `chorus_pm_start_elaboration`, `chorus_pm_skip_elaboration` |
-| `proposal:write` | `chorus_pm_create_proposal`, `chorus_pm_submit_proposal`, `chorus_pm_validate_proposal`, `chorus_pm_{add,update,remove}_document_draft`, `chorus_pm_{add,update,remove}_task_draft`, `chorus_pm_set_proposal_repositories`, `chorus_pm_assign_task`, `chorus_pm_handoff_task`, `chorus_pm_{reject,revoke}_proposal` |
+| `proposal:write` | `chorus_pm_create_proposal`, `chorus_pm_submit_proposal`, `chorus_pm_validate_proposal`, `chorus_pm_{add,update,remove}_document_draft`, `chorus_pm_{add,update,remove}_task_draft`, `chorus_pm_set_proposal_repositories`, `chorus_pm_set_task_sets`, `chorus_pm_request_task_set`, `chorus_pm_assign_task`, `chorus_pm_handoff_task`, `chorus_pm_{reject,revoke}_proposal` |
 | `document:write` | `chorus_pm_create_document`, `chorus_pm_update_document` |
 | `task:write` | `chorus_claim_task`, `chorus_release_task`, `chorus_submit_for_verify`, `chorus_report_work`, `chorus_report_criteria_self_check`, `chorus_set_task_block`, `chorus_record_branch`, `chorus_remove_branch_record` |
 | `project:write` | `chorus_admin_create_project`, `chorus_admin_{create,update,delete}_project_group`, `chorus_admin_move_project_to_group` |

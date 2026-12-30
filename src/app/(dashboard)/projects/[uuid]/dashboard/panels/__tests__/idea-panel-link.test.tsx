@@ -33,6 +33,8 @@ vi.mock("../elaboration-view", () => ({ ElaborationView: () => <input aria-label
 vi.mock("../proposal-view", () => ({ ProposalView: () => <div /> }));
 vi.mock("../overview-timeline", () => ({ OverviewTimeline: () => <input aria-label="state" data-testid="overview" /> }));
 vi.mock("../reports-list", () => ({ ReportsList: () => <div /> }));
+// Stands for the Sets section: it says how often the panel asked it to come into view.
+vi.mock("@/components/task-sets/sets-section", () => ({ SetsSection: ({ bring }: { bring?: number }) => <div data-testid="sets">{`asked ${bring}`}</div> }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => <div /> }));
 vi.mock("../task-list-view", () => ({ TaskListView: () => <div /> }));
 vi.mock("../activity-comments-view", () => ({ ActivityCommentsView: () => <div /> }));
@@ -142,6 +144,70 @@ describe("initial panel tab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Elaboration" }));
     expect(screen.getByTestId("elaboration")).toBeVisible();
     expect(tab()).toBe("elaboration");
+  });
+});
+
+describe("a link from another page", () => {
+  // The router renders the new page before the browser address changes, so only the page knows the tab.
+  it.each([["overview", "overview"], [null, "elaboration"]])("opens the tab that the page read from the link (%s), not the one in the browser address", async (urlTab, shown) => {
+    mocks.getIdea.mockResolvedValue(ideaResponse({ badgeHint: "open" }));
+    go(`/projects/${PROJECT}/tasks?tab=activity`);
+    render(
+      <UnsentTextProvider>
+        <ProjectAccessProvider accessLevel="editor">
+          <IdeaDetailPanel ideaUuid={IDEA} urlTab={urlTab} projectUuid={PROJECT} currentUserUuid="u" onClose={vi.fn()} />
+        </ProjectAccessProvider>
+      </UnsentTextProvider>,
+    );
+    expect(await screen.findByTestId(shown)).toBeVisible();
+  });
+});
+
+describe("a link about the sets that arrives while the idea is open", () => {
+  beforeEach(() => { mocks.getIdea.mockResolvedValue(ideaResponse({ badgeHint: "open" })); });
+
+  // A notification opens its page with a plain navigation, which only changes the address.
+  it("shows Overview, asks the Sets section to come into view, and keeps what the panel holds", async () => {
+    go(address("&tab=elaboration"));
+    const view = render(page());
+    expect(await screen.findByTestId("elaboration")).toBeVisible();
+    expect(screen.getByTestId("sets")).not.toBeVisible();
+    expect(screen.getByTestId("sets")).toHaveTextContent("asked 0");
+    await hold();
+
+    go(`${address("&tab=overview")}#sets`);
+    view.rerender(page());
+    await waitFor(() => expect(screen.getByTestId("sets")).toBeVisible());
+    expect(screen.getByTestId("sets")).toHaveTextContent("asked 1");
+    expect(screen.getByTestId("elaboration")).not.toBeVisible();
+    expect(await state()).toBe("held");
+
+    // The same link again, after the user went to another tab.
+    fireEvent.click(screen.getByRole("button", { name: "Elaboration" }));
+    expect(window.location.hash).toBe("");
+    // The page reads the tab from the address again, as the router makes it do.
+    view.rerender(page());
+    go(`${address("&tab=overview")}#sets`);
+    view.rerender(page());
+    await waitFor(() => expect(screen.getByTestId("sets")).toHaveTextContent("asked 2"));
+    expect(screen.getByTestId("sets")).toBeVisible();
+  });
+
+  it.each([["without the end that asks for the sets", "&tab=overview", ""], ["to another tab", "&tab=activity", "#sets"]])("leaves the tab alone for an address %s", async (_name, query, hash) => {
+    go(address("&tab=elaboration"));
+    const view = render(page());
+    expect(await screen.findByTestId("elaboration")).toBeVisible();
+    go(`${address(query)}${hash}`);
+    view.rerender(page());
+    expect(screen.getByTestId("elaboration")).toBeVisible();
+    expect(screen.getByTestId("sets")).toHaveTextContent("asked 0");
+  });
+
+  it("asks for nothing when the panel opens with such a link: the section sees the address itself", async () => {
+    go(`${address("&tab=overview")}#sets`);
+    render(page());
+    expect(await screen.findByTestId("sets")).toHaveTextContent("asked 0");
+    expect(screen.getByTestId("overview")).toBeVisible();
   });
 });
 

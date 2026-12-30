@@ -40,6 +40,7 @@ import {
   inputUuidsOf,
   type IdeaFeatureBranch,
 } from "@/services/idea-feature-branch.service";
+import { assertBranchKeptForSets, assertSetsStayWithIdea } from "@/services/task-set-branch-choice";
 import {
   assertFeatureBranchNameEditable, featureBranchNameData, featureBranchNameFields, featureBranchNameOf, type FeatureBranchName,
 } from "@/services/idea-branches/feature-branch-name";
@@ -730,6 +731,9 @@ export async function updateIdea(
   const writesName = featureBranchName !== undefined && branch !== null
     && (branch.featureBranchName !== featureBranchName || (byPerson && !branch.featureBranchNameFixed));
 
+  // While the idea's tasks are in sets, only a person changes the choice or makes the idea a theme. Checked under the row lock below.
+  const guardsSets = !byPerson && (useFeatureBranch !== undefined || data.isContainer === true);
+
   const update = {
     where: {
       uuid,
@@ -761,10 +765,14 @@ export async function updateIdea(
     },
   };
   // Take the row lock before Prisma timestamps the edit or compares its content with the previous text.
-  const idea = await (loaded || tracksMentions ? prisma.$transaction(async (tx) => {
-    const [stored] = await tx.$queryRaw<{ title: string; content: string | null }[]>`SELECT "title", "content" FROM "Idea"
+  const idea = await (loaded || tracksMentions || guardsSets ? prisma.$transaction(async (tx) => {
+    const [stored] = await tx.$queryRaw<{ title: string; content: string | null; useFeatureBranch: boolean | null; isContainer: boolean }[]>`
+      SELECT "title", "content", "useFeatureBranch", "isContainer" FROM "Idea"
       WHERE "uuid" = ${uuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
     if (!stored) throw new ApiError("NOT_FOUND", "Idea not found", 404);
+    if (guardsSets) {
+      await assertBranchKeptForSets({ companyUuid, uuid, ...stored }, { useFeatureBranch, isContainer: data.isContainer }, actorContext?.actorType, tx);
+    }
     if (loaded) {
       assertLoaded("Idea", data.title, loaded.title, stored.title);
       assertLoaded("Idea", data.content, loaded.content, stored.content);
@@ -1335,6 +1343,8 @@ export async function moveIdea(
       WHERE "companyUuid" = ${companyUuid} AND "projectUuid" IN (${fromProjectUuid}, ${targetProjectUuid})
         AND "uuid" = ANY(${affectedIdeaUuids}::text[])
       ORDER BY "uuid" FOR UPDATE`;
+    // The proposals and all their input ideas are locked, as an approval that makes sets active locks them.
+    await assertSetsStayWithIdea(tx, companyUuid, fromProjectUuid, lockedProposals, movedIdeaUuids, actorType);
     // Listed as the preview lists them: the root, then its descendants.
     const lockedByUuid = new Map(lockedIdeas.map((locked) => [locked.uuid, locked]));
     const ideaRows = ideaAssigneeRows(movedIdeaUuids.flatMap((uuid) => lockedByUuid.get(uuid) ?? []));

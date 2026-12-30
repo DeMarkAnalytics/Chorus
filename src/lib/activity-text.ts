@@ -83,6 +83,8 @@ export const ACTIVITY_ACTIONS = {
   document_created: { i18nKey: "activity.actionCreated", color: "text-[#5A9E6F] dark:text-[#6FD19A]" },
   task_created: { i18nKey: "activity.actionCreated", color: "text-[#5A9E6F] dark:text-[#6FD19A]" },
   revoked: { i18nKey: "activity.actionRevoked", color: DEFAULT_ACTION_COLOR },
+  task_set_allowed: { i18nKey: "activity.actionTaskSetAllowed", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
+  task_set_changed: { i18nKey: "activity.actionTaskSetChanged", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
 } satisfies Record<string, ActivityText>;
 
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;

@@ -34,6 +34,8 @@ const DIRECT_PERSON_TYPES = [
   "agent_checkin", // notification.service.ts emitAgentCheckin (sent to the owner; the toast hides it)
   "at_job_missed", // notification-listener.ts, to the job's creator
   "pending_digest", // pending-digest.service.ts
+  "task_set_can_start", // task-set-notice.service.ts, to a person who owns the idea
+  "task_set_pr_closed",
   "external_inbound_unhealthy", // external-comms/health.ts
   "external_inbound_recovered",
   "external_inbound_rebuild_failed",

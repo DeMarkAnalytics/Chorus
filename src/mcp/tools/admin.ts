@@ -16,6 +16,7 @@ import * as activityService from "@/services/activity.service";
 import * as projectGroupService from "@/services/project-group.service";
 import * as groupMemberService from "@/services/project-group-member.service";
 import { DesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
+import { TaskSetCheckError } from "@/services/task-set-drafts";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { zArray } from "./schema-utils";
@@ -72,7 +73,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
     "proposal:admin",
     "chorus_admin_approve_proposal",
     {
-      description: "Approve a Proposal (Admin exclusive, acts on behalf of humans). On approval, documentDrafts and taskDrafts in the Proposal are automatically materialized into real Document and Task entities -- no need to manually call create_document/create_tasks. In a project that requires a design, refused with DESIGN_CHECK_FAILED while the design check returns an error.",
+      description: "Approve a Proposal (Admin exclusive, acts on behalf of humans). On approval, documentDrafts and taskDrafts in the Proposal are automatically materialized into real Document and Task entities -- no need to manually call create_document/create_tasks. In a project that requires a design, refused with DESIGN_CHECK_FAILED while the design check returns an error. A proposal with sets is refused with TASK_SET_CHECK_FAILED while the check of its sets returns one.",
       inputSchema: z.object({
         proposalUuid: z.string().describe("Proposal UUID"),
         reviewNote: z.string().optional().describe("Review note"),
@@ -100,7 +101,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         );
       } catch (caught) {
         const error = caught instanceof DesignGateError ? await readableRefusal(auth, proposalUuid, caught) : caught;
-        if (!(error instanceof DesignGateError)) throw error;
+        if (!(error instanceof DesignGateError || error instanceof TaskSetCheckError)) throw error;
         const { code, message, issues } = error;
         return { content: [{ type: "text", text: JSON.stringify({ error: { code, message, issues } }) }], isError: true };
       }

@@ -1,11 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
-import { useLocale, useTranslations } from "next-intl";
-import {
-  Bot, CircleCheck, CircleDashed, ExternalLink, GitBranch, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, ListChecks, Pencil, Plus,
-  Trash2, TriangleAlert, User, type LucideIcon,
-} from "lucide-react";
+import { useTranslations } from "next-intl";
+import { ExternalLink, GitBranch, ListChecks, Pencil, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useCanEditProject } from "@/contexts/project-access-context";
@@ -13,10 +10,10 @@ import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
 import { useReplyOrder } from "@/hooks/use-reply-order";
 import { authFetch } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
-import type { PullRequestStatus } from "@/services/git-hosts/provider";
 import type { BranchView, IdeaRepositoryView, RepositoryRef } from "@/services/idea-branches/view.service";
 import { CopyBranchButton } from "./copy-branch-button";
 import { gitHost } from "./git-hosts";
+import { badgeClass, NoPullRequestBadge, PullRequestLink, PullRequestStatusBadge, rowProblem, SourceLine, Warning } from "./record-parts";
 import { RecordDialog, RemoveDialog } from "./record-dialogs";
 
 export type RecordView = BranchView & { tasks?: IdeaRepositoryView["branches"][number]["tasks"] };
@@ -24,53 +21,12 @@ type RepositoryView = RepositoryRef & { branches: RecordView[] };
 type Problem = NonNullable<BranchView["status"]["problem"]>;
 type OpenDialog = { type: "add" } | { type: "edit" | "remove"; repository: RepositoryRef; record: RecordView } | { type: "removeRepository"; repository: RepositoryRef };
 
-const STATUS: Record<PullRequestStatus, { icon: LucideIcon; className: string }> = {
-  draft: { icon: GitPullRequestDraft, className: "bg-[#F1EFEA] text-[#57534E] dark:bg-[#37322F] dark:text-[#D6CFC7]" },
-  open: { icon: GitPullRequest, className: "bg-blue-100 text-blue-700 dark:bg-[#1B3552] dark:text-[#5AA9F0]" },
-  approved: { icon: CircleCheck, className: "bg-green-100 text-green-700 dark:bg-[#14281A] dark:text-[#6FD19A]" },
-  merged: { icon: GitMerge, className: "bg-purple-100 text-purple-700 dark:bg-[#2B1F3D] dark:text-[#C4A1F5]" },
-  closed: { icon: GitPullRequestClosed, className: "bg-red-100 text-red-700 dark:bg-[#3A1A1A] dark:text-[#F28B8B]" },
-};
 // Problems of the whole connection, most important first. They are said once, above the repositories.
 const CONNECTION_PROBLEMS: Problem[] = ["not_connected", "token_unreadable", "auth", "rate_limited"];
-const ROW_PROBLEMS: Problem[] = ["no_access", "timeout", "upstream"];
 
 const RELOAD_MS = 60_000;
-const DAY_MS = 24 * 60 * 60_000;
-const badgeClass = "h-[19px] rounded-full px-2 py-0 text-[11px]";
-const warningText = "text-xs leading-[18px] text-amber-800 dark:text-[#F2C26B]";
 const iconButton = "size-6 text-muted-foreground";
 const trashIcon = "size-3.5 text-destructive dark:text-[#F28B8B]";
-
-function Warning({ children }: { children: string }) {
-  return (
-    <p className={cn("flex items-start gap-2", warningText)}>
-      <TriangleAlert aria-hidden="true" className="mt-[3px] size-3 shrink-0" />
-      <span className="min-w-0">{children}</span>
-    </p>
-  );
-}
-
-function SourceLine({ record: { status }, hostId, now }: { record: RecordView; hostId: string; now: number }) {
-  const t = useTranslations("branches");
-  const locale = useLocale();
-  if (!status.source) return null;
-  const host = gitHost(hostId);
-  const Icon = status.source === "host" ? host.icon : status.by?.type === "user" ? User : Bot;
-  const at = status.at ? new Date(status.at) : null;
-  const date = at?.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
-  const age = at ? now - at.getTime() : 0;
-  const minutes = Math.floor(age / 60_000);
-  const time = age >= DAY_MS ? date
-    : minutes >= 60 ? t("hoursAgo", { count: Math.floor(minutes / 60) }) : minutes >= 1 ? t("minutesAgo", { count: minutes }) : t("justNow");
-  const source = status.source === "host" ? host.name : status.by?.name ? t("reportedBy", { name: status.by.name }) : t("reported");
-  return (
-    <p className="flex items-start gap-1.5 text-[11px] leading-[17px] text-muted-foreground">
-      <Icon aria-hidden="true" className="mt-[2.5px] size-3 shrink-0" />
-      <span className="min-w-0">{source}{at && <> · <time dateTime={at.toISOString()} title={date}>{time}</time></>}</span>
-    </p>
-  );
-}
 
 interface RecordRowProps {
   record: RecordView;
@@ -85,9 +41,8 @@ interface RecordRowProps {
 function RecordRow({ record, hostId, showCurrent, now, onEdit, onRemove }: RecordRowProps) {
   const t = useTranslations("branches");
   const { branch, pullRequest, status, finished, tasks } = record;
-  const shown = status.status && STATUS[status.status];
   const name = pullRequest ? t("pullRequestName", { number: String(pullRequest.number) }) : branch;
-  const problem = status.problem && ROW_PROBLEMS.includes(status.problem) ? status.problem : null;
+  const problem = rowProblem(status);
   return (
     <li className="flex flex-col gap-1.5 border-t border-border p-3">
       <div className="flex items-start gap-2">
@@ -101,20 +56,11 @@ function RecordRow({ record, hostId, showCurrent, now, onEdit, onRemove }: Recor
         )}
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {shown ? (
-          <Badge className={cn(badgeClass, "border-0", shown.className)}><shown.icon aria-hidden="true" />{t(`status.${status.status!}`)}</Badge>
-        ) : !pullRequest && (
-          <Badge variant="outline" className={cn(badgeClass, "border-dashed text-muted-foreground")}><CircleDashed aria-hidden="true" />{t("noPullRequest")}</Badge>
-        )}
-        {pullRequest && (pullRequest.url ? (
-          <a href={pullRequest.url} target="_blank" rel="noopener noreferrer"
-            className={cn("flex items-center gap-1 text-xs font-medium hover:underline", finished ? "text-muted-foreground" : "text-primary")}>
-            {name}<ExternalLink aria-hidden="true" className="size-3" />
-          </a>
-        ) : <span className="text-xs font-medium text-muted-foreground">{name}</span>)}
+        {status.status ? <PullRequestStatusBadge status={status.status} /> : !pullRequest && <NoPullRequestBadge />}
+        {pullRequest && <PullRequestLink pullRequest={pullRequest} muted={finished} />}
         {showCurrent && !finished && <Badge variant="outline" className={cn(badgeClass, "text-foreground")}>{t("current")}</Badge>}
       </div>
-      <SourceLine record={record} hostId={hostId} now={now} />
+      <SourceLine status={status} hostId={hostId} now={now} />
       {!!tasks?.length && (
         <p className="flex items-start gap-1.5 text-[11px] leading-[17px] text-muted-foreground">
           <ListChecks aria-hidden="true" className="mt-[2.5px] size-3 shrink-0" />

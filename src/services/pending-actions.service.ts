@@ -53,6 +53,7 @@ import {
   SAME_STOP_WINDOW_MS, WAKE_NOT_STARTED, conversationTarget, interruptedRunOf, isGivenAway, runContinuesRun, runContinuesTurn,
   runErrorText, runWakeTarget, turnStoppedAt, turnWakeTarget, wakeErrorText, type AgentRun, type Assignment, type WakeTarget,
 } from "@/services/pending-stops";
+import { findWaitingTasks } from "@/services/task-set.service";
 import {
   ideaRequesterUuids, isFinishedGateTarget, latestPendingIdeaRounds, proposalRequesterUuids,
   RESOLVED_TASK_STATUSES, stringArray, submissionTimes, taskVerificationRequesters, type HandlerLookups,
@@ -659,7 +660,7 @@ async function buildList(
     dependencyRoots.length > 0
       ? prisma.taskDependency.findMany({
           where: { dependsOnUuid: { in: dependencyRoots }, task: { companyUuid } },
-          select: { taskUuid: true, dependsOnUuid: true, task: { select: { status: true } } },
+          select: { taskUuid: true, dependsOnUuid: true, task: { select: { uuid: true, status: true, projectUuid: true, taskSetUuid: true } } },
         })
       : Promise.resolve([]),
     proposals.length > 0 || tasks.length > 0
@@ -761,7 +762,7 @@ async function buildList(
   const stalledIdeaContextsInput = [...contextInputByUuid.values()];
 
   // ---- Phase 4: identity + dependency closure + idea contexts ----
-  const [users, actorAgents, dependentDeps, ideaContexts, stopInstances] = await Promise.all([
+  const [users, actorAgents, dependentDeps, waitingDependents, ideaContexts, stopInstances] = await Promise.all([
     maybeUserUuids.size > 0
       ? prisma.user.findMany({
           where: { companyUuid, uuid: { in: [...maybeUserUuids] } },
@@ -780,6 +781,7 @@ async function buildList(
           select: { taskUuid: true, dependsOnUuid: true, dependsOn: { select: { status: true } } },
         })
       : Promise.resolve([]),
+    findWaitingTasks(prisma, companyUuid, dependents.map((d) => d.task)),
     stalledIdeaContextsInput.length > 0
       ? loadIdeaTaskContexts(prisma, companyUuid, stalledIdeaContextsInput)
       : Promise.resolve(new Map()),
@@ -817,7 +819,7 @@ async function buildList(
 
   const submittedAt = submissionTimes(activities);
 
-  // Task unblock impact: dependents whose every OTHER dependency is resolved.
+  // Task unblock impact: dependents whose every OTHER dependency is resolved and whose set doesn't wait.
   const depsOfDependent = new Map<string, Array<{ dependsOnUuid: string; status: string }>>();
   for (const d of dependentDeps) {
     const list = depsOfDependent.get(d.taskUuid) ?? [];
@@ -825,7 +827,7 @@ async function buildList(
     depsOfDependent.set(d.taskUuid, list);
   }
   const unblockedCount = (taskUuid: string) =>
-    (dependentsByRoot.get(taskUuid) ?? []).filter((dep) =>
+    (dependentsByRoot.get(taskUuid) ?? []).filter((dep) => !waitingDependents.has(dep) &&
       (depsOfDependent.get(dep) ?? []).every((d) => d.dependsOnUuid === taskUuid || RESOLVED_TASK_STATUSES.has(d.status)),
     ).length;
 

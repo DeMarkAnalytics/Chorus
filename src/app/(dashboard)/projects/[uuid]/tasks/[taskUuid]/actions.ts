@@ -24,6 +24,9 @@ import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-a
 import type { UserAuthContext } from "@/types/auth";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
+import type { TaskSetOfTask } from "@/services/task-set-view.service";
+import { setWaitingResult } from "../set-waiting-result";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError, TaskStatusChangedError } from "@/services/edit-conflict-error";
 
@@ -348,7 +351,7 @@ export async function sendTaskBackFromPendingAction(taskUuid: string, expectedVe
 
 type TaskStatusChangeResult =
   | { success: true; needsAssignee?: true; openItemsPreserved?: true }
-  | { success: false; error: string; openRoundNumber?: number; reason?: "statusChanged"; blocked?: true; blockers?: TaskStartBlockedError["blockers"]; block?: NonNullable<TaskStartBlockedError["block"]> };
+  | { success: false; error: string; openRoundNumber?: number; reason?: "statusChanged"; blocked?: true; blockers?: TaskStartBlockedError["blockers"]; block?: NonNullable<TaskStartBlockedError["block"]>; setWaiting?: TaskSetOfTask };
 
 function changeTaskStatus(taskUuid: string, newStatus: string, options: { expectedStatus?: string }): Promise<TaskStatusChangeResult>;
 function changeTaskStatus(taskUuid: string, newStatus: string, options: { pendingSendBackVersion: string }):
@@ -414,6 +417,7 @@ async function changeTaskStatus(
       }
       return { success: false, error: error.message };
     }
+    if (error instanceof TaskSetWaitingError) return setWaitingResult(auth, taskUuid, error);
     if (error instanceof TaskStartBlockedError) {
       return { success: false, error: error.message, blocked: true, blockers: error.blockers, ...(error.block && { block: error.block }) };
     }

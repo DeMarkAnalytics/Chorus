@@ -33,6 +33,7 @@ import { actionErrorText } from "@/lib/action-error";
 import {
   gitHostNames, MAX_PROPOSAL_REPOSITORIES, storedRepositories, type ProposalRepository, type RepositoryRefusal,
 } from "@/services/idea-branches/repositories";
+import { storedTaskSets, TaskSetCheckError } from "@/services/task-set-drafts";
 import { denyUnlessEntityAccess, denyUnlessProposalInputsAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { DesignGateError, designGateErrors, readableRefusal } from "@/services/design-plugins/design-gate.service";
@@ -84,6 +85,7 @@ export async function approveProposalAction(proposalUuid: string, reviewNote?: s
     if (error instanceof DesignGateError) {
       return { success: false, error: await errorTexts(error.issues), designCheckFailed: true };
     }
+    if (error instanceof TaskSetCheckError) return { success: false, error: await errorTexts(error.issues) };
     logger.error({ err: error }, "Failed to approve proposal");
     return { success: false, error: "Failed to approve proposal" };
   }
@@ -271,6 +273,7 @@ export async function getProposalDraftsAction(proposalUuid: string) {
       status: proposal.status as string,
       documentDrafts: (proposal.documentDrafts ?? []) as unknown as DocumentDraft[],
       taskDrafts: (proposal.taskDrafts ?? []) as unknown as TaskDraft[],
+      taskSetDrafts: storedTaskSets(proposal.taskSetDrafts),
     };
   } catch (error) {
     logger.warn({ err: error }, "Failed to get proposal drafts");

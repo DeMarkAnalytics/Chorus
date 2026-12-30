@@ -264,6 +264,35 @@ const COVERAGE_RULES: Partial<Record<ReviewerKind, ReadonlyArray<{ label: string
     { label: "feature-level intent drift is named in the DO list", pattern: /intent drift/i },
     { label: "severity is not lowered for lack of a shell", pattern: /as written|never lower/i },
   ],
+  // Sets of tasks. The server checks the grouping but cannot judge a set's
+  // reason, and the independent reviewer does not read the review skill. Without
+  // these, a split into sets that only delays the work would pass the review.
+  proposal: [
+    {
+      // A proposal without sets, or an older server, must stay silent: a finding
+      // about missing sets would push authors to add sets nobody needs.
+      label: "the set check is skipped without a word for a proposal without sets",
+      pattern: /When the list is empty, or an older server returns no such field, skip this check and report nothing about it/,
+    },
+    {
+      label: "a set is only right when its tasks can't work until the earlier pull request is merged",
+      pattern: /a set is only right when its tasks can't work until the earlier pull request is merged/,
+    },
+    {
+      label: "an ordinary dependency between tasks is no reason for a set",
+      pattern: /An ordinary dependency between tasks is no reason for a set/,
+    },
+    {
+      // Anchored on the consequence, like the FAIL rule above: the sentence must
+      // reach BLOCKER, or softening it to a NOTE would stay green.
+      label: "a set's reason that does not hold is a BLOCKER",
+      pattern: /A reason that does not hold, or a task that is in a later set without need, is a BLOCKER/,
+    },
+    {
+      label: "a release or a deploy between two sets is a set of its own, without a pull request",
+      pattern: /A release or a deploy between two sets must be a set of its own, without a pull request[^.\n]{0,80}also a BLOCKER/,
+    },
+  ],
 };
 
 /** Superseded wording that must not come back. */

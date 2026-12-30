@@ -269,7 +269,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
           {/* Validation Checklist (draft only) */}
           {proposal.status === "draft" && (
             <ProposalValidationChecklist
-              key={`checklist-${documentDrafts?.length ?? 0}-${taskDrafts?.length ?? 0}`}
+              key={`checklist-${documentDrafts?.length ?? 0}-${taskDrafts?.length ?? 0}-${JSON.stringify(proposal.taskSetDrafts)}`}
               projectUuid={projectUuid}
               proposalUuid={proposalUuid}
               status={proposal.status}
@@ -283,6 +283,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
             status={proposal.status}
             documentDrafts={documentDrafts}
             taskDrafts={taskDrafts}
+            taskSetDrafts={proposal.taskSetDrafts}
             designsSection={
               <DesignsSection
                 proposalUuid={proposal.uuid}

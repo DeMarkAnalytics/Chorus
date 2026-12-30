@@ -107,6 +107,7 @@ interface NotificationDetail {
       pullRequestUrl: string | null;
       status: string | null;
     }>;
+    taskSet?: { position: number; title: string; waiting: boolean };
   } | null;
 }
 
@@ -379,6 +380,8 @@ export class ChorusEventRouter {
     if (!branch) return null;
     // A wake for an idea starts all its tasks and names no temporary branch.
     const oneTask = typeof delivery.taskBranch === "string" && delivery.taskBranch !== "";
+    // A later set of the idea's tasks has a branch of its own. Its title is left out: it is free text.
+    const set = oneTask && Number.isInteger(delivery.taskSet?.position) ? delivery.taskSet : null;
     const repositories = Array.isArray(delivery.repositories) ? delivery.repositories : [];
     if (repositories.length > 0 && repositories.every((entry) => entry?.target === "own_pr")) {
       return "The idea's pull requests have merged in every recorded repository. Read delivery with chorus_get_task before pushing and use a PR of your own in those repositories.";
@@ -391,10 +394,16 @@ export class ChorusEventRouter {
       return [`\`${repository}\`: ${url ? `\`${url}\`` : "none yet"}`];
     });
     return (
-      `This idea uses one shared branch: \`${branch}\`. ` +
+      (set
+        ? `This task is in set ${set.position} of this idea's tasks, which share one branch: \`${branch}\`. `
+        : `This idea uses one shared branch: \`${branch}\`. `) +
       (oneTask
         ? `Deliver this task's commits there, not to a PR of your own. `
         : `Deliver each task's commits there, not to a PR of its own. `) +
+      (set?.waiting === true
+        ? `Do not start it yet: this set waits until the tasks of the earlier sets are finished and their PRs are merged, ` +
+          `and Chorus refuses the start until then. `
+        : "") +
       `PRs so far: ${pullRequests.length ? pullRequests.join("; ") : "none yet"}. ` +
       (oneTask
         ? `Before you push, read \`delivery\` with chorus_get_task `

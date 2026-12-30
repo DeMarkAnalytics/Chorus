@@ -718,6 +718,20 @@ describe("UnifiedComments comment actions", () => {
     }
   });
 
+  it("shows a comment that Chorus wrote with its name and no menu to reply to or delete it", async () => {
+    const system = makeComment("system", "2026-03-05T00:00:00.000Z", "Set 2 can start", { type: "system", uuid: "system", name: "Chorus" });
+    const person = makeComment("person", "2026-03-04T00:00:00.000Z", "Thanks", { type: "user", uuid: "user-1", name: "Own user" });
+    mockInitialComments([system, person]);
+    render(<UnifiedComments targetType="idea" targetUuid="idea-1" currentUserUuid="user-1" />);
+
+    expect(await screen.findByRole("button", { name: "comments.actionsLabel:Own user" })).toBeTruthy();
+    expect(screen.getByText("Chorus")).toBeTruthy();
+    expect(screen.getByText("Set 2 can start")).toBeTruthy();
+    expect(screen.getByText("comments.roleSystem")).toBeTruthy();
+    expect(screen.getAllByText("comments.roleHuman")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "comments.actionsLabel:Chorus" })).toBeNull();
+  });
+
   it("cancels deletion without changing the list or count and returns focus", async () => {
     mockInitialComments([c1], 3);
     const onCountChange = vi.fn();

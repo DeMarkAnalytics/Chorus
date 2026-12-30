@@ -34,6 +34,7 @@ vi.mock("../proposal-view", () => ({ ProposalView: () => <div /> }));
 vi.mock("../overview-timeline", () => ({ OverviewTimeline: () => <div data-testid="timeline" /> }));
 vi.mock("../reports-list", () => ({ ReportsList: () => <div /> }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => <div /> }));
+vi.mock("@/components/task-sets/sets-section", () => ({ SetsSection: () => null }));
 vi.mock("@/components/branches/branches-section", () => ({ BranchesSection: () => null }));
 vi.mock("../task-list-view", () => ({ TaskListView: () => <div /> }));
 vi.mock("../activity-comments-view", () => ({ ActivityCommentsView: () => <div /> }));

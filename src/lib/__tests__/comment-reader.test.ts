@@ -96,6 +96,15 @@ describe("getCommentPage", () => {
     );
   });
 
+  it("accepts a comment that Chorus wrote itself", async () => {
+    const systemPage = {
+      ...page,
+      comments: [{ ...comment, author: { type: "system", uuid: "system", name: "Chorus" } }],
+    };
+    fetchMock.mockResolvedValue(response({ success: true, data: systemPage }) as unknown as Response);
+    expect(await getCommentPage("idea", "idea-1")).toEqual({ success: true, ...systemPage });
+  });
+
   it("accepts user attribution without an owner", async () => {
     const userPage = {
       ...page,

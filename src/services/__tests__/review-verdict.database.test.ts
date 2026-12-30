@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../../generated/prisma/client";
 import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
@@ -149,6 +149,31 @@ describe("stored review verdicts", () => {
     expect(await getReviewVersion(prisma, item)).toBe(original);
     await db.proposal.update({ where: { uuid }, data: { description: "Revised scope" } });
     expect(await getReviewVersion(prisma, item)).not.toBe(original);
+  });
+
+  it("changes a proposal's version when only its sets change, and keeps the version of a proposal without sets", async () => {
+    const uuid = await world.newProposal([ideaUuid], { status: "draft" });
+    const version = () => getReviewVersion(prisma, target("proposal", uuid));
+    const sets = (reason: string) => [
+      { uuid: "s1", title: "Library", reason: null, taskDraftUuids: ["a"] }, { uuid: "s2", title: "App", reason, taskDraftUuids: ["b"] },
+    ];
+    const store = (taskSetDrafts: object[]) => db.proposal.update({ where: { uuid }, data: { taskSetDrafts } });
+    const { description, documentDrafts, taskDrafts } = await db.proposal.findUniqueOrThrow({ where: { uuid } });
+    // What the version was before proposals had sets.
+    const sorted = (_key: string, value: unknown) => value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
+    const before = createHash("sha256").update(JSON.stringify({ description, documentDrafts, taskDrafts }, sorted)).digest("hex");
+    expect(await version()).toBe(before);
+    await store([]);
+    expect(await version()).toBe(before);
+
+    await store(sets("Needs the package"));
+    const withSets = await version();
+    expect(withSets).not.toBe(before);
+    await store(sets("Needs the deployment"));
+    expect(await version()).not.toBe(withSets);
+    await store(sets("Needs the package"));
+    expect(await version()).toBe(withSets);
   });
 
   const request = async (item: ReturnType<typeof target>, reviewedVersion: string | null, minute: number, metadata = {}) =>

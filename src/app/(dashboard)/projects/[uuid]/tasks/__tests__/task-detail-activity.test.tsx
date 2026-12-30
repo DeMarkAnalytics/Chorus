@@ -92,6 +92,24 @@ describe("hand-offs and releases in the Activity list", () => {
     expect(screen.getByText(fill(texts.taskHandoffReason, { reason: "Nobody is free" }))).toBeTruthy();
   });
 
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("shows the old and the new set of a task that was moved, in %s", async (locale, messages) => {
+    const library = { uuid: "s-1", position: 1, title: "Library" };
+    const app = { uuid: "s-2", position: 2, title: "App" };
+    mocks.activities.mockResolvedValue({ activities: [
+      row("a-1", "task_set_changed", { from: library, to: app }),
+      row("a-2", "task_set_changed", { from: null, to: app }),
+      // A row of another shape names the action and no set.
+      row("a-3", "task_set_changed", { to: "App" }),
+    ] });
+    renderPanel(messages as typeof en, locale);
+
+    const texts = messages.activity;
+    const sets = { fromPosition: "1", fromTitle: "Library", toPosition: "2", toTitle: "App" };
+    expect(await screen.findByText(fill(texts.taskSetChanged, { actor: "Billie", ...sets }))).toBeTruthy();
+    expect(screen.getByText(fill(texts.taskSetPut, { actor: "Billie", ...sets }))).toBeTruthy();
+    expect(screen.getByText("Billie: task_set_changed")).toBeTruthy();
+  });
+
   it("leaves out a previous owner the task no longer had", async () => {
     const none = { previousAssigneeType: null, previousAssigneeUuid: null, previousAssigneeName: null };
     mocks.activities.mockResolvedValue({ activities: [

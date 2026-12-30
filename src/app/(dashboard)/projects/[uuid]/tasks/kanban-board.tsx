@@ -47,6 +47,7 @@ import type { TaskBlock } from "@/lib/task-block";
 import { visibleUnresolvedLinks } from "@/lib/task-links";
 import { totalTaskStoryPoints } from "@/lib/task-story-points";
 import { DependencyBlockedDialog, type BlockedStart } from "./dependency-blocked-dialog";
+import type { TaskSetOfTask } from "@/services/task-set-view.service";
 import { STATUS_I18N } from "../graph/node-status";
 import { buildTaskScopeQuery, taskMatchesScope } from "./task-scope-filter";
 import { readProjectTask } from "./read-project-task";
@@ -373,7 +374,10 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       // A manual block or unfinished dependencies refuse a start.
       if ("blocked" in result2 && result2.blocked && "blockers" in result2) {
         if (!canShowMoveDialog) return;
-        setBlockedMove({ taskUuid, expectedStatus: task.status, title: task.title, blockers: result2.blockers, block: result2.block });
+        setBlockedMove({
+          taskUuid, expectedStatus: task.status, title: task.title, blockers: result2.blockers ?? [], block: result2.block,
+          set: "setWaiting" in result2 ? result2.setWaiting as TaskSetOfTask | undefined : undefined,
+        });
         return;
       }
 

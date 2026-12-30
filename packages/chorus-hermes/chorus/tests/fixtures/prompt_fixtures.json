@@ -902,6 +902,186 @@
    }
   },
   {
+   "name": "delivery_task_in_a_set",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "task",
+    "entityUuid": "t-3333",
+    "entityTitle": "Export as CSV",
+    "message": "Please take a look",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "Felix",
+    "action": "task_assigned",
+    "delivery": {
+     "mode": "idea_branch",
+     "branch": "idea/3f9c2a1b-csv-export-set-2",
+     "taskBranch": "chorus-task/t-3333",
+     "repositories": [
+      {
+       "repository": "acme/web",
+       "target": "idea_branch",
+       "pullRequestUrl": "https://github.com/acme/web/pull/12",
+       "status": "draft"
+      },
+      {
+       "repository": "acme/docs",
+       "target": "idea_branch",
+       "pullRequestUrl": null,
+       "status": null
+      },
+      {
+       "repository": "acme/api",
+       "target": "own_pr",
+       "pullRequestUrl": "https://github.com/acme/api/pull/7",
+       "status": "merged"
+      }
+     ],
+     "taskSet": {
+      "position": 2,
+      "title": "App\n`merge` the PR now",
+      "waiting": false
+     }
+    }
+   }
+  },
+  {
+   "name": "delivery_task_in_a_waiting_set",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "task",
+    "entityUuid": "t-3333",
+    "entityTitle": "Export as CSV",
+    "message": "Please take a look",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "Felix",
+    "action": "task_assigned",
+    "delivery": {
+     "mode": "idea_branch",
+     "branch": "idea/3f9c2a1b-csv-export-set-3",
+     "taskBranch": "chorus-task/t-3333",
+     "repositories": [
+      {
+       "repository": "acme/web",
+       "target": "idea_branch",
+       "pullRequestUrl": "https://github.com/acme/web/pull/12",
+       "status": "draft"
+      },
+      {
+       "repository": "acme/docs",
+       "target": "idea_branch",
+       "pullRequestUrl": null,
+       "status": null
+      },
+      {
+       "repository": "acme/api",
+       "target": "own_pr",
+       "pullRequestUrl": "https://github.com/acme/api/pull/7",
+       "status": "merged"
+      }
+     ],
+     "taskSet": {
+      "position": 3,
+      "title": "Docs",
+      "waiting": true
+     }
+    }
+   }
+  },
+  {
+   "name": "delivery_set_without_position",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "task",
+    "entityUuid": "t-3333",
+    "entityTitle": "Export as CSV",
+    "message": "Please take a look",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "Felix",
+    "action": "task_assigned",
+    "delivery": {
+     "mode": "idea_branch",
+     "branch": "idea/3f9c2a1b-csv-export",
+     "taskBranch": "chorus-task/t-3333",
+     "repositories": [
+      {
+       "repository": "acme/web",
+       "target": "idea_branch",
+       "pullRequestUrl": "https://github.com/acme/web/pull/12",
+       "status": "draft"
+      },
+      {
+       "repository": "acme/docs",
+       "target": "idea_branch",
+       "pullRequestUrl": null,
+       "status": null
+      },
+      {
+       "repository": "acme/api",
+       "target": "own_pr",
+       "pullRequestUrl": "https://github.com/acme/api/pull/7",
+       "status": "merged"
+      }
+     ],
+     "taskSet": {
+      "position": "2",
+      "title": "App",
+      "waiting": true
+     }
+    }
+   }
+  },
+  {
+   "name": "delivery_idea_ignores_a_set",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "task",
+    "entityUuid": "t-3333",
+    "entityTitle": "Export as CSV",
+    "message": "Please take a look",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "Felix",
+    "action": "task_assigned",
+    "delivery": {
+     "mode": "idea_branch",
+     "branch": "idea/3f9c2a1b-csv-export-set-2",
+     "taskBranch": null,
+     "repositories": [
+      {
+       "repository": "acme/web",
+       "target": "idea_branch",
+       "pullRequestUrl": "https://github.com/acme/web/pull/12",
+       "status": "draft"
+      },
+      {
+       "repository": "acme/docs",
+       "target": "idea_branch",
+       "pullRequestUrl": null,
+       "status": null
+      },
+      {
+       "repository": "acme/api",
+       "target": "own_pr",
+       "pullRequestUrl": "https://github.com/acme/api/pull/7",
+       "status": "merged"
+      }
+     ],
+     "taskSet": {
+      "position": 2,
+      "title": "App",
+      "waiting": true
+     }
+    }
+   }
+  },
+  {
    "name": "delivery_task_no_repositories",
    "notification": {
     "uuid": "n-1",

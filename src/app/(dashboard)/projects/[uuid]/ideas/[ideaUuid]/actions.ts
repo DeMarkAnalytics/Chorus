@@ -3,9 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { assignIdea, releaseIdea, getIdeaByUuid } from "@/services/idea.service";
+import { allowSetToStart } from "@/services/task-set.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
 import { pinActivityValue, resolveAssignmentTarget, resolveRepin } from "@/services/assignment-target.service";
 import { createActivity } from "@/services/activity.service";
+import { actionErrorText } from "@/lib/action-error";
+import { ApiError } from "@/lib/api-handler";
 import { getAgentInstances, NO_AGENT_INSTANCES, type AgentInstances } from "@/lib/agent-instances";
 import logger from "@/lib/logger";
 import { areIds, areOptionalIds, INVALID_ARGS } from "@/lib/action-args";
@@ -248,4 +251,23 @@ export async function getAgentInstancesAction(agentUuid: string, projectUuid?: s
   if (!auth || auth.type !== "user" || !areIds(agentUuid)) return NO_AGENT_INSTANCES;
   if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) return NO_AGENT_INSTANCES;
   return getAgentInstances(auth as UserAuthContext, agentUuid, projectUuid);
+}
+
+/**
+ * Lets a waiting set of tasks start. The service checks that the caller is a person with editor access, and the reason.
+ * A refusal comes back with its code, so that the dialog can say it in the reader's language.
+ */
+export async function allowSetToStartAction(setUuid: string, reason: string) {
+  const auth = await getServerAuthContext();
+  if (!auth) return { success: false as const, error: "Unauthorized" };
+  if (!areIds(setUuid)) return INVALID_ARGS;
+  try {
+    return { success: true as const, set: await allowSetToStart(auth, setUuid, reason) };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: actionErrorText(error, "Failed to let the set start"),
+      ...(error instanceof ApiError && { code: error.code }),
+    };
+  }
 }

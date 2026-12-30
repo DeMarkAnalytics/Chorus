@@ -49,6 +49,8 @@ export const TOOL_PERMISSIONS = {
   chorus_pm_remove_document_draft: "proposal:write",
   chorus_pm_remove_task_draft: "proposal:write",
   chorus_pm_set_proposal_repositories: "proposal:write",
+  chorus_pm_set_task_sets: "proposal:write",
+  chorus_pm_request_task_set: "proposal:write",
   chorus_pm_reject_proposal: "proposal:write",
   chorus_pm_revoke_proposal: "proposal:write",
   // Document writes

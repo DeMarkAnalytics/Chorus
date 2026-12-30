@@ -131,6 +131,49 @@ chorus_pm_assign_task({ taskUuid: "<task-uuid>", agentUuid: "<developer-agent-uu
 
 ---
 
+## Sets of tasks
+
+A set is a group of tasks in one proposal that share a branch and a pull request in each repository. Sets have an order. A later set waits until every task of the earlier sets is done or closed and their pull requests are merged. Each later set gets a branch of its own, started from the updated base branch.
+
+Most proposals need no sets. Sets work only when the idea uses one feature branch (`featureBranch.enabled` in `chorus_get_idea`). Without it, no set waits.
+
+**When a new set is allowed.** A new set is only for tasks that can't work until the earlier pull request is merged. A task that only depends on an earlier task stays in the same set, because it builds on the same branch.
+
+- **Needs a set:** the web app installs the client library from the package registry, and the library is published only after its pull request is merged. The app's tasks can't work before that merge, so they go into set 2.
+- **Needs no set:** the API handler reads a new database table in the same repository. The handler's task depends on the table's task and finds the table on the shared branch. Both stay in one set, with one pull request.
+
+If you are not sure, use no sets. A person approves the split, and a reviewer checks every reason.
+
+**A release or a deploy between two sets** is a set of its own, without a pull request: the release or deploy task is its only task. Do not put that task into the earlier set. There it could never finish: it waits for the merge, and the pull request is merged only after the tasks of its set are finished.
+
+**How to add sets.** Call this while the proposal is a draft, after you added the task drafts:
+
+```
+chorus_pm_set_task_sets({
+  proposalUuid: "<proposal-uuid>",
+  sets: [
+    { title: "Library", taskDraftUuids: ["<draft-uuid>", "<draft-uuid>"] },
+    { title: "App", reason: "The app installs the library from the registry, which has it only after the merge", taskDraftUuids: ["<draft-uuid>"] }
+  ]
+})
+```
+
+- The call replaces all sets, and `sets: []` removes them.
+- Use two to ten sets, or none. Every task draft is in exactly one set.
+- Every set after the first needs a `reason`: one line on why it can't share the earlier pull request, up to 200 characters. A `title` has up to 80 characters.
+- No task depends on a task in a later set.
+- Only one proposal of an idea can have sets.
+- `chorus_pm_validate_proposal` reports a wrong grouping as `E-SET-*`, which blocks submitting. `W-SET-NO-DEP` says that no task in a later set depends on an earlier set: check that the sets are needed. `W-SET-OFF` says that the idea does not use one feature branch, so the sets have no effect.
+- An older server has no such tool. Use no sets then, and say in the tech design which tasks have to wait for which merge.
+
+**After approval.** Chorus creates the sets together with the tasks, and `chorus_get_proposal` lists them in `taskSets[]`.
+
+- A new task of a proposal that has sets names its set: pass the set's `uuid` as `taskSetUuid` for that task to `chorus_create_tasks`. A design task is in no set.
+- A new dependency on a task in a later set is refused.
+- Only the agent that the idea is assigned to can move a task to another set or ask for a new set. The orchestrate skill has the steps ("Sets of tasks").
+
+---
+
 ## Document Writing Guidelines
 
 ### PRD Structure

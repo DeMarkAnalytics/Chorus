@@ -56,6 +56,8 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_pm_remove_document_draft` | `proposal:write` |
 | `chorus_pm_remove_task_draft` | `proposal:write` |
 | `chorus_pm_set_proposal_repositories` | `proposal:write` |
+| `chorus_pm_set_task_sets` | `proposal:write` |
+| `chorus_pm_request_task_set` | `proposal:write` |
 | `chorus_pm_reject_proposal` | `proposal:write` |
 | `chorus_pm_revoke_proposal` | `proposal:write` |
 | `chorus_pm_assign_task` | `proposal:write` |
@@ -565,7 +567,9 @@ Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 
 **Usage**: Start with `basic` to see what exists cheaply, then drill into `documents` or `tasks` using the same `proposalUuid`.
 
-**Output**: Proposal JSON sliced to the requested `section` (with a `section` discriminator field), `repositories[]` (`{ hostId, repo, url }`, the repositories the proposal changes) and `designWaiver` (`{ waivedBy, waivedAt, reason }`, or `null`), plus `questionRounds: { open, pendingRoundUuid }` (see [Question rounds](#question-rounds)).
+**Output**: Proposal JSON sliced to the requested `section` (with a `section` discriminator field), `repositories[]` (`{ hostId, repo, url }`, the repositories the proposal changes), `taskSetDrafts[]` (`{ uuid, title, reason, taskDraftUuids }`, the [sets](#chorus_pm_set_task_sets) of its task drafts in order, empty without sets), for an approved proposal with sets `taskSets[]` (see below), and `designWaiver` (`{ waivedBy, waivedAt, reason }`, or `null`), plus `questionRounds: { open, pendingRoundUuid }` (see [Question rounds](#question-rounds)).
+
+`taskSets[]` holds the sets of the tasks after approval, each `{ uuid, status, position, title, reason, taskUuids, approvalRequestUuid }`. The `active` sets come first, in order; their `uuid` is the `taskSetUuid` that `chorus_update_task` and `chorus_create_tasks` take, and `taskUuids` are the tasks in the set now. Sets that were asked for with [`chorus_pm_request_task_set`](#chorus_pm_request_task_set) follow, oldest first: `proposed` while the approval request is open and `declined` when it was declined or withdrawn, with `position: null` and the tasks that were asked for. A proposal that has no sets and never asked for one has no `taskSets` field.
 
 ### chorus_list_tasks
 
@@ -811,7 +815,7 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
 
 ### chorus_get_unblocked_tasks
 
-**Description**: List tasks ready to start. Includes open or assigned tasks whose dependencies are all `done` or `closed`. A manual block, open question or open approval request excludes the task from every page and from `total`. A mention alone leaves it eligible.
+**Description**: List tasks ready to start. Includes open or assigned tasks whose dependencies are all `done` or `closed`. A manual block, open question or open approval request excludes the task from every page and from `total`. A mention alone leaves it eligible. A task whose set still [waits for the earlier sets](#sets-of-tasks) is left out, unless it has started before.
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -1381,6 +1385,9 @@ The answer names no Team member other than the picked reviewer, because a Team's
 and `shownAsReviewer` (true when an agent posted the verdict without a matching request).
 The `author` still identifies the person or agent who posted the comment.
 
+A comment that Chorus wrote itself has `author` `{ "type": "system", "uuid": "system", "name": "Chorus" }`.
+Nobody can post one, and it can't be mentioned. See "Messages to the Idea's owner" under "Sets of tasks".
+
 ### chorus_create_tasks
 
 **Description**: Batch create tasks in a project. Public tool — available to any agent (no permission gate). Supports two modes:
@@ -1411,6 +1418,7 @@ Supports intra-batch dependencies via `draftUuid` + `dependsOnDraftUuids`, and d
 | storyPoints | number | No | Effort estimate (agent hours, 0 to 1000) |
 | isDeploy | boolean | No | Mark the task as a deployment. Defaults to false. |
 | isDesign | boolean | No | Mark the task as the design work of its proposal. Working on it does not start development of the idea. It shows in the idea's progress once the proposal is approved. An unfinished one closes when the proposal is closed or deleted. Requires `proposalUuid`, is rejected with `ideaUuid` or on a closed proposal, and cannot be changed later. Defaults to false. |
+| taskSetUuid | string | When the proposal has sets | The set of the task: the `uuid` of an `active` entry of `taskSets[]` in `chorus_get_proposal`. Required for every task of a proposal that has sets, except a design task, which is in no set. Refused for a design task, a Quick Task and a proposal without sets. See [Changing sets after approval](#changing-sets-after-approval). |
 | acceptanceCriteriaItems | array | **Yes** | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. At least one item with a non-blank `description` is required; an empty or all-blank array is rejected. |
 | draftUuid | string | No | Temporary UUID for intra-batch `dependsOnDraftUuids` references |
 | dependsOnDraftUuids | string[] | No | Intra-batch draftUuids this task depends on |
@@ -1920,18 +1928,26 @@ logical agent without emitting a duplicate `assigned` Activity.
 | E-DEP-UNKNOWN | error | Every dependency UUID must reference a task draft in this proposal |
 | E-DEP-SELF | error | A task draft must not depend on itself |
 | E-DEP-CYCLE | error | Task draft dependencies must be acyclic; reports the cycle path |
+| E-SET-COUNT | error | A proposal has at least two sets, or none |
+| E-SET-REASON | error | Every set after the first needs a reason |
+| E-SET-EMPTY | error | Every set needs at least one task |
+| E-SET-TASK | error | Every task draft must be in exactly one set, and a set can only name drafts of this proposal |
+| E-SET-ORDER | error | A task must not depend on a task in a later set |
+| E-SET-OTHER | error | Another submitted or approved proposal of the same idea (the first input idea) already has sets |
 | W1 | warning | At least one tech_design document draft recommended |
 | W2 | warning | Every task draft should have a description |
 | W3 | warning | Every task draft should have acceptance criteria |
 | W4 | warning | When >= 2 tasks, at least one should declare dependencies |
 | W5 | warning | Proposal description should be non-empty |
+| W-SET-NO-DEP | warning | No task in a later set depends on a task in an earlier set |
+| W-SET-OFF | warning | The first input idea doesn't use its own feature branch, so the sets have no effect |
 | W-IMPL | warning | Some drafts declare a kind, but none is `implementation` |
 | I1 | info | Every task draft should have priority set |
 | I2 | info | Every task draft should have storyPoints set |
 | I-DESIGN-WAIVED | info | A person waived the design; replaces E-DESIGN-MISSING, E-DESIGN-CAPTURE and E-DESIGN-IDEA-DELETED. Only a person can waive, with `POST /api/proposals/{uuid}/design-waiver`, and only on a draft whose project requires a design and whose input ideas include UI or were deleted; otherwise it answers 400. The reason is required and can have at most 2000 characters (422). The person must also be able to read every input idea that still exists, or it answers 404 "Idea not found"; undoing a waiver does not need that |
 | I-KIND | info | No task draft declares a kind, so implementation coverage cannot be checked |
 
-**Usage**: Call before `chorus_pm_submit_proposal` to preview issues. Errors will block submission; warnings and info are advisory. `submitProposal` also runs this validation internally and rejects if errors are found. Approval runs only the design checks again (E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE, E-DESIGN-IDEA-DELETED). The design issues carry `params` for the translated text: E-DESIGN-MISSING has the first UI idea's title in `field` and the number of other UI ideas in `params.more`; I-DESIGN-WAIVED has the person's name in `params.name`.
+**Usage**: Call before `chorus_pm_submit_proposal` to preview issues. Errors will block submission; warnings and info are advisory. `submitProposal` also runs this validation internally and rejects if errors are found. The `*-SET-*` checks run only for a proposal that has sets. Approval runs the design checks again (E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE, E-DESIGN-IDEA-DELETED), and for a proposal with sets the `E-SET-*` checks, where E-SET-OTHER counts only approved proposals. A refusal because of the sets has the code `TASK_SET_CHECK_FAILED` (409). The design issues carry `params` for the translated text: E-DESIGN-MISSING has the first UI idea's title in `field` and the number of other UI ideas in `params.more`; I-DESIGN-WAIVED has the person's name in `params.name`.
 
 **Stored inputs**: validation and submission read the proposal's stored inputs, so both refuse with `Idea not found` or `Document not found` while the caller cannot see one of them. An input idea that was deleted does not refuse: it is left out, and in a project with `requireDesign` the design checks count it as an idea that includes UI (E-DESIGN-IDEA-DELETED while no frame is linked). A deleted input document still refuses.
 
@@ -2158,6 +2174,66 @@ Approval copies the list to the Idea the proposal is based on. A repository the 
 
 **Output**: `{ proposalUuid, repositories: [{ hostId, repo, url }] }`
 
+### chorus_pm_set_task_sets
+
+**Description**: Split the task drafts of a draft Proposal into ordered sets. Use sets only when tasks can't work until an earlier pull request is merged, for example because they need a published package or a deployed service. Other dependent tasks stay in the same set.
+
+**Required Permission**: `proposal:write`
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| proposalUuid | string | Yes | Proposal UUID (must be a draft) |
+| sets | object[] | Yes | Up to 10 sets in order, each `{ title, reason?, taskDraftUuids }`. An empty list removes the sets |
+
+- `title`: up to 80 characters.
+- `reason`: up to 200 characters. One line on why the set can't share the earlier pull request. Every set after the first needs one.
+- `taskDraftUuids`: the task drafts in the set.
+
+The call replaces all sets, so the grouping is never half changed. A title or reason that is too long, an empty title or more than 10 sets is refused, and the sets stay as they were. Everything else about the grouping is checked by `chorus_pm_validate_proposal` (`E-SET-*` and `W-SET-*`), and an error there blocks submitting. Removing a task draft also removes it from its set.
+
+Only one proposal of an idea can have sets. Approval creates the sets together with the tasks. Revoking the approval deletes them and keeps the grouping in the draft.
+
+**Output**: `{ proposalUuid, taskSetDrafts: [{ uuid, title, reason, taskDraftUuids }] }`
+
+### chorus_pm_request_task_set
+
+**Description**: Ask a person for a new set of tasks in an **approved** Proposal, when tasks turn out not to work until an earlier pull request is merged. A draft Proposal uses `chorus_pm_set_task_sets` instead.
+
+**Required Permission**: `proposal:write`. Only the agent that the Proposal's Idea is assigned to can ask, whatever the permissions of another agent.
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| proposalUuid | string | Yes | Proposal UUID (must be approved) |
+| title | string | Yes | Title of the set, up to 80 characters |
+| reason | string | Yes | One line on why the set can't share the earlier pull request, up to 200 characters |
+| taskUuids | string[] | Yes | 1 to 200 tasks of the proposal that move into the set |
+
+The new set is always the last one. In a proposal without sets, the other tasks become set 1 when a person approves.
+
+The call saves the set as `proposed` and raises one approval request on the Idea, with the answers `approve` and `decline`, for the agent's owner. Both are saved together or not at all. No task changes until a person answers. End your turn after asking: the answer wakes you, and its message says "Read the result with chorus_get_proposal". There, `taskSets[]` shows the set as `active` or `declined`.
+
+- **Approve**: the set becomes active as the last set, and the named tasks that have not started by then move into it. A task that started in the meantime stays in its set. When no task is left to move, or a rule below no longer holds, the set is `declined` instead.
+- **Decline**, and withdrawing the request with `chorus_withdraw_approval_request`: the set is `declined`, and every task stays where it was.
+- **Revoking the Proposal** deletes its sets, also a requested one, and withdraws the open request. Deleting the agent that asked withdraws its request and declines the set.
+
+Asking again with the same title while the request is open returns that request and its set with `existing: true`, also when the task list differs. Withdraw it first to ask for other tasks.
+
+The call is refused, with `isError: true` and `{ error: { code, message, … } }`, when:
+
+| Code | When |
+|---|---|
+| `FORBIDDEN` | The caller is not the agent that the Idea is assigned to |
+| `VALIDATION_ERROR` | The proposal is not approved; the Idea does not use its own feature branch; another proposal of the Idea has sets; the proposal already has 10 sets; a task is not a task of the proposal or is a design task; the title, the reason or the task list is missing or too long |
+| `TASK_STARTED` | Work on one of the tasks has started (`taskUuids`) |
+| `TASK_SET_EMPTY` | A set would have no tasks left (`position`) |
+| `TASK_SET_ORDER` | A task that stays behind depends on a task that moves (`dependencies`) |
+| `CONFLICT` | You have an open approval request with the same question that belongs to no set |
+| `TOO_MANY_OPEN` and the other codes of `chorus_request_approval` | The approval request could not be raised |
+
+**Output**: `{ taskSet: { uuid, status: "proposed", position: null, title, reason, taskUuids, approvalRequestUuid }, request, existing }`, with `request` as in `chorus_request_approval`.
+
 ### chorus_pm_assign_task
 
 **Description**: Assign a task to an agent that has `task:write` permission (task must be in open or assigned status). When the task was assigned to someone else, the open question rounds that owner opened and the open approval requests it raised on the task move to the new agent, as in `chorus_pm_handoff_task`; rounds and requests of anyone else stay as they are, and assigning the task again to the agent that has it changes none. Optionally pin the task to a specific **AgentInstance** by passing its `instanceUuid` — the durable `(agent, host, cwd)` identity surfaced by the presence/daemon tools.
@@ -2289,6 +2365,7 @@ The previous owner's sessions are checked out of this task only. The previous ow
 - `Target project not found` — the target is missing **or** hidden from the caller (indistinguishable by design).
 - `Idea not found` — the Idea is missing or hidden from the caller.
 - `Insufficient project access` — the caller can see the Idea's project or the target but is below Editor there.
+- `Failed to move Idea: This move would take a proposal with sets of tasks out of the project of its idea, and its sets would stop waiting. Ask a person to move this idea` — a Proposal with active sets would follow the move while its first input Idea stays behind (see [Sets of tasks](#sets-of-tasks)).
 - `Failed to move Idea: Assignee does not have access to this project: <name> (<n> ideas + <m> tasks), ...` — one or more live assignees in the moved set (root + descendant Ideas, cascaded Tasks) lack Editor on the target. Every blocked assignee is named (uuid when the name is unknown) with the count of moved items it holds. Dangling assignees (deleted user/agent) are skipped, not blocking. Reassign or release those items, or grant the assignees access to the target, then retry.
 
 **Input**:
@@ -2334,12 +2411,12 @@ The previous owner's sessions are checked out of this task only. The previous ow
 | title | string | No | New title (omit to leave unchanged) |
 | content | string | No | New description / content (omit to leave unchanged) |
 | parentUuid | string \| null | No | Reparent under this same-project Idea (cycle-checked); `null` detaches to top-level; omit to leave the parent unchanged |
-| isContainer | boolean | No | Set/clear the **theme** flag (omit to leave unchanged). Counts toward the "at least one field" precondition, so `{ ideaUuid, isContainer }` is a valid edit. Freely reversible — clearing it re-enables proposal creation; setting it never cascades to existing proposals/tasks. |
+| isContainer | boolean | No | Set/clear the **theme** flag (omit to leave unchanged). Counts toward the "at least one field" precondition, so `{ ideaUuid, isContainer }` is a valid edit. Reversible — clearing it re-enables proposal creation; setting it never cascades to existing proposals/tasks. Setting it is refused with 409 while a Proposal of the Idea in the Idea's project has active sets of tasks (see [Sets of tasks](#sets-of-tasks)): ask a person. |
 | includesUi | boolean \| null | No | Whether the idea adds or changes UI; `null` clears it; omit to leave unchanged. Refused when a person set a different value. |
-| useFeatureBranch | boolean \| null | No | Whether this idea has its own feature branch; on a theme, the default for its child ideas. `null` uses the default of its theme or project; omit to leave unchanged. Refused when a person set a different value, and, except on a theme, after work on the idea has started. The stored value is always accepted. |
+| useFeatureBranch | boolean \| null | No | Whether this idea has its own feature branch; on a theme, the default for its child ideas. `null` uses the default of its theme or project; omit to leave unchanged. Refused when a person set a different value, and, except on a theme, after work on the idea has started. Also refused with 409 while a Proposal of the Idea in the Idea's project has active sets of tasks (see [Sets of tasks](#sets-of-tasks)): ask a person. The stored value is always accepted. |
 | featureBranchName | string \| null | No | Name of the idea's feature branch: letters, digits, `.`, `_`, `-` and `/`, at most 200 characters, and valid for git. `main`, `master`, `trunk`, `develop`, `idea`, `release`, `chorus-task`, everything under `release/` and everything under `chorus-task/` are refused, in upper or lower case, for people and agents: agents push to this branch without asking, so it is never a branch that people share, and a branch named `idea` or `chorus-task` would stop git from creating the branches that Chorus names under it. Names under `idea/` are allowed. `null` goes back to the suggested name; omit to leave unchanged. A name given while `featureBranch.enabled` is `false` is stored, and used once it is `true`. Refused when a person set the name, and after work on the idea has started or a branch was recorded while its name was in use. The stored value is always accepted. |
 
-A refusal of `includesUi`, `useFeatureBranch` or `featureBranchName` normally leaves the whole idea unchanged. The parent is saved first, though, so when a person's choice or a start lands during the call, the new parent stays and the call reports the refusal.
+A refusal of `includesUi`, `useFeatureBranch` or `featureBranchName` normally leaves the whole idea unchanged. The parent is saved first, though, so when a person's choice, a start, or an approval that makes sets of tasks active lands during the call, the new parent stays and the call reports the refusal.
 
 **What turning `useFeatureBranch` on allows.** An agent can turn the option on, as a person can. An agent that turns it on allows itself and the Idea's other agents to push to the Idea's branch and to the tasks' temporary branches, and to open the draft pull request, all without asking. On a theme, this applies to every child Idea that uses the theme's default. It never allows a merge, and an agent still can't change a person's choice. See [Delivery](#delivery-where-a-tasks-work-goes).
 
@@ -2429,6 +2506,7 @@ The block follows the task across assignments and is removed when the task finis
 Three distinct edit modes can be combined in a single call:
 
 - **Field editing**: `title`, `description`, `priority`, `storyPoints`, `ideaUuid`, `addDependsOn`, `removeDependsOn`.
+- **Moving the task to another set**: `taskSetUuid`, for the agent that the Idea is assigned to. Not together with `status`.
 - **Acceptance criteria editing**: `acceptanceCriteriaItems` replaces the list with the provided non-empty set. From `in_progress` onward, agents without `task:admin` must include every existing required criterion with the same text and required flag. This also applies to edits submitted with the transition into `in_progress`. People and agents with `task:admin` can change required criteria. Omit the field to keep the current list.
 - **Status update** (assignee only): `status` (`in_progress` requires all dependencies resolved; `to_verify` submits for human verification).
 
@@ -2445,6 +2523,7 @@ Three distinct edit modes can be combined in a single call:
 | acceptanceCriteriaItems | array | No | Replace the task's acceptance criteria with this non-empty set: `[{ description: string, required?: boolean }]`. Omit to leave AC unchanged; an empty or all-blank array is rejected (cannot clear AC). At most 200 items; a `description` at most 10,000 characters, except a longer one the task already has, sent back unchanged (as often as the task has it). The criteria are checked before any other field of the call is saved. |
 | addDependsOn | string[] | No | Task UUIDs to add as dependencies (incremental) |
 | removeDependsOn | string[] | No | Task UUIDs to remove from dependencies (incremental) |
+| taskSetUuid | string | No | Move the task to this set of its proposal: the `uuid` of an `active` entry of `taskSets[]` in `chorus_get_proposal`. Only the agent that the Idea is assigned to can, and only while work on the task has not started. A call with `status` as well is refused. See [Changing sets after approval](#changing-sets-after-approval). |
 | status | enum | No | New status: in_progress, to_verify (assignee only) |
 | sessionUuid | string | No | Associated Session UUID (attributes which worker performed the action) |
 
@@ -2454,6 +2533,9 @@ Three distinct edit modes can be combined in a single call:
 - When `sessionUuid` identifies a session owned by the caller, Chorus uses it for activity attribution and refreshes its heartbeat. A session refresh failure appears in `warnings`.
 - `addDependsOn` / `removeDependsOn` accept arrays — multiple dependency edits are applied in a single call. Each entry is validated independently (same-project check, self-dependency check, DFS cycle detection); per-entry failures surface in the `warnings` array of the response without rolling back successful edits.
 - **Dependency enforcement**: When transitioning to `in_progress`, the system checks that all `dependsOn` tasks are resolved (`done` or `closed`). If any dependency is unresolved, the request is rejected with a detailed error listing each blocker's title, status, assignee, and active session info. A blocker in a project you can't access is listed without details. Use `chorus_get_unblocked_tasks` to find tasks that are ready to start.
+- **Set enforcement**: A task that has not started is refused `in_progress` and `to_verify` with `TASK_SET_WAITING` while its set waits. See [Sets of tasks](#sets-of-tasks).
+- **Moving to another set**: `taskSetUuid` is applied first, in a transaction of its own. When it is refused, the call returns `isError: true` with `{ error: { code, message, … } }` and saves nothing else. A refusal of another field of the same call doesn't take the move back: its error text then says that the task was moved. Move a task in a call of its own when that matters. When it succeeds, the response has `taskSet: { taskUuid, from, to, moved }`, and the task's activity gets a `task_set_changed` entry with the old and the new set. `moved: false` means the task was already in that set.
+- **Dependencies across sets**: an `addDependsOn` entry that points to a task in a later set of the same proposal is not saved, and its refusal (`TASK_SET_ORDER`) is in `warnings`.
 
 **Add a dependency**:
 ```json
@@ -2524,7 +2606,7 @@ Three distinct edit modes can be combined in a single call:
 
 **Behavior**: When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
 
-**Output**: Confirmation message. When the status change is refused (an open question round, an unresolved dependency, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round, and `error.blockers` for unresolved dependencies, where a blocker in a project you can't access is `{ "hidden": true }`): the report is saved, so do not send it again.
+**Output**: Confirmation message. When the status change is refused (an open question round, an unresolved dependency, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round, and `error.blockers` for unresolved dependencies, where a blocker in a project you can't access is `{ "hidden": true }`): the report is saved, so do not send it again. A task whose set waits is refused with `TASK_SET_WAITING` and the lists in [Sets of tasks](#sets-of-tasks).
 
 ### chorus_record_branch
 
@@ -2562,6 +2644,8 @@ Three distinct edit modes can be combined in a single call:
 - `status`: `status` (`null` when unknown), `source` (`host` when read from the Git host, `report` when someone recorded it), `at`, `by` (`type`, `uuid`, `name` of who reported it) and `problem` (`null`, `not_connected`, or why the last read failed). With a [connection to the Git host](./CONNECT_GITHUB.md), Chorus reads the status after each recording and then every 3 minutes until the pull request is merged or closed. The tool returns before that first read
 - `finished`: Whether the shown status is `merged` or `closed`
 
+An agent that reports another branch for a pull request of an earlier set is refused with `TASK_SET_RECORD_IN_USE` while a later set is not finished. See [Sets of tasks](#sets-of-tasks).
+
 ### chorus_remove_branch_record
 
 **Description**: Remove a wrong record from an Idea. The branch and the pull request themselves are not touched.
@@ -2576,6 +2660,8 @@ Three distinct edit modes can be combined in a single call:
 
 **Output**: `{ "removed": "<branchUuid>" }`
 
+An agent cannot remove a record of an earlier set while a later set is not finished: the call is refused with `TASK_SET_RECORD_IN_USE`. When a pull request was replaced, record the new one instead. A person can still remove the record. See [Sets of tasks](#sets-of-tasks).
+
 ### Delivery: where a task's work goes
 
 `chorus_get_task` returns `delivery`. It says whether the task's commits go onto the branch of its Idea, or into a pull request of the task's own. Chorus works this out in one place; a client never works out a branch itself.
@@ -2587,6 +2673,7 @@ Three distinct edit modes can be combined in a single call:
   "mode": "idea_branch",
   "branch": "idea/3f9c2a1b-csv-export",          // the Idea's branch, the same in every repository
   "taskBranch": "chorus-task/<task uuid>",       // the task's temporary branch for unfinished work
+  "taskSet": { "position": 1, "title": "Library", "waiting": false },  // only for a task in a set
   "repositories": [
     { "repository": "acme/web", "target": "idea_branch", "pullRequestUrl": "https://github.com/acme/web/pull/12", "status": "draft" },
     { "repository": "acme/api", "target": "own_pr", "pullRequestUrl": "https://github.com/acme/api/pull/7", "status": "merged" }
@@ -2611,6 +2698,8 @@ Three distinct edit modes can be combined in a single call:
 
 A repository that is not in the list yet counts as the first row. `status` is the status of the named pull request as `chorus_record_branch` returns it, or `null`. With `target: "own_pr"`, work in that repository gets a pull request of its own, because a merged branch is not used again.
 
+**Sets.** The branch of set 1 is the Idea's branch. The branch of set 2 is `<Idea's branch>-set-2`, and so on. `branch` is the branch of the task's set, and `repositories` is decided from the pull requests on that branch only, so a merged pull request of set 1 does not change where the work of set 2 goes. `waiting` is `true` when the task cannot start yet. A task without a set has no `taskSet`, and its delivery is the one described above.
+
 **In wakes.** The same object is added, as `delivery`, to a wake's notification in `chorus_get_notifications` and in the stored wake context that a Chorus daemon receives. It is present only when all of these hold:
 
 - the mode is `idea_branch`;
@@ -2622,6 +2711,75 @@ Every other notification and wake has no `delivery` field. `chorus_get_notificat
 **How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on, and the approval is the same in both cases. It never covers a merge. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
 
 **On the task's page.** A task without a record of its own shows the Idea's branch as the place where its work will go. The page reads this same value: it shows `branch`, except when `repositories` is not empty and each entry has `target: "own_pr"`. A design task and a done or closed task show no branch.
+
+### Sets of tasks
+
+A Proposal can put its tasks into ordered sets. Each set is delivered with pull requests of its own, and a set waits until the sets before it are finished and merged. This applies only when the Idea uses one feature branch. Otherwise no set waits.
+
+**When a set waits.** Set 1 never waits. A later set waits while one of these is true for any earlier set:
+
+- a task of that set is not `done` or `closed`;
+- a repository of that set has a branch without a pull request;
+- a repository of that set has a pull request that is not merged. A closed one stops counting when a newer pull request in the same repository is merged.
+
+The pull requests of a set are the records on the set's branch and the records linked to its tasks. A set without any record is waited for by its tasks only.
+
+**Which status counts.** A merge that the Git host reported always counts. Without a connection to the host, when the host refuses access, or when Chorus can't read the saved token, the newer of the host's last status and the recorded one counts. In every other case, also after a check that failed for a moment, only the host's last status counts.
+
+**What is refused.** A task that has not started cannot move to `in_progress`, `to_verify` or `done` while its set waits, and `force` does not change that. A task that has started is never refused, also after a hand-off or a release. MCP tools return `isError: true` with the object below; REST returns 409 with the same code and the lists in `details`.
+
+```jsonc
+{ "error": {
+  "code": "TASK_SET_WAITING",
+  "message": "Set 2 has to wait until …",
+  "set": { "uuid": "…", "position": 2, "title": "App" },
+  "tasks": [{ "uuid": "…", "title": "…", "status": "in_progress", "assignee": null, "sessionCheckin": null }],
+  "pullRequests": [{ "uuid": "…", "repository": "acme/web", "branch": "…", "number": 12, "url": "…", "status": "open" }],
+  "blockers": []   // other unresolved dependencies of the task; `block` is added when a person blocked it
+} }
+```
+
+A task or pull request in a project you can't access is `{ "hidden": true }`.
+
+**Letting a set start.** A person with Editor access can let a waiting set start with `POST /api/task-sets/:uuid/allow` and a `reason` (1 to 500 characters). Chorus saves the name, the time and the reason, and logs a `task_set_allowed` activity on the Idea. An agent is refused, whatever its permissions. When you need a set to start early, ask a person.
+
+**Keeping the Idea's branch on.** A set waits only while the Idea uses its own feature branch, so an agent cannot switch that off once sets are active:
+- When sets become active (the Proposal is approved, or a person approves the request for its first set) and the Idea uses its own branch without a choice of its own, Chorus saves `useFeatureBranch = true` on the Idea, with the approver as the one who set it. Another parent, a theme's default or a move of the Idea to another project then no longer changes it. A choice that is stored already stays as it is. Nothing is saved on a theme, whose choice is the default of its child Ideas, and nothing on an Idea in another project than the Proposal, where no set waits.
+- While a Proposal of the Idea has active sets and is in the Idea's project, `chorus_edit_idea` and `PATCH /api/ideas/:uuid` refuse an agent's change of `useFeatureBranch`, and `isContainer: true`. REST answers 409 `CONFLICT` with `details.reason = "feature_branch_kept_for_sets"`; the tool returns the error text, which says to ask a person. A theme without started work uses no branch. The stored values are always accepted.
+- A set also waits only while the Proposal is in the project of its Idea, the first input. A move of another input Idea takes the Proposal along. `chorus_move_idea` and `PATCH /api/ideas/:uuid/move` refuse an agent's move that would take a Proposal with active sets out of the project of its Idea this way (REST: 409 `CONFLICT`, `details.reason = "task_sets_leave_idea"`). A move that brings the Proposal into the project of its Idea is allowed.
+- A person can still change and move all of this before work starts. Revoking the approval deletes the sets, and these refusals end. A choice that was saved as a person's stays, and an agent still can't change it.
+
+**Records of an earlier set.** While a later set is not finished, an agent cannot remove a record of an earlier set or point it to another branch or pull request (`TASK_SET_RECORD_IN_USE`). It can still report a status, add the first pull request of a branch, and record a new pull request.
+
+#### Changing sets after approval
+
+Only the agent that the Idea is assigned to can change the sets of an approved proposal, and a person with Editor access to the project. No other agent can, whatever its permissions; an agent that works for the person the Idea is assigned to counts as another agent.
+
+**Move a task.** `chorus_update_task` with `taskSetUuid` moves a task that has not started to another active set of its proposal. A waiting task can go to an earlier set that is still open: it then ships in that set's pull request, which is a change of plan and not a way around the wait. The task's activity records the old and the new set (`task_set_changed`). A move is refused with its own code:
+
+| Code | Status | When |
+|---|---|---|
+| `FORBIDDEN` | 403 | The caller is another agent |
+| `TASK_STARTED` | 409 | Work on the task has started, also when it is back in `assigned` or `open` |
+| `TASK_SET_ORDER` | 409 | After the move the task would depend on a task in a later set, or a task in an earlier set would depend on it. `dependencies` lists the pairs |
+| `TASK_SET_EMPTY` | 409 | The task is the only one of its set |
+| `TASK_SET_MERGED` | 409 | The tasks of the target set are finished and its pull requests are merged |
+| `VALIDATION_ERROR` | 422 | The set is not an active set of the task's proposal, or the task is in no set |
+
+**Add a dependency.** A new dependency on a task in a later set of the same proposal is refused with `TASK_SET_ORDER`, over `chorus_update_task`, `chorus_create_tasks` and the task page.
+
+**Add a task.** In a proposal with sets, `chorus_create_tasks` needs `taskSetUuid` for every task except a design task. Without it the whole call is refused with `TASK_SET_REQUIRED` (422). A set that is finished and merged takes no new task (`TASK_SET_MERGED`), unless it is the last set of the proposal. So a proposal whose sets are all merged can still get a follow-up task. The merged branch of that set is not used again: the task's `delivery` gives `target: "own_pr"` for each repository where the set's pull request is merged, so the task is delivered there with a pull request of its own.
+
+**Ask for a new set.** See [`chorus_pm_request_task_set`](#chorus_pm_request_task_set). An agent cannot add a set without a person's answer.
+
+**Messages to the Idea's owner.** Chorus tells the Idea's assignee, or its creator when it has none, about two changes. Each is told once:
+
+- **A later set can start.** The text says whether the earlier sets are finished and merged, or which person let the set start and why. In the first case it also names every repository of the Idea that has no pull request on record for the earlier sets. If an earlier set changed one of them, record that pull request before you start. A set that waits again before any of its tasks started is told again when it can start again.
+- **A pull request that a set waits for was closed without merging.** The text gives its link and the first set that it holds back. Record the pull request that replaces it. A pull request that is opened again and closed again is told again.
+
+An agent gets the message as a `mentioned` wake from the sender "Chorus", also when the agent caused the change itself. A person gets a notification of the type `task_set_can_start` or `task_set_pr_closed`. Chorus also saves the same text as a comment on the Idea, in English, with the author `system` (see `chorus_get_comments`). The comment mentions nobody. An agent that was busy gets only the newest mention on an Idea, so read the Idea's comments for an earlier message.
+
+Chorus looks for these changes after every change of a task, a branch record or a set, and again every three minutes together with the check of the pull requests. That check also runs for a workspace without a connection to a Git host. With a connection, it reads every pull request that holds back a set again, also a closed one, because a closed pull request can be opened again and merged.
 
 ---
 

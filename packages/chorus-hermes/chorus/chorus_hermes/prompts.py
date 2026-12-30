@@ -214,6 +214,10 @@ def _delivery_guidance(n: Mapping[str, Any]) -> Optional[str]:
     # A wake for an idea starts all its tasks and names no temporary branch.
     task_branch = delivery.get("taskBranch")
     one_task = isinstance(task_branch, str) and task_branch != ""
+    # A later set of the idea's tasks has a branch of its own. Its title is left out: it is free text.
+    task_set = delivery.get("taskSet")
+    position = task_set.get("position") if one_task and isinstance(task_set, Mapping) else None
+    in_set = isinstance(position, int) and not isinstance(position, bool)
     repositories = delivery.get("repositories")
     repositories = repositories if isinstance(repositories, list) else []
     if repositories and all(isinstance(entry, Mapping) and entry.get("target") == "own_pr" for entry in repositories):
@@ -229,9 +233,12 @@ def _delivery_guidance(n: Mapping[str, Any]) -> Optional[str]:
         url = code_text(entry.get("pullRequestUrl"))
         pull_requests.append(f"`{repository}`: " + (f"`{url}`" if url else "none yet"))
     return (
-        f"This idea uses one shared branch: `{branch}`. "
+        (f"This task is in set {position} of this idea's tasks, which share one branch: `{branch}`. " if in_set
+         else f"This idea uses one shared branch: `{branch}`. ")
         + ("Deliver this task's commits there, not to a PR of your own. " if one_task
            else "Deliver each task's commits there, not to a PR of its own. ")
+        + ("Do not start it yet: this set waits until the tasks of the earlier sets are finished and their PRs are merged, "
+           "and Chorus refuses the start until then. " if in_set and task_set.get("waiting") is True else "")
         + f"PRs so far: {'; '.join(pull_requests) if pull_requests else 'none yet'}. "
         + ("Before you push, read `delivery` with chorus_get_task " if one_task
            else "Before you push for a task, read its `delivery` with chorus_get_task ")

@@ -24,6 +24,10 @@ import { assertNoOpenRound } from "@/services/question-round-gate";
 import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInstanceOwner, tryLockLiveAgent, withdrawOpenQuestions } from "@/services/task-owner-change";
 import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { assertDependencyOrder, setOfNewTask, type KnownSets } from "@/services/task-set-change.service";
+import { findWaitingSet, findWaitingTasks, type WaitingSet } from "@/services/task-set.service";
+import { startSetRefresh } from "@/services/task-set-notice.service";
+import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { EditConflictError, TaskStatusChangedError, assertLoaded } from "@/services/edit-conflict-error";
 import { canActorAccessProject, computeProjectAccess, requireProjectAccess, type ProjectAccessClient } from "@/services/project-access.service";
@@ -77,6 +81,7 @@ export interface TaskCreateParams {
   proposalUuid?: string | null;
   expectedProposalStatus?: string;
   ideaUuid?: string | null;  // Direct Idea link (Quick Tasks only; see assertValidTaskIdeaLink)
+  taskSetUuid?: string | null;  // Required for a task of a proposal that has sets, except a design task
   createdByUuid: string;
   viewer?: AuthContext;  // Required when creating a direct Idea link.
 }
@@ -931,7 +936,7 @@ export async function assertValidTaskIdeaLink(
 }
 
 // Call publish after the enclosing transaction commits.
-export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
+export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams, knownSets?: KnownSets) {
   assertValidDesignTaskLink(params);
   // A move or delete of the idea, or a delete of its project, waits for this lock, so the check holds until the task
   // is saved. Not limited to `projectUuid`: the idea may be moving there right now.
@@ -950,6 +955,7 @@ export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
       throw new ApiError("BAD_REQUEST", DESIGN_TASK_CLOSED_PROPOSAL_MESSAGE, 400);
     }
   }
+  const taskSetUuid = await setOfNewTask(db, params, knownSets);
   const task = await db.task.create({
     data: {
       companyUuid: params.companyUuid,
@@ -964,6 +970,7 @@ export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
       acceptanceCriteria: params.acceptanceCriteria,
       proposalUuid: params.proposalUuid,
       ideaUuid: params.ideaUuid ?? null,
+      taskSetUuid,
       createdByUuid: params.createdByUuid,
     },
     select: {
@@ -991,6 +998,8 @@ export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
   });
   return {
     task,
+    /** The proposal whose sets this task changed, or null for a task in no set. */
+    setsOfProposalUuid: taskSetUuid ? params.proposalUuid ?? null : null,
     publish: () => eventBus.emitChange({
       companyUuid: params.companyUuid,
       projectUuid: params.projectUuid,
@@ -1003,11 +1012,17 @@ export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams) {
 
 export async function createTask(params: TaskCreateParams): Promise<TaskResponse> {
   assertTaskStoryPoints(params.storyPoints);
-  const { task, publish } = params.proposalUuid || params.ideaUuid
+  const { task, publish, setsOfProposalUuid } = params.proposalUuid || params.ideaUuid
     ? await prisma.$transaction((tx) => createTaskInTx(tx, params))
     : await createTaskInTx(prisma, params);
   publish();
+  refreshSetsOfNewTasks([setsOfProposalUuid]);
   return formatTaskResponse(task);
+}
+
+/** A new unfinished task in a set makes the sets after it wait again, so what was said about them is worked out again. */
+function refreshSetsOfNewTasks(proposalUuids: (string | null)[]): void {
+  for (const proposalUuid of new Set(proposalUuids)) if (proposalUuid) startSetRefresh(proposalUuid);
 }
 
 /** Refuses criteria that `normalizeAcceptanceCriteria` cannot read. The dashboard actions pass a caller's criteria on unparsed. */
@@ -1044,13 +1059,16 @@ export async function createTaskBatch(
   }
   const created = await prisma.$transaction(async (tx) => {
     const batch: Awaited<ReturnType<typeof createTaskInTx>>[] = [];
-    for (const input of inputs) batch.push(await createTaskInTx(tx, input));
+    // The sets of a proposal are loaded once for the batch, not once per task.
+    const knownSets: KnownSets = new Map();
+    for (const input of inputs) batch.push(await createTaskInTx(tx, input, knownSets));
     await tx.acceptanceCriterion.createMany({
       data: batch.flatMap(({ task }, index) => criteria[index].map((item, sortOrder) => ({ taskUuid: task.uuid, ...item, sortOrder }))),
     });
     return batch;
   });
   for (const row of created) row.publish();
+  refreshSetsOfNewTasks(created.map(({ setsOfProposalUuid }) => setsOfProposalUuid));
   return created.map(({ task }) => ({ uuid: task.uuid, title: task.title }));
 }
 
@@ -1144,22 +1162,43 @@ export async function updateTask(
   try {
     return await applyTaskUpdate(uuid, data, actorContext, readStatus, false, edit);
   } catch (error) {
-    if (!(error instanceof StartBlocked)) throw error;
-    const blockers = await describeBlockers(error.blocked, actorContext?.auth ?? null);
-    throw new TaskStartBlockedError(
-      blockers.map((blocker) => isHiddenTaskLink(blocker) ? blocker : withoutProject(blocker)), error.block,
-    );
+    throw error instanceof StartBlocked ? await startRefusal(error, actorContext?.auth ?? null) : error;
   }
 }
 
-/** updateTask for a caller that may start a task despite unresolved dependencies. Records the forced change and the blockers it skipped. */
+/** What a refused start tells this viewer. */
+async function startRefusal({ blocked, block, waiting }: StartBlocked, viewer: AuthContext | null): Promise<ApiError> {
+  const describe = async (dependencies: BlockedTask["dependencies"]) =>
+    (await describeBlockers({ ...blocked, dependencies }, viewer)).map((blocker) => isHiddenTaskLink(blocker) ? blocker : withoutProject(blocker));
+  if (!waiting) return new TaskStartBlockedError(await describe(blocked.dependencies), block);
+  const awaited = new Set(waiting.tasks.map(({ uuid }) => uuid));
+  const visible = await visibleLinkProjects(viewer, [blocked.projectUuid], waiting.pullRequests.map(({ projectUuid }) => projectUuid));
+  return new TaskSetWaitingError({
+    set: waiting.set,
+    tasks: await describe(waiting.tasks.map((dependsOn) => ({ dependsOn }))),
+    // The set an awaited pull request belongs to is for the screens; the documented refusal stays as it was.
+    pullRequests: waiting.pullRequests.map(({ uuid, repository, branch, number, url, status, projectUuid }) =>
+      (visible.has(projectUuid) ? { uuid, repository, branch, number, url, status } : HIDDEN_TASK_LINK)),
+    blockers: await describe(blocked.dependencies.filter(({ dependsOn }) => !awaited.has(dependsOn.uuid))),
+    ...(block && { block }),
+  });
+}
+
+/**
+ * updateTask for a caller that may start a task despite unresolved dependencies. Records the forced change and the blockers it skipped.
+ * It does not skip a set that waits.
+ */
 export async function forceUpdateTask(
   uuid: string,
   data: TaskUpdateParams,
   actorContext: TaskActorContext,
   readStatus: string,
 ): Promise<TaskResponse> {
-  return applyTaskUpdate(uuid, data, actorContext, readStatus, true);
+  try {
+    return await applyTaskUpdate(uuid, data, actorContext, readStatus, true);
+  } catch (error) {
+    throw error instanceof StartBlocked ? await startRefusal(error, actorContext.auth ?? null) : error;
+  }
 }
 
 type TaskActorContext = {
@@ -1171,7 +1210,7 @@ type TaskActorContext = {
 
 /** Ends the transaction of a refused start. The viewer's access is looked up on other connections, so that waits until the locks are released. */
 class StartBlocked extends Error {
-  constructor(readonly blocked: BlockedTask, readonly block: TaskBlock | null) {
+  constructor(readonly blocked: BlockedTask, readonly block: TaskBlock | null, readonly waiting: WaitingSet | null) {
     super("Task start blocked");
   }
 }
@@ -1226,6 +1265,7 @@ async function applyTaskUpdate(
   let openItemsPreserved = false;
   let publishForcedStart: (() => void) | undefined;
   let publishRelease: (() => void) | undefined;
+  let statusBefore: string | undefined;
   let publishVerification: (() => void) | undefined;
   let refreshWaitingTasks: (() => void) | undefined;
   let reviewWarning: ReviewWarning | undefined;
@@ -1347,18 +1387,20 @@ async function applyTaskUpdate(
         }
       }
       if (current) previous = { projectUuid: anchor.projectUuid, status: current.status };
-      if (status === "to_verify" && current && current.status !== "to_verify") {
+      statusBefore = current?.status;
+      const waiting = current && EXECUTED_TASK_STATUSES.includes(status) ? await findWaitingSet(tx, current) : null;
+      if (status === "to_verify" && current && current.status !== "to_verify" && !waiting) {
         await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
       }
-      if (status === "done" && current) await assertRequiredCriteriaPassed(anchor.companyUuid, uuid, tx);
-      if (status === "in_progress" && current) {
+      if (status === "done" && current && !waiting) await assertRequiredCriteriaPassed(anchor.companyUuid, uuid, tx);
+      if (current && (status === "in_progress" || waiting)) {
         const { companyUuid, projectUuid } = anchor;
         const dependencies = await findUnresolvedDependencies(uuid, tx);
         const blocked = { companyUuid, projectUuid, dependencies };
         const block = current.blockedAt && ["open", "assigned"].includes(current.status)
           ? formatTaskBlock(current, await batchResolveActorIdentities(companyUuid, taskBlockActors(current), false, tx, true))
           : null;
-        if ((dependencies.length || block) && !force) throw new StartBlocked(blocked, block);
+        if (waiting || ((dependencies.length || block) && !force)) throw new StartBlocked(blocked, block, waiting);
         if (force) {
           ({ publish: publishForcedStart } = await activityService.createActivityInTx(tx, {
             companyUuid, projectUuid, targetType: "task", targetUuid: uuid, action: "force_status_change",
@@ -1495,6 +1537,11 @@ async function applyTaskUpdate(
   publishForcedStart?.();
   publishRelease?.();
   for (const publish of publishFixedIdeas) publish();
+  // A later set can start when the last task before it is finished, and waits again when one is reopened.
+  if (task.taskSetUuid && task.proposalUuid && statusBefore !== undefined
+      && FINISHED_TASK_STATUSES.includes(statusBefore) !== FINISHED_TASK_STATUSES.includes(task.status)) {
+    startSetRefresh(task.proposalUuid);
+  }
   publishVerification?.();
 
   // Process new @mentions in description (append-only: only new mentions)
@@ -1731,6 +1778,8 @@ export async function deleteTask(uuid: string) {
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: task.uuid, action: "deleted" });
   refreshWaitingTasks();
   publishFixedIdeas();
+  // The later sets no longer wait for a deleted task.
+  if (task.taskSetUuid && task.proposalUuid) startSetRefresh(task.proposalUuid);
   return task;
 }
 
@@ -2256,9 +2305,16 @@ export async function addTaskDependency(
     throw new ApiError("CONFLICT", "Adding this dependency would create a cycle", 409);
   }
 
-  const dep = await prisma.taskDependency.create({
-    data: { taskUuid, dependsOnUuid },
-  });
+  // Tasks of one proposal can be in sets: a task must not depend on a task in a later set.
+  const { proposalUuid } = task;
+  const dep = proposalUuid && proposalUuid === dependsOnTask.proposalUuid
+    ? await prisma.$transaction(async (tx) => {
+        await assertDependencyOrder(tx, companyUuid, proposalUuid, taskUuid, dependsOnUuid);
+        return tx.taskDependency.create({ data: { taskUuid, dependsOnUuid } });
+      })
+    : await prisma.taskDependency.create({
+        data: { taskUuid, dependsOnUuid },
+      });
 
   // Notify live consumers (project Resource Graph + any other list/canvas
   // tracking the task DAG) that the dependency set changed. We use the
@@ -2345,7 +2401,8 @@ export async function getTaskDependencies(
   return (await linkFormatter(viewer, [task]))(task);
 }
 
-// Get tasks ready to start, excluding open human holds before pagination.
+// Get tasks ready to start: all dependencies are resolved and their set doesn't wait. Open human holds are excluded
+// before pagination.
 export async function getUnblockedTasks({
   companyUuid,
   projectUuid,
@@ -2362,7 +2419,7 @@ export async function getUnblockedTasks({
   take?: number;
 }): Promise<{ tasks: TaskResponse[]; total: number }> {
   const held = await heldTaskUuids(companyUuid, undefined, { projectUuid });
-  const where = {
+  const unblocked = {
     ...(held.size > 0 && { uuid: { notIn: [...held] } }),
     projectUuid,
     companyUuid,
@@ -2381,16 +2438,22 @@ export async function getUnblockedTasks({
     },
   };
 
-  const [rawTasks, total] = await Promise.all([
-    prisma.task.findMany({
-      where,
-      skip,
-      take,
-      orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
-      select: taskListSelect,
-    }),
-    prisma.task.count({ where }),
-  ]);
+  // Counted by set, so that a project without sets needs no other query to find that out.
+  const counts = await prisma.task.groupBy({ by: ["taskSetUuid"], where: unblocked, _count: true });
+  const waiting = counts.some(({ taskSetUuid }) => taskSetUuid)
+    ? await findWaitingTasks(prisma, companyUuid, await prisma.task.findMany({
+      where: { ...unblocked, taskSetUuid: { not: null } }, select: { uuid: true, status: true, projectUuid: true, taskSetUuid: true },
+    }))
+    : new Set<string>();
+  const total = counts.reduce((sum, { _count }) => sum + _count, 0) - waiting.size;
+  const rawTasks = await prisma.task.findMany({
+    // One list for both: a second `uuid` key would replace the held tasks.
+    where: waiting.size ? { ...unblocked, uuid: { notIn: [...held, ...waiting] } } : unblocked,
+    skip,
+    take,
+    orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
+    select: taskListSelect,
+  });
 
   const commentCounts = await batchCommentCounts(
     companyUuid,

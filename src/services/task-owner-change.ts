@@ -143,6 +143,11 @@ export async function withdrawRequestsOfAgent(tx: ExtendedTransactionClient, com
     await tx.approvalRequest.updateMany({
       where: { companyUuid, uuid: { in: open.map((request) => request.uuid) } }, data: { status: "withdrawn", withdrawnAt: new Date() },
     });
+    // A request for a new set of tasks: withdrawing it declines the set, as `applyTaskSetAnswer` does. No answer can be
+    // applying one of these: it would hold the request's lock.
+    await tx.taskSet.updateMany({
+      where: { companyUuid, approvalRequestUuid: { in: open.map((request) => request.uuid) }, status: "proposed" }, data: { status: "declined" },
+    });
   }
   return open;
 }

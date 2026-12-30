@@ -375,6 +375,18 @@ describe("NotificationPopup — approval requests", () => {
   });
 
   it.each([
+    ["task_set_can_start", "A set of tasks can start"],
+    ["task_set_pr_closed", "A pull request that a set waits for was closed without merging"],
+  ])("opens the idea on its Overview tab with the sets in view for %s", async (action, label) => {
+    const payload = { notifications: [requestNotification({ entityType: "idea", entityUuid: "item-1", action, actorName: "Chorus", stillPending: undefined })], unreadCount: 1 };
+    fixtureQueue.push(payload, payload);
+    render(<NotificationPopup onClose={vi.fn()} />);
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click((await screen.findByText(label)).closest("button")!);
+    await waitFor(() => expect(pushSpy).toHaveBeenCalledWith(`/projects/${PROJECT_UUID}/dashboard?panel=item-1&tab=overview#sets`));
+  });
+
+  it.each([
     ["idea", `/projects/${PROJECT_UUID}/dashboard?panel=item-1`],
     ["proposal", `/projects/${PROJECT_UUID}/proposals/item-1`],
     ["document", `/projects/${PROJECT_UUID}/documents/item-1`],

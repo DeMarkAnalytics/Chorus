@@ -5,6 +5,8 @@ import logger from "@/lib/logger";
 import { createDedicatedDatabaseClient, prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { allConnections, connectedGitHosts, getConnectionContext, noteReadResults, recheckConnection, type GitHostReadError } from "@/services/git-hosts/connection.service";
 import { readGitHostPullRequests, type GitHostResult, type PullRequestFacts } from "@/services/git-hosts/provider";
+import { findUnfinishedSets } from "@/services/task-set.service";
+import { refreshSets, refreshSetsOfIdea } from "@/services/task-set-notice.service";
 import { lockIdea, noteChange, pageUpdate, withTasks } from "./change";
 import { fixFeatureBranchName } from "./feature-branch-name";
 import { isFinished } from "./shown-status";
@@ -40,14 +42,18 @@ async function updatePages(row: Row) {
 
 const isSame = (a: unknown, b: unknown) => (a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b);
 
-/** Stores one result, unless the pull request was corrected or read again since `readAt`. Two reads can start in the same millisecond, so the status must be the same too. */
-async function store(row: Row, readAt: Date, result: GitHostResult<PullRequestFacts>): Promise<void> {
+/**
+ * Stores one result, unless the pull request was corrected or read again since `readAt`. Two reads can start in the same millisecond,
+ * so the status must be the same too. Returns whether the record now shows something else.
+ */
+async function store(row: Row, readAt: Date, result: GitHostResult<PullRequestFacts>): Promise<boolean> {
   const { companyUuid, prNumber } = row;
   const write = (db: Pick<ExtendedTransactionClient, "ideaBranch">, data: Prisma.IdeaBranchUpdateInput) =>
     didUpdate(db.ideaBranch.update({ where: { uuid: row.uuid, prNumber, hostCheckedAt: readAt, hostStatus: row.hostStatus }, data, select: { uuid: true } }));
   if (!result.ok) {
-    if (await write(prisma, { hostError: result.code }) && row.hostError !== result.code) await updatePages(row);
-    return;
+    if (!await write(prisma, { hostError: result.code }) || row.hostError === result.code) return false;
+    await updatePages(row);
+    return true;
   }
   const { status, headBranch: branch, headSha, additions, deletions, changedFiles, mergedAt, canMerge } = result;
   const shown = { hostStatus: status, branch, headSha, additions, deletions, changedFiles, mergedAt, canMerge, hostError: null };
@@ -56,8 +62,9 @@ async function store(row: Row, readAt: Date, result: GitHostResult<PullRequestFa
   const isRenamed = branch !== row.branch;
   if (!isNewlyFinished && !isRenamed) {
     const isChanged = Object.entries(shown).some(([key, value]) => !isSame(value, row[key as keyof typeof shown]));
-    if (await write(prisma, data) && isChanged) await updatePages(row);
-    return;
+    if (!await write(prisma, data) || !isChanged) return false;
+    await updatePages(row);
+    return true;
   }
   const { idea, repo } = row.repository;
   const tasks = await linkedTasks(row.uuid);
@@ -71,21 +78,28 @@ async function store(row: Row, readAt: Date, result: GitHostResult<PullRequestFa
     }, tasks);
   });
   publish?.();
+  return Boolean(publish);
 }
 
-/** Nothing can be read now: shows that on every record that would have been read. */
-async function markUnread(uuids: string[], code: GitHostReadError): Promise<void> {
+/** Nothing can be read now: shows that on every record that would have been read. Returns the records that changed. */
+async function markUnread(uuids: string[], code: GitHostReadError): Promise<Row[]> {
   const changed = await prisma.ideaBranch.updateManyAndReturn({
     where: { uuid: { in: uuids }, prNumber: { not: null }, OR: [{ hostError: null }, { hostError: { not: code } }] },
     data: { hostError: code }, include: inRepository,
   });
   for (const row of changed) await updatePages(row);
+  return changed;
 }
 
-type ReadOptions = { signal?: AbortSignal; checkedBefore?: Date };
+type ReadOptions = {
+  signal?: AbortSignal;
+  checkedBefore?: Date;
+  /** Gets the ideas with a record that changed: what a set waits for can be different now. */
+  changedIdeas?: Set<string>;
+};
 
 /** Reads the matching pull requests of one connection. Returns false when there are none. */
-async function readFromHost(companyUuid: string, hostId: string, matching: Prisma.IdeaBranchWhereInput, { signal, checkedBefore }: ReadOptions = {}): Promise<boolean> {
+async function readFromHost(companyUuid: string, hostId: string, matching: Prisma.IdeaBranchWhereInput, { signal, checkedBefore, changedIdeas }: ReadOptions = {}): Promise<boolean> {
   const found = await prisma.ideaBranch.findMany({
     where: { AND: [matching, { companyUuid, prNumber: { not: null }, repository: { hostId } }] }, select: { uuid: true },
   });
@@ -94,7 +108,7 @@ async function readFromHost(companyUuid: string, hostId: string, matching: Prism
   const context = await getConnectionContext(companyUuid, hostId);
   if (!context) return true;
   if (!context.ok) {
-    await markUnread(uuids, context.code);
+    for (const row of await markUnread(uuids, context.code)) changedIdeas?.add(row.repository.idea.uuid);
     return true;
   }
 
@@ -116,13 +130,19 @@ async function readFromHost(companyUuid: string, hostId: string, matching: Prism
   await noteReadResults(companyUuid, hostId, context.secret, results);
   for (const [index, row] of rows.entries()) {
     // For example an idea that was moved or deleted during the read. The next check reads the record again.
-    await store(row, readAt, results[index]).catch((err) => log.warn({ err, branchUuid: row.uuid }, "Could not store a pull request status"));
+    const isChanged = await store(row, readAt, results[index]).catch((err) => log.warn({ err, branchUuid: row.uuid }, "Could not store a pull request status"));
+    if (isChanged) changedIdeas?.add(row.repository.idea.uuid);
   }
   return true;
 }
 
 async function readFromHosts(companyUuid: string, matching: Prisma.IdeaBranchWhereInput, options?: ReadOptions) {
-  for (const hostId of await connectedGitHosts(companyUuid)) await readFromHost(companyUuid, hostId, matching, options);
+  const changedIdeas = new Set<string>();
+  for (const hostId of await connectedGitHosts(companyUuid)) await readFromHost(companyUuid, hostId, matching, { ...options, changedIdeas });
+  // A pull request that was merged can let a later set start, and one that was closed keeps it waiting.
+  for (const ideaUuid of changedIdeas) {
+    await refreshSetsOfIdea(companyUuid, ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell the idea's owner about its sets"));
+  }
 }
 
 /** Reads these records now. A merge is final, so a merged pull request is not read again. */
@@ -167,20 +187,51 @@ async function withRefreshLock(work: (signal: AbortSignal) => Promise<void>): Pr
   }
 }
 
+/**
+ * Tells the owners of ideas what is new about their sets, for every proposal with a later set that isn't finished. Companies
+ * without a connection too: their sets follow the tasks and what agents report. With a connection, it first reads the pull
+ * requests that hold back a set and that this tick has not read: a closed one can be opened again and merged.
+ */
+async function refreshWaitingSets(signal: AbortSignal, tickStart: Date): Promise<void> {
+  const companies = await prisma.taskSet.findMany({ where: { status: "active", position: { gt: 1 } }, select: { companyUuid: true }, distinct: ["companyUuid"] });
+  for (const { companyUuid } of companies) {
+    if (signal.aborted) return;
+    try {
+      const proposals = await findUnfinishedSets(prisma, companyUuid);
+      const heldBackBy = [...new Set(proposals.flatMap((proposal) => proposal.heldBackBy))];
+      if (heldBackBy.length) {
+        const matching = { AND: [{ uuid: { in: heldBackBy } }, hostStatusIsNot("merged")] };
+        // The waits after a refused token and a rate limit apply here as well: `readFromHost` asks the connection first.
+        for (const hostId of await connectedGitHosts(companyUuid)) await readFromHost(companyUuid, hostId, matching, { signal, checkedBefore: tickStart });
+      }
+      for (const { proposalUuid } of proposals) {
+        await refreshSets(proposalUuid).catch((err) => log.error({ err, proposalUuid }, "Could not tell the idea's owner about its sets"));
+      }
+    } catch (err) {
+      log.error({ err, companyUuid }, "Could not refresh the sets of a company");
+    }
+  }
+}
+
 let running = false;
 
-/** Reads every pull request that is not finished on its host, for all companies with a connection. Returns false when another tick is still running. */
+/**
+ * Reads every pull request that is not finished on its host, for all companies with a connection, then looks at the sets that
+ * wait, for all companies. Returns false when another tick is still running.
+ */
 export async function runPullRequestRefresh(): Promise<boolean> {
   if (running) return false;
   running = true;
   try {
     return await withRefreshLock(async (signal) => {
+      const tickStart = new Date();
       for (const { companyUuid, hostId } of await allConnections()) {
         if (signal.aborted) return;
         await readFromHost(companyUuid, hostId, unfinished(), { signal })
           .then((hadWork) => recheckConnection(companyUuid, hostId, signal, { hadWork }))
           .catch((err) => log.error({ err, companyUuid, hostId }, "Could not refresh the pull requests of a company"));
       }
+      await refreshWaitingSets(signal, tickStart);
     });
   } finally {
     running = false;

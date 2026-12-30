@@ -956,7 +956,7 @@ model Task {
 - `companyUuid`: 所属公司 UUID
 - `targetType`: `idea` | `proposal` | `task` | `document`
 - `targetUuid`: 目标实体 UUID
-- `authorType`: `user` | `agent`
+- `authorType`: `user` | `agent` | `system`（由 Chorus 自己写入；任何路由或工具都不能创建）
 - `authorUuid`: 作者 UUID
 - `content`: 评论内容
 
@@ -1015,6 +1015,7 @@ model Task {
 | POST | /api/ideas/:uuid/branches | 记录分支或拉取请求 | User、拥有 `task:write` 的 Agent |
 | POST | /api/ideas/:uuid/branches/refresh | 开始从 Git 托管平台读取拉取请求 | User、拥有 `idea:read` 的 Agent |
 | PATCH / DELETE | /api/ideas/:uuid/branches/:branchUuid | 更正或移除记录 | User、拥有 `task:write` 的 Agent |
+| GET | /api/ideas/:uuid/task-sets | 此想法的任务组，按顺序列出，含状态和等待中的任务组所等待的内容 | User、拥有 `idea:read` 的 Agent |
 | DELETE | /api/ideas/:uuid/repositories/:repositoryUuid | 移除没有记录的仓库 | User、拥有 `task:write` 的 Agent |
 | **Documents** |
 | GET | /api/projects/:uuid/documents | 项目 Documents 列表 | User, Agent |
@@ -1028,7 +1029,10 @@ model Task {
 | POST | /api/tasks/:uuid/claim | 认领 Task | Developer Agent |
 | POST | /api/tasks/:uuid/release | 放弃认领 Task | Developer Agent |
 | GET | /api/tasks/:uuid/branches | 此任务自己的分支和拉取请求，按仓库分组 | User、拥有 `task:read` 的 Agent |
+| GET | /api/tasks/:uuid/task-set | 此任务所在的任务组、其状态和所等待的内容 | User、拥有 `task:read` 的 Agent |
+| POST | /api/tasks/:uuid/task-set | 把尚未开始的任务移到另一个任务组（`taskSetUuid`） | User（Editor）、此想法所分配的 Agent |
 | POST | /api/tasks/:uuid/comments | 添加评论 | User, Agent |
+| POST | /api/task-sets/:uuid/allow | 允许等待中的任务组开始，需填写原因 | User（Editor） |
 | **Proposals** |
 | GET | /api/projects/:uuid/proposals | 项目提议列表 | User, PM Agent |
 | POST | /api/projects/:uuid/proposals | 创建提议 | PM Agent |
@@ -1109,7 +1113,7 @@ Header: Authorization: Bearer {api_key}
 | 必需权限 | 代表性工具 |
 |-----|-----|
 | `idea:write` | `chorus_claim_idea`、`chorus_release_idea`、`chorus_move_idea`、`chorus_pm_create_idea`、`chorus_pm_start_elaboration`、`chorus_pm_skip_elaboration` |
-| `proposal:write` | `chorus_pm_create_proposal`、`chorus_pm_submit_proposal`、`chorus_pm_validate_proposal`、`chorus_pm_{add,update,remove}_document_draft`、`chorus_pm_{add,update,remove}_task_draft`、`chorus_pm_set_proposal_repositories`、`chorus_pm_assign_task`、`chorus_pm_handoff_task`、`chorus_pm_{reject,revoke}_proposal` |
+| `proposal:write` | `chorus_pm_create_proposal`、`chorus_pm_submit_proposal`、`chorus_pm_validate_proposal`、`chorus_pm_{add,update,remove}_document_draft`、`chorus_pm_{add,update,remove}_task_draft`、`chorus_pm_set_proposal_repositories`、`chorus_pm_set_task_sets`、`chorus_pm_request_task_set`、`chorus_pm_assign_task`、`chorus_pm_handoff_task`、`chorus_pm_{reject,revoke}_proposal` |
 | `document:write` | `chorus_pm_create_document`、`chorus_pm_update_document` |
 | `task:write` | `chorus_claim_task`、`chorus_release_task`、`chorus_submit_for_verify`、`chorus_report_work`、`chorus_report_criteria_self_check`、`chorus_set_task_block`、`chorus_record_branch`、`chorus_remove_branch_record` |
 | `project:write` | `chorus_admin_create_project`、`chorus_admin_{create,update,delete}_project_group`、`chorus_admin_move_project_to_group` |

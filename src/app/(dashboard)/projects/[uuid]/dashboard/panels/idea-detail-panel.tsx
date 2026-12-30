@@ -8,7 +8,7 @@ import type { TaskBlock } from "@/lib/task-block";
 import type { TaskLink } from "@/services/task.service";
 import { useRouter } from "@/hooks/use-progress-router";
 import { toast } from "sonner";
-import { X, Loader2, GitFork, CornerLeftUp, CornerDownRight, GitPullRequest, Link as LinkIcon } from "lucide-react";
+import { X, Loader2, GitFork, CornerLeftUp, CornerDownRight, GitPullRequest, Layers, Link as LinkIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
@@ -32,6 +32,8 @@ import { ElaborationView } from "./elaboration-view";
 import { ProposalView, type ProposalData } from "./proposal-view";
 import { OverviewTimeline } from "./overview-timeline";
 import { FeatureBranchCard } from "./feature-branch-card";
+import { SetsSection } from "@/components/task-sets/sets-section";
+import { SETS_ANCHOR } from "@/lib/idea-panel-tab";
 import { IncludesUiCard } from "./includes-ui-card";
 import { ReportsList } from "./reports-list";
 import { TaskListView } from "./task-list-view";
@@ -228,7 +230,7 @@ export function IdeaDetailPanel({ urlTab, ...props }: IdeaDetailPanelProps) {
   // Writing the address cancels a navigation that has not finished.
   const onAddressWritten = useCallback(() => { awaited.current = null; }, []);
   // A new URL-selected idea must not inherit another idea's gates or dialogs.
-  return <IdeaDetailPanelContent key={`${ideaUuid}:${openCount}`} {...props} onAddressWritten={onAddressWritten} />;
+  return <IdeaDetailPanelContent key={`${ideaUuid}:${openCount}`} {...props} urlTab={urlTab} onAddressWritten={onAddressWritten} />;
 }
 
 function IdeaDetailPanelContent({
@@ -238,11 +240,17 @@ function IdeaDetailPanelContent({
   onClose,
   onNavigate,
   onAddressWritten,
-}: Omit<IdeaDetailPanelProps, "urlTab"> & { onAddressWritten: () => void }) {
+  urlTab,
+}: IdeaDetailPanelProps & { onAddressWritten: () => void }) {
   const t = useTranslations();
   // Project Viewers are read-only: no actions menu (edit / move / delete /
   // develop / verify …) and no reassign.
   const canEdit = useCanEditProject();
+  // The idea whose sets were counted, so that the count of another idea is never shown for this one.
+  const [setCount, setSetCount] = useState<{ ideaUuid: string; count: number } | null>(null);
+  // The Sets section reports after every read. The same count keeps the state, so the panel is not drawn again for it.
+  const onSetsLoaded = useCallback((loaded: { ideaUuid: string; count: number }) =>
+    setSetCount((shown) => (shown?.ideaUuid === loaded.ideaUuid && shown.count === loaded.count ? shown : loaded)), []);
   const tTracker = useTranslations("ideaTracker");
   const tStatus = useTranslations("status");
   const tLineage = useTranslations("ideaTracker.lineage");
@@ -253,6 +261,7 @@ function IdeaDetailPanelContent({
 
   // Core idea state
   const [idea, setIdea] = useState<IdeaWithDerivedStatus | null>(null);
+  const hasSets = setCount !== null && setCount.ideaUuid === idea?.uuid && setCount.count > 0;
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // The idea's project requires a design for UI ideas; drives the "Includes UI" card.
@@ -503,11 +512,15 @@ function IdeaDetailPanelContent({
     [idea, proposals, allTasks],
   );
 
-  // Read initial tab from URL (if present and valid) — consumed once on first auto-select
+  // Read initial tab from URL (if present and valid) — consumed once on first auto-select.
+  // A link from another page renders this panel before the browser address has changed, so the tab that the
+  // page read from the address comes first.
   const urlTabRef = useRef<string | null>(
-    typeof window !== "undefined"
-      ? new URLSearchParams(window.location.search).get("tab")
-      : null
+    urlTab !== undefined
+      ? urlTab
+      : typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("tab")
+        : null
   );
 
   // Auto-select default tab when idea loads/changes or when visible tabs update,
@@ -555,6 +568,19 @@ function IdeaDetailPanelContent({
       setActiveTab("overview");
     }
   }, [visibleTabs, activeTab]);
+
+  // A link about the sets can arrive while this idea is open on another tab: a notification's, which is a plain navigation
+  // and so not a link that opens the panel fresh. The panel's own writes to the address never end in "#sets".
+  const [setsLinks, setSetsLinks] = useState(0);
+  const lastUrlTab = useRef(urlTab);
+  useEffect(() => {
+    const changed = lastUrlTab.current !== urlTab;
+    lastUrlTab.current = urlTab;
+    if (!changed || urlTab !== "overview" || window.location.hash !== SETS_ANCHOR) return;
+    setActiveTab("overview");
+    setUserHasSwitchedTab(true);
+    setSetsLinks((count) => count + 1);
+  }, [urlTab]);
 
   const handleTabChange = (tab: TabId) => {
     setActiveTab(tab);
@@ -1025,6 +1051,7 @@ function IdeaDetailPanelContent({
                         <FeatureBranchCard
                           featureBranch={idea.featureBranch}
                           branchName={idea.featureBranchName ?? null}
+                          hasSets={hasSets}
                           canEdit={canEdit}
                           saving={savingBranchChoice}
                           onChange={handleFeatureBranchChange}
@@ -1137,6 +1164,13 @@ function IdeaDetailPanelContent({
                           compact
                         />
                       </div>
+
+                      <SetsSection ideaUuid={idea.uuid} onLoaded={onSetsLoaded} bring={setsLinks} className="mt-5 space-y-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        <div className="flex items-center gap-1.5">
+                          <Layers className="h-3.5 w-3.5 text-primary" />
+                          <span className="text-[12px] font-semibold text-foreground/80">{t("taskSets.title")}</span>
+                        </div>
+                      </SetsSection>
 
                       <div className="mt-5 space-y-2">
                         <div className="flex items-center gap-1.5">

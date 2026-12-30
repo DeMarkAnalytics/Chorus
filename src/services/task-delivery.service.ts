@@ -6,10 +6,12 @@ import { mentionContextSnippet, MENTION_MARKER_SOURCE } from "@/lib/mention-form
 import { prisma } from "@/lib/prisma";
 import { parseSessionAnchor } from "@/lib/session-anchor";
 import { connectedGitHosts } from "@/services/git-hosts/connection.service";
-import { featureBranchNameFields, featureBranchNameOf } from "@/services/idea-branches/feature-branch-name";
+import { setBranchName } from "@/services/idea-branches/branch-name";
+import { branchOfIdea, branchesOfIdeas } from "@/services/idea-branches/idea-branch";
 import { isFinished, shownStatus } from "@/services/idea-branches/shown-status";
 import { directIdeasOfTasks } from "@/services/idea-branches/direct-idea";
-import { featureBranchPolicyFields, resolveIdeaFeatureBranches } from "@/services/idea-feature-branch.service";
+import type { ResearchDb } from "@/services/research-eligibility.service";
+import { findWaitingTasks } from "@/services/task-set.service";
 
 // Type aliases, not interfaces: the value is stored as JSON in the wake context, which needs an index signature.
 export type RepositoryDelivery = {
@@ -23,102 +25,129 @@ export type RepositoryDelivery = {
   status: string | null;
 };
 
+export type TaskSetDelivery = {
+  position: number;
+  title: string;
+  /** The task can't start yet: its set waits for the sets before it. */
+  waiting: boolean;
+};
+
 export type IdeaBranchDelivery = {
   mode: "idea_branch";
-  /** The idea's branch, the same in every repository. */
+  /** The idea's branch, the same in every repository. A later set of tasks has a branch of its own. */
   branch: string;
   /** The task's temporary branch for unfinished work; null for an idea. */
   taskBranch: string | null;
   /** Every repository of the idea. One that is not listed yet has `target: "idea_branch"` and no pull request. */
   repositories: RepositoryDelivery[];
+  /** The set of the task. Left out for a task without a set and for an idea. */
+  taskSet?: TaskSetDelivery;
 };
 
 export type Delivery = { mode: "own_pr" } | IdeaBranchDelivery;
-
-type DeliveryDb = Pick<typeof prisma, "task" | "proposal" | "idea" | "ideaRepository" | "gitHostConnection" | "$queryRaw">;
 
 const OWN_PR: Delivery = { mode: "own_pr" };
 
 /** Its own prefix: git cannot hold both `idea/x` and `idea/x/task`. */
 export const taskBranchName = (taskUuid: string): string => `chorus-task/${taskUuid}`;
 
-async function branchesOfIdeas(db: DeliveryDb, companyUuid: string, ideaUuids: string[]) {
-  if (!ideaUuids.length) return new Map<string, { projectUuid: string; branch: string }>();
-  const ideas = await db.idea.findMany({
-    where: { uuid: { in: ideaUuids }, companyUuid },
-    select: { ...featureBranchPolicyFields, projectUuid: true, ...featureBranchNameFields },
-  });
-  const policies = await resolveIdeaFeatureBranches(companyUuid, ideas, db);
-  return new Map(ideas.flatMap((idea) => {
-    const name = featureBranchNameOf(idea, policies.get(idea.uuid) ?? null);
-    return name ? [[idea.uuid, { projectUuid: idea.projectUuid, branch: name.name }] as const] : [];
-  }));
-}
-
-type IdeaBranchOfTask = { ideaUuid: string; branch: string; taskBranch: string };
+type SetOfTask = { position: number; title: string; task: Parameters<typeof findWaitingTasks>[2][number] };
+type IdeaBranchOfTask = { ideaUuid: string; branch: string; taskBranch: string; set: SetOfTask | null };
 
 /**
- * The idea's branch and the task's temporary branch, when the task's work goes to the idea's branch. null: it gets a pull request of its own.
+ * The idea's branch, or the branch of the task's set, and the task's temporary branch, when the task's work goes to the idea's branch. null: it gets a pull request of its own.
  * The idea is the task's direct idea, found as the branch records find it: its own link, else the first input idea of its proposal.
  * An idea in another project than the task does not count: the reader of the task may not see that project, and a record there is refused.
  */
-export async function ideaBranchOfTask(companyUuid: string, taskUuid: string, db: DeliveryDb = prisma): Promise<IdeaBranchOfTask | null> {
+export async function ideaBranchOfTask(companyUuid: string, taskUuid: string, db: ResearchDb = prisma): Promise<IdeaBranchOfTask | null> {
   const task = await db.task.findFirst({
-    where: { uuid: taskUuid, companyUuid }, select: { uuid: true, projectUuid: true, ideaUuid: true, proposalUuid: true },
+    where: { uuid: taskUuid, companyUuid },
+    select: { uuid: true, projectUuid: true, ideaUuid: true, proposalUuid: true, status: true, taskSetUuid: true },
   });
   if (!task) return null;
   const ideaUuid = (await directIdeasOfTasks(db, companyUuid, [task])).get(task.uuid);
   if (!ideaUuid) return null;
-  const found = (await branchesOfIdeas(db, companyUuid, [ideaUuid])).get(ideaUuid);
-  return found?.projectUuid === task.projectUuid ? { ideaUuid, branch: found.branch, taskBranch: taskBranchName(taskUuid) } : null;
+  const branch = await branchOfIdea(db, companyUuid, ideaUuid, task.projectUuid);
+  if (!branch) return null;
+  const row = task.taskSetUuid
+    ? await db.taskSet.findFirst({ where: { uuid: task.taskSetUuid, companyUuid }, select: { position: true, title: true } })
+    : null;
+  return { ideaUuid, branch: row ? setBranchName(branch, row.position) : branch, taskBranch: taskBranchName(taskUuid), set: row && { ...row, task } };
 }
 
-/** Oldest repository first. Prefer the newest live PR on the idea branch, then the newest merged PR. */
-async function repositoriesOfIdeas(db: DeliveryDb, companyUuid: string, branches: Map<string, string>): Promise<Map<string, RepositoryDelivery[]>> {
+/** Where pull requests are looked for: an idea and one branch, the idea's own or the one of a set. */
+type Destination = { ideaUuid: string; branch: string };
+/** A branch name holds no space, so the two parts can't run into each other. */
+const destinationKey = ({ ideaUuid, branch }: Destination): string => `${ideaUuid} ${branch}`;
+
+/**
+ * Where work goes in each repository of an idea, oldest repository first, for every destination asked for, by `destinationKey`.
+ * Only pull requests on the destination's branch count, the idea's branch or the one of a set:
+ *
+ * | pull requests on the branch             | target      | pullRequestUrl |
+ * | none, with or without a branch record   | idea_branch | null           |
+ * | one that is not merged or closed        | idea_branch | that one       |
+ * | one merged, and none still open         | own_pr      | the merged one |
+ * | only closed ones                        | idea_branch | null           |
+ *
+ * A pull request whose status is not known yet counts as open. The newest one wins among several of a kind.
+ */
+async function repositoriesOf(db: ResearchDb, companyUuid: string, destinations: Destination[]): Promise<Map<string, RepositoryDelivery[]>> {
   const result = new Map<string, RepositoryDelivery[]>();
-  if (!branches.size) return result;
+  if (!destinations.length) return result;
   const [repositories, connected] = await Promise.all([
     db.ideaRepository.findMany({
-      where: { companyUuid, ideaUuid: { in: [...branches.keys()] } },
+      where: { companyUuid, ideaUuid: { in: [...new Set(destinations.map(({ ideaUuid }) => ideaUuid))] } },
       orderBy: [{ createdAt: "asc" }, { uuid: "asc" }],
-      include: { branches: { where: { branch: { in: [...new Set(branches.values())] }, prNumber: { not: null } }, orderBy: [{ createdAt: "desc" }, { uuid: "desc" }] } },
+      include: {
+        branches: {
+          where: { branch: { in: [...new Set(destinations.map(({ branch }) => branch))] }, prNumber: { not: null } },
+          orderBy: [{ createdAt: "desc" }, { uuid: "desc" }],
+        },
+      },
     }),
     connectedGitHosts(companyUuid, db),
   ]);
-  for (const repository of repositories) {
-    const branch = branches.get(repository.ideaUuid);
-    const pullRequests = repository.branches.filter(row => row.branch === branch).map((row) => ({
-      url: row.prUrl, status: shownStatus(row, { connected: connected.has(repository.hostId) }).status,
+  for (const destination of destinations) {
+    const key = destinationKey(destination);
+    if (result.has(key)) continue;
+    result.set(key, repositories.filter((repository) => repository.ideaUuid === destination.ideaUuid).map((repository) => {
+      const pullRequests = repository.branches.filter((row) => row.branch === destination.branch).map((row) => ({
+        url: row.prUrl, status: shownStatus(row, { connected: connected.has(repository.hostId) }).status,
+      }));
+      const open = pullRequests.find((pullRequest) => !isFinished(pullRequest));
+      const merged = pullRequests.find(({ status }) => status === "merged");
+      const used = open ?? merged;
+      return {
+        repository: repository.repo,
+        target: !open && merged ? "own_pr" as const : "idea_branch" as const,
+        pullRequestUrl: used?.url ?? null,
+        status: used?.status ?? null,
+      };
     }));
-    const open = pullRequests.find((pullRequest) => !isFinished(pullRequest));
-    const merged = pullRequests.find(({ status }) => status === "merged");
-    const used = open ?? merged;
-    const list = result.get(repository.ideaUuid) ?? [];
-    list.push({
-      repository: repository.repo,
-      target: !open && merged ? "own_pr" : "idea_branch",
-      pullRequestUrl: used?.url ?? null,
-      status: used?.status ?? null,
-    });
-    result.set(repository.ideaUuid, list);
   }
   return result;
 }
 
+const repositoriesOfOne = async (db: ResearchDb, companyUuid: string, destination: Destination): Promise<RepositoryDelivery[]> =>
+  (await repositoriesOf(db, companyUuid, [destination])).get(destinationKey(destination)) ?? [];
+
 /** Where the work of a task goes. A task that does not exist gets `own_pr`: the caller has checked access to the task. */
-export async function getTaskDelivery(companyUuid: string, taskUuid: string, db: DeliveryDb = prisma): Promise<Delivery> {
+export async function getTaskDelivery(companyUuid: string, taskUuid: string, db: ResearchDb = prisma): Promise<Delivery> {
   const found = await ideaBranchOfTask(companyUuid, taskUuid, db);
   if (!found) return OWN_PR;
-  const { ideaUuid, branch, taskBranch } = found;
-  return { mode: "idea_branch", branch, taskBranch, repositories: (await repositoriesOfIdeas(db, companyUuid, new Map([[ideaUuid, branch]]))).get(ideaUuid) ?? [] };
+  const { ideaUuid, branch, taskBranch, set } = found;
+  const repositories = await repositoriesOfOne(db, companyUuid, { ideaUuid, branch });
+  if (!set) return { mode: "idea_branch", branch, taskBranch, repositories };
+  const waiting = (await findWaitingTasks(db, companyUuid, [set.task])).has(taskUuid);
+  return { mode: "idea_branch", branch, taskBranch, repositories, taskSet: { position: set.position, title: set.title, waiting } };
 }
 
 /** Where the work of an idea's tasks goes, for a wake that starts the whole idea. It names no temporary branch. */
-export async function getIdeaDelivery(companyUuid: string, ideaUuid: string, db: DeliveryDb = prisma): Promise<Delivery> {
-  const found = (await branchesOfIdeas(db, companyUuid, [ideaUuid])).get(ideaUuid);
-  if (!found) return OWN_PR;
-  const { branch } = found;
-  return { mode: "idea_branch", branch, taskBranch: null, repositories: (await repositoriesOfIdeas(db, companyUuid, new Map([[ideaUuid, branch]]))).get(ideaUuid) ?? [] };
+export async function getIdeaDelivery(companyUuid: string, ideaUuid: string, db: ResearchDb = prisma): Promise<Delivery> {
+  const branch = await branchOfIdea(db, companyUuid, ideaUuid);
+  if (!branch) return OWN_PR;
+  return { mode: "idea_branch", branch, taskBranch: null, repositories: await repositoriesOfOne(db, companyUuid, { ideaUuid, branch }) };
 }
 
 // ===== Wakes =====
@@ -173,7 +202,7 @@ export async function wakeDeliveries(companyUuid: string, agentUuid: string, wak
     const [tasks, ideas] = await Promise.all([
       taskUuids.length ? prisma.task.findMany({
         where: { companyUuid, uuid: { in: taskUuids }, status: { notIn: FINISHED_TASK_STATUSES } },
-        select: { ...select, ideaUuid: true, proposalUuid: true, projectUuid: true },
+        select: { ...select, ideaUuid: true, proposalUuid: true, projectUuid: true, status: true, taskSetUuid: true },
       }) : [],
       ideaUuids.length ? prisma.idea.findMany({ where: { companyUuid, uuid: { in: ideaUuids } }, select }) : [],
     ]);
@@ -183,7 +212,13 @@ export async function wakeDeliveries(companyUuid: string, agentUuid: string, wak
     const directIdeas = await directIdeasOfTasks(prisma, companyUuid, assignedTasks);
     const candidateUuids = [...new Set([...assignedIdeas.map(({ uuid }) => uuid), ...[...directIdeas.values()].filter(uuid => uuid !== null)])];
     const branches = await branchesOfIdeas(prisma, companyUuid, candidateUuids);
-    const destinations = new Map<string, { ideaUuid: string; projectUuid: string; branch: string; taskBranch: string | null }>();
+    // A later set of the idea's tasks has a branch of its own, and its tasks may still have to wait.
+    const setUuids = [...new Set(assignedTasks.flatMap(({ taskSetUuid }) => taskSetUuid ? [taskSetUuid] : []))];
+    const sets = new Map((setUuids.length ? await prisma.taskSet.findMany({
+      where: { companyUuid, uuid: { in: setUuids } }, select: { uuid: true, position: true, title: true },
+    }) : []).map((set) => [set.uuid, set]));
+    const waiting = await findWaitingTasks(prisma, companyUuid, assignedTasks);
+    const destinations = new Map<string, Destination & { projectUuid: string; taskBranch: string | null; taskSet?: TaskSetDelivery }>();
     for (const { uuid } of assignedIdeas) {
       const found = branches.get(uuid);
       if (found) destinations.set(`idea:${uuid}`, { ideaUuid: uuid, ...found, taskBranch: null });
@@ -192,17 +227,19 @@ export async function wakeDeliveries(companyUuid: string, agentUuid: string, wak
       const ideaUuid = directIdeas.get(task.uuid);
       if (!ideaUuid) continue;
       const found = branches.get(ideaUuid);
-      if (found?.projectUuid === task.projectUuid) {
-        destinations.set(`task:${task.uuid}`, { ideaUuid, ...found, taskBranch: taskBranchName(task.uuid) });
-      }
+      if (found?.projectUuid !== task.projectUuid) continue;
+      const set = task.taskSetUuid ? sets.get(task.taskSetUuid) : undefined;
+      destinations.set(`task:${task.uuid}`, {
+        ideaUuid, projectUuid: found.projectUuid, branch: set ? setBranchName(found.branch, set.position) : found.branch, taskBranch: taskBranchName(task.uuid),
+        ...(set && { taskSet: { position: set.position, title: set.title, waiting: waiting.has(task.uuid) } }),
+      });
     }
-    const repositories = await repositoriesOfIdeas(prisma, companyUuid,
-      new Map([...destinations.values()].map(({ ideaUuid, branch }) => [ideaUuid, branch])),
-    );
-    for (const [key, { ideaUuid, projectUuid, branch, taskBranch }] of destinations) {
+    const repositories = await repositoriesOf(prisma, companyUuid, [...destinations.values()]);
+    for (const [key, destination] of destinations) {
+      const { projectUuid, branch, taskBranch, taskSet } = destination;
       deliveries.set(key, {
         projectUuid,
-        delivery: { mode: "idea_branch", branch, taskBranch, repositories: repositories.get(ideaUuid) ?? [] },
+        delivery: { mode: "idea_branch", branch, taskBranch, repositories: repositories.get(destinationKey(destination)) ?? [], ...(taskSet && { taskSet }) },
       });
     }
   } catch (err) {

@@ -6,6 +6,8 @@ import { capabilityReport, reportCapabilities } from "@/services/agent-capabilit
 // UUID-Based Architecture: All operations use UUIDs
 
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
+import { listTaskSets, moveTaskToSet } from "@/services/task-set-change.service";
+import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { getIdeaTeamContext, recommendIdeaTeamRole, delegateIdeaTeamProduct } from "@/services/idea-team.service";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -54,7 +56,7 @@ import * as searchService from "@/services/search.service";
 import * as sessionService from "@/services/session.service";
 import * as checkinService from "@/services/checkin.service";
 import { getProjectAgentTeam } from "@/services/project-agent-team.service";
-import { registerPermissionedTool } from "./register-helpers";
+import { registerPermissionedTool, setRefusal } from "./register-helpers";
 import { getProjectDesignSettings } from "@/services/design-plugins/project-design.service";
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import { hasPmOrAdminPreset } from "@/lib/agent-dashboard-access";
@@ -857,7 +859,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
     "chorus_get_proposal",
     {
       description:
-        "Get a single Proposal and the `repositories[]` it changes, sliced into one section to avoid oversized payloads. Start with the default `basic` view to see what exists, then drill into a heavier section using the same `proposalUuid`.",
+        "Get a single Proposal, the `repositories[]` it changes and its ordered task sets (`taskSetDrafts[]`), sliced into one section to avoid oversized payloads; an approved Proposal with sets also has `taskSets[]` (each set's UUID, status, position and task UUIDs), which is where the result of chorus_pm_request_task_set shows. Start with the default `basic` view to see what exists, then drill into a heavier section using the same `proposalUuid`.",
       inputSchema: z.object({
         proposalUuid: z.string().describe("Proposal UUID"),
         section: z
@@ -877,16 +879,18 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
       // Inline reference read path (q6=a): surface the proposal's linked
       // reference artifacts alongside every section view. Additive +
       // backward-compatible; no separate reference-read tool.
-      const [references, questionRounds] = await Promise.all([
+      const [references, questionRounds, taskSets] = await Promise.all([
         referenceArtifactService.listReferences({
           companyUuid: auth.companyUuid,
           targetType: "proposal",
           targetUuid: proposal.uuid,
         }),
         questionRoundSummary("proposal", proposal.uuid),
+        listTaskSets(auth.companyUuid, proposal.uuid),
       ]);
       return {
-        content: [{ type: "text", text: JSON.stringify({ ...proposal, references, questionRounds }, null, 2) }],
+        // Only a proposal with sets has `taskSets`, so every other proposal reads as before.
+        content: [{ type: "text", text: JSON.stringify({ ...proposal, ...(taskSets.length && { taskSets }), references, questionRounds }, null, 2) }],
       };
     }
   );
@@ -1528,6 +1532,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
           storyPoints: z.number().optional().describe(`Effort estimate (${TASK_STORY_POINTS_HINT})`),
           isDeploy: z.boolean().optional().describe("Mark the task as a deployment"),
           isDesign: z.boolean().optional().describe("Mark the task as the design work of its proposal, so working on it does not start development of the idea. Requires proposalUuid; cannot be changed later."),
+          taskSetUuid: z.string().optional().describe("The set of the task. Required when the proposal has sets (`taskSets[]` of chorus_get_proposal), except for a design task; leave out otherwise."),
           acceptanceCriteriaItems: zArray(z.object({
             description: z.string().trim().max(MAX_CRITERION_DESCRIPTION_LENGTH).describe(`Criterion description (at most ${MAX_CRITERION_DESCRIPTION_LENGTH} characters)`),
             required: z.boolean().optional().describe("Whether this criterion is required (default: true)"),
@@ -1598,12 +1603,20 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
         proposalUuid: proposalUuid || null,
         ...(expectedProposalStatus !== undefined && { expectedProposalStatus }),
         ideaUuid: ideaUuid || null,
+        ...(task.taskSetUuid && { taskSetUuid: task.taskSetUuid }),
         createdByUuid: auth.actorUuid,
         viewer: auth,
         acceptanceCriteriaItems: task.acceptanceCriteriaItems ?? [],
       }));
       // Tasks and their criteria are saved together: a failure saves none of the batch.
-      const createdTasks = await taskService.createTaskBatch(taskInputs);
+      let createdTasks: Awaited<ReturnType<typeof taskService.createTaskBatch>>;
+      try {
+        createdTasks = await taskService.createTaskBatch(taskInputs);
+      } catch (error) {
+        const aboutSets = error instanceof ApiError && (error.code.startsWith("TASK_SET_") || tasks.some((task) => task.taskSetUuid));
+        if (!aboutSets) throw error;
+        return setRefusal(error);
+      }
 
       const draftToTaskUuidMap: Record<string, string> = {};
       for (let i = 0; i < tasks.length; i++) {
@@ -1739,9 +1752,10 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
         addDependsOn: zArray(z.string()).optional().describe("Task UUIDs to add as dependencies (incremental)"),
         removeDependsOn: zArray(z.string()).optional().describe("Task UUIDs to remove from dependencies (incremental)"),
         ideaUuid: z.string().nullable().optional().describe("Quick Tasks only: link to an Idea (same project, not a theme); null clears the link"),
+        taskSetUuid: z.string().optional().describe("Move the task to this set of its proposal (`taskSets[]` of chorus_get_proposal). Only the agent that the idea is assigned to can, and only before work on the task has started. Not together with status."),
       }),
     },
-    async ({ taskUuid, status, sessionUuid, title, description, priority, storyPoints, isDeploy, acceptanceCriteriaItems, addDependsOn, removeDependsOn, ideaUuid }) => {
+    async ({ taskUuid, status, sessionUuid, title, description, priority, storyPoints, isDeploy, acceptanceCriteriaItems, addDependsOn, removeDependsOn, ideaUuid, taskSetUuid }) => {
       const task = await taskService.getTaskByUuid(auth.companyUuid, taskUuid);
       if (!task) {
         return { content: [{ type: "text", text: "Task not found" }], isError: true };
@@ -1779,6 +1793,20 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
             content: [{ type: "text", text: `Invalid status transition: ${task.status} -> ${status}` }],
             isError: true,
           };
+        }
+      }
+
+      // The set changes first and on its own: a refusal changes nothing, and the task then starts or waits with its new set.
+      let taskSet: Awaited<ReturnType<typeof moveTaskToSet>> | undefined;
+      if (taskSetUuid !== undefined) {
+        if (status) {
+          return { content: [{ type: "text", text: "Change the set in a call of its own, without status" }], isError: true };
+        }
+        try {
+          taskSet = await moveTaskToSet(auth, task.uuid, taskSetUuid);
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          return setRefusal(error);
         }
       }
 
@@ -1834,10 +1862,13 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
             ].join("\n");
             return { content: [{ type: "text", text: msg }], isError: true };
           }
+          if (error instanceof TaskSetWaitingError) return setRefusal(error);
           // Idea-link validation (task.service assertValidTaskIdeaLink) or a task that changed
           // since this call read it → isError.
           if (error instanceof ApiError && !(error instanceof OpenQuestionRoundError)) {
-            return { content: [{ type: "text", text: error.message }], isError: true };
+            // The set was saved on its own before this.
+            const moved = taskSet?.moved ? ` The task was moved to set ${taskSet.to.position} "${taskSet.to.title}" before this; the other changes of this call were not saved.` : "";
+            return { content: [{ type: "text", text: `${error.message}${moved}` }], isError: true };
           }
           throw error;
         }
@@ -1910,6 +1941,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
       }
 
       const result: Record<string, unknown> = { uuid: task.uuid, status: updatedStatus };
+      if (taskSet) result.taskSet = taskSet;
       if (isDeploy !== undefined) result.isDeploy = isDeploy;
       if (reopenNotice) warnings.push(reopenNotice);
       if (warnings.length > 0) result.warnings = warnings;

@@ -10,8 +10,10 @@ import { projectExists } from "@/services/project.service";
 import * as ideaService from "@/services/idea.service";
 import { assertFeatureBranchNameEditable } from "@/services/idea-branches/feature-branch-name";
 import { assertFeatureBranchEditable } from "@/services/idea-feature-branch.service";
+import { assertBranchKeptForSets } from "@/services/task-set-branch-choice";
 import * as proposalService from "@/services/proposal.service";
 import { TASK_DRAFT_KINDS } from "@/types/task-draft";
+import { MAX_SET_REASON, MAX_SET_TITLE, MAX_TASK_SETS } from "@/types/task-set";
 import * as documentService from "@/services/document.service";
 import * as taskService from "@/services/task.service";
 import { claimedTaskAnswer } from "@/mcp/tools/claimed-task-answer";
@@ -35,13 +37,15 @@ import {
   resolveAssigneeAgentUuid,
 } from "@/lib/uuid-resolver";
 import { questionItemSchema, zArray } from "./schema-utils";
-import { registerPermissionedTool } from "./register-helpers";
+import { registerPermissionedTool, setRefusal } from "./register-helpers";
 import { hasPermission } from "@/lib/auth";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { enforceToolClassification } from "./collection-contract";
 import { pinActivityValue, resolveAssignmentTarget } from "@/services/assignment-target.service";
 import { handoffTask, MAX_HANDOFF_REASON_LENGTH } from "@/services/task-handoff.service";
 import { ApiError } from "@/lib/api-handler";
+import { ApprovalRequestError } from "@/services/approval-request.service";
+import { requestTaskSet } from "@/services/task-set-change.service";
 import { TASK_STORY_POINTS_HINT } from "@/lib/task-story-points";
 
 // chorus_move_idea error text. A move blocked by assignees names every blocked
@@ -645,6 +649,64 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     }
   );
 
+  // chorus_pm_set_task_sets - Replace the ordered sets of a draft Proposal's tasks
+  registerPermissionedTool(
+    server,
+    auth,
+    "proposal:write",
+    "chorus_pm_set_task_sets",
+    {
+      description: "Split the task drafts of a draft Proposal into ordered sets. Each set gets its own branch and pull request per repository, and waits until the pull requests of the earlier sets are merged. Use sets only when tasks can't work until an earlier pull request is merged, for example because they need a published package; other dependent tasks stay in the same set. This replaces all sets; an empty list removes them. Every task draft must be in exactly one set. Check the result with chorus_pm_validate_proposal.",
+      inputSchema: z.object({
+        proposalUuid: z.string().describe("Proposal UUID"),
+        sets: zArray(z.object({
+          title: z.string().describe(`Title of the set (up to ${MAX_SET_TITLE} characters)`),
+          reason: z.string().optional().describe(`One line on why the set can't share the earlier pull request (up to ${MAX_SET_REASON} characters). Needed for every set after the first`),
+          taskDraftUuids: zArray(z.string()).describe("UUIDs of the task drafts in this set"),
+        })).describe(`The sets in order (up to ${MAX_TASK_SETS}). A proposal has at least two sets, or none`),
+      }),
+    },
+    async ({ proposalUuid, sets }) => {
+      try {
+        const proposal = await proposalService.setProposalTaskSets(proposalUuid, auth.companyUuid, sets);
+        return { content: [{ type: "text", text: JSON.stringify({ proposalUuid: proposal.uuid, taskSetDrafts: proposal.taskSetDrafts }, null, 2) }] };
+      } catch (error) {
+        return {
+          content: [{ type: "text", text: `Failed to set the task sets: ${error instanceof Error ? error.message : "Unknown error"}` }],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // chorus_pm_request_task_set - Ask a person for a new last set of an approved Proposal's tasks
+  registerPermissionedTool(
+    server,
+    auth,
+    "proposal:write",
+    "chorus_pm_request_task_set",
+    {
+      description: "Ask a person for a new set of tasks in an approved Proposal, when tasks turn out not to work until an earlier pull request is merged. Only the agent that the Idea is assigned to can ask. The new set is always the last one; in a Proposal without sets the other tasks become set 1. This saves the request and raises one approval request on the Idea with the answers `approve` and `decline`, and changes no task. End your turn after asking: the answer wakes you, and chorus_get_proposal then shows the set in `taskSets[]` as `active` or `declined`. Approving moves the named tasks that have not started by then. Asking again with the same title while the request is open returns it (existing: true); withdraw it with chorus_withdraw_approval_request to take the set back.",
+      inputSchema: z.object({
+        proposalUuid: z.string().describe("UUID of the approved Proposal"),
+        title: z.string().describe(`Title of the set (up to ${MAX_SET_TITLE} characters)`),
+        reason: z.string().describe(`One line on why the set can't share the earlier pull request (up to ${MAX_SET_REASON} characters)`),
+        taskUuids: zArray(z.string()).describe("UUIDs of the tasks that move into the set. None of them may have started, and no task that stays behind may depend on one of them"),
+      }),
+    },
+    async (input) => {
+      try {
+        return { content: [{ type: "text", text: JSON.stringify(await requestTaskSet(auth, input), null, 2) }] };
+      } catch (error) {
+        if (error instanceof ApiError) return setRefusal(error);
+        if (error instanceof ApprovalRequestError) {
+          return { content: [{ type: "text", text: JSON.stringify({ error: { code: error.code, message: error.message } }) }], isError: true };
+        }
+        throw error;
+      }
+    }
+  );
+
   // chorus_pm_update_document_draft - Update document draft
   registerPermissionedTool(
     server,
@@ -1235,7 +1297,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     "idea:write",
     "chorus_move_idea",
     {
-      description: "Move an Idea to another project, cascading its full lineage subtree (all descendant Ideas) plus every moved Idea's Proposals in the source project (with their Documents/Tasks/Activities); proposals in other projects that cite a moved Idea stay put. The moved root detaches from any parent left behind. Returns the updated Idea + `moved: { ideas, proposals, documents, tasks, activities }` counts.",
+      description: "Move an Idea to another project, cascading its full lineage subtree (all descendant Ideas) plus every moved Idea's Proposals in the source project (with their Documents/Tasks/Activities); proposals in other projects that cite a moved Idea stay put. Refused when the move would take a Proposal with active sets of tasks out of the project of its first input Idea, because its sets would stop waiting: ask a person. The moved root detaches from any parent left behind. Returns the updated Idea + `moved: { ideas, proposals, documents, tasks, activities }` counts.",
       inputSchema: z.object({
         ideaUuid: z.string().describe("Idea UUID"),
         targetProjectUuid: z.string().describe("Target Project UUID"),
@@ -1456,9 +1518,9 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         title: z.string().optional().describe("New title (omit to leave unchanged)"),
         content: z.string().optional().describe("New description (omit to leave unchanged)"),
         parentUuid: z.string().nullable().optional().describe("Same-project parent Idea to reparent under; null detaches to top-level; omit to leave unchanged"),
-        isContainer: z.boolean().optional().describe("Mark/unmark as a theme (groups derived children; may elaborate but MUST NOT create a proposal). Freely reversible; omit to leave unchanged."),
+        isContainer: z.boolean().optional().describe("Mark/unmark as a theme (groups derived children; may elaborate but MUST NOT create a proposal). Reversible; omit to leave unchanged. Marking is refused while the idea's tasks are in sets: ask a person."),
         includesUi: z.boolean().nullable().optional().describe("Whether the idea adds or changes UI; null clears it; omit to leave unchanged. Refused when a person set a different value: ask a person to change it."),
-        useFeatureBranch: z.boolean().nullable().optional().describe("Whether this idea uses its own feature branch; on a theme, the default for its child ideas. null uses the default of its theme or project; omit to leave unchanged. Refused when a person set a different value, and after work on the idea has started. Turning it on allows agents to push to the idea's branch and open its draft pull request without asking, never to merge."),
+        useFeatureBranch: z.boolean().nullable().optional().describe("Whether this idea uses its own feature branch; on a theme, the default for its child ideas. null uses the default of its theme or project; omit to leave unchanged. Refused when a person set a different value, after work on the idea has started, and while the idea's tasks are in sets (`taskSets[]` of chorus_get_proposal): ask a person then. Turning it on allows agents to push to the idea's branch and open its draft pull request without asking, never to merge."),
         featureBranchName: z.string().nullable().optional().describe("Name of the idea's feature branch: letters, digits, `.`, `_`, `-` and `/`, and valid for git. Not `main`, `master`, `trunk`, `develop`, `idea`, `release`, `chorus-task`, `release/…` or `chorus-task/…`, in upper or lower case; names under `idea/` are allowed. null goes back to the suggested name; omit to leave unchanged. Used only while `featureBranch.enabled` is true. Refused when a person set the name, and after work on the idea has started or a branch was recorded while its name was in use."),
       }),
     },
@@ -1480,6 +1542,8 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         ideaService.assertUiMarkEditable(existing, includesUi, "agent");
         assertFeatureBranchEditable({ ...existing, isContainer: isContainer ?? existing.isContainer }, useFeatureBranch, "agent");
         assertFeatureBranchNameEditable(existing, featureBranchName, "agent");
+        // The service checks this again under the idea's row lock when it writes.
+        await assertBranchKeptForSets({ ...existing, companyUuid: auth.companyUuid }, { useFeatureBranch, isContainer }, "agent");
         // Lineage parent change goes through setIdeaParent so the cycle +
         // same-project guards apply (a bare update would let a cyclic edge in).
         // Only invoked when parentUuid is explicitly present (null = detach).

@@ -11,8 +11,10 @@ const mockIdeaService = vi.hoisted(() => ({
   assertUiMarkEditable: vi.fn(),
   setIdeaParent: vi.fn(),
 }));
+const mockBranchChoice = vi.hoisted(() => ({ assertBranchKeptForSets: vi.fn() }));
 
 vi.mock("@/services/idea.service", () => mockIdeaService);
+vi.mock("@/services/task-set-branch-choice", () => mockBranchChoice);
 vi.mock("@/services/task.service", () => ({}));
 vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn() }));
 vi.mock("@/services/agent.service", () => ({}));
@@ -109,6 +111,19 @@ describe("chorus_edit_idea handler", () => {
     );
     // Container-only edit must not touch the lineage parent.
     expect(mockIdeaService.setIdeaParent).not.toHaveBeenCalled();
+  });
+
+  it("asks whether the idea's tasks are in sets before it saves anything, and returns that refusal", async () => {
+    await toolHandlers["chorus_edit_idea"]({ ideaUuid, isContainer: true, useFeatureBranch: false });
+    expect(mockBranchChoice.assertBranchKeptForSets).toHaveBeenCalledWith(
+      expect.objectContaining({ uuid: ideaUuid, companyUuid }), { useFeatureBranch: false, isContainer: true }, "agent",
+    );
+
+    mockBranchChoice.assertBranchKeptForSets.mockRejectedValueOnce(new Error("Ask a person to change this"));
+    const res = await toolHandlers["chorus_edit_idea"]({ ideaUuid, parentUuid: "parent-1", isContainer: true });
+    expect(res).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Ask a person") }] });
+    expect(mockIdeaService.setIdeaParent).not.toHaveBeenCalled();
+    expect(mockIdeaService.updateIdea).toHaveBeenCalledTimes(1);
   });
 
   it("routes parentUuid through setIdeaParent (the cycle/same-project guard), not a bare update", async () => {

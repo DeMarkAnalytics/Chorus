@@ -1,0 +1,90 @@
+"use client";
+
+// The parts of one branch record that "Branches and PRs" and the sets of tasks both show.
+
+import { useLocale, useTranslations } from "next-intl";
+import {
+  Bot, CircleCheck, CircleDashed, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, TriangleAlert, User, type LucideIcon,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import type { PullRequestStatus } from "@/services/git-hosts/provider";
+import type { BranchView } from "@/services/idea-branches/view.service";
+import { gitHost } from "./git-hosts";
+
+type Status = BranchView["status"];
+type Problem = NonNullable<Status["problem"]>;
+
+const STATUS: Record<PullRequestStatus, { icon: LucideIcon; className: string }> = {
+  draft: { icon: GitPullRequestDraft, className: "bg-[#F1EFEA] text-[#57534E] dark:bg-[#37322F] dark:text-[#D6CFC7]" },
+  open: { icon: GitPullRequest, className: "bg-blue-100 text-blue-700 dark:bg-[#1B3552] dark:text-[#5AA9F0]" },
+  approved: { icon: CircleCheck, className: "bg-green-100 text-green-700 dark:bg-[#14281A] dark:text-[#6FD19A]" },
+  merged: { icon: GitMerge, className: "bg-purple-100 text-purple-700 dark:bg-[#2B1F3D] dark:text-[#C4A1F5]" },
+  closed: { icon: GitPullRequestClosed, className: "bg-red-100 text-red-700 dark:bg-[#3A1A1A] dark:text-[#F28B8B]" },
+};
+// Problems of one record. The problems of the whole connection are said once, above the repositories.
+const ROW_PROBLEMS: Problem[] = ["no_access", "timeout", "upstream"];
+
+const DAY_MS = 24 * 60 * 60_000;
+export const badgeClass = "h-[19px] rounded-full px-2 py-0 text-[11px]";
+const warningText = "text-xs leading-[18px] text-amber-800 dark:text-[#F2C26B]";
+
+/** The problem that is said under the record itself, or null. */
+export const rowProblem = (status: Pick<Status, "problem">): Problem | null =>
+  (status.problem && ROW_PROBLEMS.includes(status.problem) ? status.problem : null);
+
+export function Warning({ children }: { children: string }) {
+  return (
+    <p className={cn("flex items-start gap-2", warningText)}>
+      <TriangleAlert aria-hidden="true" className="mt-[3px] size-3 shrink-0" />
+      <span className="min-w-0">{children}</span>
+    </p>
+  );
+}
+
+export function PullRequestStatusBadge({ status }: { status: PullRequestStatus }) {
+  const t = useTranslations("branches");
+  const { icon: Icon, className } = STATUS[status];
+  return <Badge className={cn(badgeClass, "border-0", className)}><Icon aria-hidden="true" />{t(`status.${status}`)}</Badge>;
+}
+
+/** For a branch that has no pull request yet. */
+export function NoPullRequestBadge() {
+  const t = useTranslations("branches");
+  return <Badge variant="outline" className={cn(badgeClass, "border-dashed text-muted-foreground")}><CircleDashed aria-hidden="true" />{t("noPullRequest")}</Badge>;
+}
+
+/** "PR #14" as a link to the Git host, or as text when the link is not known. `muted`: the pull request is merged or closed. */
+export function PullRequestLink({ pullRequest, muted }: { pullRequest: { number: number; url: string | null }; muted?: boolean }) {
+  const t = useTranslations("branches");
+  const name = t("pullRequestName", { number: String(pullRequest.number) });
+  if (!pullRequest.url) return <span className="text-xs font-medium text-muted-foreground">{name}</span>;
+  return (
+    <a href={pullRequest.url} target="_blank" rel="noopener noreferrer"
+      className={cn("flex items-center gap-1 text-xs font-medium hover:underline", muted ? "text-muted-foreground" : "text-primary")}>
+      {name}<ExternalLink aria-hidden="true" className="size-3" />
+    </a>
+  );
+}
+
+/** Where the status comes from: the Git host, or who reported it, and when. */
+export function SourceLine({ status, hostId, now }: { status: Status; hostId: string; now: number }) {
+  const t = useTranslations("branches");
+  const locale = useLocale();
+  if (!status.source) return null;
+  const host = gitHost(hostId);
+  const Icon = status.source === "host" ? host.icon : status.by?.type === "user" ? User : Bot;
+  const at = status.at ? new Date(status.at) : null;
+  const date = at?.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+  const age = at ? now - at.getTime() : 0;
+  const minutes = Math.floor(age / 60_000);
+  const time = age >= DAY_MS ? date
+    : minutes >= 60 ? t("hoursAgo", { count: Math.floor(minutes / 60) }) : minutes >= 1 ? t("minutesAgo", { count: minutes }) : t("justNow");
+  const source = status.source === "host" ? host.name : status.by?.name ? t("reportedBy", { name: status.by.name }) : t("reported");
+  return (
+    <p className="flex items-start gap-1.5 text-[11px] leading-[17px] text-muted-foreground">
+      <Icon aria-hidden="true" className="mt-[2.5px] size-3 shrink-0" />
+      <span className="min-w-0">{source}{at && <> · <time dateTime={at.toISOString()} title={date}>{time}</time></>}</span>
+    </p>
+  );
+}

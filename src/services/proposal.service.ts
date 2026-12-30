@@ -21,6 +21,8 @@ import { createDocumentFromProposal } from "./document.service";
 import {
   copyRepositoriesToIdea, lockIdeaOfProposal, removeCopiedRepositories, storedRepositories, withRepositories, withoutRepository, type ProposalRepository,
 } from "./idea-branches/repositories";
+import { createTaskSets, deleteTaskSets, newTaskSets, storedTaskSets, taskSetIssues, withoutTaskDraft, type TaskSetInput } from "./task-set-drafts";
+import type { TaskSetDraft } from "@/types/task-set";
 import { isRecord } from "@/lib/action-args";
 import { ApiError } from "@/lib/api-handler";
 import { isPrismaNotFound } from "@/lib/errors";
@@ -202,6 +204,8 @@ export interface ProposalResponse {
   taskDrafts: TaskDraft[] | null;
   /** The repositories this proposal changes. Approval copies them to the idea. */
   repositories: ProposalRepository[];
+  /** The ordered sets of the task drafts. Empty when the proposal has no sets. */
+  taskSetDrafts: TaskSetDraft[];
   status: string;
   project?: { uuid: string; name: string };
   createdBy: { type: string; uuid: string; name: string; avatarSeed?: string | null } | null;
@@ -291,6 +295,7 @@ async function formatProposalResponse(
     documentDrafts: unknown;
     taskDrafts: unknown;
     repositories: unknown;
+    taskSetDrafts: unknown;
     status: string;
     createdByUuid: string;
     createdByType: string;
@@ -322,6 +327,7 @@ async function formatProposalResponse(
     documentDrafts: proposal.documentDrafts as DocumentDraft[] | null,
     taskDrafts: proposal.taskDrafts as TaskDraft[] | null,
     repositories: storedRepositories(proposal.repositories),
+    taskSetDrafts: storedTaskSets(proposal.taskSetDrafts),
     status: proposal.status,
     createdBy,
     createdByType: proposal.createdByType,
@@ -560,6 +566,8 @@ export async function validateProposal(
     });
   }
 
+  issues.push(...await taskSetIssues(prisma, proposal, taskDrafts));
+
   // W4: When >= 2 task drafts, at least one should have dependsOnDraftUuids
   if (taskDrafts.length >= 2) {
     const hasDeps = taskDrafts.some(
@@ -766,6 +774,7 @@ export async function getProposalsByIdeaUuid(
       documentDrafts: true,
       taskDrafts: true,
       repositories: true,
+      taskSetDrafts: true,
       status: true,
       createdByUuid: true,
       createdByType: true,
@@ -817,6 +826,7 @@ export async function listProposals({
         documentDrafts: true,
         taskDrafts: true,
         repositories: true,
+        taskSetDrafts: true,
         status: true,
         createdByUuid: true,
         createdByType: true,
@@ -977,6 +987,7 @@ export async function createProposal(
       documentDrafts: true,
       taskDrafts: true,
       repositories: true,
+      taskSetDrafts: true,
       status: true,
       createdByUuid: true,
       createdByType: true,
@@ -1127,6 +1138,8 @@ export async function approveProposal(
     const taskDrafts = updated.taskDrafts as TaskDraft[] | null;
     assertUniqueDraftUuids(taskDrafts ?? []);
 
+    const setOfDraft = await createTaskSets(tx, updated, taskDrafts ?? [], reviewerType ?? "user");
+
     // Before the tasks: every path locks the idea first.
     const changedIdeaUuid = await copyRepositoriesToIdea(tx, updated, { type: reviewerType ?? "user", uuid: reviewedByUuid });
 
@@ -1179,6 +1192,7 @@ export async function approveProposal(
           isDeploy: draft.isDeploy === true,
           acceptanceCriteria: draft.acceptanceCriteria || null,
           proposalUuid: updated.uuid,
+          ...(setOfDraft.size && { taskSetUuid: setOfDraft.get(draft.uuid) }),
           createdByUuid: updated.createdByUuid,
         })),
         select: { uuid: true, title: true, isDeploy: true },
@@ -1316,7 +1330,7 @@ export async function revokeProposal(
 
     // Idea before tasks, as recording a branch locks them.
     const ideaUuid = await lockIdeaOfProposal(tx, updated);
-    const changedIdeaUuid = ideaUuid && await removeCopiedRepositories(tx, updated, ideaUuid) ? ideaUuid : null;
+    const repositoriesChanged = Boolean(ideaUuid && await removeCopiedRepositories(tx, updated, ideaUuid));
 
     // Read the cleanup set after locking the proposal. Lock tasks before reading
     // their status so tasks concurrently reopened are closed and reported too.
@@ -1326,6 +1340,9 @@ export async function revokeProposal(
     const closedTasks = lockedTasks.filter((task) => task.status !== "closed").map(({ uuid, title }) => ({ uuid, title }));
     const taskUuids = closedTasks.map((task) => task.uuid);
     const refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, companyUuid, taskUuids);
+    // The idea's page and the Pending list show the request for a new set that this withdraws.
+    const requestWithdrawn = await deleteTaskSets(tx, companyUuid, proposalUuid);
+    const changedIdeaUuid = repositoriesChanged || requestWithdrawn ? ideaUuid : null;
 
     const scope = { companyUuid, proposalUuid };
     const deletedDocuments = await tx.document.findMany({ where: scope, select: { uuid: true, title: true } });
@@ -1614,6 +1631,18 @@ export const addProposalRepository = (proposalUuid: string, companyUuid: string,
 export const removeProposalRepository = (proposalUuid: string, companyUuid: string, url: string) =>
   changeRepositories(proposalUuid, companyUuid, (current) => withoutRepository(current, url));
 
+/** Replaces the sets of a draft's tasks; an empty list removes them. What is wrong with the grouping is reported by `validateProposal`. */
+export async function setProposalTaskSets(proposalUuid: string, companyUuid: string, sets: TaskSetInput[]): Promise<ProposalResponse> {
+  const taskSetDrafts = newTaskSets(sets);
+  const updated = await withLockedDraftProposal(proposalUuid, companyUuid, (tx) => tx.proposal.update({
+    where: { uuid: proposalUuid },
+    data: { taskSetDrafts: taskSetDrafts as unknown as Prisma.InputJsonValue },
+    include: { project: { select: { uuid: true, name: true } } },
+  }));
+  eventBus.emitChange({ companyUuid, projectUuid: updated.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
+  return formatProposalResponse(updated);
+}
+
 // Add document draft to Proposal
 export async function addDocumentDraft(
   proposalUuid: string,
@@ -1820,12 +1849,14 @@ export async function removeTaskDraft(
           ...d,
           dependsOnDraftUuids: d.dependsOnDraftUuids?.filter(uuid => uuid !== draftUuid),
         }));
+      const taskSets = storedTaskSets(proposal.taskSetDrafts);
       const updated = await tx.proposal.update({
         where: { uuid: proposalUuid },
         data: {
           taskDrafts: updatedDrafts.length > 0
             ? (updatedDrafts as unknown as Prisma.InputJsonValue)
             : Prisma.JsonNull,
+          ...(taskSets.length && { taskSetDrafts: withoutTaskDraft(taskSets, draftUuid) as unknown as Prisma.InputJsonValue }),
         },
         include: {
           project: { select: { uuid: true, name: true } },

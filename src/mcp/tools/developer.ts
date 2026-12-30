@@ -14,6 +14,7 @@ import * as sessionService from "@/services/session.service";
 import { ApiError } from "@/lib/api-handler";
 import { AlreadyClaimedError, NotClaimedError } from "@/lib/errors";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
+import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import { zArray } from "./schema-utils";
@@ -293,7 +294,8 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         actorType: "agent",
         actorUuid: auth.actorUuid,
         action: "comment_added",
-        value: { report, statusUpdated: refused ? null : updated?.status ?? (status || null) },
+        // Only a status the task really has: this record counts as proof that work on it started.
+        value: { report, statusUpdated: updated?.status ?? (!refused && status === task.status ? status : null) },
         sessionUuid,
         sessionName,
       });
@@ -302,6 +304,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         const error = {
           code: refused.code, message: refused.message,
           ...(refused instanceof OpenQuestionRoundError && { roundUuid: refused.roundUuid }),
+          ...(refused instanceof TaskSetWaitingError && refused.refusal),
           ...(refused instanceof TaskStartBlockedError && { blockers: refused.blockers, ...(refused.block && { block: refused.block }) }),
         };
         return {
