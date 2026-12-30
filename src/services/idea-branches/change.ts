@@ -36,7 +36,7 @@ export function pageUpdate(companyUuid: string, idea: Idea, tasks: LinkedTasks["
   };
 }
 
-type RecordAction = "branch_recorded" | "branch_record_changed" | "branch_record_removed" | "repository_removed" | "pull_request_merged" | "pull_request_closed"
+type RecordAction = "branch_recorded" | "branch_record_changed" | "branch_record_removed" | "repository_removed" | "pull_request_merged" | "pull_request_closed" | "final_review_recorded"
   | "task_set_allowed";
 
 /** Writes the activity with the change. Call the result after the commit: it updates the open pages of the idea and its tasks. */

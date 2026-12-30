@@ -68,6 +68,9 @@ export interface ReviewRequestRecord {
   uuid: string;
   round: number | null;
   reviewedVersion: string | null;
+  /** For a whole-idea review of one shared branch: the branch, and `full` or `new_commits`. */
+  branch: string | null;
+  reviewKind: string | null;
   reviewerUuid: string | null;
   commentUuid: string | null;
   sessionId: string | null;
@@ -109,6 +112,8 @@ export async function reviewRequestsOf(
       uuid,
       round: typeof round === "number" ? round : null,
       reviewedVersion: text("reviewedVersion"),
+      branch: text("branch"),
+      reviewKind: text("reviewKind"),
       reviewerUuid: text("reviewerUuid"),
       commentUuid: text("commentUuid"),
       sessionId: text("sessionId"),

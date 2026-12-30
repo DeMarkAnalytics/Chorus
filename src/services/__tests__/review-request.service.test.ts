@@ -31,6 +31,8 @@ vi.mock("@/services/mention.service", () => ({
 }));
 vi.mock("@/services/review-picker.service", () => mockPicker);
 vi.mock("@/services/review-verdict.service", () => mockVerdicts);
+// No work on a shared branch. review-routing.database.test.ts covers that with the real service.
+vi.mock("@/services/pull-request-review.service", () => ({ getReviewScope: async () => null, listReviewGroups: async () => [] }));
 
 import { requestReview, ReviewRequestError } from "@/services/review-request.service";
 
@@ -209,7 +211,7 @@ describe("requestReview", () => {
   it("decides again when another call stored a request first, and gives up after three tries", async () => {
     const theirs = {
       uuid: "theirs", round: 1, reviewedVersion: "submission-1", reviewerUuid: REVIEWER, commentUuid: "their-comment",
-      sessionId: `review:task:${TASK}`, turnUuid: "their-turn", createdAt: new Date(), delivered: true, open: true,
+      sessionId: `review:task:${TASK}`, turnUuid: "their-turn", createdAt: new Date(), delivered: true, open: true, branch: null, reviewKind: null,
     };
     // Each try looks twice: before it posts, and again under the lock of the item.
     mockPicker.reviewRequestsOf.mockResolvedValueOnce([]).mockResolvedValueOnce([theirs]).mockResolvedValue([theirs]);
@@ -227,7 +229,7 @@ describe("requestReview", () => {
   describe("a request whose wake is late or lost", () => {
     const stored = (uuid: string, turnUuid: string | null) => ({
       uuid, round: 1, reviewedVersion: "submission-1", reviewerUuid: REVIEWER, commentUuid: `comment-${uuid}`,
-      sessionId: turnUuid && `review:task:${TASK}`, turnUuid, createdAt: new Date(Date.now() - 60_000), delivered: true, open: true,
+      sessionId: turnUuid && `review:task:${TASK}`, turnUuid, createdAt: new Date(Date.now() - 60_000), delivered: true, open: true, branch: null, reviewKind: null,
     });
     beforeEach(() => mockVerdicts.resolveWorkAuthors.mockResolvedValue([]));
 
@@ -270,7 +272,7 @@ describe("requestReview", () => {
   it("replaces only the requests it has seen before it answers self_review", async () => {
     const request = (uuid: string) => ({
       uuid, round: 1, reviewedVersion: "submission-1", reviewerUuid: REVIEWER, commentUuid: `comment-${uuid}`,
-      sessionId: `review:task:${TASK}`, turnUuid: `turn-${uuid}`, createdAt: new Date(), delivered: true, open: true,
+      sessionId: `review:task:${TASK}`, turnUuid: `turn-${uuid}`, createdAt: new Date(), delivered: true, open: true, branch: null, reviewKind: null,
     });
     mockPrisma.$transaction.mockImplementation(async (run: (tx: unknown) => Promise<void>) => run(mockPrisma));
     mockPicker.reviewCandidates.mockResolvedValue({ candidates: [], reason: "offline" });

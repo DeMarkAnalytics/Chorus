@@ -45,6 +45,7 @@ import { pinActivityValue, resolveAssignmentTarget } from "@/services/assignment
 import { handoffTask, MAX_HANDOFF_REASON_LENGTH } from "@/services/task-handoff.service";
 import { ApiError } from "@/lib/api-handler";
 import { ApprovalRequestError } from "@/services/approval-request.service";
+import { finalReviewSchema, recordFinalReview } from "@/services/pull-request-review.service";
 import { requestTaskSet } from "@/services/task-set-change.service";
 import { TASK_STORY_POINTS_HINT } from "@/lib/task-story-points";
 
@@ -1494,6 +1495,27 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           content: [{ type: "text", text: `Failed to create Idea: ${error instanceof Error ? error.message : "Unknown error"}` }],
           isError: true,
         };
+      }
+    }
+  );
+
+  // chorus_record_final_review - Record which commits the final review of an idea's shared pull requests covered
+  registerPermissionedTool(
+    server,
+    auth,
+    "idea:write",
+    "chorus_record_final_review",
+    {
+      description: "Record the result of the final review of the pull requests that an Idea's tasks share, or that an update from main needed none. Only for the Idea's assigned agent, or an agent of the assigned person; then read `canLeaveDraft` and `missing` in `reviewGroups[]` of chorus_get_idea.",
+      inputSchema: finalReviewSchema.extend({ ideaUuid: z.string().describe("Idea UUID") }),
+    },
+    async ({ ideaUuid, ...input }) => {
+      try {
+        const review = await recordFinalReview(auth, ideaUuid, input);
+        return { content: [{ type: "text", text: JSON.stringify(review, null, 2) }] };
+      } catch (error) {
+        if (error instanceof ApiError) return setRefusal(error);
+        throw error;
       }
     }
   );

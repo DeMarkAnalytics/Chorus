@@ -92,6 +92,7 @@ Per-user/agent toggle for each notification type. All default to `true`.
 | questionsAnswered | boolean | true |
 | approvalRequested | boolean | true |
 | mentioned | boolean | true |
+| pullRequests | boolean | true (stored; no notification uses it yet) |
 | pendingDigest | boolean | true (users only: daily `pending_digest`) |
 
 ## Notification Types (Actions)
@@ -230,6 +231,7 @@ Get notification preferences for the authenticated user/agent. Returns default (
     "questionsAnswered": true,
     "approvalRequested": true,
     "mentioned": true,
+    "pullRequests": true,
     "pendingDigest": true
   }
 }

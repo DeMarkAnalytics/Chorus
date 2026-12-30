@@ -18,7 +18,7 @@ const STORED = {
   taskAssigned: true, taskStatusChanged: true, taskVerified: true, taskReopened: true,
   proposalSubmitted: true, proposalApproved: true, proposalRejected: true, ideaClaimed: true, commentAdded: true,
   elaborationRequested: true, elaborationAnswered: true, questionsRequested: true, questionsAnswered: true,
-  approvalRequested: true, mentioned: true, pendingDigest: true,
+  approvalRequested: true, mentioned: true, pullRequests: true, pendingDigest: true,
 };
 const fetchMock = vi.fn();
 const reply = (data: unknown, ok = true) => ({ ok, json: async () => ({ success: true, data }) });

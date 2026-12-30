@@ -37,6 +37,9 @@ vi.mock("@/services/mention.service", () => ({}));
 vi.mock("@/services/session.service", () => ({}));
 vi.mock("@/services/search.service", () => ({}));
 vi.mock("@/services/idea-branches/view.service", () => ({ listIdeaBranches: vi.fn().mockResolvedValue([]) }));
+vi.mock("@/services/pull-request-review.service", () => ({
+  finalReviewSchema: {}, listReviewGroups: vi.fn().mockResolvedValue([]), pullRequestsMerged: () => null,
+}));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
 // Capture tool handlers via a fake McpServer

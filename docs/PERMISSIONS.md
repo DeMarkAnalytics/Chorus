@@ -69,6 +69,8 @@ No agent permission, including `*:admin`, allows these:
 
 An agent with `idea:write` can turn an idea's or a theme's feature branch on (`useFeatureBranch`), as long as no person chose otherwise. An agent that turns it on allows itself and the idea's other agents to push to the idea's branch and to the tasks' temporary branches, and to open the draft pull request, all without asking. It never allows a merge, and an agent still can't change a person's choice. The project owner decided this on 2026-12-26.
 
+Recording the final review of an idea's shared pull requests (`chorus_record_final_review`) needs `idea:write` and Editor access to the project, but the permission alone is not enough: only the agent that the idea is assigned to can do it or, when a person is assigned, an agent of that person. No other agent can, whatever its permissions, and neither can a person. See "Shared pull requests" in `docs/MCP_TOOLS.md`.
+
 ### The `Custom` option
 
 Any Agent can layer additional permission bits on top of (or instead of) a preset. The UI calls this **Custom**; the API calls it `permissions[]` on the Agent record. Common combinations:
