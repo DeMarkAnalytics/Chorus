@@ -14,6 +14,8 @@ import * as activityService from "@/services/activity.service";
 import { resolveDirectIdeaUuid } from "@/services/lineage.service";
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { getIdeaTeamProductDelegate } from "@/services/idea-team.service";
+import { findLiveRuns } from "@/services/daemon-execution.service";
+import { MERGED_TURN_STATUS } from "@/services/daemon-session.service";
 import { enrichAgentLiveness, type Mentionable } from "@/services/mention.service";
 import { computeProjectAccess, filterRecipientsByProjectAccess, levelAtLeast } from "@/services/project-access.service";
 
@@ -56,6 +58,8 @@ export const MAX_REVIEW_ROUNDS = 3;
 /** How long a stored request may wait for the wake of its reviewer before another call takes it for lost. */
 const DISPATCH_MS = 10_000;
 const DISPATCH_POLL_MS = 100;
+/** Clients that report their runs without the session, also the run of a review. */
+const SESSIONLESS_CLIENT_TYPES = ["openclaw", "hermes"];
 const KIND: Record<ReviewTargetType, string> = { task: "task", proposal: "proposal", idea: "code" };
 
 async function agentName(companyUuid: string, uuid: string | null): Promise<string> {
@@ -100,6 +104,40 @@ async function settledRequests(target: { companyUuid: string; targetType: Review
     if (!sending || waited >= DISPATCH_MS) return requests;
     await new Promise((resolve) => setTimeout(resolve, DISPATCH_POLL_MS));
   }
+}
+
+/**
+ * True when the reviewer's turn is over and nothing goes on with the review. A turn that is not found counts as
+ * still going: a missing wake is easier to repair than two reviews.
+ */
+async function reviewStopped(
+  { companyUuid, targetType, targetUuid }: { companyUuid: string; targetType: ReviewTargetType; targetUuid: string }, turnUuid: string | null,
+): Promise<boolean> {
+  if (!turnUuid) return false;
+  const turn = await prisma.daemonSessionTurn.findFirst({
+    where: { uuid: turnUuid, session: { companyUuid } },
+    select: { seq: true, status: true, session: { select: { uuid: true, agentUuid: true, sessionId: true, directIdeaUuid: true } } },
+  });
+  if (!turn || turn.status === "pending" || turn.status === "running") return false;
+  const { uuid: sessionUuid, agentUuid, sessionId, directIdeaUuid } = turn.session;
+  // An older turn is one of an earlier round, unless this turn was merged into it.
+  const goesOn = await prisma.daemonSessionTurn.findFirst({
+    where: { sessionUuid, status: { in: ["pending", "running"] }, ...(turn.status !== MERGED_TURN_STATUS && { seq: { gt: turn.seq } }) },
+    select: { uuid: true },
+  });
+  if (goesOn) return false;
+  // A resumed run can have no turn in this session. From other clients, a run without a session is not the review.
+  const withoutSession = await prisma.daemonConnection.findMany({
+    where: { companyUuid, agentUuid, clientType: { in: SESSIONLESS_CLIENT_TYPES } }, select: { uuid: true, clientType: true },
+  });
+  const openClaw = withoutSession.filter(({ clientType }) => clientType === "openclaw");
+  const runs = await findLiveRuns(companyUuid, { agentUuid, OR: [
+    { sessionId },
+    { sessionId: "", entityType: targetType, entityUuid: targetUuid, connectionUuid: { in: withoutSession.map(({ uuid }) => uuid) } },
+    // OpenClaw reports a wake that it got by its turn as a run on the Idea of the session.
+    ...(directIdeaUuid ? [{ sessionId: "", entityType: "idea", entityUuid: directIdeaUuid, connectionUuid: { in: openClaw.map(({ uuid }) => uuid) } }] : []),
+  ] });
+  return runs.length === 0;
 }
 
 export async function requestReview(params: RequestReviewParams): Promise<RequestReviewResult> {
@@ -163,13 +201,13 @@ async function requestReviewOnce(params: RequestReviewParams): Promise<RequestRe
     }
     reviewer = named;
     const existing = open.find((request) => sameWork(request) && request.reviewerUuid === named.uuid);
-    if (existing && await isOnline(companyUuid, named)) return alreadyRequested(existing);
+    if (existing && !(await reviewStopped(reviewTarget, existing.turnUuid)) && await isOnline(companyUuid, named)) return alreadyRequested(existing);
   } else {
     const { candidates, reason } = await reviewCandidates(reviewTarget, { projectUuid: target.projectUuid, callerUuid: actorUuid });
     const existing = open.find((request) => sameWork(request) && candidates.some(({ agentUuid }) => agentUuid === request.reviewerUuid));
-    if (existing) return alreadyRequested(existing);
+    if (existing && !(await reviewStopped(reviewTarget, existing.turnUuid))) return alreadyRequested(existing);
     if (reason) {
-      // Nobody waits for a request whose reviewer is gone or whose work has changed.
+      // Nobody waits for a request whose reviewer is gone, whose review has stopped, or whose work has changed.
       if (open.length) {
         await prisma.$transaction(async (tx) => {
           await lockReviewTarget(tx, reviewTarget);
