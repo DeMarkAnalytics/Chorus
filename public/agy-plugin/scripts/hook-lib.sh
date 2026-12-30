@@ -427,15 +427,27 @@ open_sub_session() {
   return 0
 }
 
-# close_sub_session <subId> — PreInvocation reopens it when the subagent is woken again.
+# sub_session_in_use <sub dir> — another subagent has this one's session and has not ended.
+sub_session_in_use() {
+  local id="" f other
+  read -r id 2>/dev/null < "$1/session"
+  for f in "$STATE_DIR"/subs/*/session; do
+    [ "$f" != "$1/session" ] || continue
+    other=""; read -r other 2>/dev/null < "$f"
+    [ "$other" = "$id" ] || continue
+    [ "$(cat "${f%/session}/status" 2>/dev/null)" = "closed" ] || return 0
+  done
+  return 1
+}
+
+# close_sub_session <subId> — `closed` even if Chorus refused or did not answer: when the
+# subagent is woken again, PreInvocation finds out whether the session is still open.
 close_sub_session() {
-  local dir resp
+  local dir
   dir=$(sub_dir "$1")
   [ -f "$dir/session" ] || return 0
-  resp=$("$API" mcp-tool chorus_close_session "{\"sessionUuid\":\"$(cat "$dir/session")\"}" 2>/dev/null) || resp=""
-  if [ -n "$(extract_uuid "$resp")" ]; then
-    printf 'closed' > "$dir/status"
-  fi
+  "$API" mcp-tool chorus_close_session "{\"sessionUuid\":\"$(cat "$dir/session")\"}" >/dev/null 2>&1 || true
+  printf 'closed' > "$dir/status"
 }
 
 # sub_session_name <spawn name> <subId>

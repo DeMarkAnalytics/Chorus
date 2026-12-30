@@ -132,8 +132,12 @@ if [ "${1:-}" = "mcp" ] && [ "${2:-}" = "call" ]; then
   printf '%s %s\n' "$3" "${4:-}" >>"$MOCK_LOG"
   [ "$3" != chorus_create_session ] || sleep "${MOCK_CREATE_DELAY:-0}"
   [ "$3" != chorus_close_session ] || sleep "${MOCK_CLOSE_DELAY:-0}"
-  # The CLI reports a refusal with its exit code, the curl path of chorus-api.sh only as text.
-  [ "$3" != "${MOCK_REFUSE:-}" ] || { echo "Session is active, only closed sessions can be reopened"; exit "${MOCK_REFUSE_EXIT:-1}"; }
+  # The CLI reports a refusal on stderr with exit code 1, the curl path of chorus-api.sh only as text.
+  if [ "$3" = "${MOCK_REFUSE:-}" ]; then
+    text="Session is active, only closed sessions can be reopened"
+    [ "${MOCK_REFUSE_EXIT:-1}" = 0 ] || { echo "$text" >&2; exit 1; }
+    echo "$text"; exit 0
+  fi
   if [ -f "$MOCK_DIR/$3.json" ]; then cat "$MOCK_DIR/$3.json"; else echo '{}'; fi
   exit 0
 fi
@@ -153,7 +157,7 @@ case "$data" in *'"tools/call"'*) ;; *) exit 0 ;; esac
 tool=$(printf '%s' "$data" | sed -n 's/.*"params":{"name":"\([a-z_]*\)".*/\1/p')
 printf '%s %s\n' "$tool" "$data" >>"$MOCK_LOG"
 text='{}'
-if [ "$tool" = "${MOCK_REFUSE:-}" ]; then text='No permission'
+if [ "$tool" = "${MOCK_REFUSE:-}" ]; then text="${MOCK_TEXT:-Session is active, only closed sessions can be reopened}"
 elif [ -f "$MOCK_DIR/$tool.json" ]; then text=$(sed 's/"/\\"/g' "$MOCK_DIR/$tool.json"); fi
 printf '{"result":{"content":[{"type":"text","text":"%s"}]},"jsonrpc":"2.0","id":2}' "$text" >"$out"
 printf '200'
@@ -872,20 +876,24 @@ case_session_taken() { # <mode> <exit code of the refusal>
   wait_claim
   hook on-stop.sh a-stop >/dev/null
   wait
+  mkdir -p "$CASE_STATE/subs/$B_ID"; cp "$CASE_STATE/subs/$A_ID/session" "$CASE_STATE/subs/$B_ID/session"
+  printf active >"$CASE_STATE/subs/$B_ID/status"
   hook on-pre-invocation.sh a-inv MOCK_REFUSE=chorus_reopen_session MOCK_REFUSE_EXIT="$2" >"$O/o1.json"
   hook on-pre-invocation.sh a-inv MOCK_REFUSE=chorus_reopen_session MOCK_REFUSE_EXIT="$2" >"$O/o2.json"
   check "$CASE: woken again, it gets a session of its own" has_workflow "$O/o1.json"
   check "$CASE: a new one, once" [ "$(opened)" = "2+1" ]
   check "$CASE: no second workflow" is_noop "$O/o2.json"
 }
-# The session of a worker that has ended cannot be closed.
-case_close_refused() {
-  case_start close-refused "$1"
-  spawn_events refused "$A_ID" "$WORKER"
-  hook on-pre-tool.sh refused-pre >/dev/null
-  hook on-session-start.sh a-start MOCK_CREATE_DELAY=2 MOCK_REFUSE=chorus_close_session >"$O/o1.json" &
-  wait_claim
-  hook on-stop.sh a-stop >/dev/null
+# The start hook wants to deliver the workflow while Stop is closing the session.
+case_start_while_closing() {
+  case_start start-while-closing "$1"
+  spawn_events closing "$A_ID" "$WORKER"
+  hook on-pre-tool.sh closing-pre >/dev/null
+  hook on-post-tool.sh closing-post >/dev/null
+  : >"$CASE_STATE/subs/$A_ID/workflow-pending"
+  hook on-stop.sh a-stop MOCK_CLOSE_DELAY=4 >/dev/null &
+  while [ "$(calls chorus_close_session)" = "0" ] && kill -0 "$!" 2>/dev/null; do sleep 0.1; done
+  hook on-session-start.sh a-start >"$O/o1.json"
   wait
   hook on-pre-invocation.sh a-inv >"$O/o2.json"
   check "$CASE: no workflow for a worker that has ended" is_noop "$O/o1.json"
@@ -924,12 +932,32 @@ case_curl() {
   hook on-post-tool.sh curl-post CHORUS_MCP_NO_CLI=1 >/dev/null
   hook on-session-start.sh a-start CHORUS_MCP_NO_CLI=1 >"$O/o1.json"
   check "$CASE: worker gets its session" has_workflow "$O/o1.json"
-  hook on-stop.sh a-stop CHORUS_MCP_NO_CLI=1 MOCK_REFUSE=chorus_close_session >/dev/null
-  check "$CASE: a refused close does not count" [ "$(cat "$status")" = "active" ]
   hook on-stop.sh a-stop CHORUS_MCP_NO_CLI=1 >/dev/null
-  check "$CASE: the next one closes the session" [ "$(cat "$status")" = "closed" ]
   hook on-pre-invocation.sh a-inv CHORUS_MCP_NO_CLI=1 >/dev/null
   check "$CASE: woken again, the session is open" [ "$(cat "$status")" = "active" ]
+  hook on-stop.sh a-stop CHORUS_MCP_NO_CLI=1 >/dev/null
+  hook on-pre-invocation.sh a-inv CHORUS_MCP_NO_CLI=1 MOCK_REFUSE=chorus_reopen_session >/dev/null
+  check "$CASE: also if Chorus had not closed it" [ "$(cat "$status")" = "active" ]
+  hook on-stop.sh a-stop CHORUS_MCP_NO_CLI=1 >/dev/null
+  hook on-pre-invocation.sh a-inv CHORUS_MCP_NO_CLI=1 MOCK_REFUSE=chorus_reopen_session MOCK_TEXT="Session not found" >/dev/null
+  check "$CASE: any other refusal is none" [ "$(cat "$status")" = "closed" ]
+}
+# Chorus reopened the session, but the answer was lost: the next try is refused.
+case_lost_answer() { # <mode> <exit code of the refusal>
+  local dir
+  case_start "lost-answer-exit-$2" "$1"
+  dir="$CASE_STATE/subs/$A_ID"
+  spawn_events lost "$A_ID" "$WORKER"
+  hook on-pre-tool.sh lost-pre >/dev/null
+  hook on-post-tool.sh lost-post >/dev/null
+  hook on-session-start.sh a-start >/dev/null
+  hook on-stop.sh a-stop >/dev/null
+  mkdir -p "$CASE_STATE/subs/$B_ID"; cp "$dir/session" "$CASE_STATE/subs/$B_ID/session"
+  printf closed >"$CASE_STATE/subs/$B_ID/status"   # an earlier user of the session, ended
+  hook on-pre-invocation.sh a-inv MOCK_REFUSE=chorus_reopen_session MOCK_REFUSE_EXIT="$2" >/dev/null
+  check "$CASE: the worker keeps its session" [ "$(cat "$dir/status")" = "active" ]
+  hook on-stop.sh a-stop >/dev/null
+  check "$CASE: its next end closes the session" [ "$(calls chorus_close_session):$(cat "$dir/status")" = "2:closed" ]
 }
 # A spawn must not slow the hook down until its timeout, least of all under the chorus posture.
 case_big_spawn() {
@@ -958,12 +986,13 @@ case_forgotten() {
 # The cases mostly wait for the hooks, so each mode runs them at the same time.
 for mode in jq nojq; do
   RUNS=""
-  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open killed_close stop_while_opening stop_while_starting stop_while_typing stop_before_workflow wake_while_opening wake_while_closing close_refused killed_delivery curl big_spawn; do
+  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open killed_close stop_while_opening stop_while_starting stop_while_typing stop_before_workflow wake_while_opening wake_while_closing start_while_closing killed_delivery curl big_spawn; do
     RUNS="$RUNS $c"
     ( "case_$c" "$mode" ) >"$WORK/case-$c.txt" 2>&1 &
   done
   for code in 0 1; do
-    RUNS="$RUNS taken-$code"
+    RUNS="$RUNS lost-$code taken-$code"
+    ( case_lost_answer "$mode" "$code" ) >"$WORK/case-lost-$code.txt" 2>&1 &
     ( case_session_taken "$mode" "$code" ) >"$WORK/case-taken-$code.txt" 2>&1 &
   done
   if [ "$mode" = jq ]; then

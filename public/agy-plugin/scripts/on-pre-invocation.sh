@@ -43,9 +43,15 @@ fi
 # Re-awakened subagent: reopen its closed session.
 if [ -f "$SDIR/status" ] && [ "$(cat "$SDIR/status")" = "closed" ] && [ -f "$SDIR/session" ] && chorus_configured; then
   SID=$(cat "$SDIR/session")
-  RESP=$("$API" mcp-tool chorus_reopen_session "{\"sessionUuid\":\"${SID}\"}" 2>/dev/null) || RESP=""
-  # A refusal can come as plain text with exit code 0 (chorus-api.sh without the CLI).
-  if [ -n "$(extract_uuid "$RESP")" ]; then
+  RESP=$("$API" mcp-tool chorus_reopen_session "{\"sessionUuid\":\"${SID}\"}" 2>&1) || true
+  # The answer decides: without the CLI, chorus-api.sh returns a refusal with exit code 0.
+  REOPENED=0
+  case "$RESP" in
+    # Still open: its close or an earlier reopen went wrong, or a sibling of the same name has it.
+    *"only closed sessions can be reopened"*) sub_session_in_use "$SDIR" || REOPENED=1 ;;
+    *) [ -n "$(extract_uuid "$RESP")" ] && REOPENED=1 ;;
+  esac
+  if [ "$REOPENED" -eq 1 ]; then
     printf 'active' > "$SDIR/status"
   elif [ -f "$SDIR/workflow-pending" ]; then
     # Never told about this session, which a sibling of the same name may have now: open another.
