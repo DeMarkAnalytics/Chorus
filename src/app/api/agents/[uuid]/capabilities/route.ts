@@ -7,7 +7,7 @@ import { readCapabilities } from "@/services/agent-capabilities.service";
 export const GET = withErrorHandler<{ uuid: string }>(async (request, context) => {
   const auth = await getAuthContext(request);
   if (!auth) return errors.unauthorized();
-  if (!(await canViewAgentDashboard(auth))) return errors.forbidden("Agent dashboard access requires an allow-listed user");
+  if (!canViewAgentDashboard(auth)) return errors.forbidden("Agent dashboard access requires a signed-in user");
   const { uuid } = await context.params;
   const snapshot = await readCapabilities(auth.companyUuid, uuid);
   return snapshot ? success(snapshot) : errors.notFound("Agent");

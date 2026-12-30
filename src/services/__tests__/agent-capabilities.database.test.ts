@@ -5,11 +5,11 @@ import { PrismaClient } from "../../generated/prisma/client";
 import { reportCapabilities } from "../agent-capabilities.service";
 import { GET } from "@/app/api/agents/[uuid]/capabilities/route";
 
-const state = vi.hoisted(() => ({ db: null as unknown, companyUuid: "" }));
+const state = vi.hoisted(() => ({ db: null as unknown, companyUuid: "", type: "user" }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/lib/auth", () => ({
-  getAuthContext: () => ({ type: "user", actorUuid: "viewer", companyUuid: state.companyUuid }),
-  isUser: () => true,
+  getAuthContext: () => ({ type: state.type, actorUuid: "viewer", companyUuid: state.companyUuid }),
+  isUser: (auth: { type: string }) => auth.type === "user",
 }));
 
 const connectionString = process.env.RESEARCH_DATABASE_URL;
@@ -22,9 +22,9 @@ it.skipIf(!connectionString)("reads only the latest report through the company-s
     const get = () => GET(new NextRequest(`http://localhost/api/agents/${uuid}/capabilities`), {
       params: Promise.resolve({ uuid }),
     });
-    vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", "");
+    state.type = "agent";
     expect((await get()).status).toBe(403);
-    vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", "viewer");
+    state.type = "user";
     state.companyUuid = crypto.randomUUID();
     expect((await get()).status).toBe(404);
     state.companyUuid = companyUuid;
@@ -41,7 +41,6 @@ it.skipIf(!connectionString)("reads only the latest report through the company-s
       .rejects.toThrow("Agent no longer exists");
     expect(await db.agentCapabilitySnapshot.count({ where: { agentUuid: uuid } })).toBe(0);
   } finally {
-    vi.unstubAllEnvs();
     await db.agent.deleteMany({ where: { companyUuid } });
     await db.company.delete({ where: { uuid: companyUuid } });
     await db.$disconnect();

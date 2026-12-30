@@ -1,8 +1,8 @@
 // src/lib/agent-dashboard-access.ts
-// Who may read the company-wide agent dashboard; src/lib/agent-management.ts also uses the list.
+// Who may view the agent dashboard and Schedules, and who is on the allow-list that may change more.
 
 import { isUser } from "@/lib/auth";
-import type { AgentAuthContext, AuthContext } from "@/types/auth";
+import type { AgentAuthContext, AuthContext, UserAuthContext } from "@/types/auth";
 
 export const AGENT_DASHBOARD_ADMINS_ENV = "CHORUS_AGENT_DASHBOARD_ADMINS";
 
@@ -25,7 +25,13 @@ export function isAgentDashboardAdmin(auth: AuthContext): boolean {
   return allowListedUserUuids().has(auth.actorUuid.trim().toLowerCase());
 }
 
-export async function canViewAgentDashboard(auth: AuthContext): Promise<boolean> {
+/** Every signed-in user may view the dashboard, an agent's page and Schedules. Never use this as a right to change something. */
+export function canViewAgentDashboard(auth: AuthContext): auth is UserAuthContext {
+  return isUser(auth);
+}
+
+/** Who may create, change, run or delete schedules and at jobs. The services also need edit access to the project. */
+export function canManageSchedules(auth: AuthContext): boolean {
   return isAgentDashboardAdmin(auth);
 }
 

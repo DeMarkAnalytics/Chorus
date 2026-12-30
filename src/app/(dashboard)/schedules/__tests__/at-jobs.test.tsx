@@ -10,7 +10,7 @@ import SchedulesPage from "../page";
 import { SchedulesDashboard } from "../schedules-dashboard";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
-vi.mock("@/contexts/auth-context", () => ({ useAuth: () => ({ canViewAgentDashboard: true }) }));
+vi.mock("@/contexts/auth-context", () => ({ useAuth: () => ({ loading: false }) }));
 vi.mock("@/lib/auth-client", () => ({ authFetch: vi.fn() }));
 
 const s = en.schedules;
@@ -31,11 +31,11 @@ function success(data: unknown) {
   return Response.json({ success: true, data });
 }
 
-async function openJobs(item = job) {
+async function openJobs(item = job, canEdit = true) {
   const request = vi.mocked(authFetch).mockImplementation(async (path, init) => {
     const url = new URL(String(path), "https://localhost");
     if (url.pathname === "/api/schedules") return success([]);
-    if (url.pathname === "/api/schedules/options") return success({ projects: [project], assignees: [agent] });
+    if (url.pathname === "/api/schedules/options") return success({ projects: [{ ...project, canEdit }], assignees: [agent] });
     if (url.pathname === "/api/at-jobs/preview") {
       const body = JSON.parse(String(init?.body));
       if (body.when === "yesterday") {
@@ -51,7 +51,7 @@ async function openJobs(item = job) {
   });
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-      <SchedulesDashboard canViewSchedules checkingAccess={false} />
+      <SchedulesDashboard checkingAccess={false} />
     </NextIntlClientProvider>,
   );
   fireEvent.mouseDown(await screen.findByRole("tab", { name: at.tab }), { button: 0 });
@@ -134,6 +134,18 @@ describe("At jobs", () => {
     await waitFor(() => expect(request).toHaveBeenCalledWith(
       `/api/at-jobs/digest${suffix}`, expect.objectContaining({ method }),
     ));
+  });
+
+  it("shows a viewer the jobs with View only and no action", async () => {
+    await openJobs({ ...job, state: "missed" }, false);
+    const panel = within(screen.getByRole("tabpanel", { name: at.tab }));
+    expect(panel.getByText(s.viewOnly)).toBeVisible();
+    expect(panel.queryAllByRole("button")).toEqual([]);
+    cleanup();
+
+    await openJobs();
+    expect(screen.queryByText(s.viewOnly)).toBeNull();
+    expect(screen.getByRole("button", { name: at.create })).toBeEnabled();
   });
 
   it("creates only after preview and pins the reviewed instant even for a phrase", async () => {

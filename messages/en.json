@@ -71,6 +71,7 @@
     },
     "title": "Schedules",
     "create": "Create schedule",
+    "viewOnly": "View only",
     "filterProject": "Filter by project",
     "allProjects": "All projects",
     "loading": "Loading schedules…",

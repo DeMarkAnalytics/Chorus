@@ -45,33 +45,14 @@ afterEach(() => {
 });
 
 describe("GET /api/agents/dashboard", () => {
-  it("returns 200 with the dashboard contract for an allow-listed user", async () => {
-    mockGetAuthContext.mockResolvedValue({ type: "user", companyUuid, actorUuid: ADMIN, email: "admin@chorus.local" });
+  it.each([["an allow-listed", ADMIN], ["any other", OTHER]])("returns 200 with the dashboard contract for %s user", async (_name, actorUuid) => {
+    mockGetAuthContext.mockResolvedValue({ type: "user", companyUuid, actorUuid });
 
     const res = await get();
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, data: dashboard });
-    expect(mockGetAgentDashboardList).toHaveBeenCalledWith(expect.objectContaining({ companyUuid, actorUuid: ADMIN }));
-  });
-
-  it("returns 403 for a user who is not allow-listed", async () => {
-    mockGetAuthContext.mockResolvedValue({ type: "user", companyUuid, actorUuid: OTHER, email: "dev@chorus.local" });
-
-    const res = await get();
-
-    expect(res.status).toBe(403);
-    expect((await res.json()).success).toBe(false);
-    expect(mockGetAgentDashboardList).not.toHaveBeenCalled();
-  });
-
-  it("returns 403 for an OIDC user whose email was rewritten to an admin's via /api/auth/callback", async () => {
-    // verifyOidcAccessToken reports the stored (spoofable) User.email with the caller's own uuid.
-    vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", `${ADMIN},admin@chorus.local`);
-    mockGetAuthContext.mockResolvedValue({ type: "user", companyUuid, actorUuid: OTHER, email: "admin@chorus.local" });
-
-    expect((await get()).status).toBe(403);
-    expect(mockGetAgentDashboardList).not.toHaveBeenCalled();
+    expect(mockGetAgentDashboardList).toHaveBeenCalledWith(expect.objectContaining({ companyUuid, actorUuid }));
   });
 
   it("returns 403 for an API-key agent, even when its owner is allow-listed", async () => {
@@ -79,14 +60,6 @@ describe("GET /api/agents/dashboard", () => {
       type: "agent", companyUuid, actorUuid: "agent-1", ownerUuid: ADMIN,
       roles: ["admin_agent"], permissions: [], agentName: "Bob",
     });
-
-    expect((await get()).status).toBe(403);
-    expect(mockGetAgentDashboardList).not.toHaveBeenCalled();
-  });
-
-  it("returns 403 for everyone when the allow-list env is unset", async () => {
-    vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", "");
-    mockGetAuthContext.mockResolvedValue({ type: "user", companyUuid, actorUuid: ADMIN, email: "admin@chorus.local" });
 
     expect((await get()).status).toBe(403);
     expect(mockGetAgentDashboardList).not.toHaveBeenCalled();

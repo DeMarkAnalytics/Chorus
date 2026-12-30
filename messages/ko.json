@@ -71,6 +71,7 @@
     },
     "title": "일정",
     "create": "일정 만들기",
+    "viewOnly": "보기 전용",
     "filterProject": "프로젝트로 필터링",
     "allProjects": "모든 프로젝트",
     "loading": "일정을 불러오는 중…",

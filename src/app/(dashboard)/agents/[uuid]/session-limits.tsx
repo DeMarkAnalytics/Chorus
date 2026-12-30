@@ -57,22 +57,22 @@ export function SessionLimits({ uuid, initial }: { uuid: string; initial: Snapsh
           <form key={JSON.stringify(values)} noValidate className="space-y-4"
             onSubmit={event => {
               event.preventDefault();
-              if (data.editable && !busy) void submit(kind, new FormData(event.currentTarget));
+              if (!busy) void submit(kind, new FormData(event.currentTarget));
             }}>
             <div className="grid grid-cols-2 gap-4">
               {fields.map(field => (
                 <div key={field} className="space-y-2">
                   <Label htmlFor={kind + field}>{t(field)}</Label>
                   <Input id={kind + field} type="number" name={field} min={1} max={100}
-                    required defaultValue={values[field]} readOnly={!data.editable || busy} />
+                    required defaultValue={values[field]} readOnly={busy} />
                 </div>
               ))}
             </div>
-            {data.editable && <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button disabled={busy} type="submit">{t("save")}</Button>
               {override && <Button disabled={busy} type="button" variant="outline"
                 onClick={() => submit("agent", null)}>{t("clear")}</Button>}
-            </div>}
+            </div>
           </form>
         </CardContent>
       </Card>
@@ -82,7 +82,7 @@ export function SessionLimits({ uuid, initial }: { uuid: string; initial: Snapsh
   return (
     <div className="space-y-4">
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        {card("agent", data.effective)}
+        {data.editable && card("agent", data.effective)}
         {data.company && card("company", data.company)}
       </div>
       <p role="status" className="text-sm">{message && t(message)}</p>

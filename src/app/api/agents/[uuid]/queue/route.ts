@@ -7,7 +7,7 @@ import { getAgentQueue } from "@/services/agent-queue.service";
 export const GET = withErrorHandler<{ uuid: string }>(async (request, context) => {
   const auth = await getAuthContext(request);
   if (!auth) return errors.unauthorized();
-  if (!(await canViewAgentDashboard(auth))) return errors.forbidden("Agent dashboard access requires an allow-listed user");
+  if (!canViewAgentDashboard(auth)) return errors.forbidden("Agent dashboard access requires a signed-in user");
   const { uuid } = await context.params;
   const queue = await getAgentQueue(auth, uuid);
   return queue ? success(queue) : errors.notFound("Agent");

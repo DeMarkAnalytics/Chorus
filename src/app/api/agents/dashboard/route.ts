@@ -11,8 +11,8 @@ import { getAgentDashboardList } from "@/services/agent-dashboard.service";
 export const GET = withErrorHandler(async (request: NextRequest) => {
   const auth = await getAuthContext(request);
   if (!auth) return errors.unauthorized();
-  if (!(await canViewAgentDashboard(auth))) {
-    return errors.forbidden("Agent dashboard access requires an allow-listed user");
+  if (!canViewAgentDashboard(auth)) {
+    return errors.forbidden("Agent dashboard access requires a signed-in user");
   }
   return success(await getAgentDashboardList(auth));
 });

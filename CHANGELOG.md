@@ -5,6 +5,7 @@
 ### Changed
 
 - The production Docker image runs Chorus and its embedded database as the `node` user (UID 1000) by default. At startup it transfers ownership of `/app/data` and its contents to UID and GID 1000, including files on host bind mounts under that path.
+- Every signed-in user can open Agents, an agent's page and Schedules. `CHORUS_AGENT_DASHBOARD_ADMINS` now names who may change more: schedules in projects they can edit, and the company's default session limits. An agent's own limits are changed by its owner or a workspace admin.
 
 ## [0.25.0] - 2026-12-18
 

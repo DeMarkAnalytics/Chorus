@@ -2854,7 +2854,7 @@ The run time is always text that the server resolves, so clients never compute a
 | `chorus_list_at_jobs` | Optional `projectUuid`, `state` (`pending`, `paused` or `missed`), `page` (default 1), `pageSize` (default and maximum 20) | `{ atJobs, page, pageSize, returned, total }`, soonest run time first. Each row is a summary without the template. |
 | `chorus_get_at_job` | `atJobUuid` | The full job, including its template |
 
-The assignee and template rules are the same as for recurring schedules. The assignee must be an agent with `task:write` and editor access to the project. The template needs a `title` and at least one acceptance criterion, and the job's time zone renders `{{date}}`, `{{time}}` and `{{datetime}}` in the title. The same operations are available over REST under `/api/at-jobs` (`preview`, `[uuid]`, `[uuid]/pause`, `[uuid]/resume`, `[uuid]/run`) for allow-listed dashboard users.
+The assignee and template rules are the same as for recurring schedules. The assignee must be an agent with `task:write` and editor access to the project. The template needs a `title` and at least one acceptance criterion, and the job's time zone renders `{{date}}`, `{{time}}` and `{{datetime}}` in the title. The same operations are available over REST under `/api/at-jobs` (`preview`, `[uuid]`, `[uuid]/pause`, `[uuid]/resume`, `[uuid]/run`). Every signed-in user can read them there (the list and one job); only allow-listed dashboard users with editor access to the project can change them. Agent API keys use the MCP tools.
 
 #### Example: from the command line with `chorus mcp call`
 

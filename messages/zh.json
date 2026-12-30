@@ -71,6 +71,7 @@
     },
     "title": "计划任务",
     "create": "创建计划",
+    "viewOnly": "仅可查看",
     "filterProject": "按项目筛选",
     "allProjects": "所有项目",
     "loading": "正在加载计划…",
