@@ -35,8 +35,8 @@ upstream.
 The branch lists in `test.yml`, `local-deployment.yml` and `helm-chart-publish.yml` hold `main` and today's default
 branch. Add any other name there by hand. A test fails until then.
 
-The tests of the CLI and of the install guide state the package names that they expect, so a rename of a package
-changes them too.
+The tests of the CLI, of the install guide and of the Pi and dsh packages state the package names that they expect,
+so a rename of a package changes them too.
 
 When `installSource` becomes a package name, two texts need new words by hand: the link to the releases page in
 the READMEs, and the messages of `chorus upgrade`. `src/__tests__/fork-install-sources.test.ts` expects a GitHub

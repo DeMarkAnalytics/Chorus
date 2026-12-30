@@ -5,9 +5,9 @@ Automated Docker image build & push for integration branches (`develop`/`main`) 
 ## Requirements
 ### Requirement: Publishing needs the switch and an image address
 
-`<image>` in this specification is the first entry of `images` in `config/publishing.json`. The system
-SHALL push an image only when the repository variable `PUBLISH_ENABLED` is `true` and `images` has an
-entry. The other requirements for pushed images apply only then.
+The workflow SHALL push an image only when the repository variable `PUBLISH_ENABLED` is `true` and `images`
+in `config/publishing.json` has an entry. The branch and release requirements below apply only then, and
+`<image>` stands for the first entry. `scripts/docker-push.sh` does not read the variable.
 
 #### Scenario: The switch is off
 

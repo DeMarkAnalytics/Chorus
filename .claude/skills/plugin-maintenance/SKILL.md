@@ -202,7 +202,7 @@ version changes, run `pnpm publishing:fill`. It writes the new version into ever
 The command does not change the versions of the Hermes manifests and skills. Set those too: see "Version sync" in the
 Hermes section below.
 
-This edits plugin text, so bump the Claude, Codex, Antigravity and Kiro plugin versions too.
+The command edits plugin text, so bump the Claude, Codex, Antigravity and Kiro plugin versions too.
 The OpenClaw, Pi and dsh packages keep upstream's version: the fork does not publish them.
 `src/__tests__/fork-install-sources.test.ts` fails on a stale link or an upstream install command.
 Publish the GitHub release right after merging: the links 404 until it exists.
