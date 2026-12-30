@@ -21,7 +21,8 @@ const png = (svg) => sharp(Buffer.from(svg)).png({ compressionLevel: 9 });
 /** Makes all files in memory: file name -> content. */
 export async function makeBrandFiles(dir = BRAND_DIR) {
   const colors = readColors(join(dir, 'colors.json'));
-  const [logo, name, mark, icon, iconSmall] = DRAWINGS.map((d) => readDrawing(join(dir, 'source', `${d}.svg`)));
+  const drawings = Object.fromEntries(DRAWINGS.map((d) => [d, readDrawing(join(dir, 'source', `${d}.svg`))]));
+  const { icon, 'icon-small': iconSmall } = drawings;
 
   const inTheme = (theme) => (role) => (colors[role] ?? fail(`a drawing uses the role "${role}", which colors.json does not have`))[theme];
   // The icon and the pictures exist once, for light and dark places alike.
@@ -37,7 +38,7 @@ export async function makeBrandFiles(dir = BRAND_DIR) {
     if (d.shapes.filter((s) => s.role === TILE).length !== 1) fail(`${d.name} needs exactly one shape with the role ${TILE}`);
   }
 
-  // Places a drawing in the middle of a picture that is filled with the tile color.
+  // Fits a drawing into a w x h box in the middle of a picture that is filled with the tile color.
   const onFullTile = (drawing, colorOf, width, height, w, h) => png(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${onTile(TILE)}"/>`
     + `<svg x="${(width - w) / 2}" y="${(height - h) / 2}" width="${w}" height="${h}" viewBox="${drawing.box.join(' ')}">${paint(drawing, colorOf)}</svg></svg>`,
@@ -47,10 +48,10 @@ export async function makeBrandFiles(dir = BRAND_DIR) {
   const smallIcon = (size) => png(svgFile(iconSmall, onTile, size)).toBuffer();
 
   const files = {};
-  for (const [kind, drawing] of Object.entries({ logo, name, mark })) {
-    files[`${kind}-on-light.svg`] = svgFile(drawing, inTheme('light'));
-    files[`${kind}-on-dark.svg`] = svgFile(drawing, inTheme('dark'));
-    files[`${kind}-one-color.svg`] = svgFile(drawing, () => 'currentColor');
+  for (const kind of ['logo', 'name', 'mark']) {
+    files[`${kind}-on-light.svg`] = svgFile(drawings[kind], inTheme('light'));
+    files[`${kind}-on-dark.svg`] = svgFile(drawings[kind], inTheme('dark'));
+    files[`${kind}-one-color.svg`] = svgFile(drawings[kind], () => 'currentColor');
   }
   files['icon.svg'] = svgFile(icon, onTile);
   files['icon-small.svg'] = svgFile(iconSmall, onTile);
@@ -64,8 +65,7 @@ export async function makeBrandFiles(dir = BRAND_DIR) {
   files['chat-app-512.png'] = await square(512);
 
   const { width, height, logoWidth, logoHeight } = LINK_PREVIEW;
-  const fit = Math.min(logoWidth / logo.box[2], logoHeight / logo.box[3]);
-  files[`link-preview-${width}x${height}.png`] = await onFullTile(logo, logoOnTile, width, height, logo.box[2] * fit, logo.box[3] * fit);
+  files[`link-preview-${width}x${height}.png`] = await onFullTile(drawings.logo, logoOnTile, width, height, logoWidth, logoHeight);
   return files;
 }
 
