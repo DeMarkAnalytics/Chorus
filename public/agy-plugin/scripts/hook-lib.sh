@@ -355,7 +355,8 @@ extract_uuid() {
     v=$(printf '%s' "$1" | jq -r '.uuid // .session.uuid // empty' 2>/dev/null) || v=""
   fi
   if [ -z "$v" ]; then
-    v=$(printf '%s' "$1" | grep -o '"uuid"[[:space:]]*:[[:space:]]*"[0-9a-fA-F-]\{36\}"' | head -1 | grep -o '[0-9a-fA-F-]\{36\}') || v=""
+    # Without the CLI and jq the answer is still escaped: \"uuid\": \"...\"
+    v=$(printf '%s' "$1" | grep -o '"uuid\\*"[[:space:]]*:[[:space:]]*\\*"[0-9a-fA-F-]\{36\}' | head -1 | grep -o '[0-9a-fA-F-]\{36\}') || v=""
   fi
   printf '%s' "$v"
 }
@@ -428,10 +429,11 @@ open_sub_session() {
 
 # close_sub_session <subId> — PreInvocation reopens it when the subagent is woken again.
 close_sub_session() {
-  local dir
+  local dir resp
   dir=$(sub_dir "$1")
   [ -f "$dir/session" ] || return 0
-  if "$API" mcp-tool chorus_close_session "{\"sessionUuid\":\"$(cat "$dir/session")\"}" >/dev/null 2>&1; then
+  resp=$("$API" mcp-tool chorus_close_session "{\"sessionUuid\":\"$(cat "$dir/session")\"}" 2>/dev/null) || resp=""
+  if [ -n "$(extract_uuid "$resp")" ]; then
     printf 'closed' > "$dir/status"
   fi
 }

@@ -140,11 +140,31 @@ fi
 exit 2
 MOCK
 chmod 755 "$MOCK_BIN/chorus"
+# The transport without the CLI: chorus-api.sh posts JSON-RPC with curl.
+CURL_BIN="$WORK/curl-bin"; mkdir -p "$CURL_BIN"
+cat >"$CURL_BIN/curl" <<'MOCK'
+#!/usr/bin/env bash
+out="" data=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in -o) out="$2"; shift ;; -d) data="$2"; shift ;; esac
+  shift
+done
+case "$data" in *'"tools/call"'*) ;; *) exit 0 ;; esac
+tool=$(printf '%s' "$data" | sed -n 's/.*"params":{"name":"\([a-z_]*\)".*/\1/p')
+printf '%s %s\n' "$tool" "$data" >>"$MOCK_LOG"
+text='{}'
+if [ "$tool" = "${MOCK_REFUSE:-}" ]; then text='No permission'
+elif [ -f "$MOCK_DIR/$tool.json" ]; then text=$(sed 's/"/\\"/g' "$MOCK_DIR/$tool.json"); fi
+printf '{"result":{"content":[{"type":"text","text":"%s"}]},"jsonrpc":"2.0","id":2}' "$text" >"$out"
+printf '200'
+MOCK
+chmod 755 "$CURL_BIN/curl"
 
 SUB_SESSION="5e55e55e-0000-4000-8000-000000000001"
 printf '%s' '{"agent":{"name":"agy-probe-agent","owner":{"uuid":"0wner000-0000-4000-8000-000000000000","name":"Owner \"Q\"","email":"o@example.com"},"permissions":{"task":["read","write"]}},"note":"tab\there back\\slash"}' >"$MOCK_DIR/chorus_checkin.json"
 printf '{"uuid":"%s","name":"x"}' "$SUB_SESSION" >"$MOCK_DIR/chorus_create_session.json"
 printf '{"uuid":"%s","status":"active"}' "$SUB_SESSION" >"$MOCK_DIR/chorus_reopen_session.json"
+printf '{"uuid":"%s","status":"closed"}' "$SUB_SESSION" >"$MOCK_DIR/chorus_close_session.json"
 printf '%s' '{"sessions":[]}' >"$MOCK_DIR/chorus_list_sessions.json"
 printf '{"uuid":"%s","checkins":[{"taskUuid":"7a5c0000-0000-4000-8000-000000000009","checkoutAt":null}]}' "$SUB_SESSION" >"$MOCK_DIR/chorus_get_session.json"
 
@@ -535,6 +555,7 @@ case_late_mixed() {
   hook on-pre-invocation.sh b-inv >"$O/o2.json"
   hook on-pre-invocation.sh a-inv >"$O/o3.json"
   check "$CASE: worker gets its session with the next model call" has_workflow "$O/o1.json"
+  check "$CASE: reviewer is settled for later model calls" [ ! -f "$CASE_STATE/subs/$B_ID/workflow-pending" ]
   check "$CASE: reviewer still gets nothing" is_noop "$O/o2.json"
   check "$CASE: workflow delivered once" is_noop "$O/o3.json"
   check "$CASE: exactly one session" [ "$(opened)" = "1+0" ]
@@ -892,6 +913,24 @@ case_killed_delivery() {
   check "$CASE: once" is_noop "$O/o2.json"
   check "$CASE: exactly one session" [ "$(opened)" = "1+0" ]
 }
+# The same life of a session without the chorus CLI.
+case_curl() {
+  local status
+  case_start curl "$1"
+  CASE_PATH="$CURL_BIN:$PATH"; [ "$1" = jq ] || CASE_PATH="$CURL_BIN:$NOJQ_BIN"
+  status="$CASE_STATE/subs/$A_ID/status"
+  spawn_events curl "$A_ID" "$WORKER"
+  hook on-pre-tool.sh curl-pre CHORUS_MCP_NO_CLI=1 >/dev/null
+  hook on-post-tool.sh curl-post CHORUS_MCP_NO_CLI=1 >/dev/null
+  hook on-session-start.sh a-start CHORUS_MCP_NO_CLI=1 >"$O/o1.json"
+  check "$CASE: worker gets its session" has_workflow "$O/o1.json"
+  hook on-stop.sh a-stop CHORUS_MCP_NO_CLI=1 MOCK_REFUSE=chorus_close_session >/dev/null
+  check "$CASE: a refused close does not count" [ "$(cat "$status")" = "active" ]
+  hook on-stop.sh a-stop CHORUS_MCP_NO_CLI=1 >/dev/null
+  check "$CASE: the next one closes the session" [ "$(cat "$status")" = "closed" ]
+  hook on-pre-invocation.sh a-inv CHORUS_MCP_NO_CLI=1 >/dev/null
+  check "$CASE: woken again, the session is open" [ "$(cat "$status")" = "active" ]
+}
 # A spawn must not slow the hook down until its timeout, least of all under the chorus posture.
 case_big_spawn() {
   local pid
@@ -919,7 +958,7 @@ case_forgotten() {
 # The cases mostly wait for the hooks, so each mode runs them at the same time.
 for mode in jq nojq; do
   RUNS=""
-  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open killed_close stop_while_opening stop_while_starting stop_while_typing stop_before_workflow wake_while_opening wake_while_closing close_refused killed_delivery big_spawn; do
+  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable short_open slow_open slow_start killed_open killed_close stop_while_opening stop_while_starting stop_while_typing stop_before_workflow wake_while_opening wake_while_closing close_refused killed_delivery curl big_spawn; do
     RUNS="$RUNS $c"
     ( "case_$c" "$mode" ) >"$WORK/case-$c.txt" 2>&1 &
   done
