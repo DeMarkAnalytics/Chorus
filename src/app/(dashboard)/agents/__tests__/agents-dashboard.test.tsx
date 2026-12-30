@@ -363,6 +363,19 @@ describe("Agents dashboard", () => {
     expect(dashboardCalls).toBe(3);
   });
 
+  it("never asks for the dashboard when the first probe finds a dead session", async () => {
+    vi.useFakeTimers();
+    vi.mocked(resyncRefreshTokenFromStore).mockResolvedValue(false);
+    vi.mocked(authFetch).mockImplementation(async (url) => (
+      url === "/api/session" ? new Response(null, { status: 401 }) : response()
+    ));
+    renderLocalized(<AuthProvider><AgentsPage /></AuthProvider>);
+    await act(async () => {});
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+
+    expect(vi.mocked(authFetch).mock.calls.map(([url]) => url)).toEqual(["/api/session", "/api/session"]);
+  });
+
   it("asks for nothing more after logout", async () => {
     function Logout() {
       const { logout } = useAuth();
