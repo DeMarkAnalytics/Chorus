@@ -34,9 +34,11 @@ const spellings = (name: string) => {
 /** A name like "Harbor" can also be an ordinary word, so it counts only as it is written. */
 const SPELLINGS = spellings(PRODUCT_NAME);
 const NAME = SPELLINGS ?? word(PRODUCT_NAME);
-const FORMER_NAME = word(...FORMER_NAMES.filter((name) => name !== PRODUCT_NAME));
+/** Without a former name there is nothing to look for. An empty pattern would find every text. */
+const formerNames = (names: string[]) => (names.length > 0 ? word(...names) : null);
+const FORMER_NAME = formerNames(FORMER_NAMES.filter((name) => name !== PRODUCT_NAME));
 const hasName = (text: string) => NAME.test(text);
-const hasFormerName = (text: string) => FORMER_NAME.test(text.replace(FORMER_NAME_IN_USE, ""));
+const hasFormerName = (text: string) => FORMER_NAME?.test(text.replace(FORMER_NAME_IN_USE, "")) ?? false;
 
 /**
  * The texts in a source file: strings, templates, patterns and JSX, without comments and type imports.
@@ -83,7 +85,7 @@ describe("the product name comes from public/brand/identity.json", () => {
     expect(messages.filter(([, text]) => hasFormerName(text)).map(([key]) => key)).toEqual(FORMER_NAME_MESSAGES);
   });
 
-  it("is found in every kind of text, and not in a comment, a command or a name in the code", () => {
+  it("is found in every kind of text, and not in a comment. A command or a name in the code may hold a former name", () => {
     const [former] = FORMER_NAMES;
     const wrong = [
       `const a = "Open ${former}";`,
@@ -111,6 +113,11 @@ describe("the product name comes from public/brand/identity.json", () => {
   it.each(["%에 오신 것을 환영합니다", "%へようこそ", "欢迎使用%。", "Welcome to %"])("is found next to the letters of every language: %s", (text) => {
     expect(hasName(text.replace("%", PRODUCT_NAME))).toBe(true);
     expect(hasFormerName(text.replace("%", FORMER_NAMES[0]))).toBe(true);
+  });
+
+  it("has no former name to look for when the list is empty", () => {
+    expect(formerNames([])).toBeNull();
+    expect(formerNames(["Harbor"])?.test("Open Harbor")).toBe(true);
   });
 
   it("is found in every spelling when it is no ordinary word", () => {
