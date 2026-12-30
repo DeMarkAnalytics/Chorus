@@ -741,7 +741,9 @@ describe("runtime", () => {
     expect(text).toContain("Request review for task");
     expect(text).toContain("On requested, end the turn without polling.");
     expect(text).toContain("On self_review, start the local reviewer.");
-    expect(text).toContain("First verify whether task task-1 was the final task");
+    expect(text).toContain("First verify whether task task-1 gates an Idea review");
+    expect(text).toContain("Earlier groups can finish while later sets wait.");
+    expect(text).toContain("missing contains final_review");
     await ctx.serial("agent/turn-stopping", { agent, turn: 1, signal: new AbortController().signal });
     expect(agent.steered).toHaveLength(1);
     await ctx.dispose();
