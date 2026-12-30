@@ -315,7 +315,6 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     setSelectedKeys([]);
     setOverflowCount(0);
     setRevealRequest(null);
-    setRefreshedFor(new Set());
   }, []);
 
   // A scope switch discards the previous scope's details, and its seats once the view shows a different scope.
@@ -348,8 +347,8 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   }, [open, fetchAgents, key, rosterRequests, resetView]);
 
   // When a limit ends, its agent goes back to work. The recheck can be half a minute away, so the view refreshes
-  // once at the earliest limit time in the list. Once for each time: a browser clock that runs ahead gets the same
-  // time back from the server, and must not ask again and again.
+  // once at the earliest limit time in the list. Once for each time, also after the view was closed and opened
+  // again: a browser clock that runs ahead gets the same time back from the server, and must not ask again and again.
   const nextReset = placed.reduce<number | null>((earliest, agent) => {
     const at = agent.limit ? Date.parse(agent.limit.resetsAt) : NaN;
     return Number.isNaN(at) || refreshedFor.has(at) || (earliest !== null && earliest <= at) ? earliest : at;

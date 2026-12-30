@@ -99,6 +99,16 @@ describe("agentTokenLimit: one client", () => {
     expect(limitOf(claude, near)?.observedAt).toEqual(ago(3 * H));
   });
 
+  it("takes the time of an out state from the used-up windows only", () => {
+    // A run that started two hours ago began after the refusal. The newer weekly reading is no part of "out",
+    // and must not make that run look older than the state.
+    const samples = [
+      reading("five_hour", 100, ahead(2 * H), { observedAt: ago(3 * H) }),
+      reading("seven_day", 95, ahead(3 * D), { observedAt: ago(H) }),
+    ];
+    expect(limitOf(claude, samples)).toEqual({ state: "out", resetsAt: ahead(2 * H), observedAt: ago(3 * H) });
+  });
+
   it("has no limit once the reset time has passed", () => {
     expect(limitOf(claude, [reading("five_hour", 100, ago(1000))])).toBeNull();
     expect(limitOf(claude, [reading("five_hour", 100, now)])).toBeNull();
@@ -134,6 +144,17 @@ describe("agentTokenLimit: one client", () => {
   it("leaves out seat readings, which can belong to another account", () => {
     const seat = { credentialKind: "seat", credentialKey: "Ember:seat" };
     expect(limitOf(claude, [reading("five_hour", 100, ahead(2 * H), seat), reading("seven_day", 95, ahead(D), seat)])).toBeNull();
+  });
+
+  it("reads only the agent's own readings from a list that holds another agent's", () => {
+    const other = { agentUuid: "agent-2" };
+    expect(limitOf(claude, [reading("five_hour", 100, ahead(2 * H), other)])).toBeNull();
+    // Nor does another agent's newer reading of the same window replace the agent's own.
+    const samples = [
+      reading("five_hour", 100, ahead(2 * H), { observedAt: ago(2 * H) }),
+      reading("five_hour", 10, ahead(2 * H), { ...other, observedAt: ago(1000) }),
+    ];
+    expect(limitOf(claude, samples)).toMatchObject({ state: "out", resetsAt: ahead(2 * H) });
   });
 
   it("has no limit without a reading", () => {

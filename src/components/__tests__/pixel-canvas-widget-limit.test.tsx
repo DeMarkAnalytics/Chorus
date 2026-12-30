@@ -11,6 +11,7 @@ import zh from "../../../messages/zh.json";
 
 const fetchAction = vi.hoisted(() => vi.fn());
 const pref = vi.hoisted(() => ({ flat2d: false }));
+const shown = vi.hoisted(() => ({ open: true }));
 const canvas = vi.hoisted(() => ({
   last: null as null | { agents: { key: string; zone: string }[]; onAgentsSelect: (keys: string[]) => void },
 }));
@@ -22,7 +23,7 @@ vi.mock("@/contexts/dashboard-event-context", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/contexts/dashboard-event-context")>(),
   useDashboardEventsOptional: () => null,
 }));
-vi.mock("@/contexts/pixel-activity-context", () => ({ usePixelActivity: () => ({ open: true, setOpen: vi.fn() }) }));
+vi.mock("@/contexts/pixel-activity-context", () => ({ usePixelActivity: () => ({ open: shown.open, setOpen: vi.fn() }) }));
 vi.mock("@/contexts/pixel-view-preference-context", () => ({
   usePixelViewPreference: () => ({ flat2d: pref.flat2d, loaded: true, loadFailed: false, saving: false, setFlat2d: vi.fn() }),
 }));
@@ -59,14 +60,21 @@ const ember = limited("ember", "Ember", "out", inMs(2 * H), receipt);
 const onyx = limited("onyx", "Onyx", "near", inMs(3 * D), stock);
 const list = (...data: unknown[]) => ({ success: true, data });
 
+const tree = (locale: Locale) => (
+  <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone="UTC" onError={(error) => { throw error; }}>
+    <PixelCanvasWidget defaultScope={{ kind: "all" }} />
+  </NextIntlClientProvider>
+);
 async function mount(locale: Locale = "en") {
-  const view = render(
-    <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]} timeZone="UTC" onError={(error) => { throw error; }}>
-      <PixelCanvasWidget defaultScope={{ kind: "all" }} />
-    </NextIntlClientProvider>,
-  );
+  const view = render(tree(locale));
   await act(() => vi.advanceTimersByTimeAsync(0));
   return view;
+}
+// The dialog closes or opens; the widget itself stays on the page.
+async function setOpen(view: Awaited<ReturnType<typeof mount>>, open: boolean) {
+  shown.open = open;
+  view.rerender(tree("en"));
+  await act(() => vi.advanceTimersByTimeAsync(0));
 }
 const select = (...keys: string[]) => act(() => canvas.last!.onAgentsSelect(keys));
 const card = (name: string) => {
@@ -83,6 +91,7 @@ beforeEach(() => {
   vi.setSystemTime(start);
   fetchAction.mockReset().mockResolvedValue(list(ember, onyx));
   pref.flat2d = false;
+  shown.open = true;
   canvas.last = null;
 });
 afterEach(() => {
@@ -297,7 +306,32 @@ describe("a limit time that passes while the view is open", () => {
     expect(fetchAction).toHaveBeenCalledTimes(1);
   });
 
-  it("stops waiting when the view closes", async () => {
+  it("does not ask again for a time it has handled after the view was closed and opened again", async () => {
+    fetchAction.mockResolvedValue(list(soon));
+    const view = await mount();
+    await passed(20_000);
+    expect(fetchAction).toHaveBeenCalledTimes(2);
+    await setOpen(view, false);
+    await setOpen(view, true);
+    // The opening asks once, as always. The passed time, which the server still gives, starts no second request.
+    expect(fetchAction).toHaveBeenCalledTimes(3);
+    select("ember");
+    expect(stateLine("Ember")).toBe("Can work again now");
+    await passed(29_999);
+    expect(fetchAction).toHaveBeenCalledTimes(3);
+    await passed(1);
+    expect(fetchAction).toHaveBeenCalledTimes(4);
+  });
+
+  it("stops waiting when the dialog closes", async () => {
+    fetchAction.mockResolvedValue(list(soon));
+    const view = await mount();
+    await setOpen(view, false);
+    await passed(60_000);
+    expect(fetchAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops waiting when the widget leaves the page", async () => {
     fetchAction.mockResolvedValue(list(soon));
     const view = await mount();
     view.unmount();
