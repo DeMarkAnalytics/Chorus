@@ -2,8 +2,9 @@
 
 import { getServerAuthContext } from "@/lib/auth-server";
 import { prisma } from "@/lib/prisma";
+import { canManageAgent } from "@/services/agent.service";
 import {
-  canChangeAgentLimit, clearAgentLimit, getEffectiveLimit, isSessionLimitAdmin, setAgentLimit, setCompanyDefault, type SessionLimit,
+  clearAgentLimit, getEffectiveLimit, isSessionLimitAdmin, setAgentLimit, setCompanyDefault, type SessionLimit,
 } from "@/services/session-limit.service";
 
 type Change = { kind: "clear" } | { kind: "agent" | "company"; value: SessionLimit };
@@ -12,13 +13,15 @@ export async function sessionLimits(uuid: string, change?: Change) {
   const auth = await getServerAuthContext();
   if (!auth || typeof uuid !== "string") return null;
   const { companyUuid } = auth;
-  const agent = await prisma.agent.findFirst({
-    where: { uuid, companyUuid, builtInKind: null },
-    select: { name: true },
-  });
+  const [agent, editable] = await Promise.all([
+    prisma.agent.findFirst({
+      where: { uuid, companyUuid, builtInKind: null },
+      select: { name: true },
+    }),
+    canManageAgent(auth, uuid),
+  ]);
   if (!agent) return null;
 
-  const editable = await canChangeAgentLimit(auth, uuid);
   const companyEditable = isSessionLimitAdmin(auth);
   switch (change?.kind) {
     case undefined: break;
@@ -37,9 +40,10 @@ export async function sessionLimits(uuid: string, change?: Change) {
     default: return null;
   }
 
-  return {
-    name: agent.name, editable,
-    effective: await getEffectiveLimit(companyUuid, uuid),
-    company: companyEditable ? await getEffectiveLimit(companyUuid, null) : null,
-  };
+  // Each limit is null for someone who may not change it.
+  const [effective, company] = await Promise.all([
+    editable ? getEffectiveLimit(companyUuid, uuid) : null,
+    companyEditable ? getEffectiveLimit(companyUuid, null) : null,
+  ]);
+  return { name: agent.name, effective, company };
 }

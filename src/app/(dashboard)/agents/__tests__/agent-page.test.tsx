@@ -115,7 +115,6 @@ beforeEach(() => {
   mocks.auth.mockResolvedValue(auth);
   mocks.limits.mockResolvedValue({
     name: "Example agent",
-    editable: true,
     effective: builtin,
     company: null,
   });
@@ -324,7 +323,7 @@ describe("Agent detail", () => {
 
     /** Opens the page on Session limits. The result waits for the page's refresh, then re-renders it as the server would. */
     async function openLimits(before: typeof builtin, after: typeof builtin, company = builtin) {
-      const snapshot = (effective: typeof builtin) => ({ name: "Example agent", editable: true, effective, company });
+      const snapshot = (effective: typeof builtin) => ({ name: "Example agent", effective, company });
       mocks.dashboard.mockResolvedValue(dashboardWith(before));
       mocks.limits.mockImplementation(async (_uuid: string, change?: unknown) => {
         if (!change) return snapshot(before);
@@ -425,7 +424,7 @@ describe("Agent detail", () => {
 
   describe("without the right to change any limit", () => {
     beforeEach(() => {
-      mocks.limits.mockResolvedValue({ name: "Example agent", editable: false, effective: builtin, company: null });
+      mocks.limits.mockResolvedValue({ name: "Example agent", effective: null, company: null });
     });
 
     it("shows everything but the Session limits tab", async () => {
@@ -448,7 +447,7 @@ describe("Agent detail", () => {
   });
 
   it("shows only the company default to someone who may change only that", async () => {
-    mocks.limits.mockResolvedValue({ name: "Example agent", editable: false, effective: builtin, company: { ...builtin, fiveHourSlowPercent: 55 } });
+    mocks.limits.mockResolvedValue({ name: "Example agent", effective: null, company: { ...builtin, fiveHourSlowPercent: 55 } });
     window.history.replaceState(null, "", "/agents/agent?tab=limits");
     await openPage({ tab: "limits" });
 

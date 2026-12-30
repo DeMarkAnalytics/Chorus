@@ -22,19 +22,19 @@ vi.stubGlobal("ResizeObserver", class {
 });
 
 afterEach(cleanup);
-const effective = {
+const builtin = {
   unit: "percent", source: "builtin", fiveHourSlowPercent: 70, fiveHourStopPercent: 90,
   weeklySlowPercent: 70, weeklyStopPercent: 90,
 } as const;
 
-function mount({ editable = true, company = null }: Partial<ComponentProps<typeof SessionLimits>["initial"]> = {}) {
+function mount({ effective = builtin, company = null }: Partial<ComponentProps<typeof SessionLimits>["initial"]> = {}) {
   render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-    <SessionLimits uuid="test" initial={{ name: "Test", editable, effective, company }} />
+    <SessionLimits uuid="test" initial={{ name: "Test", effective, company }} />
   </NextIntlClientProvider>);
 }
 
 it("offers only the company default to someone who may not change the agent's limits", async () => {
-  mount({ editable: false, company: effective });
+  mount({ effective: null, company: builtin });
   expect(screen.getAllByRole("spinbutton")).toHaveLength(4);
   expect(screen.getAllByText("Save")).toHaveLength(1);
   fireEvent.change(screen.getByLabelText("Weekly slow (%)"), { target: { value: "0" } });

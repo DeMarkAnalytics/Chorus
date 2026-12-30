@@ -145,15 +145,17 @@ describe("changing limits", () => {
   it.each(TABLE)("%s through the page's action: owned agent %s, ownerless agent %s, company default %s", async (name, owned, ownerless, company) => {
     state.caller = callers[name];
     for (const [agentUuid, allowed] of [[ownedAgent, owned], [ownerlessAgent, ownerless]] as const) {
-      expect(await sessionLimits(agentUuid)).toMatchObject({ editable: allowed, company: company ? { source: "builtin" } : null });
+      expect(await sessionLimits(agentUuid)).toMatchObject({
+        effective: allowed ? { source: "builtin" } : null, company: company ? { source: "builtin" } : null,
+      });
       const saved = await sessionLimits(agentUuid, { kind: "agent", value: LIMIT });
-      expect(saved?.effective.source ?? null).toBe(allowed ? "override" : null);
+      expect(saved?.effective?.source ?? null).toBe(allowed ? "override" : null);
       expect(await overrides()).toBe(allowed ? 1 : 0);
 
       // Someone else's limit stays when the caller may not clear it.
       if (!allowed) await setAgentLimit(callers["workspace admin"], agentUuid, LIMIT);
       const cleared = await sessionLimits(agentUuid, { kind: "clear" });
-      expect(cleared?.effective.source ?? null).toBe(allowed ? "builtin" : null);
+      expect(cleared?.effective?.source ?? null).toBe(allowed ? "builtin" : null);
       expect(await overrides()).toBe(allowed ? 0 : 1);
       if (!allowed) await clearAgentLimit(callers["workspace admin"], agentUuid);
     }

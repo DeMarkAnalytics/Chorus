@@ -37,9 +37,10 @@ export function useAtJobActions() {
   return { revision, reload, busy, failed, setFailed, act };
 }
 
-export function AtJobs({ projects, viewOnly, refreshSession, actions }: {
+export function AtJobs({ projects, canEditAny, viewOnly, refreshSession, actions }: {
   actions: ReturnType<typeof useAtJobActions>;
   projects: ScheduleProject[];
+  canEditAny: boolean;
   /** The projects have loaded and the viewer can edit none of them. */
   viewOnly: boolean;
   refreshSession?: () => Promise<boolean>;
@@ -59,7 +60,7 @@ export function AtJobs({ projects, viewOnly, refreshSession, actions }: {
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 id="schedules-heading" className="text-2xl font-semibold">{t("at.tab")}</h1>
-        {viewOnly ? <ViewOnlyBadge /> : <Button disabled={busy || !projects.some((p) => p.canEdit)} onClick={(event) => {
+        {viewOnly ? <ViewOnlyBadge /> : <Button disabled={busy || !canEditAny} onClick={(event) => {
           focus.current = event.currentTarget;
           setEditor(null);
         }}>{t("at.create")}</Button>}

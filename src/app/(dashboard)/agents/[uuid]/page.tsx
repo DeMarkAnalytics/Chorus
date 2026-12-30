@@ -100,7 +100,7 @@ export default async function AgentPage({ params, searchParams }: {
       blockers={queue && <BlockersToClear groups={blockers} agentName={queue.agent.name}
         asOf={queue.generatedAt} viewerUuid={auth.actorUuid} />}
       queue={<QueueList queue={queueList} viewerUuid={auth.actorUuid} />}
-      limits={(limits.editable || limits.company) && <SessionLimits uuid={uuid} initial={limits} />}
+      limits={(limits.effective || limits.company) && <SessionLimits uuid={uuid} initial={limits} />}
     />
   );
 }

@@ -45,7 +45,7 @@ export function SessionLimits({ uuid, initial }: { uuid: string; initial: Snapsh
     }
   }
 
-  function card(kind: "agent" | "company", values: Snapshot["effective"]) {
+  function card(kind: "agent" | "company", values: NonNullable<Snapshot["effective"]>) {
     const override = values.source === "override";
     return (
       <Card>
@@ -82,7 +82,7 @@ export function SessionLimits({ uuid, initial }: { uuid: string; initial: Snapsh
   return (
     <div className="space-y-4">
       <div className="grid items-start gap-4 xl:grid-cols-2">
-        {data.editable && card("agent", data.effective)}
+        {data.effective && card("agent", data.effective)}
         {data.company && card("company", data.company)}
       </div>
       <p role="status" className="text-sm">{message && t(message)}</p>

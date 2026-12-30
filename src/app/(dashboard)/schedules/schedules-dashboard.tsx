@@ -209,7 +209,9 @@ export function SchedulesDashboard({
   }
 
   // An empty table keeps the menu column for someone who may change schedules.
-  const showMenus = schedules.data?.length ? schedules.data.some((schedule) => itemProps(schedule).canEdit) : canEditAny;
+  const showMenus = schedules.data?.length
+    ? projects.some((project) => project.canEdit && schedules.data?.some((item) => item.projectUuid === project.uuid))
+    : canEditAny;
 
   function openHistoryFromName(event: MouseEvent<HTMLButtonElement>, schedule: ScheduleDto) {
     returnFocus.current = event.currentTarget;
@@ -230,7 +232,7 @@ export function SchedulesDashboard({
           <TabsTrigger value="at-jobs">{t("at.tab")}</TabsTrigger>
         </TabsList>
         <TabsContent value="at-jobs">
-          <AtJobs actions={atJobActions} projects={projects} viewOnly={viewOnly} refreshSession={refreshSession} />
+          <AtJobs actions={atJobActions} projects={projects} canEditAny={canEditAny} viewOnly={viewOnly} refreshSession={refreshSession} />
         </TabsContent>
         <TabsContent value="recurring" className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">

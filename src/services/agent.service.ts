@@ -111,9 +111,11 @@ export async function getAgentByUuid(companyUuid: string, uuid: string) {
   });
 }
 
-// Whether the user may manage this agent, its keys and its sessions
-export async function canManageAgent(auth: UserAuthContext, uuid: string) {
-  return !!await prisma.agent.findFirst({
+// Whether the user may manage this agent, its keys, its sessions and its own limits
+export async function canManageAgent(
+  auth: UserAuthContext, uuid: string, db: Pick<typeof prisma, "agent"> = prisma,
+) {
+  return !!await db.agent.findFirst({
     where: { uuid, ...manageableAgents(auth) },
     select: { uuid: true },
   });

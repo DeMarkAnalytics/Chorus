@@ -2,9 +2,9 @@ import { insertActivities } from "@/lib/activity-write";
 import { z } from "zod";
 import type { AgentSessionLimit } from "@/generated/prisma/client";
 import { isAgentDashboardAdmin } from "@/lib/agent-dashboard-access";
-import { manageableAgents } from "@/lib/agent-management";
 import { isUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { canManageAgent } from "@/services/agent.service";
 import type { AuthContext } from "@/types/auth";
 
 const percent = z.number().int().min(1).max(100);
@@ -93,14 +93,6 @@ export function isSessionLimitAdmin(auth: AuthContext): boolean {
   return isUser(auth) && (auth.workspaceAdmin === true || isAgentDashboardAdmin(auth));
 }
 
-/** Who may set or clear one agent's own limits: the people who manage that agent. */
-export async function canChangeAgentLimit(
-  auth: AuthContext, agentUuid: string, db: Pick<typeof prisma, "agent"> = prisma,
-): Promise<boolean> {
-  if (!isUser(auth)) return false;
-  return await db.agent.findFirst({ where: { ...manageableAgents(auth), uuid: agentUuid }, select: { uuid: true } }) !== null;
-}
-
 async function changeLimit(auth: AuthContext, change: Change) {
   if (!isUser(auth)) throw new SessionLimitError(403, "Human session required");
   const { companyUuid, actorUuid } = auth;
@@ -118,7 +110,7 @@ async function changeLimit(auth: AuthContext, change: Change) {
         SELECT uuid FROM "Agent"
         WHERE uuid = ${agentUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
       if (!agent) throw new SessionLimitError(404, "Agent not found");
-      if (!await canChangeAgentLimit(auth, agentUuid, tx)) throw new SessionLimitError(403, "Owner or admin required");
+      if (!await canManageAgent(auth, agentUuid, tx)) throw new SessionLimitError(403, "Owner or admin required");
     }
 
     const parsed = change.kind === "clear" ? null : thresholds.safeParse(change.input);

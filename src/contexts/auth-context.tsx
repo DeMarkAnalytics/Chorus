@@ -80,23 +80,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionKnown(true);
     setCompany(null);
     setError("Session expired. Please log in again.");
-    // The verdict's recovery attempt has already proven the stored refresh token dead —
-    // purge the localStorage copy so future /login visits don't re-attempt a doomed
-    // recovery (fire-and-forget; the redirect must not wait on it).
+    // The stored refresh token is proven dead; purge it so /login does not retry a doomed recovery.
     void purgeDeadSession();
     router.push("/login");
   }, [router]);
 
-  // Fetch current session from backend.
-  //
-  // The probe (`/api/session`) is matcher-covered, so the middleware refreshes an
-  // expiring/expired access cookie on the probe request itself — no separate priming
-  // request is needed. A single 401 still does NOT mean the session is dead: the
-  // middleware is lenient about transient refresh failures (IdP hiccup, iOS radio not
-  // up yet), so we retry ONCE (a second refresh chance), then attempt the localStorage
-  // refresh-token recovery (iOS cookie purge), and only a 401 that survives all of it
-  // is a true re-login condition. A transient/network failure must NOT redirect (the
-  // next request retries), so it leaves session state untouched.
+  // The middleware refreshes the access cookie on this request and forgives transient failures,
+  // so only a 401 that survives a retry and the recovery means login. Network errors change nothing.
   const fetchSession = useCallback(async (signal: AbortSignal) => {
     const startingAvatarRevision = avatarSaveRevision.current;
     const startingNameRevision = nameSaveRevision.current;
@@ -113,14 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Retry once — a second middleware refresh chance for transient failures.
         response = await probe();
         if (response.status === 401) {
-          // Last resort before declaring death (idea 3bf0819c): the double-401 may be
-          // an iOS cookie purge whose early resync (init/revalidate) lost a race —
-          // e.g. the radio wasn't up at resume instant, or a parallel prober reached
-          // this verdict before the recovery chain finished. Rebuild the refresh
-          // materials from the localStorage store and give the middleware ONE more
-          // chance. The helper no-ops (false) without a stored refresh token, and a
-          // genuinely dead RT fails the IdP exchange during the prime — so true
-          // session death still lands in handleSessionExpired right below.
+          // iOS may have purged the cookies: rebuild them from the stored refresh token and probe once more.
           const restored = await resyncRefreshTokenFromStore(signal);
           signal.throwIfAborted();
           if (restored) response = await probe();

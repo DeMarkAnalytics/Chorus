@@ -184,7 +184,7 @@ export function AgentsDashboard({
   const syncedSearch = useRef(urlSearch);
   const [listState, setListState] = useState(() => parseAgentListState(searchParams));
   const { query, type, sort } = listState;
-  const forbidden = !checkingAccess && status === "forbidden";
+  const forbidden = status === "forbidden";
   const generatedAt = dashboard && !forbidden ? new Date(dashboard.generatedAt) : null;
   const caps = useTranslations("agentCapabilities");
   const needle = query.trim().toLowerCase();
