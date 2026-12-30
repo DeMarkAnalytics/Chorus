@@ -2365,7 +2365,7 @@ The previous owner's sessions are checked out of this task only. The previous ow
 - `Target project not found` — the target is missing **or** hidden from the caller (indistinguishable by design).
 - `Idea not found` — the Idea is missing or hidden from the caller.
 - `Insufficient project access` — the caller can see the Idea's project or the target but is below Editor there.
-- `This move would take a proposal with sets of tasks out of the project of its idea, and its sets would stop waiting. Ask a person to move this idea` — a Proposal with active sets would follow the move while its first input Idea stays behind (see [Sets of tasks](#sets-of-tasks)).
+- `Failed to move Idea: This move would take a proposal with sets of tasks out of the project of its idea, and its sets would stop waiting. Ask a person to move this idea` — a Proposal with active sets would follow the move while its first input Idea stays behind (see [Sets of tasks](#sets-of-tasks)).
 - `Failed to move Idea: Assignee does not have access to this project: <name> (<n> ideas + <m> tasks), ...` — one or more live assignees in the moved set (root + descendant Ideas, cascaded Tasks) lack Editor on the target. Every blocked assignee is named (uuid when the name is unknown) with the count of moved items it holds. Dangling assignees (deleted user/agent) are skipped, not blocking. Reassign or release those items, or grant the assignees access to the target, then retry.
 
 **Input**:
