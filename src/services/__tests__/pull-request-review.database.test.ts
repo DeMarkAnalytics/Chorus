@@ -425,7 +425,8 @@ describe.each(backends)("shared pull requests on $name", { timeout: 30_000 }, ({
     };
     const everything = async () => ({
       reviews: await db.ideaFinalReview.findMany({ where: { ideaUuid } }),
-      states: await db.pullRequestReviewState.findMany({ where: { branch: { companyUuid: w.companyUuid } } }),
+      // Without what people were told, which a background run may write at any time.
+      states: await db.pullRequestReviewState.findMany({ where: { branch: { companyUuid: w.companyUuid } }, select: { branchUuid: true, reviewedSha: true, reviewedAt: true } }),
       activities: await db.activity.count({ where: { companyUuid: w.companyUuid } }),
     });
     /** The call is refused and changes nothing. */

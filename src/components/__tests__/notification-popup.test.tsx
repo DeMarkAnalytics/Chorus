@@ -387,6 +387,19 @@ describe("NotificationPopup — approval requests", () => {
   });
 
   it.each([
+    ["pull_request_ready", "A pull request can be merged", "text-green-600"],
+    ["pull_request_too_large", "A pull request is very large", "text-amber-600"],
+  ])("opens the idea for %s", async (action, label, color) => {
+    const payload = { notifications: [requestNotification({ entityType: "idea", entityUuid: "item-1", action, actorName: "Chorus", stillPending: undefined })], unreadCount: 1 };
+    fixtureQueue.push(payload, payload);
+    render(<NotificationPopup onClose={vi.fn()} />);
+    const row = (await screen.findByText(label)).closest("button")!;
+    expect(row.querySelector("svg")?.getAttribute("class")).toContain(color);
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(row);
+    await waitFor(() => expect(pushSpy).toHaveBeenCalledWith(`/projects/${PROJECT_UUID}/dashboard?panel=item-1`));
+  });
+
+  it.each([
     ["idea", `/projects/${PROJECT_UUID}/dashboard?panel=item-1`],
     ["proposal", `/projects/${PROJECT_UUID}/proposals/item-1`],
     ["document", `/projects/${PROJECT_UUID}/documents/item-1`],

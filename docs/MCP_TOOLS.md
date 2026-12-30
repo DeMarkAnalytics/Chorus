@@ -2797,6 +2797,23 @@ The `state` of a pull request is the first row that matches:
 
 **Where the facts come from.** The status, the newest commit, `canMerge` and the size of a pull request always come from one source, by the rule under "Which status counts" in [Sets of tasks](#sets-of-tasks). `source` names it (`host` or `report`), `at` says when, and `by` who reported it. So without a connection to the Git host, a complete report through [`chorus_record_branch`](#chorus_record_branch) gives the same states, and one without `headSha` never leaves a pull request `ready`.
 
+**Messages.** Chorus says what comes next, each thing once. The agent that the Idea is assigned to gets these as a `mentioned` wake from the sender "Chorus", and the same text is saved as a comment on the Idea with the author `system`. The comment mentions nobody. When a person or nobody is assigned, there is no agent to wake, and `missing` says what is needed.
+
+| Message to the agent | When |
+|---|---|
+| Have the final review done | The last task of the group is finished and no open pull request has a passed review. Not when that agent finished the task itself. Asked again after a task was added or reopened |
+| A pull request has commits that no review covers | For 15 minutes, while every task is finished and the group has a passed review. This includes a pull request without any review beside a reviewed one. When the newest commit is not known, the message asks to record the pull request again |
+| Take the pull requests out of draft | `canLeaveDraft` has been `true` for 15 minutes and one of them is still a draft |
+
+The Idea's person gets two notifications, which wake no agent. That person is the assignee, the owner of the assigned agent, or whoever created the Idea (for an agent, its owner). The preference `pullRequests` turns both off.
+
+| Notification | When |
+|---|---|
+| `pull_request_ready` | The `state` is `ready`. Sent again only after newer commits were reviewed, so an update from main or a changed answer of the Git host sends nothing |
+| `pull_request_too_large` | `tooLarge` is `true`. Once per pull request. Nothing is blocked |
+
+Chorus looks for these after every change of a task, a branch record or a final review, and again every three minutes together with the check of the pull requests, also for a workspace without a connection to a Git host. A person who can't see the project gets nothing.
+
 ### Sets of tasks
 
 A Proposal can put its tasks into ordered sets. Each set is delivered with pull requests of its own, and a set waits until the sets before it are finished and merged. This applies only when the Idea uses one feature branch. Otherwise no set waits.

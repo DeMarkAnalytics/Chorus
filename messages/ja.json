@@ -2140,7 +2140,9 @@
       "approval_requested": "判断の依頼",
       "pending_digest": "毎日の保留中ダイジェスト",
       "task_set_can_start": "タスクのセットを開始できます",
-      "task_set_pr_closed": "セットが待っているプルリクエストがマージされずにクローズされました"
+      "task_set_pr_closed": "セットが待っているプルリクエストがマージされずにクローズされました",
+      "pull_request_ready": "プルリクエストをマージできます",
+      "pull_request_too_large": "プルリクエストが非常に大きくなっています"
     },
     "preferences": {
       "title": "通知設定",

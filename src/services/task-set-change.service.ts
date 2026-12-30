@@ -18,6 +18,7 @@ import { requireEntityAccess } from "@/services/project-access.service";
 import { findStartedTasks, lockResearchProject, type ResearchDb } from "@/services/research-eligibility.service";
 import { keepBranchForSets } from "@/services/task-set-branch-choice";
 import { otherProposalHasSets } from "@/services/task-set-drafts";
+import { startReviewRefresh } from "@/services/pull-request-review-notice.service";
 import { startSetRefresh } from "@/services/task-set-notice.service";
 import { findStartedInProjects, loadSetsForChange, lockSets, type SetRef } from "@/services/task-set.service";
 
@@ -145,6 +146,7 @@ export async function moveTaskToSet(auth: AuthContext, taskUuid: string, setUuid
     publish();
     eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
     startSetRefresh(proposal.uuid);
+    startReviewRefresh(directIdeaUuidOfProposal(proposal)!, auth);
   }
   return move;
 }
@@ -449,5 +451,6 @@ export async function applyTaskSetAnswer(
       }
     }
     startSetRefresh(proposal.uuid);
+    startReviewRefresh(directIdeaUuidOfProposal(proposal)!, { type: actor.actorType, actorUuid: actor.actorUuid });
   };
 }

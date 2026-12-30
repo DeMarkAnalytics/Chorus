@@ -36,6 +36,8 @@ const DIRECT_PERSON_TYPES = [
   "pending_digest", // pending-digest.service.ts
   "task_set_can_start", // task-set-notice.service.ts, to a person who owns the idea
   "task_set_pr_closed",
+  "pull_request_ready", // pull-request-review-notice.service.ts, to the idea's person
+  "pull_request_too_large",
   "external_inbound_unhealthy", // external-comms/health.ts
   "external_inbound_recovered",
   "external_inbound_rebuild_failed",

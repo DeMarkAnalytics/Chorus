@@ -1,6 +1,6 @@
 // The review state of the pull requests that several tasks share. The only place that works it out: tools, screens and messages show the result.
 import { z } from "zod";
-import type { IdeaBranch } from "@/generated/prisma/client";
+import type { IdeaBranch, Prisma } from "@/generated/prisma/client";
 import { ApiError } from "@/lib/api-handler";
 import { prisma } from "@/lib/prisma";
 import { parseVerdict } from "@/lib/review-verdict";
@@ -19,6 +19,7 @@ import { directIdeaUuidOfProposal } from "@/services/lineage.service";
 import { requireEntityAccess } from "@/services/project-access.service";
 import type { ResearchDb } from "@/services/research-eligibility.service";
 import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
+import { startReviewRefresh } from "@/services/pull-request-review-notice.service";
 import { unsettled } from "@/services/task-set.service";
 
 /** GitHub shows at most 20,000 changed lines and 300 files of a pull request. The warning comes at half of that. */
@@ -104,16 +105,16 @@ function stateOf({ status, headSha, canMerge }: ReviewFacts, reviewedSha: string
   return canMerge ? "ready" : "in_review";
 }
 
-const SIZE_COUNTS: ReadonlySet<CountedStatus> = new Set<PullRequestStatus>(["draft", "open", "approved"]);
+const NOT_FINISHED: PullRequestStatus[] = ["draft", "open", "approved"];
 const sizeOf = ({ status, lines, files }: ReviewFacts): ReviewedPullRequest["size"] => lines === null || files === null ? null : {
-  lines, files, tooLarge: SIZE_COUNTS.has(status) && (lines >= LARGE_PULL_REQUEST_LINES || files >= LARGE_PULL_REQUEST_FILES),
+  lines, files, tooLarge: (NOT_FINISHED as string[]).includes(status) && (lines >= LARGE_PULL_REQUEST_LINES || files >= LARGE_PULL_REQUEST_FILES),
 };
 
 export const isUnmerged = ({ state }: Pick<ReviewedPullRequest, "state">): boolean => state !== "merged" && state !== "closed";
 
 // ===== Review groups =====
 
-interface GroupTask { uuid: string; status: string; taskSetUuid: string | null }
+interface GroupTask { uuid: string; status: string; taskSetUuid: string | null; completedAt: Date | null }
 
 interface LoadedRecord {
   uuid: string;
@@ -129,9 +130,11 @@ interface LoadedRecord {
   pullRequest: { number: number | null; status: CountedStatus | null };
 }
 
-interface LoadedGroup {
+export interface LoadedGroup {
   group: ReviewGroup;
   records: LoadedRecord[];
+  /** When the newest finished task was finished; null when there is none, or when it was not kept. */
+  lastFinishedAt: Date | null;
 }
 
 interface IdeaWork {
@@ -154,7 +157,7 @@ async function workOfIdeas(db: ResearchDb, companyUuid: string, projectOf: Map<s
     .filter(({ ideaUuid, projectUuid }) => projectOf.get(ideaUuid) === projectUuid);
   const tasks = await db.task.findMany({
     where: { companyUuid, isDesign: false, OR: [{ ideaUuid: { in: ideaUuids } }, { proposalUuid: { in: proposals.map(({ uuid }) => uuid) } }] },
-    select: { uuid: true, status: true, taskSetUuid: true, projectUuid: true, ideaUuid: true, proposalUuid: true },
+    select: { uuid: true, status: true, taskSetUuid: true, completedAt: true, projectUuid: true, ideaUuid: true, proposalUuid: true },
   });
   const ideaOf = await directIdeasOfTasks(db, companyUuid, tasks);
   return new Map(ideaUuids.map((ideaUuid) => [ideaUuid, {
@@ -241,8 +244,10 @@ function loadGroup(
     ...(unmerged.some(({ reviewedSha }) => !reviewedSha) ? ["final_review" as const] : []),
     ...(unmerged.some(({ headSha, reviewedSha }) => reviewedSha && headSha !== reviewedSha) ? ["new_commits" as const] : []),
   ];
+  const finishedAt = groupTasks.flatMap(({ completedAt }) => completedAt?.getTime() ?? []);
   return {
     records: own,
+    lastFinishedAt: finishedAt.length ? new Date(Math.max(...finishedAt)) : null,
     group: {
       branch, taskSet, tasks: { finished, total: groupTasks.length },
       canLeaveDraft: unmerged.length > 0 && !missing.length, missing,
@@ -282,12 +287,35 @@ async function loadGroups(db: ResearchDb, companyUuid: string, ideaUuids: string
   return result;
 }
 
-const groupsOf = async (db: ResearchDb, companyUuid: string, ideaUuid: string): Promise<LoadedGroup[]> =>
+export const loadReviewGroups = async (db: ResearchDb, companyUuid: string, ideaUuid: string): Promise<LoadedGroup[]> =>
   (await loadGroups(db, companyUuid, [ideaUuid])).get(ideaUuid) ?? [];
 
 /** Every shared branch of an idea with its review state. Empty when the idea has no branch of its own, or nothing was recorded on it. */
 export async function listReviewGroups(db: ResearchDb, { companyUuid, ideaUuid }: { companyUuid: string; ideaUuid: string }): Promise<ReviewGroup[]> {
-  return (await groupsOf(db, companyUuid, ideaUuid)).map(({ group }) => group);
+  return (await loadReviewGroups(db, companyUuid, ideaUuid)).map(({ group }) => group);
+}
+
+/** A record whose pull request may be neither merged nor closed, whichever source counts. */
+export const openRecord: Prisma.IdeaBranchWhereInput = {
+  prNumber: { not: null },
+  OR: [{ hostStatus: { in: NOT_FINISHED } }, { reportedStatus: { in: NOT_FINISHED }, OR: [{ hostStatus: null }, { hostStatus: { not: "merged" } }] }, { hostStatus: null, reportedStatus: null }],
+};
+const IDEAS_PER_LOAD = 100;
+
+/**
+ * The ideas of a company with a pull request in a group that is neither merged nor closed. The filter takes a few more than the
+ * rule does, because the source that counts is only known after the load.
+ */
+export async function findIdeasWithOpenReviews(db: ResearchDb, companyUuid: string): Promise<string[]> {
+  const candidates = await db.ideaRepository.findMany({
+    where: { companyUuid, branches: { some: openRecord } }, select: { ideaUuid: true }, distinct: ["ideaUuid"], orderBy: { ideaUuid: "asc" },
+  });
+  const found: string[] = [];
+  for (let start = 0; start < candidates.length; start += IDEAS_PER_LOAD) {
+    const loaded = await loadGroups(db, companyUuid, candidates.slice(start, start + IDEAS_PER_LOAD).map(({ ideaUuid }) => ideaUuid));
+    for (const [ideaUuid, groups] of loaded) if (groups.some(({ group }) => group.pullRequests.some(isUnmerged))) found.push(ideaUuid);
+  }
+  return found;
 }
 
 /** Whether everything on the shared branches is merged; null when no group has a pull request. */
@@ -308,7 +336,7 @@ export async function getReviewScope(db: ResearchDb, companyUuid: string, taskUu
   const idea = await db.idea.findFirst({ where: { uuid: ideaUuid, companyUuid, projectUuid: task.projectUuid }, select: { uuid: true } });
   if (!idea) return null;
   const branches = new Map<string, ReviewScope["branches"][number]>();
-  for (const { group, records } of await groupsOf(db, companyUuid, ideaUuid)) {
+  for (const { group, records } of await loadReviewGroups(db, companyUuid, ideaUuid)) {
     const isLive = (record: LoadedRecord) => record.pullRequest.number === null || group.pullRequests.some(({ branchUuid }) => branchUuid === record.uuid);
     for (const repositoryUuid of new Set(records.filter(({ taskUuids }) => taskUuids.includes(taskUuid)).map((record) => record.repositoryUuid))) {
       const live = records.filter((record) => record.repositoryUuid === repositoryUuid && isLive(record));
@@ -432,7 +460,7 @@ export async function recordFinalReview(auth: AuthContext, ideaUuid: string, inp
     if (stored && isSame(stored)) return { review: stored, publish: null };
     if (stored) throw new ApiError("REVIEW_COMMENT_USED", "This comment already belongs to another recorded review", 409);
 
-    const { branch, pullRequests: inGroup } = reviewedGroup(await groupsOf(tx, companyUuid, ideaUuid), kind, named);
+    const { branch, pullRequests: inGroup } = reviewedGroup(await loadReviewGroups(tx, companyUuid, ideaUuid), kind, named);
     if (commentUuid) await assertVerdict(tx, companyUuid, ideaUuid, commentUuid, result, reviews, named);
 
     const review = await tx.ideaFinalReview.create({ data: {
@@ -457,6 +485,8 @@ export async function recordFinalReview(auth: AuthContext, ideaUuid: string, inp
 
   if (publish) {
     publish();
+    // The agent that recorded it knows what comes next.
+    startReviewRefresh(ideaUuid, auth);
     // Chorus can be a few minutes behind the host. This read decides whether the reviewed commit is still the newest one.
     startRefresh(companyUuid, [...named]);
   }

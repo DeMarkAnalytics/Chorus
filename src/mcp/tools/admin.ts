@@ -407,7 +407,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: "Task not found" }], isError: true };
       }
 
-      await taskService.deleteTask(taskUuid);
+      await taskService.deleteTask(taskUuid, auth);
 
       return {
         content: [{ type: "text", text: `Task ${taskUuid} deleted` }],

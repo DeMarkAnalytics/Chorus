@@ -2140,7 +2140,9 @@
       "approval_requested": "请求你做出决定",
       "pending_digest": "每日待处理摘要",
       "task_set_can_start": "一个任务组可以开始了",
-      "task_set_pr_closed": "某个任务组等待的拉取请求已关闭，未合并"
+      "task_set_pr_closed": "某个任务组等待的拉取请求已关闭，未合并",
+      "pull_request_ready": "有拉取请求可以合并了",
+      "pull_request_too_large": "有拉取请求过大"
     },
     "preferences": {
       "title": "通知偏好",

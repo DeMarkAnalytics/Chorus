@@ -16,6 +16,8 @@ import { fixFeatureBranchName } from "./feature-branch-name";
 import { startRefresh } from "./refresh";
 import { parseRepository, type RepositoryRefusal } from "./repositories";
 import { isFinished, shownStatus } from "./shown-status";
+import { lockReviewState } from "@/services/pull-request-review.service";
+import { startReviewRefresh } from "@/services/pull-request-review-notice.service";
 import { assertRecordNotInUse } from "@/services/task-set.service";
 import { startIdeaSetRefresh } from "@/services/task-set-notice.service";
 import { branchViews, type TaskBranchView } from "./view.service";
@@ -102,6 +104,12 @@ async function lockTask(tx: ExtendedTransactionClient, companyUuid: string, task
   if (task.projectUuid !== idea.projectUuid || ideaUuid !== idea.uuid) throw changedMeanwhile();
 }
 
+/** What the change means for the sets and the shared pull requests of the idea. */
+function startRefreshes(companyUuid: string, ideaUuid: string) {
+  startIdeaSetRefresh(companyUuid, ideaUuid);
+  startReviewRefresh(ideaUuid);
+}
+
 type ReportedFacts = Pick<RecordBranchInput, "headSha" | "canMerge" | "changedLines" | "changedFiles">;
 
 /** Replaces the whole earlier report: an old commit next to a new status could make a pull request look ready. */
@@ -170,7 +178,7 @@ export async function recordBranch(auth: AuthContext, target: RecordTarget, inpu
   });
 
   publish?.();
-  if (publish) startIdeaSetRefresh(companyUuid, idea.uuid);
+  if (publish) startRefreshes(companyUuid, idea.uuid);
   if (row.prNumber !== null) startRefresh(companyUuid, [row.uuid]);
   return (await branchViews(companyUuid, [row]))[0];
 }
@@ -220,6 +228,8 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
       data: { branch: name, ...pullRequest, ...(isOther && NO_FACTS), ...(status && reportOf(auth, status)) },
       include: { repository: true },
     });
+    // A message about the earlier pull request may be on its way, and would mark this one as told.
+    if (isOther) await lockReviewState(tx, idea.uuid);
     if (isOther) await tx.pullRequestReviewState.deleteMany({ where: { branchUuid } });
     await fixFeatureBranchName(tx, idea.uuid, row.branch);
     const publish = await noteChange(tx, auth, idea, "branch_record_changed", {
@@ -229,7 +239,7 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
   });
 
   publish();
-  startIdeaSetRefresh(companyUuid, idea.uuid);
+  startRefreshes(companyUuid, idea.uuid);
   if (row.prNumber !== null) startRefresh(companyUuid, [row.uuid]);
   return (await branchViews(companyUuid, [row]))[0];
 }
@@ -245,13 +255,14 @@ export async function removeBranchRecord(auth: AuthContext, ideaUuid: string, br
     });
     if (!stored) throw recordNotFound();
     await assertRecordNotInUse(tx, auth, idea.uuid, branchUuid);
+    await lockReviewState(tx, idea.uuid);
     await tx.ideaBranch.delete({ where: { uuid: branchUuid } });
     return noteChange(tx, auth, idea, "branch_record_removed", {
       repo: stored.repository.repo, branch: stored.branch, pullRequest: stored.prNumber,
     }, stored.tasks);
   });
   publish();
-  startIdeaSetRefresh(companyUuid, idea.uuid);
+  startRefreshes(companyUuid, idea.uuid);
 }
 
 /** Removes a repository that has no records. */

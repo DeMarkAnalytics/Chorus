@@ -44,6 +44,15 @@ vi.mock("@/services/task-set-notice.service", async (original) => {
   };
 });
 
+vi.mock("@/services/pull-request-review-notice.service", async (original) => {
+  const real = await original<typeof import("@/services/pull-request-review-notice.service")>();
+  return {
+    ...real,
+    startReviewRefresh: (...input: Parameters<typeof real.startReviewRefresh>) => { started.work.push(real.refreshReviewState(...input)); },
+    startReviewRefreshOfTasks: (...input: Parameters<typeof real.startReviewRefreshOfTasks>) => { started.work.push(real.refreshReviewsOfTasks(...input)); },
+  };
+});
+
 import { GET as getIdeaSets } from "@/app/api/ideas/[uuid]/task-sets/route";
 import { GET as getTaskSet } from "@/app/api/tasks/[uuid]/task-set/route";
 import { approveProposalAction } from "@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions";
@@ -70,6 +79,8 @@ const CLI = "acme/cli";
 const link = (repo: string) => `https://forge.test/${repo}`;
 const PR = (repo: string, number: number) => `${link(repo)}/pull/${number}`;
 const TITLE = "Read CSV files";
+/** How the request for the final review of a branch starts. */
+const ASKED = "Every task on branch ";
 const LONG_TEXT = "The parser is published as a package, and the command line tool then reads files with it. ".repeat(3);
 const [BUILD, PUBLISH, USE] = ["Build the parser", "Publish the package", "Read files in the tool"];
 
@@ -264,15 +275,24 @@ describe.each(backends)("sets from the proposal to the second pull request on $n
     };
     /** What Chorus told the idea's owner about the sets: the notifications, the comments on the idea, and the wakes. */
     const told = async () => {
-      const notices = await db.notification.findMany({ where: { companyUuid: w.companyUuid, entityType: "idea", entityUuid: ideaUuid, actorType: "system" }, orderBy: { id: "asc" } });
-      const comments = await db.comment.findMany({ where: { companyUuid: w.companyUuid, targetType: "idea", targetUuid: ideaUuid, authorType: "system" }, orderBy: { id: "asc" } });
+      const notices = await db.notification.findMany({
+        where: { companyUuid: w.companyUuid, entityType: "idea", entityUuid: ideaUuid, actorType: "system", NOT: { message: { startsWith: ASKED } } }, orderBy: { id: "asc" },
+      });
+      const comments = await db.comment.findMany({
+        where: { companyUuid: w.companyUuid, targetType: "idea", targetUuid: ideaUuid, authorType: "system", NOT: { content: { startsWith: ASKED } } }, orderBy: { id: "asc" },
+      });
       const wakes = await db.daemonSessionTurn.findMany({ where: { session: { companyUuid: w.companyUuid }, wakeNotificationUuid: { in: notices.map(({ uuid }) => uuid) } } });
       return { notices: notices.map(({ recipientUuid, action, message }) => ({ recipientUuid, action, message })), comments: comments.map(({ content }) => content), wakes: wakes.length };
+    };
+    /** The branches whose final review Chorus asked the idea's agent for, in order. */
+    const askedToReview = async () => {
+      const asked = await db.notification.findMany({ where: { companyUuid: w.companyUuid, recipientUuid: lisa.actorUuid, message: { startsWith: ASKED } }, orderBy: { id: "asc" } });
+      return asked.map(({ message }) => message.split("`")[1]);
     };
     return {
       lisa, homer, pm, dev, ideaUuid, proposalUuid, branch, issues: checked.issues.map(({ id }) => id),
       build: task(BUILD), publish: task(PUBLISH), use: task(USE),
-      open, finish, startTask, setRefusal, deliveryOf, canStartNow, shownSets, tick, told,
+      open, finish, startTask, setRefusal, deliveryOf, canStartNow, shownSets, tick, told, askedToReview,
     };
   }
 
@@ -321,6 +341,7 @@ describe.each(backends)("sets from the proposal to the second pull request on $n
     expect(await flow.canStartNow()).toEqual([]);
     await flow.tick();
     expect(await flow.told()).toEqual({ notices: [], comments: [], wakes: 0 });
+    expect(await flow.askedToReview()).toEqual([branch]);
 
     /**
      * The pull request is merged on the host. With a connection Chorus reads that, in the next pass of the timer or because Homer
@@ -398,6 +419,8 @@ describe.each(backends)("sets from the proposal to the second pull request on $n
       { repository: CLI, target: "own_pr", pullRequestUrl: PR(CLI, 5), status: "merged" },
     ]);
     expect(await flow.told()).toEqual(once);
+    // Set 2 has an open task, so its review isn't due, and the one of set 1 was asked for once.
+    expect(await flow.askedToReview()).toEqual([branch]);
   }
 
   it("with a Git host connection: set 2 is refused until the host says that both pull requests are merged, the owner is told once, and its task starts on the new branch", async () => {

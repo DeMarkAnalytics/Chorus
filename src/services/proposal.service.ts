@@ -29,7 +29,9 @@ import { isPrismaNotFound } from "@/lib/errors";
 import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { assertText } from "./text-field-guard";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
+import { startReviewRefresh, type ReviewActor } from "./pull-request-review-notice.service";
 import { createTasksFromProposal } from "./task.service";
+import { directIdeaUuidOfProposal } from "./lineage.service";
 import { prepareWaitingTaskRefresh } from "./waiting-task-refresh.service";
 import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
 import {
@@ -1254,6 +1256,7 @@ export async function approveProposal(
   eventBus.emitChange({ companyUuid: updatedProposal.companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
   if (changedIdeaUuid) eventBus.emitChange({ companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "idea", entityUuid: changedIdeaUuid, action: "updated" });
   approvalActivity?.publish();
+  if (materializedTasks.length) refreshReviewsOfProposal(updatedProposal);
   pinForProposalInBackground(proposalUuid, "proposal_approve", { actorType: reviewerType, actorUuid: reviewedByUuid });
 
   // Note: We do NOT auto-complete input Ideas here.
@@ -1271,6 +1274,12 @@ export async function approveProposal(
   if (materializedTasks.length > 0) response.materializedTasks = materializedTasks;
   if (materializedDocuments.length > 0) response.materializedDocuments = materializedDocuments;
   return response;
+}
+
+/** Its tasks were added or closed, which changes whether the shared branch of its idea has open work. */
+function refreshReviewsOfProposal(proposal: Parameters<typeof directIdeaUuidOfProposal>[0], actor?: ReviewActor): void {
+  const ideaUuid = directIdeaUuidOfProposal(proposal);
+  if (ideaUuid) startReviewRefresh(ideaUuid, actor);
 }
 
 export async function getMaterializedEntities(companyUuid: string, proposalUuid: string) {
@@ -1405,6 +1414,7 @@ export async function revokeProposal(
   emitTasksUpdated(companyUuid, projectUuid, closedTasks.map((task) => task.uuid));
   refreshWaitingTasks();
   activity?.publish();
+  if (closedTasks.length) refreshReviewsOfProposal(proposal, actor);
 
   return { proposalUuid, projectUuid, closedTasks, deletedDocuments };
 }

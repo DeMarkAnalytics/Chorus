@@ -2140,7 +2140,9 @@
       "approval_requested": "Decision requested",
       "pending_digest": "Daily pending digest",
       "task_set_can_start": "A set of tasks can start",
-      "task_set_pr_closed": "A pull request that a set waits for was closed without merging"
+      "task_set_pr_closed": "A pull request that a set waits for was closed without merging",
+      "pull_request_ready": "A pull request can be merged",
+      "pull_request_too_large": "A pull request is very large"
     },
     "preferences": {
       "title": "Notification Preferences",
