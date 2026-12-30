@@ -22,13 +22,13 @@
   }
 }
 
-/* Inline code: orange bold highlight */
+/* Inline code: bold, in the main color */
 :not(pre) > code {
   background: none;
   border: none;
   padding: 0;
   font-weight: 600;
-  color: hsl(var(--primary));
+  color: var(--primary);
   font-size: inherit;
 }
 
@@ -60,92 +60,194 @@
 
 @layer base {
   :root {
-    /* Chorus Design System Colors */
-    --background: 40 33% 97%; /* #FAF8F4 */
-    --foreground: 0 0% 17%; /* #2C2C2C */
-    --card: 0 0% 100%; /* #FFFFFF */
-    --card-foreground: 0 0% 17%; /* #2C2C2C */
-    --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 17%;
-    --primary: 21 49% 55%; /* #C67A52 - Chorus Terracotta */
-    --primary-foreground: 0 0% 100%; /* white */
-    --secondary: 40 17% 95%; /* #F5F2EC */
-    --secondary-foreground: 0 0% 17%;
-    --muted: 40 17% 95%; /* #F5F2EC */
-    --muted-foreground: 0 0% 42%; /* #6B6B6B */
-    --accent: 40 17% 95%;
-    --accent-foreground: 0 0% 17%;
-    --destructive: 0 72% 51%; /* #DC2626 */
-    --destructive-foreground: 0 0% 100%;
-    --border: 36 12% 89%; /* #E5E0D8 */
-    --input: 36 12% 89%; /* #E5E0D8 */
-    --ring: 21 49% 55%; /* #C67A52 */
     --radius: 0.5rem;
-
-    /* Chart colors */
-    --chart-1: 21 49% 55%;
-    --chart-2: 142 45% 50%;
-    --chart-3: 212 70% 55%;
-    --chart-4: 280 55% 55%;
-    --chart-5: 32 85% 55%;
-
-    /* Sidebar colors */
-    --sidebar: 40 17% 95%;
-    --sidebar-foreground: 0 0% 17%;
-    --sidebar-primary: 21 49% 55%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 40 25% 92%;
-    --sidebar-accent-foreground: 0 0% 17%;
-    --sidebar-border: 36 12% 89%;
-    --sidebar-ring: 21 49% 55%;
+    /* brand:build light: made from public/brand/colors.json, do not edit */
+    --background: #F1F6F2;
+    --foreground: #14211F;
+    --card: #FFFFFF;
+    --card-foreground: #14211F;
+    --popover: #FFFFFF;
+    --popover-foreground: #14211F;
+    --secondary: #E7EEEA;
+    --secondary-foreground: #14211F;
+    --muted: #E7EEEA;
+    --muted-foreground: #55625F;
+    --accent: #E7EEEA;
+    --accent-foreground: #14211F;
+    --border: #DCE5E2;
+    --input: #DCE5E2;
+    --primary: #0E3B38;
+    --primary-foreground: #F1F6F2;
+    --destructive: #C62828;
+    --destructive-foreground: #FFFFFF;
+    --ring: #0E3B38;
+    --chart-1: #097C76;
+    --chart-2: #5B9D2C;
+    --chart-3: #4A8EE6;
+    --chart-4: #B173DB;
+    --chart-5: #CF7700;
+    --sidebar: #FFFFFF;
+    --sidebar-foreground: #14211F;
+    --sidebar-primary: #0E3B38;
+    --sidebar-primary-foreground: #F1F6F2;
+    --sidebar-accent: #DDE9E3;
+    --sidebar-accent-foreground: #0E3B38;
+    --sidebar-border: #DCE5E2;
+    --sidebar-ring: #0E3B38;
+    --link: #17645E;
+    --ring-halo: #0E3B3840;
+    --highlight: #FFB020;
+    --highlight-foreground: #0E3B38;
+    --logo: #0E3B38;
+    --logo-dot: #FFB020;
+    --logo-tile: #0E3B38;
+    --logo-on-tile: #F1F6F2;
+    --status-open-surface: #FFDBC1;
+    --status-open-text: #904C00;
+    --status-open-border: #D1803B;
+    --status-assigned-surface: #D0E5FE;
+    --status-assigned-text: #025FAC;
+    --status-assigned-border: #5397E0;
+    --status-in-progress-surface: #CEEDCC;
+    --status-in-progress-text: #066F16;
+    --status-in-progress-border: #59A35A;
+    --status-to-verify-surface: #EFD9FE;
+    --status-to-verify-text: #7E439F;
+    --status-to-verify-border: #B37FD2;
+    --status-done-surface: #FED6E9;
+    --status-done-text: #AC1B77;
+    --status-done-border: #E369AC;
+    --status-closed-surface: #DFE4E2;
+    --status-closed-text: #54615C;
+    --status-closed-border: #8A9691;
+    --success-surface: #CEEDCC;
+    --success-text: #066F16;
+    --success-border: #59A35A;
+    --warning-surface: #EEE3BA;
+    --warning-text: #705D04;
+    --warning-border: #AC9118;
+    --error-surface: #FFD9D4;
+    --error-text: #A73630;
+    --error-border: #DD766C;
+    --info-surface: #D0E5FE;
+    --info-text: #025FAC;
+    --info-border: #5397E0;
+    --icon-1-surface: #FFDACD;
+    --icon-1-text: #A53B0B;
+    --icon-2-surface: #FFDEAC;
+    --icon-2-text: #7E5703;
+    --icon-3-surface: #EFD9FE;
+    --icon-3-text: #7E439F;
+    --icon-4-surface: #D0E5FE;
+    --icon-4-text: #025FAC;
+    --icon-5-surface: #E1EAAB;
+    --icon-5-text: #5C6400;
+    --icon-6-surface: #CEEDCC;
+    --icon-6-text: #066F16;
+    --icon-7-surface: #FED7E3;
+    --icon-7-text: #A13564;
+    --icon-8-surface: #FEE9D1;
+    --icon-8-text: #8A5A0B;
+    --kind-idea: #615BC5;
+    --kind-proposal: #03728D;
+    --kind-task: #5E7000;
+    --kind-document: #B73C5F;
+    /* brand:build end */
   }
 
   .dark {
-    /* Warm charcoal, NOT near-black. Hue 24° (warm, echoing the terracotta
-       brand) at low saturation, lightness lifted well off pure black so the
-       theme reads soft rather than aggressive. Surfaces step up in lightness:
-       background < sidebar < card/popover < secondary/muted < accent < border. */
-    --background: 24 9% 12%; /* #211e1c — soft warm charcoal (was near-black) */
-    --foreground: 30 20% 92%; /* #f0ebe4 — warm off-white (not pure white) */
-    --card: 24 8% 15%; /* #29231f — elevated surface */
-    --card-foreground: 30 20% 92%;
-    --popover: 24 8% 15%;
-    --popover-foreground: 30 20% 92%;
-    /* Dark-tuned terracotta: a calm mid-terracotta (NOT a bright glow). On the
-       charcoal surface a lightness ~50% reads as vivid-enough without shouting;
-       white foreground keeps parity with the light-theme brand button. */
-    --primary: 22 50% 50%; /* #bf6f40 */
-    --primary-foreground: 0 0% 100%;
-    --secondary: 24 7% 20%; /* #332e29 */
-    --secondary-foreground: 30 20% 92%;
-    --muted: 24 7% 20%;
-    --muted-foreground: 28 10% 66%; /* #ab a29a — warm mid grey */
-    --accent: 24 7% 23%;
-    --accent-foreground: 30 20% 92%;
-    --destructive: 2 62% 50%; /* lifted so it reads on dark */
-    --destructive-foreground: 0 0% 98%;
-    --border: 24 7% 25%; /* #40392f-ish warm hairline */
-    --input: 24 7% 25%;
-    --ring: 22 50% 50%;
-
-    /* Chart colors — same hues as :root, lightness lifted for legibility on
-       the dark surface. --chart-1 tracks the dark-tuned terracotta. */
-    --chart-1: 22 55% 55%;
-    --chart-2: 142 50% 55%;
-    --chart-3: 212 70% 62%;
-    --chart-4: 280 55% 65%;
-    --chart-5: 32 85% 60%;
-
-    /* Sidebar colors — a hair darker than --background so the rail recedes;
-       warm-neutral accents, dark-tuned terracotta primary. */
-    --sidebar: 24 9% 10%; /* #1c1917 */
-    --sidebar-foreground: 30 20% 92%;
-    --sidebar-primary: 22 50% 50%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 24 7% 18%;
-    --sidebar-accent-foreground: 30 20% 92%;
-    --sidebar-border: 24 7% 20%;
-    --sidebar-ring: 22 50% 50%;
+    /* brand:build dark: made from public/brand/colors.json, do not edit */
+    --background: #0F1918;
+    --foreground: #E8F0EC;
+    --card: #172422;
+    --card-foreground: #E8F0EC;
+    --popover: #172422;
+    --popover-foreground: #E8F0EC;
+    --secondary: #223330;
+    --secondary-foreground: #E8F0EC;
+    --muted: #223330;
+    --muted-foreground: #A3B5B0;
+    --accent: #2A3D3A;
+    --accent-foreground: #E8F0EC;
+    --border: #2E403D;
+    --input: #2E403D;
+    --primary: #69BFB9;
+    --primary-foreground: #06231F;
+    --destructive: #E5665C;
+    --destructive-foreground: #2A0B09;
+    --ring: #69BFB9;
+    --chart-1: #69BFB9;
+    --chart-2: #6DB041;
+    --chart-3: #5DA1FB;
+    --chart-4: #C385EE;
+    --chart-5: #E38928;
+    --sidebar: #172422;
+    --sidebar-foreground: #E8F0EC;
+    --sidebar-primary: #69BFB9;
+    --sidebar-primary-foreground: #06231F;
+    --sidebar-accent: #1A4D48;
+    --sidebar-accent-foreground: #F1F6F2;
+    --sidebar-border: #2E403D;
+    --sidebar-ring: #69BFB9;
+    --link: #7FD3C4;
+    --ring-halo: #69BFB955;
+    --highlight: #FFB020;
+    --highlight-foreground: #0E3B38;
+    --logo: #F1F6F2;
+    --logo-dot: #FFB020;
+    --logo-tile: #0E3B38;
+    --logo-on-tile: #F1F6F2;
+    --status-open-surface: #503117;
+    --status-open-text: #EEA164;
+    --status-open-border: #9E5D24;
+    --status-assigned-surface: #213B57;
+    --status-assigned-text: #79B8FE;
+    --status-assigned-border: #386FAA;
+    --status-in-progress-surface: #254125;
+    --status-in-progress-text: #81C680;
+    --status-in-progress-border: #3D793E;
+    --status-to-verify-surface: #443050;
+    --status-to-verify-text: #CF9FED;
+    --status-to-verify-border: #855C9E;
+    --status-done-surface: #562640;
+    --status-done-text: #FD8AC8;
+    --status-done-border: #AC4A81;
+    --status-closed-surface: #363A39;
+    --status-closed-text: #ABB6B1;
+    --status-closed-border: #656F6B;
+    --success-surface: #254125;
+    --success-text: #81C680;
+    --success-border: #3D793E;
+    --warning-surface: #43390F;
+    --warning-text: #CBB352;
+    --warning-border: #806B04;
+    --error-surface: #542C28;
+    --error-text: #F8968B;
+    --error-border: #A7554D;
+    --info-surface: #213B57;
+    --info-text: #79B8FE;
+    --info-border: #386FAA;
+    --icon-1-surface: #532E20;
+    --icon-1-text: #F69A79;
+    --icon-2-surface: #4D3400;
+    --icon-2-text: #ECA606;
+    --icon-3-surface: #443050;
+    --icon-3-text: #CF9FED;
+    --icon-4-surface: #213B57;
+    --icon-4-text: #79B8FE;
+    --icon-5-surface: #383D00;
+    --icon-5-text: #AFBD01;
+    --icon-6-surface: #254125;
+    --icon-6-text: #81C680;
+    --icon-7-surface: #522B3A;
+    --icon-7-text: #F394B6;
+    --icon-8-surface: #473620;
+    --icon-8-text: #D6AC78;
+    --kind-idea: #8788DF;
+    --kind-proposal: #079DC0;
+    --kind-task: #849934;
+    --kind-document: #D67188;
+    /* brand:build end */
   }
 }
 
@@ -153,7 +255,7 @@
    by name and applied via CSS custom properties (see projectIconStyle); this rule
    picks the light pair by default and the dark pair under `.dark`, so the pastel
    light badges become deep muted badges (light text) in dark mode instead of
-   glowing bright on the charcoal surface. */
+   glowing bright on the dark surface. */
 .project-icon {
   background-color: var(--icon-bg);
   color: var(--icon-text);
@@ -214,7 +316,7 @@ span[style*="--sdm-tbg"] {
   }
 }
 
-/* Sonner toast theme — Chorus design tokens.
+/* Sonner toast theme, from the color roles.
    The toast surface (--normal-bg/-text/-border) is locked to design tokens via
    inline CSS variables on the Toaster (src/components/ui/sonner.tsx): sonner's own
    [data-sonner-theme='light'|'dark'] rules hardcode --normal-bg to #fff / #000 at a
@@ -225,7 +327,7 @@ span[style*="--sdm-tbg"] {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08) !important;
 }
 
-/* Dark mode: a light-alpha shadow is invisible on the charcoal surface, so deepen
+/* Dark mode: a light-alpha shadow is invisible on the dark surface, so deepen
    it (next-themes sets `.dark` on <html>) to keep the toast reading as elevated. */
 .dark [data-sonner-toast] {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55) !important;
@@ -247,11 +349,11 @@ span[style*="--sdm-tbg"] {
 }
 
 [data-sonner-toast] [data-button] {
-  background: hsl(var(--primary)) !important;
-  color: hsl(var(--primary-foreground)) !important;
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
 }
 
-/* Chorus Animation Keyframes */
+/* Animation keyframes */
 @keyframes collapsible-down {
   from { height: 0; opacity: 0; }
   to { height: var(--radix-collapsible-content-height); opacity: 1; }
@@ -270,41 +372,101 @@ span[style*="--sdm-tbg"] {
 }
 
 @theme inline {
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
-  --color-card: hsl(var(--card));
-  --color-card-foreground: hsl(var(--card-foreground));
-  --color-popover: hsl(var(--popover));
-  --color-popover-foreground: hsl(var(--popover-foreground));
-  --color-primary: hsl(var(--primary));
-  --color-primary-foreground: hsl(var(--primary-foreground));
-  --color-secondary: hsl(var(--secondary));
-  --color-secondary-foreground: hsl(var(--secondary-foreground));
-  --color-muted: hsl(var(--muted));
-  --color-muted-foreground: hsl(var(--muted-foreground));
-  --color-accent: hsl(var(--accent));
-  --color-accent-foreground: hsl(var(--accent-foreground));
-  --color-destructive: hsl(var(--destructive));
-  --color-destructive-foreground: hsl(var(--destructive-foreground));
-  --color-border: hsl(var(--border));
-  --color-input: hsl(var(--input));
-  --color-ring: hsl(var(--ring));
+  /* brand:build classes: made from public/brand/colors.json, do not edit */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-link: var(--link);
+  --color-ring-halo: var(--ring-halo);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-logo: var(--logo);
+  --color-logo-dot: var(--logo-dot);
+  --color-logo-tile: var(--logo-tile);
+  --color-logo-on-tile: var(--logo-on-tile);
+  --color-status-open-surface: var(--status-open-surface);
+  --color-status-open-text: var(--status-open-text);
+  --color-status-open-border: var(--status-open-border);
+  --color-status-assigned-surface: var(--status-assigned-surface);
+  --color-status-assigned-text: var(--status-assigned-text);
+  --color-status-assigned-border: var(--status-assigned-border);
+  --color-status-in-progress-surface: var(--status-in-progress-surface);
+  --color-status-in-progress-text: var(--status-in-progress-text);
+  --color-status-in-progress-border: var(--status-in-progress-border);
+  --color-status-to-verify-surface: var(--status-to-verify-surface);
+  --color-status-to-verify-text: var(--status-to-verify-text);
+  --color-status-to-verify-border: var(--status-to-verify-border);
+  --color-status-done-surface: var(--status-done-surface);
+  --color-status-done-text: var(--status-done-text);
+  --color-status-done-border: var(--status-done-border);
+  --color-status-closed-surface: var(--status-closed-surface);
+  --color-status-closed-text: var(--status-closed-text);
+  --color-status-closed-border: var(--status-closed-border);
+  --color-success-surface: var(--success-surface);
+  --color-success-text: var(--success-text);
+  --color-success-border: var(--success-border);
+  --color-warning-surface: var(--warning-surface);
+  --color-warning-text: var(--warning-text);
+  --color-warning-border: var(--warning-border);
+  --color-error-surface: var(--error-surface);
+  --color-error-text: var(--error-text);
+  --color-error-border: var(--error-border);
+  --color-info-surface: var(--info-surface);
+  --color-info-text: var(--info-text);
+  --color-info-border: var(--info-border);
+  --color-icon-1-surface: var(--icon-1-surface);
+  --color-icon-1-text: var(--icon-1-text);
+  --color-icon-2-surface: var(--icon-2-surface);
+  --color-icon-2-text: var(--icon-2-text);
+  --color-icon-3-surface: var(--icon-3-surface);
+  --color-icon-3-text: var(--icon-3-text);
+  --color-icon-4-surface: var(--icon-4-surface);
+  --color-icon-4-text: var(--icon-4-text);
+  --color-icon-5-surface: var(--icon-5-surface);
+  --color-icon-5-text: var(--icon-5-text);
+  --color-icon-6-surface: var(--icon-6-surface);
+  --color-icon-6-text: var(--icon-6-text);
+  --color-icon-7-surface: var(--icon-7-surface);
+  --color-icon-7-text: var(--icon-7-text);
+  --color-icon-8-surface: var(--icon-8-surface);
+  --color-icon-8-text: var(--icon-8-text);
+  --color-kind-idea: var(--kind-idea);
+  --color-kind-proposal: var(--kind-proposal);
+  --color-kind-task: var(--kind-task);
+  --color-kind-document: var(--kind-document);
+  /* brand:build end */
   --radius: var(--radius);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --color-sidebar-ring: hsl(var(--sidebar-ring));
-  --color-sidebar-border: hsl(var(--sidebar-border));
-  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
-  --color-sidebar-accent: hsl(var(--sidebar-accent));
-  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
-  --color-sidebar-primary: hsl(var(--sidebar-primary));
-  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
-  --color-sidebar: hsl(var(--sidebar));
-  --color-chart-5: hsl(var(--chart-5));
-  --color-chart-4: hsl(var(--chart-4));
-  --color-chart-3: hsl(var(--chart-3));
-  --color-chart-2: hsl(var(--chart-2));
-  --color-chart-1: hsl(var(--chart-1));
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

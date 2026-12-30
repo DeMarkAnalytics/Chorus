@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { clientLogger } from "@/lib/logger-client";
 import type { IdentifyRoleOption } from "@/types/admin";
-import { PRODUCT_NAME } from "@/lib/brand";
+import { BrandLogo } from "@/components/brand-logo";
 import { isImeComposing } from "@/lib/ime";
 import { SourceCodeNotice } from "@/components/source-code-notice";
 import { getProjectIconColor, getProjectInitials, projectIconStyle } from "@/lib/project-colors";
@@ -290,10 +290,14 @@ export default function LoginPage() {
         <CardContent className="p-10">
           {/* Logo Section */}
           <div className={`${showRolePicker ? "mb-6" : "mb-8"} flex flex-col items-center gap-2`}>
-            <img src="/chorus-icon.png" alt={PRODUCT_NAME} className="h-12 w-12" />
-            <h1 className={`${showRolePicker ? "text-[22px]" : "text-[28px]"} font-semibold text-foreground`}>
-              {t(showRolePicker ? "login.pickWorkspace.title" : "login.title")}
-            </h1>
+            {showRolePicker ? (
+              <>
+                <BrandLogo kind="mark" className="h-12" />
+                <h1 className="text-[22px] font-semibold text-foreground">{t("login.pickWorkspace.title")}</h1>
+              </>
+            ) : (
+              <h1 className="mb-2"><BrandLogo className="h-10" /></h1>
+            )}
             <p className="text-center text-sm text-muted-foreground">
               {showRolePicker ? t("login.rolePicker.subtitle", { count: choices.length }) : t("login.subtitle")}
             </p>

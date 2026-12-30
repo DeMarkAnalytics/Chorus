@@ -43,6 +43,7 @@ import { useUnsentText } from "@/contexts/unsent-text-context";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
 import { ReviewBadge, ReviewerAvatar } from "@/components/review-badge";
 import { getAgentColor } from "@/lib/agent-color";
+import { BRAND_PICTURES } from "@/lib/brand";
 import { SYSTEM_ACTOR } from "@/lib/system-actor";
 import { formatDateTime } from "@/lib/format-date";
 import { toast } from "sonner";
@@ -912,7 +913,7 @@ function CommentItem({
     <div className={`flex ${gap} py-3 border-b border-[#F0EDE8] dark:border-[#26241f] last:border-b-0`}>
       {isSystem ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src="/chorus-icon.png" alt="" className={`${avatarSize} shrink-0 rounded-full`} />
+        <img src={BRAND_PICTURES.icon} alt="" className={`${avatarSize} shrink-0 rounded-full`} />
       ) : isReviewer ? (
         <ReviewerAvatar size={compact ? 24 : 30} />
       ) : isAgent ? (

@@ -12,7 +12,7 @@ import sharp from "sharp";
 import { accounts, caFile, compose, http, ok, readState, remove, signIn, start, until, workDir } from "./stack.mjs";
 
 const cli = fileURLToPath(new URL("../../../chorus.mjs", import.meta.url));
-const icon = readFileSync(new URL("../../../public/chorus-icon.png", import.meta.url)).toString("base64");
+const icon = readFileSync(new URL("../../../public/brand/search-result-96.png", import.meta.url)).toString("base64");
 const out = resolve(process.env.E2E_OUT ?? "openpencil-e2e-results");
 const BLUE = "#2563EB", GREEN = "#16A34A", ORANGE = "#EA580C";
 

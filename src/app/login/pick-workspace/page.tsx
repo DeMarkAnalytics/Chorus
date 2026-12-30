@@ -14,7 +14,7 @@ import {
 } from "@/lib/oidc";
 import { clientLogger } from "@/lib/logger-client";
 import { SourceCodeNotice } from "@/components/source-code-notice";
-import { PRODUCT_NAME } from "@/lib/brand";
+import { BrandLogo } from "@/components/brand-logo";
 import { getProjectIconColor, getProjectInitials, projectIconStyle } from "@/lib/project-colors";
 import type { IdentifyCandidate, IdentifyResponse } from "@/types/admin";
 
@@ -161,7 +161,7 @@ export default function PickWorkspacePage() {
       <Card className="w-full max-w-[440px]">
         <CardContent className="p-10">
           <div className="mb-6 flex flex-col items-center gap-2">
-            <img src="/chorus-icon.png" alt={PRODUCT_NAME} className="h-12 w-12" />
+            <BrandLogo kind="mark" className="h-12" />
             <h1 className="text-[22px] font-semibold text-foreground">
               {t("login.pickWorkspace.title")}
             </h1>

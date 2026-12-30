@@ -59,5 +59,5 @@ it("httpOrigin accepts only http and https addresses", () => {
 
 it("isAppPage separates pages from API routes and files", () => {
   for (const page of ["/", "/projects/p1?file=a.png#b.c", "/apis", "#notes", "?panel=a.b"]) expect(isAppPage(page)).toBe(true);
-  for (const other of ["/api", "/api/references/r1", "/skill/SKILL.md", "/chorus-icon.png?x", "/_next/x"]) expect(isAppPage(other)).toBe(false);
+  for (const other of ["/api", "/api/references/r1", "/skill/SKILL.md", "/brand/icon.svg?x", "/_next/x"]) expect(isAppPage(other)).toBe(false);
 });

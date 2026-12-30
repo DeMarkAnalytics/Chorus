@@ -25,7 +25,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   return (
     <BProgressProvider
       height="3px"
-      color="hsl(var(--primary))"
+      color="var(--primary)"
       delay={120}
       options={{ showSpinner: false }}
       disableSameURL
