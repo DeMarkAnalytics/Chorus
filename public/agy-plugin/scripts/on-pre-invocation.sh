@@ -37,7 +37,17 @@ fi
 # that hook delivers the workflow (nothing for a reviewer) and removes the mark.
 if [ -f "$SDIR/workflow-pending" ]; then
   [ -f "$SDIR/stopped" ] && rm -f "$SDIR/stopped"
-  if [ -f "$SDIR/name" ]; then
+  expire_sub_claim "$SDIR"
+  # Another hook is opening the session: wait for it before one model call, not before each.
+  if [ ! -s "$SDIR/workflow-pending" ]; then
+    i=0
+    while [ -d "$SDIR/claim" ] && [ ! -f "$SDIR/status" ] && [ "$i" -lt 10 ]; do
+      echo waited > "$SDIR/workflow-pending"
+      sleep 0.5 2>/dev/null || sleep 1
+      i=$((i + 1))
+    done
+  fi
+  if [ -f "$SDIR/name" ] && { [ -f "$SDIR/status" ] || [ ! -d "$SDIR/claim" ]; }; then
     OUT=$(printf '%s' "$EVENT" | "$BASH" "${SCRIPT_DIR}/on-session-start.sh") || OUT=""
     if [ -n "$OUT" ] && [ "$OUT" != "{}" ]; then
       emit_json "$OUT"

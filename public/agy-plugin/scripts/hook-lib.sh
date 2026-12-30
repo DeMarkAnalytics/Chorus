@@ -372,15 +372,20 @@ extract_uuid() {
   printf '%s' "$v"
 }
 
+# expire_sub_claim <sub dir> — a claim without a status after minutes belongs to a killed
+# hook (they run for 30 s at most): the session counts as failed, so nobody waits for it.
+expire_sub_claim() {
+  if [ ! -f "$1/status" ] && [ -n "$(find "$1/claim" -mmin +1 2>/dev/null)" ]; then
+    printf 'failed' > "$1/status"
+  fi
+}
+
 # open_sub_session <subId> <name> <rootId> — prints the session UUID (or nothing).
 open_sub_session() {
   local id="$1" name="$2" root="$3" dir i uuid="" list match_uuid="" match_status="" resp payload
   dir=$(sub_dir "$id")
   mkdir -p "$dir" 2>/dev/null || return 0
-  # No hook runs for over a minute, so an old claim without a status is a killed hook's.
-  if [ ! -f "$dir/status" ] && [ -n "$(find "$dir/claim" -mmin +1 2>/dev/null)" ]; then
-    rmdir "$dir/claim" 2>/dev/null || true
-  fi
+  expire_sub_claim "$dir"
   # A status without a claim comes from an older plugin version: join that session.
   if [ ! -f "$dir/status" ] && mkdir "$dir/claim" 2>/dev/null; then
     write_file "$dir/name" "$name"

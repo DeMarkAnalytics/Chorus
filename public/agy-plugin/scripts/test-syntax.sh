@@ -472,6 +472,7 @@ hook() { # <script> <event name> [VAR=value ...]
 }
 opened() { echo "$(calls chorus_create_session)+$(calls chorus_reopen_session)"; }
 has_workflow() { case "$(sysmsg "$1")" in *"Your Chorus session UUID is: $SUB_SESSION"*"Workflow"*) return 0;; esac; return 1; }
+has_warning() { case "$(sysmsg "$1")" in *"could not create a Chorus session"*) return 0;; esac; return 1; }
 is_noop() { [ "$(jq -c . "$1")" = "{}" ]; }
 has_note() { case "$(sysmsg "$1")" in *"Sub-agent Spawn"*) return 0;; esac; return 1; }
 no_records() { ! ls "$CASE_STATE"/conv/*/spawns/* >/dev/null 2>&1; }
@@ -696,16 +697,36 @@ case_slow_open() {
   check "$CASE: the next model call brings the session" has_workflow "$O/o2.json"
   check "$CASE: exactly one session" [ "$(opened)" = "1+0" ]
 }
+# The same for a worker whose type came in time.
+case_slow_start() {
+  case_start slow-start "$1"
+  spawn_events slow "$A_ID" "$WORKER"
+  hook on-pre-tool.sh slow-pre >/dev/null
+  hook on-post-tool.sh slow-post MOCK_CREATE_DELAY=17 >/dev/null &
+  sleep 1
+  hook on-session-start.sh a-start >"$O/o1.json"
+  wait
+  hook on-pre-invocation.sh a-inv >"$O/o2.json"
+  check "$CASE: no false warning while the session is being opened" is_noop "$O/o1.json"
+  check "$CASE: the next model call brings the session" has_workflow "$O/o2.json"
+}
 # A hook that was killed while it opened the session leaves a claim without a result.
 case_killed_open() {
-  local dir
+  local dir begin
   case_start killed-open "$1"
   late_mixed_start
   dir="$CASE_STATE/subs/$A_ID"
   hook on-post-tool.sh late-post >/dev/null
-  rm "$dir/status" "$dir/session"; touch -t 202601010000 "$dir/claim"
+  rm "$dir/status" "$dir/session"
   hook on-pre-invocation.sh a-inv >"$O/o1.json"
-  check "$CASE: the next model call opens the session" has_workflow "$O/o1.json"
+  begin=$SECONDS
+  hook on-pre-invocation.sh a-inv >"$O/o2.json"
+  check "$CASE: only one model call waits for the other hook" [ $((SECONDS - begin)) -lt 4 ]
+  touch -t 202601010000 "$dir/claim"
+  hook on-pre-invocation.sh a-inv >"$O/o3.json"
+  hook on-pre-invocation.sh a-inv >"$O/o4.json"
+  check "$CASE: then the worker is told to work without a session" has_warning "$O/o3.json"
+  check "$CASE: told once" is_noop "$O/o4.json"
 }
 # The worker ends while the parent opens its session.
 case_stop_while_opening() {
@@ -747,7 +768,7 @@ case_forgotten() {
 # The cases mostly wait for the hooks, so each mode runs them at the same time.
 for mode in jq nojq; do
   RUNS=""
-  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable slow_open killed_open stop_while_opening big_spawn; do
+  for c in late_reviewer late_worker mixed late_mixed slow_mixed early_stop workers late_workers partial decoy reminder denied forgotten overlap unreadable slow_open slow_start killed_open stop_while_opening big_spawn; do
     RUNS="$RUNS $c"
     ( "case_$c" "$mode" ) >"$WORK/case-$c.txt" 2>&1 &
   done

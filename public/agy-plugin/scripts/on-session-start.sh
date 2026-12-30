@@ -54,11 +54,12 @@ if [ -n "$CONV" ] && [ "$CONV" != "$ROOT" ]; then
     emit_json '{}'
     exit 0
   fi
+  # The mark goes once the session is decided. Until then, also if this hook is
+  # killed or another one is still opening the session, PreInvocation follows up.
+  mkdir -p "$DIR" 2>/dev/null && : > "$DIR/workflow-pending"
   SESSION_UUID=$(open_sub_session "$CONV" "$NAME" "$ROOT")
   [ -f "$DIR/name" ] && NAME=$(cat "$DIR/name")
   if [ ! -f "$DIR/status" ]; then
-    # Another hook is still opening the session: PreInvocation delivers it.
-    [ -d "$DIR" ] && : > "$DIR/workflow-pending"
     emit_json '{}'
     exit 0
   fi
