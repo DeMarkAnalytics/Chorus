@@ -14,6 +14,7 @@ import { AgentsDashboard, LIST_MIN_TABLE_WIDTH, LIST_MODE_HYSTERESIS, LIST_WRAP_
 
 vi.mock("@/lib/auth-client", () => ({
   authFetch: vi.fn(),
+  logout: vi.fn(),
   resyncRefreshTokenFromStore: vi.fn(),
   purgeDeadSession: vi.fn(),
 }));
@@ -360,6 +361,25 @@ describe("Agents dashboard", () => {
     expect(resyncRefreshTokenFromStore).toHaveBeenCalledTimes(1);
     expect(sessionCalls).toBe(4);
     expect(dashboardCalls).toBe(3);
+  });
+
+  it("asks for nothing more after logout", async () => {
+    function Logout() {
+      const { logout } = useAuth();
+      return <button onClick={() => void logout()}>Log out</button>;
+    }
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 200 })));
+    vi.mocked(authFetch).mockImplementation(async (url) => url === "/api/session" ? sessionResponse() : response());
+    renderLocalized(<AuthProvider><SignedInAs /><Logout /><AgentsPage /></AuthProvider>);
+    expect(await screen.findByRole("table")).toBeVisible();
+    vi.mocked(authFetch).mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Log out" }));
+
+    await waitFor(() => expect(screen.queryByText(SIGNED_IN)).toBeNull());
+    await act(async () => {});
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(authFetch).not.toHaveBeenCalled();
   });
 
   it("shows the denial when the server answers 403", async () => {

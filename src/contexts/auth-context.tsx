@@ -40,6 +40,8 @@ interface AuthContextState {
   /** The server's configured public origin, when it has a valid one. */
   publicOrigin?: string;
   loading: boolean;
+  /** Logged out or expired. Stays false while the session is only unknown, as after a network failure. */
+  sessionEnded: boolean;
   error: string | null;
   logout: () => Promise<void>;
   refreshSession: () => Promise<boolean>;
@@ -220,6 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         company,
         publicOrigin,
         loading,
+        sessionEnded: sessionKnown && !user,
         error,
         logout,
         refreshSession,

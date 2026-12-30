@@ -11,7 +11,7 @@ export default function SchedulesPage() {
 
 function Dashboard() {
   const tab = useSearchParams()?.get("tab");
-  const { user, loading, refreshSession } = useAuth();
+  const { user, loading, sessionEnded, refreshSession } = useAuth();
 
   return (
     <SchedulesDashboard
@@ -23,7 +23,7 @@ function Dashboard() {
         window.history.replaceState(null, "", url);
       }}
       key={user?.uuid ?? ""}
-      checkingAccess={loading}
+      checkingAccess={loading || sessionEnded}
       refreshSession={refreshSession}
     />
   );

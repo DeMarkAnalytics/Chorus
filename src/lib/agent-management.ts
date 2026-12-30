@@ -1,4 +1,4 @@
-// Who may manage an agent, its API keys, its sessions and its connections, as Prisma filters on the agent.
+// Who may manage an agent, its API keys, sessions, connections and own session limits, as Prisma filters on the agent.
 
 import { isAgentDashboardAdmin } from "@/lib/agent-dashboard-access";
 import type { AuthContext, UserAuthContext } from "@/types/auth";
@@ -15,7 +15,7 @@ const owned = (auth: UserAuthContext): AgentFilter => ({ ...agentsOf(auth), owne
 const ownedOrOwnerless = (auth: UserAuthContext): AgentFilter =>
   ({ ...agentsOf(auth), OR: [{ ownerUuid: auth.actorUuid }, { ownerUuid: null }] });
 
-/** Agents the user may read in full, edit or delete, and whose keys and sessions they may manage. */
+/** Agents the user may read in full, edit or delete, and whose keys, sessions and own limits they may manage. */
 export function manageableAgents(auth: UserAuthContext): AgentFilter {
   if (auth.workspaceAdmin === true) return agentsOf(auth);
   // Only local accounts can be workspace admins; without them, the allow-list covers agents without an owner.

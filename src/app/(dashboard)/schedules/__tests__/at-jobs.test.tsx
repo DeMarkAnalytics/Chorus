@@ -10,7 +10,8 @@ import SchedulesPage from "../page";
 import { SchedulesDashboard } from "../schedules-dashboard";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
-vi.mock("@/contexts/auth-context", () => ({ useAuth: () => ({ loading: false }) }));
+const { session } = vi.hoisted(() => ({ session: { loading: false, sessionEnded: false } }));
+vi.mock("@/contexts/auth-context", () => ({ useAuth: () => session }));
 vi.mock("@/lib/auth-client", () => ({ authFetch: vi.fn() }));
 
 const s = en.schedules;
@@ -88,6 +89,19 @@ afterEach(() => {
 });
 
 describe("At jobs", () => {
+  it.each(["", "?tab=at-jobs"])("asks for nothing once the session has ended: /schedules%s", async (query) => {
+    window.history.replaceState(null, "", `/schedules${query}`);
+    session.sessionEnded = true;
+    try {
+      render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC"><SchedulesPage /></NextIntlClientProvider>);
+      expect(await screen.findByRole("status")).toHaveTextContent(s.loading);
+      expect(authFetch).not.toHaveBeenCalled();
+    } finally {
+      session.sessionEnded = false;
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("opens At jobs again after switching away from a missed notification", async () => {
     vi.mocked(authFetch).mockImplementation(async (path) =>
       success(String(path).includes("/options") ? { projects: [project], assignees: [agent] } : []));
