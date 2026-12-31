@@ -7,7 +7,7 @@ import { branchOfIdea } from "@/services/idea-branches/idea-branch";
 import { keepBranchForSets } from "@/services/task-set-branch-choice";
 import { directIdeaUuidOfProposal } from "@/services/lineage.service";
 import type { TaskDraft, ValidationIssue } from "@/services/proposal.service";
-import { MAX_SET_REASON, MAX_SET_TITLE, MAX_TASK_SETS, type TaskSetDraft } from "@/types/task-set";
+import { MAX_SET_REASON, MAX_SET_TITLE, MAX_TASK_DRAFTS_PER_SET, MAX_TASK_SETS, type TaskSetDraft } from "@/types/task-set";
 
 export interface TaskSetInput {
   title: string;
@@ -30,6 +30,9 @@ export function newTaskSets(inputs: TaskSetInput[]): TaskSetDraft[] {
     if (!title) throw refuse(`Set ${index + 1} needs a title`);
     if (title.length > MAX_SET_TITLE) throw refuse(`The title of set ${index + 1} can have up to ${MAX_SET_TITLE} characters`);
     if (reason && reason.length > MAX_SET_REASON) throw refuse(`The reason of set ${index + 1} can have up to ${MAX_SET_REASON} characters`);
+    if (input.taskDraftUuids.length > MAX_TASK_DRAFTS_PER_SET) {
+      throw refuse(`taskDraftUuids in set ${index + 1} can have up to ${MAX_TASK_DRAFTS_PER_SET} entries`);
+    }
     return { uuid: randomUUID(), title, reason, taskDraftUuids: [...new Set(input.taskDraftUuids)] };
   });
 }

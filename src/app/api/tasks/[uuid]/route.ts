@@ -205,7 +205,7 @@ export const DELETE = withErrorHandler<{ uuid: string }>(
       return errors.notFound("Task");
     }
 
-    await deleteTask(task.uuid);
+    await deleteTask(task.uuid, auth);
     return success({ deleted: true });
   }
 );

@@ -13,7 +13,7 @@ import { assertFeatureBranchEditable } from "@/services/idea-feature-branch.serv
 import { assertBranchKeptForSets } from "@/services/task-set-branch-choice";
 import * as proposalService from "@/services/proposal.service";
 import { TASK_DRAFT_KINDS } from "@/types/task-draft";
-import { MAX_SET_REASON, MAX_SET_TITLE, MAX_TASK_SETS } from "@/types/task-set";
+import { MAX_SET_REASON, MAX_SET_TITLE, MAX_TASK_DRAFTS_PER_SET, MAX_TASK_SETS } from "@/types/task-set";
 import * as documentService from "@/services/document.service";
 import * as taskService from "@/services/task.service";
 import { claimedTaskAnswer } from "@/mcp/tools/claimed-task-answer";
@@ -662,13 +662,14 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         sets: zArray(z.object({
           title: z.string().describe(`Title of the set (up to ${MAX_SET_TITLE} characters)`),
           reason: z.string().optional().describe(`One line on why the set can't share the earlier pull request (up to ${MAX_SET_REASON} characters). Needed for every set after the first`),
-          taskDraftUuids: zArray(z.string()).describe("UUIDs of the task drafts in this set"),
+          taskDraftUuids: zArray(z.string(), MAX_TASK_DRAFTS_PER_SET).describe(`UUIDs of the task drafts in this set (up to ${MAX_TASK_DRAFTS_PER_SET})`),
         })).describe(`The sets in order (up to ${MAX_TASK_SETS}). A proposal has at least two sets, or none`),
       }),
     },
     async ({ proposalUuid, sets }) => {
       try {
-        const proposal = await proposalService.setProposalTaskSets(proposalUuid, auth.companyUuid, sets);
+        const { projectUuid } = await requireEntityAccess(auth, "proposal", proposalUuid, "editor");
+        const proposal = await proposalService.setProposalTaskSets(proposalUuid, auth.companyUuid, projectUuid, sets);
         return { content: [{ type: "text", text: JSON.stringify({ proposalUuid: proposal.uuid, taskSetDrafts: proposal.taskSetDrafts }, null, 2) }] };
       } catch (error) {
         return {

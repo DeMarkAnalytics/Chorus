@@ -25,7 +25,7 @@ import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInst
 import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { assertDependencyOrder, setOfNewTask, type KnownSets } from "@/services/task-set-change.service";
-import { findWaitingSet, findWaitingTasks, type WaitingSet } from "@/services/task-set.service";
+import { assertTaskPullRequestsRemain, findWaitingSet, findWaitingTasks, type WaitingSet } from "@/services/task-set.service";
 import { startSetRefresh } from "@/services/task-set-notice.service";
 import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
@@ -1756,21 +1756,28 @@ export async function releaseTask(
   }
 }
 
-// Delete Task
-export async function deleteTask(uuid: string) {
+export async function deleteTask(uuid: string, auth?: AuthContext) {
   let publishFixedIdeas = () => {};
   let refreshWaitingTasks = () => {};
   const task = await prisma.$transaction(async (tx) => {
     const anchor = await tx.task.findUnique({ where: { uuid }, select: { companyUuid: true, projectUuid: true } });
     if (anchor) {
       await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
-      // Re-read after the lock: an execution/reopen may have committed while waiting.
+      // Execution, reopening, or a project move may have committed while the lock was pending.
       const current = await tx.task.findUnique({ where: { uuid } });
+      const { proposalUuid, taskSetUuid } = current ?? {};
+      const guardSetPullRequests = auth?.type === "agent" && current && proposalUuid && taskSetUuid;
+      if (guardSetPullRequests && current.projectUuid !== anchor.projectUuid) {
+        throw new ApiError("CONFLICT", "Task changed projects during deletion. Refresh and try again.", 409);
+      }
       if (current && (current.proposalUuid || current.ideaUuid) && await hasTaskStarted(tx, current)) {
         publishFixedIdeas = await preserveIdeaExecution(tx, current);
       }
       // A branch record that links this task commits first, so the delete also removes its link.
       await tx.$queryRaw`SELECT "uuid" FROM "Task" WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
+      if (guardSetPullRequests) {
+        await assertTaskPullRequestsRemain(tx, auth, { uuid, proposalUuid, taskSetUuid });
+      }
       refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, anchor.companyUuid, [uuid]);
     }
     return tx.task.delete({ where: { uuid } });
