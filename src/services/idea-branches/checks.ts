@@ -10,8 +10,11 @@ import { inRepository, updateRecordPages } from "./change";
 
 const log = logger.child({ module: "pull-request-checks" });
 
-/** Commits per pass. With two requests per commit and 20 passes, this stays under half of the 5,000 requests that one host allows per hour. */
-export const CHECKS_PER_PASS = 60;
+/**
+ * Commits per pass. Two requests per commit and 20 passes are 2,200 per hour. One host allows 5,000, half of them should stay free,
+ * and a provider can need more requests to read the pull requests.
+ */
+export const CHECKS_PER_PASS = 55;
 export const FINISHED_RECHECK_MS = 30 * 60_000;
 const READ_LIMIT_MS = 60_000;
 const DEFAULT_PAUSE_MS = 60_000;

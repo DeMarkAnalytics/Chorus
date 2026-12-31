@@ -21,7 +21,7 @@ const pr = (over: Record<string, unknown> = {}) => ({
   mergeStateStatus: "BLOCKED", mergeable: "MERGEABLE", author: { login: "author" }, reviewDecision: "REVIEW_REQUIRED",
   latestOpinionatedReviews: { nodes: [] }, reviews: { nodes: [] }, ...over,
 });
-const reviews = (...states: string[]) => ({ nodes: states.map(state => ({ state, submittedAt: "2026-12-24T10:00:00Z", commit: { oid: "abc123" } })) });
+const reviews = (...states: string[]) => ({ nodes: states.map(state => ({ state, submittedAt: "2026-12-24T10:00:00Z", fullDatabaseId: null })) });
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers });
 const found = (...prs: unknown[]) => json({ data: Object.fromEntries(prs.map((item, index) => [`r${index}`, { pullRequest: item }])) });
 const sent = (call = 0) => JSON.parse(fetchMock.mock.calls[call][1].body) as { query: string; variables: Record<string, unknown> };
@@ -217,7 +217,16 @@ describe("reading pull requests", () => {
 });
 
 describe("reviews and conflicts", () => {
-  const opinion = (state: string, oid: string | null, submittedAt = "2026-12-24T10:00:00Z") => ({ state, submittedAt, commit: oid && { oid } });
+  // Each approval has an ID of its own, because the commit of one is remembered.
+  let nextId = 100;
+  const commits = new Map<string, string | null>();
+  const opinion = (state: string, oid: string | null, submittedAt = "2026-12-24T10:00:00Z") => {
+    const fullDatabaseId = String(nextId++);
+    commits.set(fullDatabaseId, oid);
+    return { state, submittedAt, fullDatabaseId };
+  };
+  const answerReviews = (reply = (id: string) => json({ commit_id: commits.get(id) })) =>
+    fetchMock.mockImplementation(async (url: string) => reply(/^https:\/\/api\.github\.com\/repos\/acme\/app\/pulls\/\d+\/reviews\/(\d+)$/.exec(url)![1]));
   const review = (over: Record<string, unknown> = {}) => ({
     id: "r1", state: "COMMENTED", submittedAt: "2026-12-24T10:00:00Z", url: "https://github.com/acme/app/pull/1#pullrequestreview-1", body: "Please rename it", author: { login: "reviewer" }, comments: { totalCount: 0 }, ...over,
   });
@@ -239,16 +248,32 @@ describe("reviews and conflicts", () => {
     ["nothing while more approvals are required", null, "REVIEW_REQUIRED", [opinion("APPROVED", "abc123")]],
     ["nothing for a dismissed approval", null, null, [opinion("DISMISSED", "abc123")]],
     ["nothing when the commit is gone", null, "APPROVED", [opinion("APPROVED", null)]],
-  ])("gives as approved commit %s", async (_name, expected, reviewDecision, nodes) =>
-    expect((await readOne({ reviewDecision, latestOpinionatedReviews: { nodes } })).approvedSha).toBe(expected));
+  ])("gives as approved commit %s", async (_name, expected, reviewDecision, nodes) => {
+    answerReviews();
+    expect((await readOne({ reviewDecision, latestOpinionatedReviews: { nodes } })).approvedSha).toBe(expected);
+  });
 
-  it("only loses the approved commit when the token may not read commits", async () => {
-    const nodes = [{ ...opinion("APPROVED", null), commit: null }];
-    fetchMock.mockResolvedValueOnce(json({
-      data: { r0: { pullRequest: pr({ reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes } }) } },
-      errors: [{ type: "FORBIDDEN", path: ["r0", "pullRequest", "latestOpinionatedReviews", "nodes", 0, "commit"], message: "Resource not accessible by personal access token" }],
-    }));
-    expect(await github.readPullRequests(ctx(), refs(1))).toMatchObject([{ ok: true, status: "approved", approvedSha: null }]);
+  it("asks for the commit of an approval once, with the token, and not for a finished pull request", async () => {
+    answerReviews();
+    const over = { reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes: [opinion("APPROVED", "abc123")] } };
+    expect((await readOne({ ...over, state: "MERGED" })).approvedSha).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect((await readOne(over)).approvedSha).toBe("abc123");
+    expect((await readOne({ ...over, headRefOid: "newer" })).approvedSha).toBe("abc123");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock.mock.calls[2]).toMatchObject([`https://api.github.com/repos/acme/app/pulls/1/reviews/${nextId - 1}`, { redirect: "manual", headers: { Authorization: `Bearer ${TOKEN}` } }]);
+  });
+
+  it.each<[string, () => Response, number]>([
+    ["a server error", () => json({}, 502), 3], ["a refusal", () => json({ message: "Resource not accessible by personal access token" }, 403), 3],
+    ["a rate limit, which stops the other questions", () => json({}, 429), 1],
+  ])("still reads the pull requests when an approval can't be read: %s", async (_name, reply, questions) => {
+    const nodes = [opinion("APPROVED", "abc123"), opinion("APPROVED", "abc123"), opinion("APPROVED", "abc123")];
+    answerReviews(reply);
+    expect(await readOne({ reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes } })).toMatchObject({ ok: true, status: "approved", approvedSha: null });
+    expect(fetchMock).toHaveBeenCalledTimes(1 + questions);
+    answerReviews();
+    expect((await readOne({ reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes } })).approvedSha).toBe("abc123");
   });
 
   it("leaves out the author's own reviews and gives the others newest first", async () => {
@@ -286,7 +311,7 @@ describe("checks", () => {
   });
   const status = (over: Record<string, unknown> = {}) => ({ context: "deploy", state: "success", target_url: "https://ci.test/1", ...over });
   const noStatuses = () => json({ state: "pending", total_count: 0, statuses: [] });
-  const refused = (code = 403) => json({ message: "Resource not accessible by personal access token" }, code, { "x-ratelimit-remaining": "4999" });
+  const refused = () => json({ message: "Resource not accessible by personal access token" }, 403, { "x-ratelimit-remaining": "4999" });
   type Reply = () => Response | Promise<Response>;
   const answer = (runs: Reply, statuses: Reply) => fetchMock.mockImplementation(async (url: string) => (url.includes("/actions/runs?") ? runs() : statuses()));
   const read = async (runs: unknown[], statuses: unknown[] = []) => {
@@ -338,16 +363,16 @@ describe("checks", () => {
     expect(many.ok && many.failed).toHaveLength(20);
   });
 
-  describe.each([403, 404])("when a permission is missing (%i)", code => {
+  describe("when a permission is missing", () => {
     it("the other one still counts", async () => {
-      answer(() => refused(code), () => json({ state: "failure", statuses: [status({ state: "failure" })] }));
+      answer(() => refused(), () => json({ state: "failure", statuses: [status({ state: "failure" })] }));
       expect(await github.readChecks!(ctx(), [commit()])).toEqual([{ ok: true, state: "failed", failed: [{ name: "deploy", url: "https://ci.test/1" }], missingPermissions: ["actions"] }]);
-      answer(() => json({ workflow_runs: [run()] }), () => refused(code));
+      answer(() => json({ workflow_runs: [run()] }), () => refused());
       expect(await github.readChecks!(ctx(), [commit()])).toEqual([{ ok: true, state: "passed", failed: [], missingPermissions: ["commit_statuses"] }]);
     });
 
     it("both together are a failure that names both", async () => {
-      answer(() => refused(code), () => refused(code));
+      answer(() => refused(), () => refused());
       expect(await github.readChecks!(ctx(), [commit()])).toEqual([{ ok: false, code: "no_permission", message: expect.any(String), missingPermissions: ["actions", "commit_statuses"] }]);
     });
   });
@@ -365,7 +390,7 @@ describe("checks", () => {
 
   it.each<[string, string, Reply]>([
     ["upstream", "a server error", () => json({}, 502)], ["upstream", "an odd body", () => json({ statuses: 1 })], ["upstream", "a redirect", () => new Response(null, { status: 302 })],
-    ["timeout", "no answer in time", () => Promise.reject(new DOMException("slow", "TimeoutError"))],
+    ["no_access", "a repository that is gone", () => json({ message: "Not Found" }, 404)], ["timeout", "no answer in time", () => Promise.reject(new DOMException("slow", "TimeoutError"))],
   ])("gives %s for %s, and reads the next commit", async (code, _name, reply) => {
     const [first, second] = [commit(), commit()];
     fetchMock.mockImplementation(async (url: string) => (url.includes("/actions/runs?") ? json({ workflow_runs: [run()] }) : url.includes(first.sha) ? reply() : noStatuses()));

@@ -144,9 +144,44 @@ async function checkConnection(ctx: GitHostContext): Promise<GitHostResult<GitHo
   return viewer.success ? { ok: true, account: viewer.data.login, tokenExpiresAt: tokenExpiry(answer.headers) } : upstream();
 }
 
+const MAX_REMEMBERED = 1_000;
+/** The last answer per token and address, for `If-None-Match`: GitHub doesn't count an unchanged answer to a request with a token. */
+const remembered = new Map<string, { etag: string; data: unknown }>();
+
+/** The commit of each approval that was asked for. It never changes. */
+const approvedCommits = new Map<string, string>();
+
+function remember<T>(map: Map<string, T>, key: string, value: T) {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > MAX_REMEMBERED) map.delete(map.keys().next().value!);
+}
+
+type Refused = { ok: false; code: "no_permission" };
+
+async function rest<T extends object>(ctx: GitHostContext, path: string, schema: z.ZodType<T>): Promise<{ ok: true; data: T } | GitHostFailure | Refused> {
+  const key = `${createHash("sha256").update(ctx.token).digest("hex")} ${path}`;
+  const known = remembered.get(key);
+  const reply = await request(ctx, path, {
+    headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(known && { "If-None-Match": known.etag }) },
+  });
+  if (!reply.ok) return reply;
+  if (reply.status === 304 && known) {
+    remember(remembered, key, known);
+    return { ok: true, data: known.data as T };
+  }
+  // "Resource not accessible by personal access token". request() has sorted out the rate limits.
+  if (reply.status === 403) return { ok: false, code: "no_permission" };
+  if (reply.status === 404) return noAccess();
+  const body = schema.safeParse(reply.raw);
+  if (reply.status !== 200 || !body.success) return upstream();
+  const etag = reply.headers.get("etag");
+  if (etag) remember(remembered, key, { etag, data: body.data });
+  return { ok: true, data: body.data };
+}
+
 const time = z.string().datetime({ offset: true });
 const loginSchema = z.object({ login: z.string() }).nullable();
-const commitSchema = z.object({ oid: z.string() }).nullish();
 const reviewSchema = z.object({
   id: z.string(),
   state: z.string(),
@@ -169,7 +204,7 @@ const pullRequestSchema = z.object({
   mergeable: z.string(),
   author: loginSchema,
   reviewDecision: z.string().nullable(),
-  latestOpinionatedReviews: z.object({ nodes: z.array(z.object({ state: z.string(), submittedAt: time.nullable(), commit: commitSchema }).nullable()).nullable() }).nullable(),
+  latestOpinionatedReviews: z.object({ nodes: z.array(z.object({ state: z.string(), submittedAt: time.nullable(), fullDatabaseId: z.string().nullable() }).nullable()).nullable() }).nullable(),
   reviews: z.object({ nodes: z.array(reviewSchema.nullable()).nullable() }).nullable(),
 });
 type PullRequest = z.infer<typeof pullRequestSchema>;
@@ -178,7 +213,7 @@ type PullRequest = z.infer<typeof pullRequestSchema>;
 const FIELDS = `fragment PullRequestFields on PullRequest {
   state isDraft mergedAt additions deletions changedFiles headRefOid headRefName mergeStateStatus mergeable reviewDecision
   author { login }
-  latestOpinionatedReviews(first: 50, writersOnly: true) { nodes { state submittedAt commit { oid } } }
+  latestOpinionatedReviews(first: 50, writersOnly: true) { nodes { state submittedAt fullDatabaseId } }
   reviews(last: 50, states: [APPROVED, CHANGES_REQUESTED, COMMENTED]) { nodes { id state submittedAt url body author { login } comments { totalCount } } }
 }`;
 
@@ -209,12 +244,40 @@ const opinions = (pr: PullRequest) => (pr.latestOpinionatedReviews?.nodes ?? [])
 const submitted = <T extends { submittedAt: string | null }>(reviews: (T | null)[]) => reviews
   .flatMap(review => (review?.submittedAt ? [{ ...review, submittedAt: new Date(review.submittedAt) }] : [])).sort((a, b) => b.submittedAt.getTime() - a.submittedAt.getTime());
 
-function approvedSha(pr: PullRequest): string | null {
-  // Approved by somebody, but the repository requires more than that.
-  if (pr.reviewDecision === "REVIEW_REQUIRED") return null;
-  const approvals = submitted(opinions(pr)).filter(({ state }) => state === "APPROVED");
-  const commits = approvals.flatMap(({ commit }) => commit?.oid ?? []);
-  return commits.includes(pr.headRefOid) ? pr.headRefOid : commits[0] ?? null;
+const approvalSchema = z.object({ commit_id: z.string().nullable() });
+type CommitLookup = (reviewId: string) => Promise<string | null>;
+
+/**
+ * GraphQL gives the commit of a review only to a token that can read the code. REST gives it to one that can read pull requests.
+ * An approval whose commit can't be read now counts as none, and the next read asks again.
+ */
+function commitLookup(ctx: GitHostContext, limits: { reached: boolean }, { repo, number }: PullRequestRef): CommitLookup {
+  return async reviewId => {
+    const path = `/repos/${repo}/pulls/${number}/reviews/${reviewId}`;
+    const known = approvedCommits.get(path);
+    if (known) return known;
+    if (limits.reached || !/^\d+$/.test(reviewId)) return null;
+    const review = await rest(ctx, path, approvalSchema);
+    if (!review.ok) {
+      limits.reached ||= review.code === "auth" || review.code === "rate_limited";
+      return null;
+    }
+    const { commit_id: sha } = review.data;
+    if (sha) remember(approvedCommits, path, sha);
+    return sha;
+  };
+}
+
+async function approvedSha(pr: PullRequest, commitOf: CommitLookup): Promise<string | null> {
+  // REVIEW_REQUIRED: approved by somebody, but the repository requires more than that.
+  if (pr.state !== "OPEN" || pr.reviewDecision === "REVIEW_REQUIRED") return null;
+  let newest: string | null = null;
+  for (const { state, fullDatabaseId } of submitted(opinions(pr))) {
+    const sha = state === "APPROVED" && fullDatabaseId ? await commitOf(fullDatabaseId) : null;
+    if (sha === pr.headRefOid) return sha;
+    newest ??= sha;
+  }
+  return newest;
 }
 
 const REVIEW_STATES: Record<string, PullRequestReview["state"] | undefined> = { APPROVED: "approved", CHANGES_REQUESTED: "changes_requested", COMMENTED: "commented" };
@@ -228,7 +291,7 @@ function reviews(pr: PullRequest): PullRequestReview[] {
   }).slice(0, MAX_REVIEWS);
 }
 
-function facts(pr: PullRequest): GitHostResult<PullRequestFacts> {
+async function facts(pr: PullRequest, commitOf: CommitLookup): Promise<GitHostResult<PullRequestFacts>> {
   return {
     ok: true,
     status: statusOf(pr),
@@ -241,22 +304,19 @@ function facts(pr: PullRequest): GitHostResult<PullRequestFacts> {
     canMerge: canMerge(pr),
     hasConflict: pr.mergeable === "UNKNOWN" ? null : pr.mergeable === "CONFLICTING",
     changesRequested: pr.reviewDecision === "CHANGES_REQUESTED" || opinions(pr).some(({ state }) => state === "CHANGES_REQUESTED"),
-    approvedSha: approvedSha(pr),
+    approvedSha: await approvedSha(pr, commitOf),
     reviews: reviews(pr),
   };
 }
 
-// The commit of a review can need a permission that the pull request itself doesn't. Without it only `approvedSha` is unknown.
-const isReviewCommit = ({ path }: GraphqlError) => path?.at(-1) === "commit" && path.includes("latestOpinionatedReviews");
-
 const isNoAccess = ({ type }: GraphqlError) => type === "NOT_FOUND" || type === "FORBIDDEN";
 
-function resultFor(alias: string, { data, errors }: Answer): GitHostResult<PullRequestFacts> {
+async function resultFor(alias: string, { data, errors }: Answer, commitOf: CommitLookup): Promise<GitHostResult<PullRequestFacts>> {
   // An error on one nested field leaves the others filled in. Such an answer can give a wrong status, so it counts as failed.
-  const own = errors.filter(error => error.path?.[0] === alias && !isReviewCommit(error));
+  const own = errors.filter(({ path }) => path?.[0] === alias);
   if (own.length) return own.some(isNoAccess) ? noAccess() : upstream();
   const pr = pullRequestSchema.safeParse((data[alias] as { pullRequest?: unknown } | null | undefined)?.pullRequest);
-  if (pr.success) return facts(pr.data);
+  if (pr.success) return facts(pr.data, commitOf);
   return errors.some(error => !error.path && isNoAccess(error)) ? noAccess() : upstream();
 }
 
@@ -267,7 +327,7 @@ function lookup({ repo, number }: PullRequestRef): Lookup | null {
   return owner && Number.isInteger(number) && number > 0 && number <= MAX_GRAPHQL_INT ? { owner, name, number } : null;
 }
 
-async function readBatch(ctx: GitHostContext, lookups: (Lookup | null)[]): Promise<{ results: GitHostResult<PullRequestFacts>[]; failed?: GitHostFailure }> {
+async function readBatch(ctx: GitHostContext, limits: { reached: boolean }, lookups: (Lookup | null)[]): Promise<{ results: GitHostResult<PullRequestFacts>[]; failed?: GitHostFailure }> {
   const variables: Record<string, string | number> = {};
   const declarations: string[] = [];
   const selections: string[] = [];
@@ -280,13 +340,15 @@ async function readBatch(ctx: GitHostContext, lookups: (Lookup | null)[]): Promi
   if (!selections.length) return { results: lookups.map(noAccess) };
   const answer = await graphql(ctx, `query(${declarations.join(", ")}) {\n${selections.join("\n")}\n}\n${FIELDS}`, variables);
   if (!answer.ok) return { results: lookups.map(item => item ? answer : noAccess()), failed: answer };
-  return { results: lookups.map((item, index) => item ? resultFor(`r${index}`, answer) : noAccess()) };
+  return { results: await Promise.all(lookups.map((item, index) =>
+    item ? resultFor(`r${index}`, answer, commitLookup(ctx, limits, { repo: `${item.owner}/${item.name}`, number: item.number })) : noAccess())) };
 }
 
 async function readPullRequests(ctx: GitHostContext, refs: PullRequestRef[]): Promise<GitHostResult<PullRequestFacts>[]> {
   const results: GitHostResult<PullRequestFacts>[] = [];
+  const limits = { reached: false };
   while (results.length < refs.length) {
-    const batch = await readBatch(ctx, refs.slice(results.length, results.length + GITHUB_BATCH_SIZE).map(lookup));
+    const batch = await readBatch(ctx, limits, refs.slice(results.length, results.length + GITHUB_BATCH_SIZE).map(lookup));
     results.push(...batch.results);
     // The next requests would fail the same way, and more requests make a rate limit worse.
     if (batch.failed?.code === "auth" || batch.failed?.code === "rate_limited") {
@@ -301,38 +363,6 @@ async function readPullRequests(ctx: GitHostContext, refs: PullRequestRef[]): Pr
 
 /** How many commits are asked about at once. GitHub limits parallel requests. */
 const PARALLEL_COMMITS = 5;
-const MAX_REMEMBERED = 1_000;
-/** The last answer per token and address, for `If-None-Match`: GitHub doesn't count an unchanged answer to a request with a token. */
-const remembered = new Map<string, { etag: string; data: unknown }>();
-
-function remember(key: string, etag: string | null, data: unknown) {
-  remembered.delete(key);
-  if (!etag) return;
-  remembered.set(key, { etag, data });
-  if (remembered.size > MAX_REMEMBERED) remembered.delete(remembered.keys().next().value!);
-}
-
-type Refused = { ok: false; code: "no_permission" };
-
-async function rest<T extends object>(ctx: GitHostContext, path: string, schema: z.ZodType<T>): Promise<{ ok: true; data: T } | GitHostFailure | Refused> {
-  const key = `${createHash("sha256").update(ctx.token).digest("hex")} ${path}`;
-  const known = remembered.get(key);
-  const reply = await request(ctx, path, {
-    headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(known && { "If-None-Match": known.etag }) },
-  });
-  if (!reply.ok) return reply;
-  if (reply.status === 304 && known) {
-    remember(key, known.etag, known.data);
-    return { ok: true, data: known.data as T };
-  }
-  // The pull request could be read, so the repository isn't hidden: GitHub also answers 404 when a permission is missing.
-  if (reply.status === 403 || reply.status === 404) return { ok: false, code: "no_permission" };
-  const body = schema.safeParse(reply.raw);
-  if (reply.status !== 200 || !body.success) return upstream();
-  remember(key, reply.headers.get("etag"), body.data);
-  return { ok: true, data: body.data };
-}
-
 const runsSchema = z.object({ workflow_runs: z.array(z.object({
   workflow_id: z.number(), event: z.string(), run_number: z.number(), name: z.string().nullish(), status: z.string().nullable(), conclusion: z.string().nullable(), html_url: z.string(),
 })) });

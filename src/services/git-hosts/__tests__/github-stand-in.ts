@@ -25,6 +25,7 @@ const lineOf = (text: string) => text.trim().replace(/\s+/g, " ");
 const API_ORIGIN = "https://api.github.com";
 const API_URL = `${API_ORIGIN}/graphql`;
 const CHECKS = /^\/repos\/([\w.-]+\/[\w.-]+)\/(?:(actions\/runs)\?head_sha=[0-9a-f]{40}&|commits\/[0-9a-f]{40}\/status\?)/;
+const REVIEW = /^\/repos\/([\w.-]+\/[\w.-]+)\/pulls\/(\d+)\/reviews\/\d+$/;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 
 export class GitHubStandIn {
@@ -139,7 +140,7 @@ export class GitHubStandIn {
       reviewDecision: found.approved ? "APPROVED" : repository.approvalRequired ? "REVIEW_REQUIRED" : null,
       mergeable: found.state !== "OPEN" || this.computed.get(`${repo}#${number}`) !== `${base} ${head}` ? "UNKNOWN" : hasConflict ? "CONFLICTING" : "MERGEABLE",
       author: { login: "acme-author" },
-      latestOpinionatedReviews: { nodes: found.approved ? [{ ...approval, commit: { oid: found.approvedSha } }] : [] },
+      latestOpinionatedReviews: { nodes: found.approved ? [{ ...approval, fullDatabaseId: String(parseInt(found.approvedSha!.slice(0, 8), 16)) }] : [] },
       reviews: { nodes: found.approved ? [{ ...approval, id: `review-${number}`, url: `https://github.com/${repo}/pull/${number}#pullrequestreview-1`,
         body: "", author: { login: "acme-reviewer" }, comments: { totalCount: 0 } }] : [] },
     };
@@ -157,11 +158,14 @@ export class GitHubStandIn {
 
   private respond(input: string | URL | Request, init?: RequestInit): Response {
     if (this.isDown) return json({ message: "Service unavailable" }, 503);
-    const checks = CHECKS.exec(String(input).replace(API_ORIGIN, ""));
-    if (String(input) !== API_URL && !checks) throw new Error(`The test asked for an address other than GitHub's: ${String(input)}`);
+    const route = String(input).replace(API_ORIGIN, "");
+    const checks = CHECKS.exec(route);
+    const review = REVIEW.exec(route);
+    if (String(input) !== API_URL && !checks && !review) throw new Error(`The test asked for an address other than GitHub's: ${String(input)}`);
     if (new Headers(init?.headers).get("authorization") !== `Bearer ${this.token}`) {
       return json({ message: "Bad credentials", documentation_url: "https://docs.github.com/graphql", status: "401" }, 401);
     }
+    if (review) return json({ commit_id: this.load().repositories[review[1]].pullRequests[review[2]].approvedSha });
     // No workflow ever runs in these repositories.
     if (checks) return json(checks[2] ? { total_count: 0, workflow_runs: [] } : { state: "pending", total_count: 0, statuses: [] });
     const { query, variables } = JSON.parse(String(init?.body)) as { query: string; variables: Record<string, string | number> };

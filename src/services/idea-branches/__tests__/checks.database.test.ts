@@ -149,7 +149,7 @@ describe.each(backends)("reading checks on $name", { timeout: 60_000 }, ({ start
     expect(host.asked.map((shas) => shas.sort())).toEqual([[sha(3), sha(4), sha(5), sha(6), sha(7)]]);
   });
 
-  it("asks for at most 60 commits, those that waited longest first, and once for a commit that two ideas record", async () => {
+  it("asks for at most 55 commits, those that waited longest first, and once for a commit that two ideas record", async () => {
     await connect();
     const { uuid: repositoryUuid } = await repository("forge");
     await db.ideaBranch.createMany({ data: Array.from({ length: 70 }, (_, index) => ({
@@ -160,11 +160,11 @@ describe.each(backends)("reading checks on $name", { timeout: 60_000 }, ({ start
     const twin = await seed(1, {}, { idea: await w.newIdea() });
     await pass();
     expect(host.asked).toHaveLength(1);
-    const expected = [1, 2, 3, 4, 5, ...Array.from({ length: 55 }, (_, index) => 70 - index)].map(sha);
+    const expected = [1, 2, 3, 4, 5, ...Array.from({ length: 50 }, (_, index) => 70 - index)].map(sha);
     expect([...host.asked[0]].sort()).toEqual(expected.sort());
     expect(await row(twin)).toMatchObject({ checksState: "passed" });
     await pass();
-    expect(host.asked[1].sort()).toEqual(Array.from({ length: 10 }, (_, index) => sha(index + 6)).sort());
+    expect(host.asked[1].sort()).toEqual(Array.from({ length: 15 }, (_, index) => sha(index + 6)).sort());
   });
 
   it("without the permissions, the pull request is still read, and the connection names what is missing until it is granted", async () => {
@@ -260,12 +260,14 @@ describe.each(backends)("reading checks on $name", { timeout: 60_000 }, ({ start
   });
 
   // The number of requests does not depend on the database.
-  it.runIf(embedded)("with 200 open pull requests whose checks never finish, an hour takes fewer than 2,500 REST requests", async () => {
+  it.runIf(embedded)("with 200 approved pull requests whose checks never finish, an hour takes fewer than 2,500 REST requests", async () => {
     vi.useFakeTimers({ now: new Date(), toFake: ["Date"] });
     const requests = { rest: 0, graphql: 0 };
     vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
       if (!url.endsWith("/graphql")) {
         requests.rest += 1;
+        const [, approved] = /\/pulls\/(\d+)\/reviews\/9$/.exec(url) ?? [];
+        if (approved) return Response.json({ commit_id: sha(Number(approved)) });
         // Never a tag and never finished: the most requests that can be needed.
         return Response.json(url.includes("/actions/runs?")
           ? { workflow_runs: [{ workflow_id: 1, event: "push", run_number: 1, name: "Test", status: "in_progress", conclusion: null, html_url: "https://github.com/acme/web/actions/runs/1" }] }
@@ -275,8 +277,9 @@ describe.each(backends)("reading checks on $name", { timeout: 60_000 }, ({ start
       if (query.includes("viewer")) return Response.json({ data: { viewer: { login: "reader" } } });
       requests.graphql += 1;
       return Response.json({ data: Object.fromEntries(Object.entries(variables).filter(([name]) => name.startsWith("p")).map(([name, number]) => [`r${name.slice(1)}`, { pullRequest: {
-        state: "OPEN", isDraft: false, mergedAt: null, additions: 1, deletions: 1, changedFiles: 1, headRefOid: sha(number), headRefName: "feat/a", mergeStateStatus: "BLOCKED",
-        mergeable: "MERGEABLE", author: { login: "author" }, reviewDecision: "REVIEW_REQUIRED", latestOpinionatedReviews: { nodes: [] }, reviews: { nodes: [] },
+        state: "OPEN", isDraft: false, mergedAt: null, additions: 1, deletions: 1, changedFiles: 1, headRefOid: sha(number), headRefName: "feat/a", mergeStateStatus: "CLEAN",
+        mergeable: "MERGEABLE", author: { login: "author" }, reviewDecision: "APPROVED",
+        latestOpinionatedReviews: { nodes: [{ state: "APPROVED", submittedAt: "2026-12-24T10:00:00Z", fullDatabaseId: "9" }] }, reviews: { nodes: [] },
       } }])) });
     }));
     await connect("github", "github_pat_test");
@@ -286,7 +289,8 @@ describe.each(backends)("reading checks on $name", { timeout: 60_000 }, ({ start
       expect(await refresh.runPullRequestRefresh()).toBe(true);
       vi.setSystemTime(Date.now() + refresh.REFRESH_INTERVAL_MS);
     }
+    // 20 passes with 55 commits, and one request for each approval.
     expect(requests).toEqual({ rest: 2_400, graphql: 160 });
-    expect(await db.ideaBranch.count({ where: { repositoryUuid, checksState: "running" } })).toBe(200);
+    expect(await db.ideaBranch.count({ where: { repositoryUuid, checksState: "running", approvedSha: { equals: db.ideaBranch.fields.headSha } } })).toBe(200);
   }, 120_000);
 });
