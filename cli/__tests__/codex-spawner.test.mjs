@@ -26,14 +26,15 @@ const threadStarted = (id) => ({
 });
 const silent = { info() {}, warn() {}, error() {} };
 const methods = (child) => child.requests.map((r) => r.method).filter(Boolean);
+// Longer than a test may run, so a slow machine can't reach them. A test of a limit sets its own.
+const UNREACHED_LIMITS = { cleanupTimeoutMs: 60_000, stdioGraceMs: 60_000 };
 function makeSpawner(child = appServerChild(), opts = {}) {
   return new CodexSpawner({
     codexPath: "/fake/codex", spawnImpl: vi.fn(() => child),
     logger: silent, env: { PATH: "/bin" }, platform: "linux", permissionMode: "yolo",
     getThreadIdFn: () => null, setThreadIdFn: vi.fn(), getUsageSnapshotFn: () => null,
     setUsageSnapshotFn: vi.fn(), hasChorusMcpServerFn: () => true,
-    cleanupTimeoutMs: 40, stdioGraceMs: 5,
-    rpcLimits: { initializeTimeoutMs: 50, threadSetupTimeoutMs: 50, turnStartTimeoutMs: 50 },
+    ...UNREACHED_LIMITS,
     ...opts,
   });
 }
@@ -633,7 +634,7 @@ describe("App Server lifecycle", () => {
     const descendant = { pid: 456790, parentPid: child.pid, startedAt: "2026-09-28T10:00:01Z" };
     const logger = { ...silent, warn: vi.fn(), error: vi.fn() };
     const spawner = makeSpawner(child, {
-      platform: "win32", logger, killOptions: {
+      platform: "win32", logger, ...(mode === "timeout" ? { cleanupTimeoutMs: 40 } : {}), killOptions: {
         windowsSnapshotImpl: async () => [
           ...(child.exitCode === null ? [root] : []),
           ...(descendantsRemain ? [descendant] : []),
@@ -1053,7 +1054,7 @@ describe("capability report wiring in the daemon", () => {
     const daemon = buildDaemon({ url: "http://chorus.test", apiKey: "cho_x" }, {
       agentType, env: { PATH: "/bin" }, logger: silent, browseRoots: ["/work"], mcpClient: { callTool }, lineage: {}, sseListener: {},
       spawnerOptions: { codexPath: "/fake/cli", spawnImpl: () => { children.push(start()); return children.at(-1); }, getThreadIdFn: () => null, setThreadIdFn() {}, getUsageSnapshotFn: () => null,
-        setUsageSnapshotFn() {}, hasChorusMcpServerFn: () => true, cleanupTimeoutMs: 40, stdioGraceMs: 5 },
+        setUsageSnapshotFn() {}, hasChorusMcpServerFn: () => true, ...UNREACHED_LIMITS },
     });
     const running = wake(daemon.spawner);
     await until(() => children.length && methods(children[0]).includes("turn/start"));
