@@ -17,6 +17,10 @@ vi.mock("@/lib/auth", async (original) => ({ ...(await original<object>()), getA
 // The background read after each recording would change the host fields that these tests set.
 const startRefresh = vi.hoisted(() => vi.fn());
 vi.mock("@/services/idea-branches/refresh", async (original) => ({ ...(await original<object>()), startRefresh }));
+// The messages run in the background and would write the same rows as these tests, at their own time.
+// Not built from the original: loading it here would give the services that it imports the real functions.
+vi.mock("@/services/pull-request-review-notice.service", () => ({ startReviewRefresh: vi.fn(), startReviewRefreshOfTasks: vi.fn() }));
+vi.mock("@/services/task-set-notice.service", () => ({ startSetRefresh: vi.fn(), startIdeaSetRefresh: vi.fn() }));
 
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPmTools } from "@/mcp/tools/pm";
