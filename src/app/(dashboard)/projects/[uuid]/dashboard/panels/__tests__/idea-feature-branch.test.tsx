@@ -54,6 +54,7 @@ vi.mock("@/components/task-sets/sets-section", () => ({
 vi.mock("@/components/branches/branches-section", () => ({
   BranchesSection: ({ targetType, targetUuid }: { targetType: string; targetUuid: string }) => <div data-testid="branches" data-target={`${targetType}:${targetUuid}`} />,
 }));
+vi.mock("@/components/agent-team/idea-team-section", () => ({ IdeaTeamSection: () => <div /> }));
 vi.mock("../task-list-view", () => ({ TaskListView: () => <div /> }));
 vi.mock("../activity-comments-view", () => ({ ActivityCommentsView: () => <div /> }));
 vi.mock("../document-panel", () => ({ DocumentPanel: () => <div /> }));

@@ -105,6 +105,7 @@ export function RealtimeProvider({ projectUuid, children }: RealtimeProviderProp
       "document",
       "project",
       "project_group",
+      "swarm_run",
     ]) {
       notifyEntity({
         companyUuid: "",

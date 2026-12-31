@@ -4,6 +4,7 @@ const mockPrisma = vi.hoisted(() => ({
   agent: { findMany: vi.fn() },
   daemonConnection: { findMany: vi.fn(), groupBy: vi.fn() },
   daemonExecution: { groupBy: vi.fn() },
+  swarmAttempt: { groupBy: vi.fn(async () => []) },
   agentSession: { findMany: vi.fn(), groupBy: vi.fn() },
   agentSessionInterval: { findMany: vi.fn() },
   daemonSessionTurn: { findMany: vi.fn() },

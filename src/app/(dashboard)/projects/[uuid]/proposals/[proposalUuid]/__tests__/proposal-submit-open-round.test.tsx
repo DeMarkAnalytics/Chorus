@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({ getRounds: vi.fn(), onEntityEvent: null as nul
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 vi.mock("@/contexts/realtime-context", () => ({
   useRealtimeEntityEvent: (_t: string, _u: string, cb: () => void) => { mocks.onEntityEvent = cb; },
+  useRealtimeEntityTypeEvent: () => {},
 }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/questions/question-round-actions", () => ({ getQuestionRoundsAction: mocks.getRounds }));
 vi.mock("@/components/ui/dropdown-menu", () => {

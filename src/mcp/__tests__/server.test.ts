@@ -39,6 +39,7 @@ import { registerAtJobTools } from "@/mcp/tools/at-job";
 import { registerSessionTools } from "@/mcp/tools/session";
 import { registerDesignTools } from "@/mcp/tools/design";
 import { registerExternalCommsTools } from "@/mcp/tools/external-comms";
+import { registerSwarmTools } from "@/mcp/tools/swarm";
 import {
   TOOL_PERMISSIONS,
   TOOL_PROJECT_ACCESS_OVERRIDES,
@@ -88,9 +89,18 @@ function registeredTools(): Array<{ name: string; collection: boolean }> {
   registerAtJobTools(server as never, auth);
   registerDesignTools(server as never, auth);
   registerExternalCommsTools(server as never, auth);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  registerSwarmTools(server as any, auth);
+  // The swarm worker tools exist only for a chw_ worker context.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  registerSwarmTools(server as any, { ...auth, swarmWorker: WORKER_DESCRIPTOR });
 
   return tools;
 }
+
+const WORKER_DESCRIPTOR = {
+  runUuid: "r", workerUuid: "w", attempt: 1, workerIndex: 1, credentialUuid: "c", rootIdeaUuid: "i", projectUuid: "p",
+};
 
 function makeAuth(permissions: Permission[]): AgentAuthContext {
   return {
@@ -123,6 +133,8 @@ function registeredFor(permissions: Permission[]): Set<string> {
   registerDesignTools(server as never, auth);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   registerPublicTools(server as any, auth);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  registerSwarmTools(server as any, auth);
   const gated = new Set(Object.keys(TOOL_PERMISSIONS));
   return new Set(names.filter((n) => gated.has(n)));
 }
@@ -251,6 +263,14 @@ const OLD_DEVELOPER_TOOLS = [
   "chorus_remove_branch_record",
 ];
 
+// add-swarm-run-single-agent: main-agent swarm tools (task:read / task:write). There is
+// deliberately no agent-side start or confirm tool.
+const SWARM_READ_TOOLS = ["chorus_swarm_get_run", "chorus_swarm_list_events", "chorus_swarm_get_deliveries"];
+const SWARM_WRITE_TOOLS = [
+  "chorus_swarm_propose_plan", "chorus_swarm_update_plan", "chorus_swarm_launch", "chorus_swarm_cancel", "chorus_swarm_finalize",
+  "chorus_swarm_list_executors",
+];
+
 const OLD_ADMIN_TOOLS = [
   "chorus_admin_create_project",
   "chorus_admin_approve_proposal",
@@ -319,7 +339,7 @@ describe("MCP tool permission wiring", () => {
     it.each(["developer", "developer_agent"])("%s with nothing stored sees the 0.6.x developer tool set plus manual blocking and design reads", (role) => {
       const registered = registeredFor([...computeEffectivePermissions([role], [])]);
       expect(registered).toContain("chorus_design_list_links");
-      expect(registered).toEqual(new Set([...OLD_DEVELOPER_TOOLS, "chorus_set_task_block", ...DESIGN_READ_TOOLS]));
+      expect(registered).toEqual(new Set([...OLD_DEVELOPER_TOOLS, "chorus_set_task_block", ...DESIGN_READ_TOOLS, ...SWARM_READ_TOOLS, ...SWARM_WRITE_TOOLS]));
     });
 
     it("designer_agent can claim, report and submit tasks and use every design tool, but not write proposals", () => {
@@ -419,20 +439,32 @@ describe("MCP tool permission wiring", () => {
         // Design plugins: design:read / design:write gated.
         ...DESIGN_READ_TOOLS,
         ...DESIGN_WRITE_TOOLS,
+        // add-swarm-run-single-agent: task:read / task:write-gated main-agent swarm tools.
+        ...SWARM_READ_TOOLS,
+        ...SWARM_WRITE_TOOLS,
       ]);
       expect(registered).toEqual(expected);
     });
   });
 
   describe("fine-grained custom permissions (AC7)", () => {
-    it("a permissions:['task:read'] agent sees no gated tool (read-only tools live in public.ts)", () => {
+    it("a permissions:['task:read'] agent sees only the swarm read tools (other read-only tools live in public.ts)", () => {
       const registered = registeredFor(["task:read"]);
-      expect(registered.size).toBe(0);
+      expect(registered).toEqual(new Set(SWARM_READ_TOOLS));
     });
 
-    it("adding task:write exposes the developer tools and manual blocking", () => {
+    it("adding task:write exposes the developer tools and manual blocking, plus the swarm write tools", () => {
       const registered = registeredFor(["task:read", "task:write"]);
-      expect(registered).toEqual(new Set([...OLD_DEVELOPER_TOOLS, "chorus_set_task_block"]));
+      expect(registered).toEqual(new Set([...OLD_DEVELOPER_TOOLS, "chorus_set_task_block", ...SWARM_READ_TOOLS, ...SWARM_WRITE_TOOLS]));
+    });
+  });
+
+  describe("swarm tools", () => {
+    it("registers no agent-side swarm start / confirm tool for any permission set", () => {
+      const registered = registeredFor([...ROLE_PRESETS.admin_agent]);
+      expect([...registered].filter((name) => /swarm_(start|confirm)/.test(name))).toEqual([]);
+      expect(TOOL_PERMISSIONS.chorus_swarm_propose_plan).toBe("task:write");
+      expect(TOOL_PERMISSIONS.chorus_swarm_get_run).toBe("task:read");
     });
   });
 

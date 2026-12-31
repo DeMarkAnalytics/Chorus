@@ -38,6 +38,7 @@ import { DaemonPresenceEntry } from "@/components/daemon-presence-entry";
 import { SidebarPreferences } from "@/components/sidebar-preferences";
 import { WorkspaceUsersNavigation } from "@/components/workspace-users-navigation";
 import { AgentConnectionsModal } from "@/components/agent-presence";
+import { SwarmModalProvider, SwarmRunModal, SwarmPlanDialog } from "@/components/swarm";
 import { NotificationProvider } from "@/contexts/notification-context";
 import { PendingCountProvider } from "@/contexts/pending-count-context";
 import { PendingNavBadge } from "@/components/pending-nav-badge";
@@ -638,10 +639,15 @@ export default function DashboardLayout({
     <PixelActivityProvider>
     {/* The user's "Flat 2D view" setting, shared by /settings and the workspace view below. */}
     <PixelViewPreferenceProvider>
+    {/* SwarmModalProvider — open state for the swarm run modal + plan-card dialog
+        (add-swarm-run-single-agent §4); both render next to AgentConnectionsModal. */}
+    <SwarmModalProvider>
     {/* "View all" modal — mounted once in the shell, open-state bound to the
         provider's modalOpen/setModalOpen. The floating entry's "Open chat"
         action opens it via setModalOpen(true); there is no standalone route. */}
     <AgentConnectionsModal />
+    <SwarmRunModal />
+    <SwarmPlanDialog />
     {/* Daemon presence entry — the single bottom-right floating affordance
         (online-agent count + roster popover + direct open-chat). Mounted once
         here under AgentPresenceProvider so it is company-wide and appears on
@@ -702,6 +708,7 @@ export default function DashboardLayout({
         <main className="flex-1 flex flex-col overflow-auto pt-14 md:pt-0"><div className={`mx-auto w-full flex-1 flex flex-col ${isFullWidthPage ? "" : "max-w-[1200px]"}`}><PageTransition>{children}</PageTransition></div></main>
       )}
     </div>
+    </SwarmModalProvider>
     </PixelViewPreferenceProvider>
     </PixelActivityProvider>
     </AgentPresenceProvider>

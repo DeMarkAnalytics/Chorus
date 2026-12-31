@@ -11,8 +11,11 @@ import { registerAtJobTools } from "./tools/at-job";
 import { registerDesignTools } from "./tools/design";
 import { registerExternalCommsTools } from "./tools/external-comms";
 import { registerSessionTools } from "./tools/session";
+import { registerSwarmTools } from "./tools/swarm";
 import { enableToolCallLogging } from "./tools/tool-logger";
 import { enablePresence } from "./tools/presence";
+import { enableSwarmWorkerGuard } from "./tools/swarm-worker-guard";
+import { isSwarmWorkerContext } from "@/lib/swarm-worker-guard";
 import type { AgentAuthContext } from "@/types/auth";
 
 // MCP Server factory function
@@ -24,6 +27,11 @@ export function createMcpServer(auth: AgentAuthContext, presentedKeyUuid?: strin
 
   // Enable tool-call logging (must be before enablePresence so it wraps the outermost layer)
   enableToolCallLogging(server, auth);
+
+  // Swarm worker (`chw_`) contexts: deny-by-default. Installed before every other
+  // registration so it filters ALL modules below (public, session, gated, future ones)
+  // down to the worker allow-list, and scope-checks reads before presence runs.
+  if (isSwarmWorkerContext(auth)) enableSwarmWorkerGuard(server, auth);
 
   // Enable presence event emission for all tools (must be called before registerTool calls)
   enablePresence(server, auth);
@@ -41,6 +49,8 @@ export function createMcpServer(auth: AgentAuthContext, presentedKeyUuid?: strin
   registerScheduleTools(server, auth);
   registerAtJobTools(server, auth);
   registerDesignTools(server, auth);
+  // Swarm tools: gated main-agent tools, plus the worker tools for a chw_ context.
+  registerSwarmTools(server, auth);
 
   return server;
 }

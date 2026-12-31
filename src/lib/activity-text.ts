@@ -86,6 +86,7 @@ export const ACTIVITY_ACTIONS = {
   revoked: { i18nKey: "activity.actionRevoked", color: DEFAULT_ACTION_COLOR },
   task_set_allowed: { i18nKey: "activity.actionTaskSetAllowed", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
   task_set_changed: { i18nKey: "activity.actionTaskSetChanged", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
+  swarm_worker_delivered: { i18nKey: "activity.actionSwarmWorkerDelivered", color: DEFAULT_ACTION_COLOR },
 } satisfies Record<string, ActivityText>;
 
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;
