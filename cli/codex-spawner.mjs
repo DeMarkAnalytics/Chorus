@@ -15,7 +15,7 @@ import { registerProcessStopHook } from "./process-stop-hooks.mjs";
 import { killProcessTree } from "./process-killer.mjs";
 import { awaitChildSettled } from "./child-exit.mjs";
 import { createWakeErrorCollector } from "./wake-error.mjs";
-import { collectCodexCapabilities, createCodexMcpStartups } from "./capability-report.mjs";
+import { capabilityReportEnabled, collectCodexCapabilities, createCodexMcpStartups } from "./capability-report.mjs";
 import { familySessionMap } from "./codex-session-map.mjs";
 import { backendSessionKey } from "./backend-session-identity.mjs";
 import {
@@ -473,7 +473,7 @@ export class CodexSpawner {
         input: [{ type: "text", text: prompt, text_elements: [] }],
       });
       // After turn/start, so the turn is first in the write queue.
-      if (this.capabilityClient) {
+      if (this.capabilityClient && capabilityReportEnabled(this.env)) {
         void this.#reportCapabilities({ launch, client, threadId, cwd, userAgent: initialized?.userAgent, mcpStartups }, log);
       }
       const started = await turnStart;
