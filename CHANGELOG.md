@@ -19,7 +19,7 @@
 ### Fixed
 
 - The busy time of an agent no longer counts the hours or days in which a session was idle. Reading a session no longer counts as activity.
-- The input tokens and the estimated costs of Codex sessions are no longer too low. Cached tokens were taken off twice, and writing to the cache was not priced.
+- The input tokens and the estimated costs of Codex and TRAE sessions are no longer too low. Cached tokens were taken off twice, and writing to the cache was not priced.
 - A company can be deleted when several of its agents have reported their capabilities.
 
 ## [0.25.0] - 2026-12-18

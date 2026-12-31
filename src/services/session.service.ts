@@ -159,8 +159,8 @@ export async function createSession(params: SessionCreateParams): Promise<Sessio
   return formatSessionResponse(session);
 }
 
-// Reads a session with its active checkins, also a stale one, and does not count as activity. Here and below, `agent`
-// limits the call to matching agents: callers acting for a user pass manageableAgents(auth), MCP lookups omit it.
+// Reads a session, also a stale one, without counting as activity. `agent` (here and below) limits the call: for users
+// it is manageableAgents(auth); MCP session tools omit it on lookups, to tell another agent's session from an unknown one.
 export async function getSession(
   companyUuid: string,
   sessionUuid: string,

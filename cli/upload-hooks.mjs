@@ -233,7 +233,7 @@ const CONVERSATION_TYPES = new Set(["user", "assistant"]);
  * @typedef {Object} TokenUsage
  * @property {number|null} inputTokens          New (non-cache) input tokens.
  * @property {number|null} outputTokens         Generated tokens.
- * @property {number|null} cacheCreationTokens  Cache-WRITE tokens (Claude only; others null).
+ * @property {number|null} cacheCreationTokens  Cache-WRITE tokens; null when the backend reports none.
  * @property {number|null} cacheReadTokens      Cache-READ tokens.
  * @property {string|null} model                Model id (canonical where known). NOT read from
  *                                              the `usage` object — Anthropic's usage carries no
@@ -353,7 +353,7 @@ export function extractTurnUsage(obj) {
  * `cache_write_input_tokens`, `output_tokens`, `reasoning_output_tokens`.
  *
  * Mapping into the shared TokenUsage shape:
- *   • inputTokens         ← input_tokens
+ *   • inputTokens         ← input_tokens (normalized: without cached and written tokens)
  *   • outputTokens        ← output_tokens  (ALONE — see below; matches Claude, whose
  *       output already folds thinking.)
  *   • cacheReadTokens     ← cached_input_tokens
