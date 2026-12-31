@@ -2,7 +2,7 @@ import publishing from "../../config/publishing.json";
 
 // DeMark fork: our CLI is a tarball on each release. The npm package of that name is upstream's
 // build and must not be offered here. `pnpm publishing:fill` writes this version.
-export const FORK_CLI_VERSION = "0.25.0-demark.10";
+export const FORK_CLI_VERSION = "0.25.0-demark.11";
 
 export const FORK_CLI_INSTALL_COMMAND = `npm install -g ${publishing.installSource.replaceAll("{version}", FORK_CLI_VERSION)}`;
 
