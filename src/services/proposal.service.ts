@@ -1391,7 +1391,10 @@ export async function revokeProposal(
         where: { ...scope, uuid: { in: docUuids } },
       });
       // Links go after their documents so the delete waits out an in-flight link insert.
-      await tx.designLink.deleteMany({ where: { companyUuid, documentUuid: { in: docUuids } } });
+      // One that is also on a proposal stays there with its pictures.
+      const onDocuments = { companyUuid, documentUuid: { in: docUuids } };
+      await tx.designLink.updateMany({ where: { ...onDocuments, proposalUuid: { not: null } }, data: { documentUuid: null } });
+      await tx.designLink.deleteMany({ where: onDocuments });
     }
 
     await unpinForProposalInTx(tx, companyUuid, proposalUuid);

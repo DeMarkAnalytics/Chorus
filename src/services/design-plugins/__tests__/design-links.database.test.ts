@@ -265,6 +265,27 @@ describe("design links and snapshots against isolated in-memory PostgreSQL", () 
       for (const row of pinned) expect(row.code).toBe("B");
     }, 30_000);
 
+    it("keeps a design that is linked to the proposal and to one of its documents, and deletes one linked to the document only", async () => {
+      const { w, link, revoke, approvedPictures, stored } = await setUp("revoke-both-targets");
+      const { linkDesign } = await import("../link.service");
+      draws("A");
+      const onProposal = await link("a");
+      await submitAndApprove(w, 1);
+      const { uuid: documentUuid } = await db.document.findFirstOrThrow({ where: { proposalUuid: w.proposalUuid } });
+      access.entities.set(`document:${documentUuid}`, w.projectUuid);
+      const target = { providerId: "fake", documentUuid };
+      const onBoth = await linkDesign(w.actor, { ...target, urlOrId: "b", proposalUuid: w.proposalUuid });
+      const onDocument = await linkDesign(w.actor, { ...target, urlOrId: "c" });
+      if (!onBoth.ok || !onDocument.ok) throw new Error("unreachable");
+      await db.designSnapshot.create({ data: { linkUuid: onBoth.link.uuid, trigger: "proposal_approve", pinned: true, code: "A", createdByUuid: "u" } });
+
+      await revoke();
+      expect(await db.designLink.findMany({ where: { companyUuid: w.companyUuid }, orderBy: { createdAt: "asc" }, select: { uuid: true, documentUuid: true } }))
+        .toEqual([{ uuid: onProposal, documentUuid: null }, { uuid: onBoth.link.uuid, documentUuid: null }]);
+      expect(await approvedPictures()).toEqual([null, null]);
+      expect((await stored()).map((row) => row.code)).toEqual(["A", "A", "A"]);
+    }, 30_000);
+
     it.each([
       ["submission", "revoked", {}],
       ["approval", "revoked", {}],
