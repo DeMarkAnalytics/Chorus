@@ -1663,7 +1663,7 @@ Slack runs when `EXTERNAL_COMMS_SLACK_ENABLED=true` or it is switched on in Sett
 - **IDs**: `channel` is a conversation ID such as `C0123ABCD`, `messageId` and `thread` are Slack message timestamps such as `1765850000.000001`, and `externalUserId` is a member ID such as `U0123ABCD`.
 - **Reads**: when a post has no text of its own, as with many bot posts, `text` holds the text of its blocks and attachments, with links as `<url|label>`.
 - **Names and icons**: messages show the posting agent's name. Set `NEXTAUTH_URL` to the publicly reachable HTTPS Chorus URL so Slack can fetch the agent's PNG avatar. Without an HTTPS URL, messages use an emoji icon chosen from the agent's name. The first admin DM of a thread names the item it is about, and links to it if `NEXTAUTH_URL` is an `http://` or `https://` URL.
-- **Scopes**: the bot needs `chat:write`, `chat:write.customize`, `im:write` for DMs, and the corresponding conversation history scopes for reads. Invite the bot to the channels it should access.
+- **Scopes**: the bot token needs `chat:write`, `chat:write.customize`, `im:write`, `im:history`, `channels:history`, `groups:history` and `users:read`. The app-level token needs `connections:write`. [Connect Slack](CONNECT_SLACK.md) has a manifest with all of them. Invite the bot to the channels it should access.
 
 ## Session Tools
 

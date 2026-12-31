@@ -38,6 +38,19 @@ services:
       # ── Read-only GitHub token (optional), see docs/CONNECT_GITHUB.md ─────
       - GIT_HOST_COMPANY_UUID
       - GIT_HOST_GITHUB_TOKEN
+      # ── Slack (optional), see docs/CONNECT_SLACK.md ────────────────────────
+      - EXTERNAL_COMMS_SLACK_ENABLED
+      - SLACK_APP_TOKEN
+      - SLACK_BOT_TOKEN
+      - EXTERNAL_COMMS_SLACK_ADMIN_USER_ID
+      - EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY
+      - EXTERNAL_COMMS_SLACK_OPS_ENTITY
+      - EXTERNAL_COMMS_SLACK_COMPANY_UUID
+      - EXTERNAL_COMMS_SLACK_DM_HISTORY_AFTER
+      - EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS
+      # ── Address of Chorus, and hour of the daily summary (optional) ───────
+      - NEXTAUTH_URL
+      - PENDING_DIGEST_HOUR
     volumes:
       - chorus-local-data:/app/data
 
