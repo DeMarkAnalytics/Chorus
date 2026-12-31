@@ -129,14 +129,14 @@ Replace `<document UUID>` with the open document’s ID. See the [Codex configur
 
 OpenPencil editing tools need an open editor signed in as the same OpenPencil account. For a headless agent on a root-level OpenPencil deployment, install the fork's Chorus CLI from the [README Quick Start](../README.md#quick-start) and install Chrome. The npm registry build does not provide this fork's `design-tab` command. If the editor URL has a path prefix before `/documents/`, use a signed-in browser tab and save in the editor. Install the browser driver and matching saved-file parser once, using the versions in the [Chorus development skill](../plugins/chorus/skills/develop/SKILL.md#live-editing-in-openpencil-cloud).
 
-Set `URL` to the document’s `editorUrl`, which `chorus_design_open_session` returns for the file link, as in step 3 of [section 6](#6-test-the-connection). Set `OPENPENCIL_EMAIL` to the agent’s OpenPencil account email and `OPENPENCIL_PASSWORD_FILE` to the path of its password file (mode 0600). Then start the tab.
+You start the tab once a design file exists, in step 3 of [section 6](#6-test-the-connection). Set `URL` to the document’s `editorUrl`, which `chorus_design_open_session` returns for the file link. Set `OPENPENCIL_EMAIL` to the agent’s OpenPencil account email and `OPENPENCIL_PASSWORD_FILE` to the path of its password file (mode 0600). Then start the tab.
 
 ```bash
 chorus design-tab start --url "$URL" --email "$OPENPENCIL_EMAIL" \
   --password-file "$OPENPENCIL_PASSWORD_FILE"
 ```
 
-If Chrome cannot create its sandbox in a container, set `CHORUS_DESIGN_TAB_CONTAINER=1` before starting the tab. This disables Chrome's sandbox. Use it only on an isolated devbox and with a trusted OpenPencil server. If OpenPencil uses a private certificate, add the `--ca-file` option described in [section 5](#5-trust-a-private-certificate).
+If Chrome cannot create its sandbox in a container, set `CHORUS_DESIGN_TAB_CONTAINER=1` before starting the tab. This disables Chrome's sandbox. Use it only on an isolated devbox and with a trusted OpenPencil server. If OpenPencil's certificate comes from a private CA, add the `--ca-file` option described in [section 5](#5-trust-a-private-certificate).
 
 ## 5. Trust a private certificate
 
@@ -181,13 +181,13 @@ Set `REPO` to the Chorus checkout, `PROJECT` to the installer's project name, an
 
 When upgrading a build-based install, prepare the new app image before running this command. If you already use a custom Compose command, keep your usual project, env file, and all Compose files. Apply only the two OpenPencil-specific `unset` lines above. Keep your Compose project and file selection, including any `COMPOSE_PROJECT_NAME` and `COMPOSE_FILE` settings you use. Append the CA override to that existing file list and then recreate the app.
 
-**Agent machine.** The agent's programs reach both Chorus and OpenPencil, and Claude Code and Codex each read one certificate file. That file can hold more than one certificate. If Chorus and OpenPencil both use private certificates from different authorities, put both public certificates into one PEM file. For Chorus with the installer's self-signed HTTPS, the public certificate is `lan-tls/server.crt` in the installer's private directory. Copy only that file, never `server.key`.
+**Agent machine.** The agent's programs reach both Chorus and OpenPencil, and Claude Code and Codex each read one certificate file. That file can hold more than one certificate. If Chorus and OpenPencil both use private certificates from different authorities, put both public certificates into one PEM file. For Chorus with the installer's self-signed HTTPS, the public certificate is `lan-tls/server.crt` in the installer's private directory. Copy only that file, never `server.key`, and use the copy as `chorus-cert.pem` below.
 
 ```bash
-cat /absolute/path/chorus-ca.pem /absolute/path/openpencil-ca.pem > /absolute/path/agent-cas.pem
+cat /absolute/path/openpencil-ca.pem /absolute/path/chorus-cert.pem > /absolute/path/agent-cas.pem
 ```
 
-Set `CA_BUNDLE` to the local absolute path of that file, or of the single certificate if only one of the two servers uses a private one. Start Claude Code with `NODE_EXTRA_CA_CERTS="$CA_BUNDLE"` and Codex with `CODEX_CA_CERTIFICATE="$CA_BUNDLE"`. Build the file again when one of the certificates is replaced. The installer's self-signed certificate is valid for 30 days.
+Set `CA_BUNDLE` to the local absolute path of that file, or of the single certificate if only one of the two servers uses a private one. Start Claude Code with `NODE_EXTRA_CA_CERTS="$CA_BUNDLE"` and Codex with `CODEX_CA_CERTIFICATE="$CA_BUNDLE"`. For `curl`, as in [section 3](#3-create-and-save-access-tokens), add `--cacert "$CA_BUNDLE"`. Build the file again when one of the certificates is replaced. The installer's self-signed certificate is valid for 30 days.
 
 For the headless Chrome tab, set `CA` to the local absolute path of the OpenPencil CA certificate on its own, and add `--ca-file "$CA"` to the command in [Start the editor tab](#start-the-editor-tab). Chrome trusts only the first certificate in that file, so do not pass the combined file. On Linux, install `certutil` from `libnss3-tools`.
 
@@ -222,8 +222,9 @@ Back up `DESIGN_CREDENTIALS_KEY` securely alongside the [Chorus database backup]
 | “The design tool rejected your token or none is linked. Check My design tokens.” | Check the token's expiry, its scope, and the OpenPencil account's document access. Save a new token if needed. |
 | “The design tool returned an error. Try again later.” during create or link, or “Chorus does not trust the OpenPencil server's certificate” in a snapshot error | Check the hostname and certificate chain and verify that the app container loaded the private CA file. |
 | “OpenPencil returned a storage address outside the allowed origins or transport” | Check the returned storage origin and HTTPS. If the renderer reports `storage_certificate` in the server log instead, verify trust for the storage certificate. |
-| “A token with write access is needed to start a live preview.” | Link a Write token. Save the document once and share its view-only link from Chorus if prompted. Chorus also shows this when OpenPencil refuses to create the share link, for example with share links switched off in `[entitlements.sharing]`. |
-| “Live preview is unavailable. Try again later.” | Chorus could not create or reuse the view-only share link. Check that the app container reaches OpenPencil and trusts its certificate, that `DESIGN_CREDENTIALS_KEY` is set, and that the document still exists in OpenPencil. If the preview worked before, check that guest view is still allowed in `[entitlements.sharing]` and that nobody revoked or changed the share link in OpenPencil. After a revoked share link, or a change to `DESIGN_CREDENTIALS_KEY` or `baseUrl`, unlink the design and link it again. |
+| “A token with write access is needed to start a live preview.” | Link a Write token. Save the document once and share its view-only link from Chorus if prompted. Chorus also shows this when OpenPencil answers the request for a share link with 401 or 403. Check that OpenPencil still accepts the token, that its account may share the document, and that share links are allowed in `[entitlements.sharing]`. |
+| “Live preview is unavailable. Try again later.” | Chorus could not create or reuse the view-only share link. Check that the app container reaches OpenPencil and trusts its certificate, that `DESIGN_CREDENTIALS_KEY` is set, and that the document still exists in OpenPencil. If the message follows “Preparing live preview…”, another request to prepare the preview did not finish within about a minute. Reload the proposal. |
+| The same message on a preview that worked before | Check that guest view is still allowed in `[entitlements.sharing]` and that nobody revoked or changed the share link in OpenPencil. After a revoked share link, unlink the design and link it again. After a change to `DESIGN_CREDENTIALS_KEY`, save the tokens again. The person who linked the design then gets a new share link by opening the proposal. After a change to `baseUrl`, save the tokens again, then unlink the design and link it again. Chorus cannot expire the old share link after either change. Revoke it in OpenPencil if it must stop working. |
 | Empty preview, even though Chorus shows the file | Confirm browser trust, an exact origin match in OpenPencil's embedding allowlist, and guest view for share links. Check the browser console for frame blocking. Embedding disabled in OpenPencil can leave an empty frame without a Chorus error message. |
 | MCP client fails to connect to `/mcp` | Check the URL, private CA trust and `[oauth]` on the OpenPencil server. A missing endpoint appears in the MCP client rather than in Chorus Settings. |
 | “Open the design in a signed-in editor first.” or OpenPencil MCP cannot find an editor | Open the same design with the token owner's account. For a headless tab, run `chorus design-tab status --url "$URL"` and check the collaboration WebSocket. |
