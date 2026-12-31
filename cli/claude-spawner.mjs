@@ -860,13 +860,8 @@ export class ClaudeSpawner {
       let observedSessionId = id;
       let terminalSeen = false;
       let terminalFailed = false;
-      // Verify the tool registry the moment the CLI announces it. The CLI only
-      // emits init AFTER it has read the prompt, so the prompt cannot be held back
-      // until the check passes; instead a violation kills the whole process tree
-      // at once. init precedes the model's first request, and once violated is
-      // latched no later frame is forwarded, so nothing the leaked tools do can
-      // reach the daemon. Every mode reads the init: yolo has no tool registry to
-      // verify, but an accepted init also provides the capability report below.
+      // init comes after the prompt was read but before the first model request, so a wrong tool registry kills
+      // the process tree in time. Every mode reads it, because the capability report starts from it too.
       let enforcementViolated = false;
       let enforcementChecked = false;
 
