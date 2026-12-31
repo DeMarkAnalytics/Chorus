@@ -36,6 +36,26 @@ git log --oneline v<PREV>..develop
 git show --stat <commit-hash>
 ```
 
+### 1.1 Look at the open package warnings
+
+Do this before every release, in both release flows.
+
+```bash
+# The open warnings of the repository on GitHub, grouped by severity
+gh api --paginate 'repos/{owner}/{repo}/dependabot/alerts?state=open' \
+  --jq '.[] | [.security_advisory.severity, .dependency.package.name, .dependency.manifest_path, .html_url] | @tsv' |
+  sort
+
+# The check that also runs in our tests
+node scripts/audit-root.mjs
+```
+
+- In a checkout with more than one Git remote, put `GH_REPO=<owner>/<repo>` of this repository before `gh`, so that it
+  does not read another project's warnings.
+- The warnings on GitHub also cover the packages in `packages/`, which `scripts/audit-root.mjs` leaves out.
+- If GitHub answers that the alerts are disabled for the repository, the result of `scripts/audit-root.mjs` is enough.
+- Repair each high or critical one before the release, or have a person accept it.
+
 ### 2. Draft CHANGELOG and get user approval
 
 Based on the commits identified in Step 1, draft the new CHANGELOG section and **present it to the user for review**. Use this structure:
@@ -276,6 +296,7 @@ gh release view vX.Y.Z
 
 - [ ] `git fetch --tags origin` run — local tags are up to date
 - [ ] `git log v<PREV>..develop` reviewed — no commits missed
+- [ ] Open package warnings read (Step 1.1) — each high or critical one repaired, or accepted by a person
 - [ ] CHANGELOG draft presented to user and **approved**
 - [ ] CHANGELOG.md written with approved content
 - [ ] Root, OpenClaw, dsh, and chorus-pi package versions are the same `X.Y.Z`
