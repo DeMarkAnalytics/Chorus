@@ -47,8 +47,11 @@ repo=$(node -p 'require("./config/publishing.json").repository')
 gh api --paginate "repos/$repo/dependabot/alerts?state=open" \
   --jq '.[] | [.security_advisory.severity, .dependency.package.name, .dependency.manifest_path, .html_url] | @tsv' |
   sort
+```
 
-# The check that also runs in our tests
+Then run the check that is also part of our tests:
+
+```bash
 node scripts/audit-root.mjs
 ```
 
