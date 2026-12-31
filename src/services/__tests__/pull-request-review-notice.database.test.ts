@@ -68,7 +68,8 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
     validateToken: () => ({ ok: true }),
     checkConnection: async () => ({ ok: true, account: "reader", tokenExpiresAt: null }),
     readPullRequests: async (_context, refs: PullRequestRef[]) => refs.map(({ number }) => (
-      { ok: true as const, status: "draft" as const, headBranch: branch, headSha: A, additions: 1, deletions: 2, changedFiles: 3, mergedAt: null, canMerge: true, ...answers.get(number) })),
+      { ok: true as const, status: "draft" as const, headBranch: branch, headSha: A, additions: 1, deletions: 2, changedFiles: 3, mergedAt: null, canMerge: true,
+        hasConflict: false, changesRequested: false, approvedSha: null, reviews: [], ...answers.get(number) })),
   };
 
   beforeAll(async () => {

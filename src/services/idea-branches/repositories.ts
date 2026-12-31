@@ -20,7 +20,7 @@ const refusal = (reason: RepositoryRefusal, message: string) => new ApiError("VA
 
 export const gitHostNames = () => listGitHosts().map((host) => host.displayName);
 
-// "gitlab.com/a/b" and "git@gitlab.com:a/b" name another host. "web", "a/b/c" and a link to a pull request on GitHub don't.
+// "gitlab.com/a/b" and "git@gitlab.com:a/b" name another host. "web", "a/b/c" and a link to a pull request on a known host don't.
 function namesOtherHost(input: string): boolean {
   const [domain] = input.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^[^@/]*@/, "").split(/[/:]/);
   return domain.includes(".") && !listGitHosts().some((host) => domain === host.domain || domain.endsWith(`.${host.domain}`));

@@ -78,7 +78,8 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       host.asked.push(refs.map(({ number }) => number).sort((a, b) => a - b));
       return refs.map(({ number }) => {
         const answer = host.answers.get(number) ?? {};
-        return "code" in answer ? answer : { ok: true as const, status: "open" as const, headBranch: branch, headSha: "abc", additions: 1, deletions: 2, changedFiles: 3, mergedAt: null, canMerge: true, ...answer };
+        return "code" in answer ? answer : { ok: true as const, status: "open" as const, headBranch: branch, headSha: "abc", additions: 1, deletions: 2, changedFiles: 3, mergedAt: null, canMerge: true,
+          hasConflict: false, changesRequested: false, approvedSha: null, reviews: [], ...answer };
       });
     },
   };

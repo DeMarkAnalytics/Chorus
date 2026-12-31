@@ -1685,6 +1685,15 @@ model IdeaBranch {
   changedFiles   Int?
   mergedAt       DateTime?
   canMerge       Boolean? // Would the host allow the merge; null = not known
+  hasConflict    Boolean? // With the base branch; null = not known
+  changesRequested Boolean?
+  approvedSha    String? // The newest commit that an approval covers
+  reviews        Json? // PullRequestFacts.reviews, newest first
+  checksSha      String? // The commit that checksState and checksFailed are about: they count only while it is headSha
+  checksState    String? // none | running | passed | failed
+  checksFailed   Json? // [{ name, url }]
+  checksReadAt   DateTime? // Last attempt
+  checksError    String? // no_permission | auth | no_access | rate_limited | timeout | upstream; null = the last attempt succeeded
   closedNotifiedAt DateTime? // The idea's owner was told that the pull request was closed without merging
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
@@ -1758,6 +1767,7 @@ model GitHostConnection {
   lastOkAt       DateTime?
   lastError      String? // auth | rate_limited | timeout | upstream
   pausedUntil    DateTime? // Nothing is read until then: lastError is auth or rate_limited
+  missingPermissions String[] @default([]) // What the token lacks to read checks, as the provider's own IDs
   updatedByUuid  String
   updatedAt      DateTime  @updatedAt
 
@@ -1775,6 +1785,7 @@ model GitHostEnvironmentState {
   lastOkAt       DateTime?
   lastError      String? // as in GitHostConnection
   pausedUntil    DateTime?
+  missingPermissions String[] @default([]) // as in GitHostConnection
   updatedAt      DateTime  @updatedAt
 
   @@id([companyUuid, hostId])

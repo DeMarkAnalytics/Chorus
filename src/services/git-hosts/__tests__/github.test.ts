@@ -18,9 +18,10 @@ const refs = (count: number): PullRequestRef[] => Array.from({ length: count }, 
 
 const pr = (over: Record<string, unknown> = {}) => ({
   state: "OPEN", isDraft: false, mergedAt: null, additions: 10, deletions: 2, changedFiles: 3, headRefOid: "abc123", headRefName: "feat/x",
-  mergeStateStatus: "BLOCKED", reviewDecision: "REVIEW_REQUIRED", latestOpinionatedReviews: { nodes: [] }, ...over,
+  mergeStateStatus: "BLOCKED", mergeable: "MERGEABLE", author: { login: "author" }, reviewDecision: "REVIEW_REQUIRED",
+  latestOpinionatedReviews: { nodes: [] }, reviews: { nodes: [] }, ...over,
 });
-const reviews = (...states: string[]) => ({ nodes: states.map(state => ({ state })) });
+const reviews = (...states: string[]) => ({ nodes: states.map(state => ({ state, submittedAt: "2026-12-24T10:00:00Z", commit: { oid: "abc123" } })) });
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers });
 const found = (...prs: unknown[]) => json({ data: Object.fromEntries(prs.map((item, index) => [`r${index}`, { pullRequest: item }])) });
 const sent = (call = 0) => JSON.parse(fetchMock.mock.calls[call][1].body) as { query: string; variables: Record<string, unknown> };
@@ -113,19 +114,19 @@ describe("requests", () => {
 });
 
 describe("reading pull requests", () => {
-  it("reads 50 in one request and returns them in order", async () => {
-    fetchMock.mockResolvedValueOnce(found(...refs(50).map(({ number }) => pr({ additions: number }))));
-    const results = await github.readPullRequests(ctx(), refs(50));
+  it("reads 25 in one request and returns them in order", async () => {
+    fetchMock.mockResolvedValueOnce(found(...refs(25).map(({ number }) => pr({ additions: number }))));
+    const results = await github.readPullRequests(ctx(), refs(25));
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(results.map(result => result.ok && result.additions)).toEqual(refs(50).map(({ number }) => number));
+    expect(results.map(result => result.ok && result.additions)).toEqual(refs(25).map(({ number }) => number));
   });
 
-  it("splits more than 50 into several requests", async () => {
-    fetchMock.mockResolvedValueOnce(found(...refs(50).map(() => pr()))).mockResolvedValueOnce(found(pr({ additions: 99 })));
+  it("splits more than 25 into several requests", async () => {
+    fetchMock.mockResolvedValueOnce(found(...refs(25).map(() => pr()))).mockResolvedValueOnce(found(pr({ additions: 99 })));
     const results = await github.readPullRequests(ctx(), refs(GITHUB_BATCH_SIZE + 1));
-    expect(sent(1).variables).toEqual({ o0: "acme", n0: "app", p0: 51 });
-    expect(results).toHaveLength(51);
-    expect(results[50]).toMatchObject({ ok: true, additions: 99 });
+    expect(sent(1).variables).toEqual({ o0: "acme", n0: "app", p0: 26 });
+    expect(results).toHaveLength(26);
+    expect(results[25]).toMatchObject({ ok: true, additions: 99 });
   });
 
   it.each([["auth", () => json({ message: "Bad credentials" }, 401)], ["rate_limited", () => json({}, 429)]])(
@@ -139,14 +140,15 @@ describe("reading pull requests", () => {
 
   it("goes on with the next request after another failure", async () => {
     fetchMock.mockResolvedValueOnce(json({}, 502)).mockResolvedValueOnce(found(pr()));
-    const results = await github.readPullRequests(ctx(), refs(51));
-    expect(results[49]).toMatchObject({ ok: false, code: "upstream" });
-    expect(results[50]).toMatchObject({ ok: true });
+    const results = await github.readPullRequests(ctx(), refs(26));
+    expect(results[24]).toMatchObject({ ok: false, code: "upstream" });
+    expect(results[25]).toMatchObject({ ok: true });
   });
 
   it("maps every fact", async () => {
-    expect(await readOne({ state: "MERGED", mergedAt: "2026-12-24T10:00:00Z", mergeStateStatus: "UNKNOWN" })).toEqual({
+    expect(await readOne({ state: "MERGED", mergedAt: "2026-12-24T10:00:00Z", mergeStateStatus: "UNKNOWN", mergeable: "UNKNOWN" })).toEqual({
       ok: true, status: "merged", headBranch: "feat/x", headSha: "abc123", additions: 10, deletions: 2, changedFiles: 3, mergedAt: new Date("2026-12-24T10:00:00Z"), canMerge: false,
+      hasConflict: null, changesRequested: false, approvedSha: null, reviews: [],
     });
   });
 
@@ -211,6 +213,182 @@ describe("reading pull requests", () => {
     expect((await github.readPullRequests(ctx(), refs(2))).map(result => result.ok || result.code)).toEqual([true, "upstream"]);
     fetchMock.mockResolvedValueOnce(json({ data: null, errors: [{ type: "FORBIDDEN", message: "Forbidden for this token" }] }));
     expect(await github.readPullRequests(ctx(), refs(1))).toMatchObject([{ code: "no_access" }]);
+  });
+});
+
+describe("reviews and conflicts", () => {
+  const opinion = (state: string, oid: string | null, submittedAt = "2026-12-24T10:00:00Z") => ({ state, submittedAt, commit: oid && { oid } });
+  const review = (over: Record<string, unknown> = {}) => ({
+    id: "r1", state: "COMMENTED", submittedAt: "2026-12-24T10:00:00Z", url: "https://github.com/acme/app/pull/1#pullrequestreview-1", body: "Please rename it", author: { login: "reviewer" }, comments: { totalCount: 0 }, ...over,
+  });
+
+  it.each([["CONFLICTING", true], ["MERGEABLE", false], ["UNKNOWN", null]])("reads %s as hasConflict %s", async (mergeable, expected) =>
+    expect((await readOne({ mergeable })).hasConflict).toBe(expected));
+
+  it.each<[string, boolean, Record<string, unknown>]>([
+    ["the host's decision", true, { reviewDecision: "CHANGES_REQUESTED" }],
+    ["one of two reviewers, without a required review", true, { reviewDecision: null, latestOpinionatedReviews: { nodes: [opinion("APPROVED", "abc123"), opinion("CHANGES_REQUESTED", "abc123")] } }],
+    ["a dismissed review", false, { reviewDecision: null, latestOpinionatedReviews: { nodes: [opinion("DISMISSED", "abc123")] } }],
+  ])("finds requested changes by %s: %s", async (_name, expected, over) => expect((await readOne(over)).changesRequested).toBe(expected));
+
+  it.each<[string, string | null, string | null, unknown[]]>([
+    ["the newest commit, also when an older one was approved later", "abc123", "APPROVED", [opinion("APPROVED", "old", "2026-12-24T12:00:00Z"), opinion("APPROVED", "abc123")]],
+    ["the commit of the latest approval", "old2", "APPROVED", [opinion("APPROVED", "old1"), opinion("APPROVED", "old2", "2026-12-24T12:00:00Z")]],
+    ["an approval while another reviewer requests changes", "abc123", "CHANGES_REQUESTED", [opinion("APPROVED", "abc123"), opinion("CHANGES_REQUESTED", "abc123")]],
+    ["an approval without a required review", "abc123", null, [opinion("APPROVED", "abc123")]],
+    ["nothing while more approvals are required", null, "REVIEW_REQUIRED", [opinion("APPROVED", "abc123")]],
+    ["nothing for a dismissed approval", null, null, [opinion("DISMISSED", "abc123")]],
+    ["nothing when the commit is gone", null, "APPROVED", [opinion("APPROVED", null)]],
+  ])("gives as approved commit %s", async (_name, expected, reviewDecision, nodes) =>
+    expect((await readOne({ reviewDecision, latestOpinionatedReviews: { nodes } })).approvedSha).toBe(expected));
+
+  it("only loses the approved commit when the token may not read commits", async () => {
+    const nodes = [{ ...opinion("APPROVED", null), commit: null }];
+    fetchMock.mockResolvedValueOnce(json({
+      data: { r0: { pullRequest: pr({ reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes } }) } },
+      errors: [{ type: "FORBIDDEN", path: ["r0", "pullRequest", "latestOpinionatedReviews", "nodes", 0, "commit"], message: "Resource not accessible by personal access token" }],
+    }));
+    expect(await github.readPullRequests(ctx(), refs(1))).toMatchObject([{ ok: true, status: "approved", approvedSha: null }]);
+  });
+
+  it("leaves out the author's own reviews and gives the others newest first", async () => {
+    const { reviews } = await readOne({ reviews: { nodes: [
+      review(), review({ id: "own", author: { login: "author" } }), null, review({ id: "odd", state: "PENDING", submittedAt: null }),
+      review({ id: "r2", state: "APPROVED", submittedAt: "2026-12-24T12:00:00Z", author: null, body: "" }),
+      review({ id: "r3", state: "CHANGES_REQUESTED", submittedAt: "2026-12-24T11:00:00Z" }),
+    ] } });
+    expect(reviews.map(({ id, state, author }) => [id, state, author])).toEqual([["r2", "approved", null], ["r3", "changes_requested", "reviewer"], ["r1", "commented", "reviewer"]]);
+    expect(reviews[2]).toEqual({
+      id: "r1", author: "reviewer", state: "commented", hasComments: true, submittedAt: new Date("2026-12-24T10:00:00Z"), url: "https://github.com/acme/app/pull/1#pullrequestreview-1",
+    });
+  });
+
+  it.each([["a text", "Looks wrong", 0, true], ["a comment on a line", "", 1, true], ["neither", " \n", 0, false]])(
+    "knows whether a review has comments: %s", async (_name, body, totalCount, expected) => {
+      const { reviews } = await readOne({ reviews: { nodes: [review({ body, comments: { totalCount } })] } });
+      expect(reviews.map(({ hasComments }) => hasComments)).toEqual([expected]);
+      expect(JSON.stringify(reviews)).not.toContain("Looks wrong");
+    });
+
+  it("keeps the newest 20", async () => {
+    const nodes = Array.from({ length: 30 }, (_, index) => review({ id: `r${index}`, submittedAt: new Date(NOW.getTime() + index * 1000).toISOString() }));
+    const { reviews } = await readOne({ reviews: { nodes } });
+    expect(reviews.map(({ id }) => id)).toEqual(Array.from({ length: 20 }, (_, index) => `r${29 - index}`));
+  });
+});
+
+describe("checks", () => {
+  let nextSha = 0;
+  // A commit of its own for each test, because answers are remembered.
+  const commit = () => ({ repo: "acme/app", sha: (++nextSha).toString(16).padStart(40, "0") });
+  const run = (over: Record<string, unknown> = {}) => ({
+    workflow_id: 1, event: "push", run_number: 1, name: "Test", status: "completed", conclusion: "success", html_url: "https://github.com/acme/app/actions/runs/1", ...over,
+  });
+  const status = (over: Record<string, unknown> = {}) => ({ context: "deploy", state: "success", target_url: "https://ci.test/1", ...over });
+  const noStatuses = () => json({ state: "pending", total_count: 0, statuses: [] });
+  const refused = (code = 403) => json({ message: "Resource not accessible by personal access token" }, code, { "x-ratelimit-remaining": "4999" });
+  type Reply = () => Response | Promise<Response>;
+  const answer = (runs: Reply, statuses: Reply) => fetchMock.mockImplementation(async (url: string) => (url.includes("/actions/runs?") ? runs() : statuses()));
+  const read = async (runs: unknown[], statuses: unknown[] = []) => {
+    answer(() => json({ total_count: runs.length, workflow_runs: runs }), () => json({ state: "pending", total_count: statuses.length, statuses }));
+    return (await github.readChecks!(ctx(), [commit()]))[0];
+  };
+
+  it("asks for the runs and the statuses of the commit, with the token and without following redirects", async () => {
+    answer(() => json({ workflow_runs: [] }), noStatuses);
+    const ref = commit();
+    await github.readChecks!(ctx(), [ref]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `https://api.github.com/repos/acme/app/actions/runs?head_sha=${ref.sha}&per_page=100&exclude_pull_requests=true`,
+      `https://api.github.com/repos/acme/app/commits/${ref.sha}/status?per_page=100`,
+    ]);
+    for (const [, init] of fetchMock.mock.calls) expect(init).toMatchObject({ redirect: "manual", headers: { Authorization: `Bearer ${TOKEN}` } });
+  });
+
+  it.each([{ repo: "acme/app/x", sha: "a".repeat(40) }, { repo: "acme/app", sha: "main" }, { repo: "acme/app", sha: `${"a".repeat(40)}?x` }])("sends nothing for %j", async ref => {
+    expect(await github.readChecks!(ctx(), [ref])).toMatchObject([{ ok: false, code: "no_access" }]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, string, unknown[], unknown[]]>([
+    ["no run and no status", "none", [], []],
+    ["everything passed", "passed", [run()], [status()]],
+    ["a skipped, a neutral and a cancelled run", "passed", [run({ conclusion: "skipped" }), run({ workflow_id: 2, conclusion: "neutral" }), run({ workflow_id: 3, conclusion: "cancelled" })], []],
+    ["a run that is queued", "running", [run(), run({ workflow_id: 2, status: "queued", conclusion: null })], []],
+    ["a run that a person has to allow", "running", [run({ conclusion: "action_required" })], []],
+    ["a pending status", "running", [run()], [status({ state: "pending" })]],
+    ["a failed run", "failed", [run({ conclusion: "failure" })], []],
+    ["a run that took too long", "failed", [run({ conclusion: "timed_out" })], []],
+    ["a run that could not start", "failed", [run({ conclusion: "startup_failure" })], []],
+    ["a failed status", "failed", [], [status({ state: "failure" })]],
+    ["a status with an error, while a run goes on", "failed", [run({ status: "in_progress", conclusion: null })], [status({ state: "error" })]],
+    ["an older failure of the same workflow", "passed", [run({ run_number: 1, conclusion: "failure" }), run({ run_number: 2 })], []],
+    ["a failure for another event", "failed", [run({ run_number: 1, event: "pull_request", conclusion: "failure" }), run({ run_number: 2 })], []],
+  ])("%s: %s", async (_name, state, runs, statuses) => expect(await read(runs, statuses)).toMatchObject({ ok: true, state, missingPermissions: [] }));
+
+  it("names the failed checks with their links, but only links to web pages", async () => {
+    expect(await read([run({ name: "Build", conclusion: "failure" }), run({ workflow_id: 2, name: null, conclusion: "failure" })],
+      [status({ context: "lint", state: "failure" }), status({ context: "odd", state: "error", target_url: "javascript:alert(1)" }), status({ context: "bare", state: "error", target_url: null })])).toMatchObject({
+      failed: [
+        { name: "Build", url: "https://github.com/acme/app/actions/runs/1" }, { name: "Workflow", url: "https://github.com/acme/app/actions/runs/1" },
+        { name: "lint", url: "https://ci.test/1" }, { name: "odd", url: null }, { name: "bare", url: null },
+      ],
+    });
+    const many = await read(Array.from({ length: 30 }, (_, index) => run({ workflow_id: index, conclusion: "failure" })));
+    expect(many.ok && many.failed).toHaveLength(20);
+  });
+
+  describe.each([403, 404])("when a permission is missing (%i)", code => {
+    it("the other one still counts", async () => {
+      answer(() => refused(code), () => json({ state: "failure", statuses: [status({ state: "failure" })] }));
+      expect(await github.readChecks!(ctx(), [commit()])).toEqual([{ ok: true, state: "failed", failed: [{ name: "deploy", url: "https://ci.test/1" }], missingPermissions: ["actions"] }]);
+      answer(() => json({ workflow_runs: [run()] }), () => refused(code));
+      expect(await github.readChecks!(ctx(), [commit()])).toEqual([{ ok: true, state: "passed", failed: [], missingPermissions: ["commit_statuses"] }]);
+    });
+
+    it("both together are a failure that names both", async () => {
+      answer(() => refused(code), () => refused(code));
+      expect(await github.readChecks!(ctx(), [commit()])).toEqual([{ ok: false, code: "no_permission", message: expect.any(String), missingPermissions: ["actions", "commit_statuses"] }]);
+    });
+  });
+
+  it.each<[string, Reply]>([
+    ["rate_limited", () => json({ message: "API rate limit exceeded" }, 403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(NOW.getTime() / 1000 + 900) })],
+    ["auth", () => json({ message: "Bad credentials" }, 401)],
+  ])("stops after %s and gives that result to every commit that is left", async (code, reply) => {
+    answer(reply, noStatuses);
+    const results = await github.readChecks!(ctx(), Array.from({ length: 30 }, commit));
+    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(10);
+    expect(results).toHaveLength(30);
+    expect(results.every(result => !result.ok && result.code === code)).toBe(true);
+  });
+
+  it.each<[string, string, Reply]>([
+    ["upstream", "a server error", () => json({}, 502)], ["upstream", "an odd body", () => json({ statuses: 1 })], ["upstream", "a redirect", () => new Response(null, { status: 302 })],
+    ["timeout", "no answer in time", () => Promise.reject(new DOMException("slow", "TimeoutError"))],
+  ])("gives %s for %s, and reads the next commit", async (code, _name, reply) => {
+    const [first, second] = [commit(), commit()];
+    fetchMock.mockImplementation(async (url: string) => (url.includes("/actions/runs?") ? json({ workflow_runs: [run()] }) : url.includes(first.sha) ? reply() : noStatuses()));
+    expect(await github.readChecks!(ctx(), [first, second])).toMatchObject([{ ok: false, code }, { ok: true, state: "passed" }]);
+  });
+
+  it("asks again with the tag of the last answer, and an unchanged answer gives the same result", async () => {
+    const ref = commit();
+    answer(() => json({ workflow_runs: [run({ conclusion: "failure" })] }, 200, { etag: 'W/"runs"' }), () => json({ statuses: [] }, 200, { etag: 'W/"statuses"' }));
+    const first = await github.readChecks!(ctx(), [ref]);
+    fetchMock.mockReset().mockImplementation(async () => new Response(null, { status: 304 }));
+    expect(await github.readChecks!(ctx(), [ref])).toEqual(first);
+    expect(await github.readChecks!(ctx(), [ref])).toEqual(first);
+    expect(fetchMock.mock.calls.map(([, { headers }]) => headers["If-None-Match"])).toEqual(['W/"runs"', 'W/"statuses"', 'W/"runs"', 'W/"statuses"']);
+    // Another token may not see the same.
+    fetchMock.mockReset().mockImplementation(async () => refused());
+    expect(await github.readChecks!({ ...ctx(), token: "github_pat_other" }, [ref])).toMatchObject([{ code: "no_permission" }]);
+    expect(fetchMock.mock.calls.every(([, { headers }]) => !("If-None-Match" in headers))).toBe(true);
+  });
+
+  it("puts neither the token nor GitHub's text in a result", async () => {
+    answer(() => json({ message: `upstream text ${TOKEN}` }, 403), () => json({ message: `upstream text ${TOKEN}` }, 500));
+    expect(JSON.stringify([await github.readChecks!(ctx(), [commit()]), logLines])).not.toMatch(/SECRETvalue|upstream text/);
   });
 });
 

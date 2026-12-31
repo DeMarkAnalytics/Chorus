@@ -123,6 +123,7 @@ describe.each(backends)("sets from the proposal to the second pull request on $n
         return {
           ok: true as const, status, headBranch: branch, headSha: "abc", additions: 1, deletions: 2, changedFiles: 3,
           mergedAt: status === "merged" ? new Date() : null, canMerge: status === "open",
+          hasConflict: false, changesRequested: false, approvedSha: null, reviews: [],
         };
       });
     },

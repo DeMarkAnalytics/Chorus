@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { ApiError } from "@/lib/api-handler";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import { PULL_REQUEST_STATUSES, type GitHostProvider } from "@/services/git-hosts/provider";
 import { getGitHost } from "@/services/git-hosts/registry";
@@ -189,6 +189,8 @@ const NO_FACTS = {
   reportedHeadSha: null, reportedCanMerge: null, reportedLines: null, reportedFiles: null,
   hostStatus: null, hostReadAt: null, hostCheckedAt: null, hostError: null,
   headSha: null, additions: null, deletions: null, changedFiles: null, mergedAt: null, canMerge: null,
+  hasConflict: null, changesRequested: null, approvedSha: null, reviews: Prisma.DbNull,
+  checksSha: null, checksState: null, checksFailed: Prisma.DbNull, checksReadAt: null, checksError: null,
   closedNotifiedAt: null,
 };
 

@@ -1,4 +1,5 @@
 // Reads the status of recorded pull requests from their Git host. The only code that uses both the records and the hosts.
+import { isDeepStrictEqual } from "node:util";
 import type { Prisma } from "@/generated/prisma/client";
 import { didUpdate } from "@/lib/conditional-update";
 import logger from "@/lib/logger";
@@ -8,7 +9,8 @@ import { readGitHostPullRequests, type GitHostResult, type PullRequestFacts } fr
 import { findUnfinishedSets } from "@/services/task-set.service";
 import { refreshOpenReviews, refreshReviewState } from "@/services/pull-request-review-notice.service";
 import { refreshSets, refreshSetsOfIdea } from "@/services/task-set-notice.service";
-import { lockIdea, noteChange, pageUpdate, withTasks } from "./change";
+import { inRepository, linkedTasks, lockIdea, noteChange, pageUpdate, updateRecordPages } from "./change";
+import { refreshChecks } from "./checks";
 import { fixFeatureBranchName } from "./feature-branch-name";
 import { isFinished } from "./shown-status";
 
@@ -31,17 +33,7 @@ const unfinished = (): Prisma.IdeaBranchWhereInput => ({ OR: [
   { hostStatus: "closed", OR: [{ hostError: { not: null } }, { reportedAt: { gt: prisma.ideaBranch.fields.hostReadAt } }] },
 ] });
 
-const inRepository = { repository: { select: { repo: true, hostId: true, idea: { select: { uuid: true, projectUuid: true } } } } } as const;
 type Row = Prisma.IdeaBranchGetPayload<{ include: typeof inRepository }>;
-
-const linkedTasks = async (branchUuid: string) =>
-  (await prisma.ideaBranch.findUnique({ where: { uuid: branchUuid }, select: withTasks }))?.tasks ?? [];
-
-async function updatePages(row: Row) {
-  pageUpdate(row.companyUuid, row.repository.idea, await linkedTasks(row.uuid))();
-}
-
-const isSame = (a: unknown, b: unknown) => (a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b);
 
 /**
  * Stores one result, unless the pull request was corrected or read again since `readAt`. Two reads can start in the same millisecond,
@@ -53,18 +45,19 @@ async function store(row: Row, readAt: Date, result: GitHostResult<PullRequestFa
     didUpdate(db.ideaBranch.update({ where: { uuid: row.uuid, prNumber, hostCheckedAt: readAt, hostStatus: row.hostStatus }, data, select: { uuid: true } }));
   if (!result.ok) {
     if (!await write(prisma, { hostError: result.code }) || row.hostError === result.code) return false;
-    await updatePages(row);
+    await updateRecordPages(row);
     return true;
   }
-  const { status, headBranch: branch, headSha, additions, deletions, changedFiles, mergedAt, canMerge } = result;
-  const shown = { hostStatus: status, branch, headSha, additions, deletions, changedFiles, mergedAt, canMerge, hostError: null };
+  const { status, headBranch: branch, headSha, additions, deletions, changedFiles, mergedAt, canMerge, hasConflict, changesRequested, approvedSha } = result;
+  const reviews = result.reviews.map((review) => ({ ...review, submittedAt: review.submittedAt.toISOString() }));
+  const shown = { hostStatus: status, branch, headSha, additions, deletions, changedFiles, mergedAt, canMerge, hasConflict, changesRequested, approvedSha, reviews, hostError: null };
   const data = { ...shown, hostReadAt: readAt };
   const isNewlyFinished = status !== row.hostStatus && isFinished({ status });
   const isRenamed = branch !== row.branch;
   if (!isNewlyFinished && !isRenamed) {
-    const isChanged = Object.entries(shown).some(([key, value]) => !isSame(value, row[key as keyof typeof shown]));
+    const isChanged = Object.entries(shown).some(([key, value]) => !isDeepStrictEqual(value, row[key as keyof typeof shown]));
     if (!await write(prisma, data) || !isChanged) return false;
-    await updatePages(row);
+    await updateRecordPages(row);
     return true;
   }
   const { idea, repo } = row.repository;
@@ -88,7 +81,7 @@ async function markUnread(uuids: string[], code: GitHostReadError): Promise<Row[
     where: { uuid: { in: uuids }, prNumber: { not: null }, OR: [{ hostError: null }, { hostError: { not: code } }] },
     data: { hostError: code }, include: inRepository,
   });
-  for (const row of changed) await updatePages(row);
+  for (const row of changed) await updateRecordPages(row);
   return changed;
 }
 
@@ -219,7 +212,7 @@ let running = false;
 
 /**
  * Reads every pull request that is not finished on its host, for all companies with a connection, then looks at the sets that
- * wait and at the open shared pull requests, for all companies. Returns false when another tick is still running.
+ * wait and at the open shared pull requests, for all companies, and reads the checks. Returns false when another tick is still running.
  */
 export async function runPullRequestRefresh(): Promise<boolean> {
   if (running) return false;
@@ -227,7 +220,8 @@ export async function runPullRequestRefresh(): Promise<boolean> {
   try {
     return await withRefreshLock(async (signal) => {
       const tickStart = new Date();
-      for (const { companyUuid, hostId } of await allConnections()) {
+      const connections = await allConnections();
+      for (const { companyUuid, hostId } of connections) {
         if (signal.aborted) return;
         await readFromHost(companyUuid, hostId, unfinished(), { signal })
           .then((hadWork) => recheckConnection(companyUuid, hostId, signal, { hadWork }))
@@ -235,6 +229,11 @@ export async function runPullRequestRefresh(): Promise<boolean> {
       }
       await refreshWaitingSets(signal, tickStart);
       await refreshOpenReviews(signal);
+      // Last, because it can take long and nothing above needs it.
+      for (const { companyUuid, hostId } of connections) {
+        if (signal.aborted) return;
+        await refreshChecks(companyUuid, hostId, signal).catch((err) => log.error({ err, companyUuid, hostId }, "Could not refresh the checks of a company"));
+      }
     });
   } finally {
     running = false;

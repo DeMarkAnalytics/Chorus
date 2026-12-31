@@ -1,4 +1,4 @@
-// Answers in place of https://api.github.com/graphql for test repositories, so that the real GitHub provider runs. Commits, sizes and
+// Answers in place of https://api.github.com for test repositories, so that the real GitHub provider runs. Commits, sizes and
 // conflicts come from local bare Git repositories. What a person or an agent does on GitHub (open, approve, merge) is a method here.
 // The state is one file, so a test server and the script that drives it can share a folder.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -9,6 +9,8 @@ export interface StandInPullRequest {
   state: "OPEN" | "CLOSED" | "MERGED";
   isDraft: boolean;
   approved: boolean;
+  /** The newest commit at the approval. */
+  approvedSha: string | null;
   branch: string;
   base: string;
   mergedAt: string | null;
@@ -20,7 +22,9 @@ interface Comparison { additions: number; deletions: number; changedFiles: numbe
 type Fields = Record<string, unknown>;
 const lineOf = (text: string) => text.trim().replace(/\s+/g, " ");
 
-const API_URL = "https://api.github.com/graphql";
+const API_ORIGIN = "https://api.github.com";
+const API_URL = `${API_ORIGIN}/graphql`;
+const CHECKS = /^\/repos\/([\w.-]+\/[\w.-]+)\/(?:(actions\/runs)\?head_sha=[0-9a-f]{40}&|commits\/[0-9a-f]{40}\/status\?)/;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 
 export class GitHubStandIn {
@@ -70,7 +74,7 @@ export class GitHubStandIn {
     const { pullRequests } = state.repositories[repo];
     this.tip(repo, branch);
     const number = Object.keys(pullRequests).length + 1;
-    pullRequests[number] = { state: "OPEN", isDraft: true, approved: false, branch, base, mergedAt: null, final: null };
+    pullRequests[number] = { state: "OPEN", isDraft: true, approved: false, approvedSha: null, branch, base, mergedAt: null, final: null };
     this.save(state);
     return number;
   }
@@ -80,7 +84,7 @@ export class GitHubStandIn {
   close = (repo: string, number: number) => this.change(repo, number, (found) => {
     Object.assign(found, { state: "CLOSED", final: { base: this.tip(repo, found.base), head: this.tip(repo, found.branch) } });
   });
-  approve = (repo: string, number: number) => this.change(repo, number, (found) => { found.approved = true; });
+  approve = (repo: string, number: number) => this.change(repo, number, (found) => { Object.assign(found, { approved: true, approvedSha: this.tip(repo, found.branch) }); });
 
   /** A person merges it, as one new commit on the base branch. Refused where GitHub would refuse it. */
   merge(repo: string, number: number) {
@@ -127,12 +131,17 @@ export class GitHubStandIn {
       if (hasConflict) return "DIRTY";
       return found.isDraft || (repository.approvalRequired && !found.approved) ? "BLOCKED" : "CLEAN";
     };
+    const approval = { state: "APPROVED", submittedAt: "2026-12-25T12:00:00Z" };
     return {
       state: found.state, isDraft: found.isDraft, mergedAt: found.mergedAt,
       ...size, headRefOid: head, headRefName: found.branch,
       mergeStateStatus: mergeStateStatus(),
       reviewDecision: found.approved ? "APPROVED" : repository.approvalRequired ? "REVIEW_REQUIRED" : null,
-      latestOpinionatedReviews: { nodes: found.approved ? [{ state: "APPROVED" }] : [] },
+      mergeable: found.state !== "OPEN" || this.computed.get(`${repo}#${number}`) !== `${base} ${head}` ? "UNKNOWN" : hasConflict ? "CONFLICTING" : "MERGEABLE",
+      author: { login: "acme-author" },
+      latestOpinionatedReviews: { nodes: found.approved ? [{ ...approval, commit: { oid: found.approvedSha } }] : [] },
+      reviews: { nodes: found.approved ? [{ ...approval, id: `review-${number}`, url: `https://github.com/${repo}/pull/${number}#pullrequestreview-1`,
+        body: "", author: { login: "acme-reviewer" }, comments: { totalCount: 0 } }] : [] },
     };
   }
 
@@ -148,10 +157,13 @@ export class GitHubStandIn {
 
   private respond(input: string | URL | Request, init?: RequestInit): Response {
     if (this.isDown) return json({ message: "Service unavailable" }, 503);
-    if (String(input) !== API_URL) throw new Error(`The test asked for an address other than GitHub's: ${String(input)}`);
+    const checks = CHECKS.exec(String(input).replace(API_ORIGIN, ""));
+    if (String(input) !== API_URL && !checks) throw new Error(`The test asked for an address other than GitHub's: ${String(input)}`);
     if (new Headers(init?.headers).get("authorization") !== `Bearer ${this.token}`) {
       return json({ message: "Bad credentials", documentation_url: "https://docs.github.com/graphql", status: "401" }, 401);
     }
+    // No workflow ever runs in these repositories.
+    if (checks) return json(checks[2] ? { total_count: 0, workflow_runs: [] } : { state: "pending", total_count: 0, statuses: [] });
     const { query, variables } = JSON.parse(String(init?.body)) as { query: string; variables: Record<string, string | number> };
     if (/\bviewer\b/.test(query)) return json({ data: { viewer: { login: "acme-reader" } } });
     return json(this.answer(query, variables));

@@ -24,7 +24,8 @@ const backends = [
   ...(databaseUrl ? [{ name: "PostgreSQL", start: () => startPostgresDatabase(databaseUrl, "idea_refresh", APP), embedded: "" }] : []),
 ];
 
-const FACTS: PullRequestFacts = { status: "open", headBranch: "feat/a", headSha: "abc", additions: 1, deletions: 2, changedFiles: 3, mergedAt: null, canMerge: true };
+const FACTS: PullRequestFacts = { status: "open", headBranch: "feat/a", headSha: "abc", additions: 1, deletions: 2, changedFiles: 3, mergedAt: null, canMerge: true,
+  hasConflict: false, changesRequested: false, approvedSha: null, reviews: [] };
 const failed = (code: GitHostFailure["code"], retryAt?: Date): GitHostFailure => ({ ok: false, code, message: code, retryAt });
 const minutes = (count: number) => new Date(Date.now() + count * 60_000);
 
@@ -329,7 +330,8 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       const other = await createWorld(db);
       await connect(other);
       const uuid = await seed(2, {}, { world: other, idea: await other.newIdea() });
-      vi.spyOn(forge, "readPullRequests").mockResolvedValueOnce([undefined as never]);
+      const { readPullRequests } = forge;
+      vi.spyOn(forge, "readPullRequests").mockImplementation(async (ctx, refs) => (refs[0].number === 1 ? [undefined as never] : readPullRequests(ctx, refs)));
       await refresh.runPullRequestRefresh();
       expect(await shown()).toEqual({ 1: ["open", "report", null] });
       expect(await row(uuid)).toMatchObject({ hostStatus: "open" });
@@ -356,33 +358,33 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       expect(await connection()).toMatchObject({ lastError: null, pausedUntil: null });
     });
 
-    it("with more than 50 pull requests on GitHub, a limit after the first request marks the rest, and later all that are skipped", async () => {
+    it("with more pull requests than one request holds, a limit after the first request marks the rest, and later all that are skipped", async () => {
       const uuids: string[] = [];
-      for (let number = 1; number <= 60; number++) {
-        uuids.push(await seed(number, number > 58 ? { reportedStatus: "merged", reportedAt: minutes(1) } : {}, { hostId: "github" }));
+      for (let number = 1; number <= 35; number++) {
+        uuids.push(await seed(number, number > 33 ? { reportedStatus: "merged", reportedAt: minutes(1) } : {}, { hostId: "github" }));
       }
       const pullRequest = {
         state: "OPEN", isDraft: false, mergedAt: null, additions: 1, deletions: 1, changedFiles: 1, headRefOid: "abc", headRefName: "feat/a",
-        mergeStateStatus: "CLEAN", reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes: [] },
+        mergeStateStatus: "CLEAN", mergeable: "MERGEABLE", author: null, reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes: [] }, reviews: { nodes: [] },
       };
       const github = vi.fn()
         .mockResolvedValueOnce(Response.json({ data: { viewer: { login: "reader" } } }))
-        .mockResolvedValueOnce(Response.json({ data: Object.fromEntries(Array.from({ length: 50 }, (_, index) => [`r${index}`, { pullRequest }])) }))
+        .mockResolvedValueOnce(Response.json({ data: Object.fromEntries(Array.from({ length: 25 }, (_, index) => [`r${index}`, { pullRequest }])) }))
         .mockResolvedValueOnce(new Response("{}", { status: 429, headers: { "retry-after": "600" } }));
       vi.stubGlobal("fetch", github);
       await connect(w, "github", "github_pat_test");
       await refresh.runPullRequestRefresh();
       expect(github).toHaveBeenCalledTimes(3);
       const counts = async () => ({ limited: await db.ideaBranch.count({ where: { uuid: { in: uuids }, hostError: "rate_limited" } }), read: await db.ideaBranch.count({ where: { uuid: { in: uuids }, hostStatus: "approved" } }) });
-      expect(await counts()).toEqual({ limited: 10, read: 50 });
+      expect(await counts()).toEqual({ limited: 10, read: 25 });
       const { pausedUntil, lastOkAt, lastError } = await connection();
       expect(Math.abs(pausedUntil!.getTime() - minutes(10).getTime())).toBeLessThan(20_000);
       expect({ lastOkAt, lastError }).toEqual({ lastOkAt: expect.any(Date), lastError: "rate_limited" });
 
       await refresh.runPullRequestRefresh();
       expect(github).toHaveBeenCalledTimes(3);
-      expect(await counts()).toEqual({ limited: 60, read: 50 });
-      expect(await shown()).toMatchObject({ 59: ["merged", "report", "rate_limited"], 60: ["merged", "report", "rate_limited"] });
+      expect(await counts()).toEqual({ limited: 35, read: 25 });
+      expect(await shown()).toMatchObject({ 34: ["merged", "report", "rate_limited"], 35: ["merged", "report", "rate_limited"] });
     });
 
     it("a refused token pauses for 30 minutes, shows on the connection and on new records, and a new token ends that", async () => {
@@ -713,6 +715,22 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       release();
       await slow;
       expect(await row(uuid)).toMatchObject({ hostStatus: "approved" });
+    });
+
+    it("stores the conflict, the approved commit and the reviews, and updates open pages only when one of them changes", async () => {
+      await connect();
+      const uuid = await seed(1);
+      const review = { id: "r1", author: "reviewer", state: "changes_requested" as const, hasComments: true, submittedAt: new Date("2026-12-24T10:00:00Z"), url: "https://forge.test/r1" };
+      host.answers.set(1, { hasConflict: true, changesRequested: true, approvedSha: "old", reviews: [review] });
+      await refresh.runPullRequestRefresh();
+      expect(await row(uuid)).toMatchObject({ hasConflict: true, changesRequested: true, approvedSha: "old", reviews: [{ ...review, submittedAt: "2026-12-24T10:00:00.000Z" }] });
+      bus.emitChange.mockClear();
+      await refresh.runPullRequestRefresh();
+      expect(updatedPages()).toEqual([]);
+      host.answers.set(1, { hasConflict: null, changesRequested: true, approvedSha: "old", reviews: [{ ...review, id: "r2" }, review] });
+      await refresh.runPullRequestRefresh();
+      expect(updatedPages()).toEqual([`idea:${ideaUuid}`]);
+      expect(await row(uuid)).toMatchObject({ hasConflict: null, reviews: [{ id: "r2" }, { id: "r1" }] });
     });
 
     it("writes an activity only when a pull request becomes merged or closed, and notifies nobody", async () => {
