@@ -389,6 +389,7 @@ describe("NotificationPopup — approval requests", () => {
   it.each([
     ["pull_request_ready", "A pull request can be merged", "text-green-600"],
     ["pull_request_too_large", "A pull request is very large", "text-amber-600"],
+    ["pull_request_needs_work", "A pull request needs work", "text-amber-600"],
   ])("opens the idea for %s", async (action, label, color) => {
     const payload = { notifications: [requestNotification({ entityType: "idea", entityUuid: "item-1", action, actorName: "Chorus", stillPending: undefined })], unreadCount: 1 };
     fixtureQueue.push(payload, payload);

@@ -2176,6 +2176,7 @@
       "task_set_can_start": "一个任务组可以开始了",
       "task_set_pr_closed": "某个任务组等待的拉取请求已关闭，未合并",
       "pull_request_ready": "有拉取请求可以合并了",
+      "pull_request_needs_work": "有拉取请求需要处理",
       "pull_request_too_large": "有拉取请求过大"
     },
     "preferences": {
@@ -3671,6 +3672,7 @@
       "elaboration_pending": "需求澄清",
       "questions_pending": "待答问题",
       "approval_requested": "审批请求",
+      "pull_request_ready": "拉取请求",
       "exec_interrupted": "运行中断",
       "exec_failed_turn": "唤醒失败",
       "agent_offline": "Agent 离线"
@@ -3687,6 +3689,8 @@
       "elaborationPending": "第 {roundNumber} 轮需求澄清问题等待你回答",
       "questionsPending": "此{targetType, select, task {任务} proposal {提案} other {文档}}的第 {roundNumber} 轮问题正等待你的回答{targetType, select, document {} other {，解决前无法提交}}",
       "approvalRequested": "需要你决定：{question}",
+      "pullRequestApproved": "{repo} 中的 PR #{number} 已获批准，{host} 允许合并。",
+      "pullRequestReviewed": "{repo} 中的 PR #{number} 可以合并：最新提交已通过评审，{host} 允许合并。",
       "execInterrupted": "{agentName} 的运行已中断（{interruptedReason, select, user {被用户停止} crash {Agent 崩溃} other {原因未知}}）",
       "execFailedTurn": "唤醒 {agentName} 失败",
       "agentOffline": "{agentName} 已离线，仍有 {stalledItems} 项已分配的工作未完成"
@@ -3754,7 +3758,9 @@
       "waking": "正在唤醒…",
       "cancelWake": "取消唤醒",
       "dismiss": "忽略",
-      "dismissHint": "隐藏此事项。工作和 Agent 保持原样。"
+      "dismissHint": "隐藏此事项。工作和 Agent 保持原样。",
+      "openPullRequest": "打开 PR",
+      "notNow": "暂不处理"
     },
     "dialog": {
       "approveTitle": "批准提案",
@@ -3782,6 +3788,7 @@
       "dismissed": "已从待处理中隐藏",
       "dismissedBody": "工作和 Agent 保持原样。",
       "dismissedWakeStopped": "等待中的唤醒已停止。",
+      "notNowBody": "有更新的提交可以合并时，它会再次出现。",
       "wakeAtReset": "将在重置后唤醒 {agentName}",
       "wakeAtResetBody": "{time}。在此之前该事项保持隐藏。",
       "wakeSent": "已向 {agentName} 发送唤醒",

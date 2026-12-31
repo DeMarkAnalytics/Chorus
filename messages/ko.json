@@ -2176,6 +2176,7 @@
       "task_set_can_start": "작업 세트를 시작할 수 있습니다",
       "task_set_pr_closed": "세트가 기다리는 풀 리퀘스트가 병합되지 않고 닫혔습니다",
       "pull_request_ready": "풀 리퀘스트를 병합할 수 있습니다",
+      "pull_request_needs_work": "풀 리퀘스트에 작업이 필요합니다",
       "pull_request_too_large": "풀 리퀘스트가 매우 큽니다"
     },
     "preferences": {
@@ -3671,6 +3672,7 @@
       "elaboration_pending": "요구사항 정리",
       "questions_pending": "질문",
       "approval_requested": "승인 요청",
+      "pull_request_ready": "풀 리퀘스트",
       "exec_interrupted": "실행 중단",
       "exec_failed_turn": "깨우기 실패",
       "agent_offline": "에이전트 오프라인"
@@ -3687,6 +3689,8 @@
       "elaborationPending": "{roundNumber}차 요구사항 정리 질문이 답변을 기다리고 있습니다",
       "questionsPending": "이 {targetType, select, task {작업} proposal {제안} other {문서}}의 {roundNumber}라운드 질문이 답변을 기다리고 있습니다{targetType, select, document {} other { · 해결될 때까지 제출할 수 없습니다}}",
       "approvalRequested": "결정이 필요합니다: {question}",
+      "pullRequestApproved": "{repo}의 PR #{number}이(가) 승인되었으며 {host}에서 병합할 수 있습니다.",
+      "pullRequestReviewed": "{repo}의 PR #{number}을(를) 병합할 수 있습니다. 최신 커밋이 리뷰를 통과했고 {host}에서 병합이 허용됩니다.",
       "execInterrupted": "{agentName}의 실행이 중단되었습니다 ({interruptedReason, select, user {사용자가 중지} crash {에이전트 충돌} other {원인 불명}})",
       "execFailedTurn": "{agentName} 깨우기에 실패했습니다",
       "agentOffline": "{agentName}이(가) 오프라인 상태이며 할당된 미완료 작업이 {stalledItems}개 있습니다"
@@ -3754,7 +3758,9 @@
       "waking": "깨우는 중…",
       "cancelWake": "깨우기 취소",
       "dismiss": "숨기기",
-      "dismissHint": "이 항목을 숨깁니다. 작업과 에이전트는 그대로 유지됩니다."
+      "dismissHint": "이 항목을 숨깁니다. 작업과 에이전트는 그대로 유지됩니다.",
+      "openPullRequest": "PR 열기",
+      "notNow": "나중에"
     },
     "dialog": {
       "approveTitle": "제안 승인",
@@ -3782,6 +3788,7 @@
       "dismissed": "대기 중에서 숨겼습니다",
       "dismissedBody": "작업과 에이전트는 그대로 유지됩니다.",
       "dismissedWakeStopped": "대기 중이던 깨우기가 중지되었습니다.",
+      "notNowBody": "새 커밋이 병합 가능해지면 다시 표시됩니다.",
       "wakeAtReset": "초기화 시 {agentName}을(를) 깨웁니다",
       "wakeAtResetBody": "{time}. 그때까지 항목이 숨겨집니다.",
       "wakeSent": "{agentName}에게 깨우기를 보냈습니다",

@@ -50,6 +50,7 @@ const TYPE_LABELS: Record<PendingItemType, [singular: string, plural: string]> =
   elaboration_pending: ["elaboration awaiting answers", "elaborations awaiting answers"],
   questions_pending: ["question round awaiting answers", "question rounds awaiting answers"],
   approval_requested: ["approval request to answer", "approval requests to answer"],
+  pull_request_ready: ["pull request to merge", "pull requests to merge"],
   exec_interrupted: ["interrupted execution", "interrupted executions"],
   exec_failed_turn: ["failed agent turn", "failed agent turns"],
   agent_offline: ["offline agent with work", "offline agents with work"],

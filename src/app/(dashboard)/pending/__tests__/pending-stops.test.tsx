@@ -1116,3 +1116,46 @@ describe("an action that fails", () => {
     expect(keys()).toEqual([run.key]);
   });
 });
+
+describe("a pull request that can be merged", () => {
+  const ready: PendingItem = {
+    ...stop("pull_request_ready:b1", { actions: ["open", "dismiss"], wake: undefined }),
+    category: "human_wait",
+    reason: "pending.reason.pullRequestApproved",
+    reasonParams: { number: 418, repo: "acme/web", host: "GitHub" },
+    version: "a".repeat(40),
+    impact: { tasks: 1 },
+    pullRequest: { number: 418, repository: "acme/web", url: "https://github.com/acme/web/pull/418" },
+  };
+
+  it("has a link to the pull request, and \"Not now\" hides it with an undo", async () => {
+    actions.dismissFromPending.mockResolvedValue({ success: true });
+    actions.undoDismissFromPending.mockResolvedValue({ success: true });
+    mockAuthFetch.mockResolvedValue(listReply([proposal]));
+    renderList([ready, proposal]);
+    row(ready).getByText("PR #418 in acme/web is approved, and GitHub allows the merge.");
+    const link = row(ready).getByRole("link", { name: "Open PR" });
+    expect(link.getAttribute("href")).toBe(ready.pullRequest!.url);
+    expect(link.getAttribute("target")).toBe("_blank");
+    fireEvent.click(row(ready).getByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(keys()).toEqual([proposal.key]));
+    expect(actions.dismissFromPending).toHaveBeenCalledWith(ready.key, ready.version);
+    const [title, options] = lastToast("success");
+    expect([title, options?.description]).toEqual(["Hidden from Pending", "It comes back when a newer commit is ready to merge."]);
+    mockAuthFetch.mockResolvedValue(listReply([ready, proposal]));
+    await act(async () => options!.action!.onClick());
+    expect(actions.undoDismissFromPending).toHaveBeenCalledWith(ready.key, ready.version);
+    await waitFor(() => expect(keys()).toContain(ready.key));
+  });
+
+  it("is listed under approvals", async () => {
+    renderList([ready, run]);
+    expect(screen.getByTestId("pending-tab-approvals").textContent).toContain("1");
+  });
+
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("has every text in %s", (locale, messages) => {
+    const { onError } = renderList([ready, { ...ready, key: "pull_request_ready:b2", reason: "pending.reason.pullRequestReviewed" }], { locale, messages });
+    expect(rows()).toHaveLength(2);
+    expect(onError).not.toHaveBeenCalled();
+  });
+});

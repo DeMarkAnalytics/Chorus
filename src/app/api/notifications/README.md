@@ -92,7 +92,7 @@ Per-user/agent toggle for each notification type. All default to `true`.
 | questionsAnswered | boolean | true |
 | approvalRequested | boolean | true |
 | mentioned | boolean | true |
-| pullRequests | boolean | true (`pull_request_ready` and `pull_request_too_large`) |
+| pullRequests | boolean | true (`pull_request_ready`, `pull_request_too_large` and `pull_request_needs_work`) |
 | pendingDigest | boolean | true (users only: daily `pending_digest`) |
 
 ## Notification Types (Actions)
@@ -109,8 +109,9 @@ Per-user/agent toggle for each notification type. All default to `true`.
 | proposal_rejected | Admin rejects proposal | Proposal creator |
 | idea_claimed | Agent claims an idea | Idea creator |
 | comment_added | Comment on idea/proposal/task/document | Entity assignee (excluding comment author) |
-| pull_request_ready | A shared pull request can be merged (`src/services/pull-request-review-notice.service.ts`). Once, and again only after newer commits were reviewed | The idea's person: its assignee, the assigned agent's owner, or its creator |
+| pull_request_ready | A pull request can be merged. One of its own (`src/services/pull-request-watch.service.ts`): once for each commit that became ready. A shared one (`src/services/pull-request-review-notice.service.ts`): once, and again only after newer commits were reviewed | The idea's person: its assignee, the assigned agent's owner, or its creator |
 | pull_request_too_large | A shared pull request reaches 10,000 changed lines or 150 files. Once per pull request | The idea's person |
+| pull_request_needs_work | A review, a conflict, failed checks or a close of a pull request without an assigned agent (`src/services/pull-request-watch.service.ts`). `details` names the pull request, what is new and the number of failed checks. An assigned agent is woken with `mentioned` instead | The idea's person |
 | pending_digest | Daily digest job (`src/services/pending-digest.service.ts`, hourly tick after `PENDING_DIGEST_HOUR`, default 9, server-local time; one instance via a Postgres advisory lock) | Users only, with `pendingDigest` on and at least one open Pending item. One per (user, project, day). `entityType: "project"`. Links to `/pending?project=<uuid>`. Never wakes an agent |
 
 ## REST API Endpoints

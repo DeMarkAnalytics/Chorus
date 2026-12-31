@@ -17,6 +17,7 @@ import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 import {
   cancelStopWake, dismissStop, requestStopWake, undoDismissStop, type StopRefusal, type StopResult, type WakeResult,
 } from "@/services/pending-wake.service";
+import { hidePullRequest, PULL_REQUEST_KEY, showPullRequestAgain } from "@/services/pull-request-pending.service";
 import {
   approveProposalAction,
   rejectProposalAction,
@@ -157,12 +158,15 @@ export async function cancelWakeFromPending(itemKey: string, expectedVersion: st
   return stopAction(cancelStopWake, itemKey, expectedVersion);
 }
 
+const isPullRequest = (itemKey: unknown) => typeof itemKey === "string" && itemKey.startsWith(PULL_REQUEST_KEY);
+
+/** Hides a stopped agent, or a pull request that can be merged ("Not now"). */
 export async function dismissFromPending(itemKey: string, expectedVersion: string): Promise<StopActionResult> {
-  return stopAction(dismissStop, itemKey, expectedVersion);
+  return stopAction(isPullRequest(itemKey) ? hidePullRequest : dismissStop, itemKey, expectedVersion);
 }
 
 export async function undoDismissFromPending(itemKey: string, expectedVersion: string): Promise<StopActionResult> {
-  return stopAction(undoDismissStop, itemKey, expectedVersion);
+  return stopAction(isPullRequest(itemKey) ? showPullRequestAgain : undoDismissStop, itemKey, expectedVersion);
 }
 
 // ===== Scope loaders for the confirm dialog (D7) — read-only, viewer access =====

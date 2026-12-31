@@ -38,6 +38,7 @@ const DIRECT_PERSON_TYPES = [
   "task_set_pr_closed",
   "pull_request_ready", // pull-request-review-notice.service.ts, to the idea's person
   "pull_request_too_large",
+  "pull_request_needs_work", // pull-request-watch.service.ts, to the idea's person when no agent is assigned
   "external_inbound_unhealthy", // external-comms/health.ts
   "external_inbound_recovered",
   "external_inbound_rebuild_failed",

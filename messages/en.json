@@ -2176,6 +2176,7 @@
       "task_set_can_start": "A set of tasks can start",
       "task_set_pr_closed": "A pull request that a set waits for was closed without merging",
       "pull_request_ready": "A pull request can be merged",
+      "pull_request_needs_work": "A pull request needs work",
       "pull_request_too_large": "A pull request is very large"
     },
     "preferences": {
@@ -3671,6 +3672,7 @@
       "elaboration_pending": "Elaboration",
       "questions_pending": "Questions",
       "approval_requested": "Approval request",
+      "pull_request_ready": "Pull request",
       "exec_interrupted": "Run interrupted",
       "exec_failed_turn": "Wake failed",
       "agent_offline": "Agent offline"
@@ -3687,6 +3689,8 @@
       "elaborationPending": "Round {roundNumber} elaboration questions are waiting for your answers",
       "questionsPending": "Round {roundNumber} questions on this {targetType, select, task {task} proposal {proposal} other {document}} are waiting for your answers{targetType, select, document {} other { · submission is blocked until they are resolved}}",
       "approvalRequested": "Decision needed: {question}",
+      "pullRequestApproved": "PR #{number} in {repo} is approved, and {host} allows the merge.",
+      "pullRequestReviewed": "PR #{number} in {repo} can be merged: a review covers its newest commit, and {host} allows the merge.",
       "execInterrupted": "{agentName}'s run was interrupted ({interruptedReason, select, user {stopped by a user} crash {the agent crashed} other {unknown cause}})",
       "execFailedTurn": "Waking {agentName} failed",
       "agentOffline": "{agentName} is offline with {stalledItems, plural, one {# assigned item} other {# assigned items}} unfinished"
@@ -3754,7 +3758,9 @@
       "waking": "Waking…",
       "cancelWake": "Cancel wake",
       "dismiss": "Dismiss",
-      "dismissHint": "Hides this item. The work and the agent stay as they are."
+      "dismissHint": "Hides this item. The work and the agent stay as they are.",
+      "openPullRequest": "Open PR",
+      "notNow": "Not now"
     },
     "dialog": {
       "approveTitle": "Approve proposal",
@@ -3782,6 +3788,7 @@
       "dismissed": "Hidden from Pending",
       "dismissedBody": "The work and the agent stay as they are.",
       "dismissedWakeStopped": "The waiting wake was stopped.",
+      "notNowBody": "It comes back when a newer commit is ready to merge.",
       "wakeAtReset": "{agentName} will be woken at the reset",
       "wakeAtResetBody": "{time}. The item is hidden until then.",
       "wakeSent": "Wake sent to {agentName}",
