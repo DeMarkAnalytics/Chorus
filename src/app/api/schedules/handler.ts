@@ -3,6 +3,7 @@ import { canViewAgentDashboard } from "@/lib/agent-dashboard-access";
 import { type ApiHandler, withErrorHandler } from "@/lib/api-handler";
 import { errors, success } from "@/lib/api-response";
 import { getAuthContext } from "@/lib/auth";
+import { httpOrigin } from "@/lib/chorus-link";
 import type { ScheduleActor } from "@/services/schedule.service";
 
 export function withScheduleAccess<T = Record<string, string>>(
@@ -23,8 +24,7 @@ export function withScheduleAccess<T = Record<string, string>>(
 }
 
 function trustedOrigin(request: NextRequest, origin: string): boolean {
-  const configuredUrl = process.env.NEXTAUTH_URL;
-  if (configuredUrl && URL.canParse(configuredUrl) && origin === new URL(configuredUrl).origin) return true;
+  if (origin === httpOrigin(process.env.NEXTAUTH_URL)) return true;
   const host = request.headers.get("host");
   if (host === null) return origin === request.nextUrl.origin;
   try {
