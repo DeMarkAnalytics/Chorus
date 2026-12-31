@@ -73,6 +73,7 @@ describe("Antigravity post-verification review reminder", () => {
     const completed = { derivedStatus: "done", laterPassed: true };
     expect(reminder({ ...completed, missing: [] })).toContain("Idea-Completion Report Trigger");
     expect(reminder({ ...completed, missing: ["new_commits"] })).not.toContain("Idea-Completion Report Trigger");
+    expect(reminder({ ...completed, missing: ["pull_request"] })).not.toContain("Idea-Completion Report Trigger");
   });
 
   it("waits for the tasks only when the code reviewer is switched off", () => {

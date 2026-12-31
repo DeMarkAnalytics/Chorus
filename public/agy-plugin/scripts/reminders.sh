@@ -130,7 +130,7 @@ _shared_idea_finished() {
   printf '%s' "$V_SHARED_IDEA_JSON" | jq -e --arg reviewer "${CHORUS_ENABLE_CODE_REVIEWER:-true}" '
     (.reviewGroups // [] | length == 0) or
     (.derivedStatus == "done" and ($reviewer != "true" or all(.reviewGroups[];
-      (.missing | index("final_review") == null and index("new_commits") == null))))
+      (.missing // [] | length == 0))))
   ' >/dev/null 2>&1
 }
 

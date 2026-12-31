@@ -66,7 +66,7 @@ export interface ReviewGroup {
   missing: Missing[];
   /** The repositories behind `pull_request` in `missing`. `closed`: every pull request there was closed without merging. */
   missingPullRequests: { repository: string; closed: boolean }[];
-  /** Every pull request of the group is merged, or was closed after another one was merged. */
+  /** Every pull request of the group is merged, or was closed and replaced by a newer merged one. */
   merged: boolean;
   pullRequests: ReviewedPullRequest[];
 }

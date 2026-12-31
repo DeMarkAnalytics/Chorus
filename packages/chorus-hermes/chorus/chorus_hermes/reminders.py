@@ -448,8 +448,7 @@ def verify_task_reminders(
             not groups or (
                 idea.get("derivedStatus") == "done"
                 # Switched off, nobody asks for a review, so only the tasks count.
-                and (not code_reviewer_enabled or all(not {"final_review", "new_commits"}.intersection(group.get("missing") or [])
-                        for group in groups))
+                and (not code_reviewer_enabled or all(not group.get("missing") for group in groups))
             )
         )
 

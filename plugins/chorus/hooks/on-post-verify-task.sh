@@ -162,7 +162,7 @@ shared_idea_finished() {
     printf '%s' "$idea" | jq -e --arg reviewer "${CLAUDE_PLUGIN_OPTION_ENABLECODEREVIEWER:-true}" '
       (.reviewGroups // [] | length == 0) or
       (.derivedStatus == "done" and ($reviewer != "true" or all(.reviewGroups[];
-        (.missing | index("final_review") == null and index("new_commits") == null))))
+        (.missing // [] | length == 0))))
     ' >/dev/null 2>&1 || return 1
   fi
 }

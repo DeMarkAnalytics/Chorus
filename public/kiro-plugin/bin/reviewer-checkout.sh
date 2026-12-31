@@ -74,6 +74,23 @@ case "$operation" in
     links=$(git diff-tree -r --no-renames "$base" "$head" | awk '$2 == "120000" || $2 == "160000"') || fail "could not compare the links"
     [ -z "$changed$links" ] || fail "the change touches package files, package manager settings or links. Use exact-head check evidence"
 
+    # A Mac can take another character for a letter of a name above, like the Kelvin sign for "k".
+    odd=$(git diff-tree -r -z --no-renames --diff-filter=d --name-only "$base" "$head" | LC_ALL=C tr -d '\000 -~' | wc -c) || fail "could not compare the file names"
+    [ "$odd" -eq 0 ] || fail "the change has a file name that is not plain ASCII. Use exact-head check evidence"
+
+    # An install would follow an older folder link too, and could change files outside the checkout.
+    root=$(cd -P -- "$worktree" && pwd)
+    tab=$(printf '\t')
+    git -C "$worktree" ls-tree -r -z HEAD | {
+      LC_ALL=C # In a UTF-8 locale a cut-off character in a name hides the end of its entry.
+      while IFS= read -r -d '' entry; do
+        case "$entry" in 120000\ *) ;; *) continue ;; esac
+        link=${entry#*$tab}
+        target=$(cd -P -- "$worktree/$link" 2>/dev/null && pwd) || continue
+        case "$target/" in "$root"/*) ;; *) fail "the checkout has a link that leads out of the checkout. Use exact-head check evidence" ;; esac
+      done
+    } || exit 1
+
     # Without relative entries, so that no file of the checkout stands in for a program.
     path=""
     while IFS= read -r -d : entry; do

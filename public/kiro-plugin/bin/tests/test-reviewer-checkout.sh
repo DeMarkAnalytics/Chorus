@@ -64,12 +64,12 @@ rm -r fake
 # A change installs only while its package files, settings and links are those of the default branch.
 commit() {
   git add -Af .
-  git -c user.email=fixture@example.test -c user.name=fixture commit -qm "$1"
+  git -c user.email=fixture@example.test -c user.name=fixture commit --allow-empty -qm "$1"
 }
 installs() {
   owned=$("$helper" checkout "$(git rev-parse HEAD)")
   local result=0
-  (cd "$sandbox/repo" && PATH="./tools::$PATH" "$helper" install "$owned") 2> "$sandbox/refusal" || result=$?
+  (cd "$sandbox/repo/${1:-}" && PATH="./tools::$PATH" "$helper" install "$owned") 2> "$sandbox/refusal" || result=$?
   "$helper" cleanup "$owned"
   owned=""
   return "$result"
@@ -99,11 +99,62 @@ for link in node_modules src/link "$(printf 'line\nbreak')"; do
   grep -q 'touches package files' "$sandbox/refusal"
   git reset -q --hard "$start"
 done
+# The Kelvin sign is a "k" on a Mac.
+for file in "$(printf 'packages/b/pac\342\204\252age.json')" "$(printf 'patche\305\277/a')" "$(printf 'd\303\266cs/a')"; do
+  mkdir -p "$(dirname "$file")"
+  printf '{ }\n' > "$file"
+  commit "look-alike"
+  if installs; then echo "installed with a changed $file"; exit 1; fi
+  grep -q 'plain ASCII' "$sandbox/refusal"
+  git reset -q --hard "$start"
+done
 git update-index --add --cacheinfo "160000,$sha,module"
 git -c user.email=fixture@example.test -c user.name=fixture commit -qm submodule
 if installs; then exit 1; fi
 grep -q 'touches package files' "$sandbox/refusal"
 git reset -q --hard "$start"
+
+# A folder link of the default branch may stay inside the checkout, but not lead out of it.
+default=$(git ls-remote --symref origin HEAD | sed -n 's|^ref: \(.*\)[[:space:]]HEAD$|\1|p')
+code=$start
+ln -s ../tools src/inner
+ln -s "$sandbox/gone" src/dangling
+commit "inner links"
+git push -q origin "HEAD:$default"
+"$helper" fetch
+installs
+start=$(git rev-parse HEAD)
+for link in node_modules "$(printf 'line\nbreak')"; do
+  ln -s "$sandbox/foreign" "$link"
+  commit "outer link"
+  git push -qf origin "HEAD:$default"
+  "$helper" fetch
+  if installs src; then echo "installed with the outer link $link"; exit 1; fi
+  grep -q 'link that leads out of the checkout' "$sandbox/refusal"
+  # In a UTF-8 locale a name with a cut-off character must not hide the link after it.
+  for name in "$(printf 'node_moduler\303')" "$(printf 'line\nbreaj\303')"; do
+    { : > "$name"; } 2>/dev/null || echo "this file system refuses a cut-off name"
+  done
+  commit "cut-off names"
+  git push -qf origin "HEAD:$default"
+  "$helper" fetch
+  if (export LC_ALL=C.UTF-8; installs); then echo "a file name hid the outer link $link"; exit 1; fi
+  grep -q 'link that leads out of the checkout' "$sandbox/refusal"
+  git reset -q --hard "$start"
+done
+# When the links can't be read, nothing is installed.
+owned=$("$helper" checkout "$start")
+object=$(git rev-parse HEAD:src)
+object=".git/objects/${object%"${object#??}"}/${object#??}"
+mv "$object" "$sandbox/object"
+if "$helper" install "$owned"; then echo "installed without a list of the links"; exit 1; fi
+mv "$sandbox/object" "$object"
+"$helper" cleanup "$owned"
+owned=""
+start=$code
+git reset -q --hard "$start"
+git push -qf origin "$sha:$default"
+"$helper" fetch
 
 # The default branch moves on: a change behind it installs, and one that starts inside a merged branch does not.
 git checkout -qb merged "$sha"

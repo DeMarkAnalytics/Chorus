@@ -436,7 +436,12 @@ case "$cmd" in
         [ "$fixture" != shared-already-reviewed ] || missing='[]'
         status=in_progress
         case "$fixture" in shared-done*) status=done ;; esac
-        printf '{"uuid":"idea-S","derivedStatus":"%s","reviewGroups":[{"branch":"feature/one","tasks":{"finished":2,"total":2},"missing":%s},{"branch":"feature/two","tasks":{"finished":1,"total":2},"missing":["tasks_open","final_review"]}]}' "$status" "$missing"
+        later='["tasks_open","final_review"]'
+        case "$fixture" in
+          shared-done-passed) missing='[]'; later='[]' ;;
+          shared-done-no-pr) missing='["pull_request"]'; later='[]' ;;
+        esac
+        printf '{"uuid":"idea-S","derivedStatus":"%s","reviewGroups":[{"branch":"feature/one","tasks":{"finished":2,"total":2},"missing":%s},{"branch":"feature/two","tasks":{"finished":1,"total":2},"missing":%s}]}' "$status" "$missing" "$later"
         ;;
 
       # ----- Branch C: server-derived idea status (CR-R3 B3) -----
@@ -890,7 +895,12 @@ case "${fixture}:${tool}" in
     [ "$fixture" != shared-already-reviewed ] || missing='[]'
     status=in_progress
     case "$fixture" in shared-done*) status=done ;; esac
-    printf '{"uuid":"idea-S","derivedStatus":"%s","reviewGroups":[{"branch":"feature/one","tasks":{"finished":2,"total":2},"missing":%s},{"branch":"feature/two","tasks":{"finished":1,"total":2},"missing":["tasks_open","final_review"]}]}' "$status" "$missing"
+    later='["tasks_open","final_review"]'
+    case "$fixture" in
+      shared-done-passed) missing='[]'; later='[]' ;;
+      shared-done-no-pr) missing='["pull_request"]'; later='[]' ;;
+    esac
+    printf '{"uuid":"idea-S","derivedStatus":"%s","reviewGroups":[{"branch":"feature/one","tasks":{"finished":2,"total":2},"missing":%s},{"branch":"feature/two","tasks":{"finished":1,"total":2},"missing":%s}]}' "$status" "$missing" "$later"
     ;;
 
   # ----- Branch C: server-derived idea status (CR-R3 B3) -----
@@ -1382,6 +1392,8 @@ done
 for v in claude codex; do
   for reminder in "create idea-completion report" "openspec archive"; do
     run_one "shared-done-review-missing" "shared-done" "$v" "must-not-contain" "" "$reminder"
+    run_one "shared-done-passed" "shared-done-passed" "$v" "must-contain" "$reminder"
+    run_one "shared-done-no-pr" "shared-done-no-pr" "$v" "must-not-contain" "" "$reminder"
     run_one "shared-done-toggle-off" "shared-done-toggle-off" "$v" "must-contain" "$reminder"
     run_one "shared-toggle-off" "shared-toggle-off" "$v" "must-not-contain" "" "$reminder"
   done

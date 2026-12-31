@@ -459,6 +459,18 @@ def test_shared_group_review_uses_the_configured_round_limit(monkeypatch, config
     assert f"stop after round {expected}." in r.shared_group_review("idea-1", "feature/one")
 
 
+@pytest.mark.parametrize("missing, fires", [([], True), (["final_review"], False), (["new_commits"], False), (["pull_request"], False)])
+def test_shared_idea_reports_only_when_nothing_is_missing(repo, missing, fires):
+    chorus = FakeChorus(
+        branch="feature/one",
+        idea={"derivedStatus": "done", "reviewGroups": [
+            {"branch": "feature/one", "tasks": {"finished": 2, "total": 2}, "missing": missing},
+        ]},
+    )
+    out = run_verify(chorus, repo)
+    assert (A in out) is fires and (B in out) is fires
+
+
 @pytest.mark.parametrize("enabled, status, fires", [("false", "done", True), ("false", "in_progress", False), ("true", "done", False)])
 def test_shared_group_without_code_reviewer_waits_for_the_tasks_only(repo, enabled, status, fires):
     chorus = FakeChorus(
