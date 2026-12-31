@@ -4,6 +4,9 @@
 set -euo pipefail
 
 fail() { printf '%s\n' "Reviewer checkout: $*" >&2; exit 1; }
+# The working folder can hold files of the reviewed change. One that looks like a bare repository
+# must not bring its own Git settings, because they can name programs.
+git() { command git -c safe.bareRepository=explicit "$@"; }
 
 operation="${1:-}"
 case "$operation:$#" in

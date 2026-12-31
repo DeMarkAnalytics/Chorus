@@ -53,6 +53,14 @@ if "$helper" install "$owned"; then exit 1; fi
 [ ! -e "$owned" ]
 owned=""
 
+# A folder of the change that looks like a bare repository can't bring its own Git settings.
+git init -q --bare "$sandbox/repo/fake"
+git -C fake config core.sshCommand "touch '$sandbox/ran-ssh';"
+git -C fake remote add origin ssh://git.example.test/repo
+if (cd fake && env -u GIT_SSH_COMMAND -u GIT_SSH "$helper" fetch) 2> "$sandbox/refusal"; then exit 1; fi
+[ ! -e "$sandbox/ran-ssh" ]
+rm -r fake
+
 # A change installs only while its package files, settings and links are those of the default branch.
 commit() {
   git add -Af .
