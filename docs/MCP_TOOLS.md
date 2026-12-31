@@ -283,9 +283,13 @@ The normalized JSON request arguments must fit in 1 MiB including unknown fields
 `claude_code_version` is the Claude Code version. Codex sends `codex-<version>` there, for example `codex-0.172.0`.
 
 Use `skill`, `workflow`, `plugin`, `mcp_server`, `subagent`, `hook`, `setting` or `tool` as the type.
-Use `builtin` as the source for items that ship with the agent itself, and a plugin or file identifier otherwise.
-Never include secrets, settings values or file contents. Dashboard reads hide known built-ins
-for the reported version and deduplicate identical triples. Unknown versions keep all distinct items.
+The source is a plugin, MCP server or file identifier, or one of two reserved values:
+- `builtin`: ships with the agent itself. These are the tools of Claude Code, and the skills and the MCP server that Codex marks as its own. The dashboard hides these items.
+- `unknown`: the collector cannot tell where the item comes from. The Chorus daemon uses it for skills and subagents of Claude Code that it does not find on disk, which includes the ones that ship with Claude Code. The dashboard shows them with "source unknown".
+
+A plugin or MCP server that is itself named `builtin` or `unknown` is sent as `plugin:<name>` or `mcp:<name>`.
+What is hidden does not depend on the reported version. The dashboard shows identical triples once.
+Never include secrets, settings values or file contents.
 
 The Chorus daemon sends this report for Claude Code and Codex. For Codex it sends skills, plugins, hooks and
 MCP servers that are turned on, without hooks that wait for a person's trust. Codex older than 0.159 can't list
@@ -441,7 +445,7 @@ Lifecycle handoffs (proposal submitted / approved, task submitted for verificati
 4. Find the reviewer of the previous round: the reviewer of the target's last delivered review request, or without a request the agent behind the target's last recorded **agent-authored** verdict, a comment line matching `/^VERDICT: (PASS WITH NOTES|PASS|FAIL)\b/m` (see `chorus_add_comment`). Human verdicts and mid-line forwarded verdicts do not count. If that agent is a candidate, recommend it with **`rereview_affinity`**; if it is the current orchestrator, recommend the orchestrator with the same reason (its sub-agent reviewed previously).
 5. Otherwise choose minimum `activeCount`: a unique candidate returns `recommended` with `minimum_load`; a tie returns `lead_decision` with `equal_candidates`, for the current orchestrator to resolve among `candidates`.
 
-Product and development recommendations require eligible, online candidates. Product ties at minimum load return `lead_decision`. After reopen affinity, minimum load and dependency affinity, development ties use distinct custom capability names in the task title and description. A unique best match returns `recommended` with reason `capability_match`. Equal best matches return `lead_decision`. Matching candidates include `matchedCapabilities`. Without a match the original tie remains. The recommendation never assigns or wakes an agent.
+Product and development recommendations require eligible, online candidates. Product ties at minimum load return `lead_decision`. After reopen affinity, minimum load and dependency affinity, development ties use distinct custom capability names in the task title and description. Items with the source `builtin` or `unknown` do not count. A unique best match returns `recommended` with reason `capability_match`. Equal best matches return `lead_decision`. Matching candidates include `matchedCapabilities`. Without a match the original tie remains. The recommendation never assigns or wakes an agent.
 
 Product and development empty/ineligible and offline cases retain manual handling (`role_empty_or_ineligible`, `role_offline`) or their eligible-online orchestrator fallback; do not apply the review fallback to those roles.
 

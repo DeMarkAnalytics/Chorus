@@ -9,8 +9,8 @@ const safe = name => typeof name === "string" && name.length <= 256
   && /^(?:(?:plugin:)?@[\w.-]+\/)?[\w@.:-]+$/.test(name)
   && !/cho_[\w-]{43}|sk-(?:proj-|ant-|svcacct-|admin-)[\w-]{20,}|(?:(?:^|[^a-zA-Z0-9])sk-|github_pat_|xox[baprs]-|glpat-|gh[pousr]_|eyJ)[\w-]{20,}|AKIA[A-Z0-9]{16}/i.test(name);
 
-// Keep the reserved source distinct from a plugin whose literal name is "builtin".
-const pluginSource = name => name === "builtin" ? "plugin:builtin" : name;
+// "builtin" and "unknown" are reserved, so a provider with such a name gets a prefix.
+const providerSource = (kind, name) => name === "builtin" || name === "unknown" ? `${kind}:${name}` : name;
 
 async function containedPath(root, path) {
   if (typeof path !== "string" || !path || path.includes("\0")) return null;
@@ -45,7 +45,7 @@ export async function collectCapabilities(init, cwd, env) {
   }
 
   const plugins = list(init.plugins).filter(p => safe(p?.name))
-    .map(p => ({ ...p, source: pluginSource(p.name) }));
+    .map(p => ({ ...p, source: providerSource("plugin", p.name) }));
   for (const p of plugins) add("plugin", p.name, p.source);
   for (const server of list(init.mcp_servers)) {
     if (!safe(server?.name)) continue;
@@ -56,7 +56,7 @@ export async function collectCapabilities(init, cwd, env) {
   for (const tool of init.tools) {
     if (!safe(tool)) continue;
     const server = tool.startsWith("mcp__") ? tool.split("__")[1] : null;
-    add("tool", tool, server === "builtin" ? "mcp:builtin" : server ?? "builtin");
+    add("tool", tool, server === null ? "builtin" : providerSource("mcp", server));
   }
 
   const config = resolve(cwd, getAgentEnv(env, "CLAUDE_CONFIG_DIR") ||
@@ -109,7 +109,8 @@ export async function collectCapabilities(init, cwd, env) {
     for (const name of loaded) {
       if (!safe(name)) continue;
       const plugin = plugins.find(p => name.startsWith(p.name + ":"));
-      add(type, name, plugin?.source ?? local.get(name) ?? "builtin");
+      // Not found on disk: shipped with Claude Code, or in a place this collector does not read.
+      add(type, name, plugin?.source ?? local.get(name) ?? "unknown");
     }
   }
 
@@ -288,13 +289,13 @@ export async function collectCodexCapabilities({
     items.set(JSON.stringify([type, name, source]), { type, name, source });
     return true;
   }
-  const addPlugin = name => add("plugin", name, pluginSource(name));
+  const addPlugin = name => add("plugin", name, providerSource("plugin", name));
   function addOwned(type, name, source, id) {
     if (typeof id !== "string" || !id) { add(type, name, source); return; }
     const at = id.lastIndexOf("@");
     const plugin = names.get(id) ?? (at > 0 ? id.slice(0, at) : id);
     // plugin/installed leaves out plugins of a marketplace that Codex can't read.
-    if (add(type, name, pluginSource(plugin))) addPlugin(plugin);
+    if (add(type, name, providerSource("plugin", plugin))) addPlugin(plugin);
   }
   for (const p of list(plugins)) {
     if (p.installed === true && p.enabled !== false && p.availability !== "DISABLED_BY_ADMIN") addPlugin(p.name);
