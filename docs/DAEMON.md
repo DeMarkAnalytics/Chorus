@@ -800,7 +800,9 @@ sends one.
   service does not read your shell setup. On Linux run
   `systemctl --user edit chorus-daemon`, add `Environment=CHORUS_CAPABILITY_REPORT=0`
   under `[Service]`, then run `chorus daemon restart`; a later `chorus daemon install`
-  keeps this. On macOS add the variable to `EnvironmentVariables` in the plist.
+  keeps this. On macOS add the variable to the `EnvironmentVariables` dictionary in the
+  plist (create it if it is missing), then unload and load the plist with `launchctl`.
+  There `chorus daemon install` writes the plist again, so add it again after an install.
 - **What is sent:** the version of Claude Code or Codex, and names with their sources.
   For Claude Code these are skills, workflows, plugins, MCP servers, subagents, hook
   events, settings keys and tools. For Codex they are skills, plugins, MCP servers and
