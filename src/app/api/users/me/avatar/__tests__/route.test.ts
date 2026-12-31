@@ -79,6 +79,12 @@ describe("PATCH self avatar", () => {
     vi.stubEnv("NEXTAUTH_URL", "");
     expect((await PATCH(request({ avatarSeed }, "http://internal:8637"), context)).status).toBe(200);
   });
+  it.each(["localhost:8637", "chorus.test"])("reads the configured address only as http or https: %s", async configured => {
+    vi.stubEnv("NEXTAUTH_URL", configured);
+    expect((await PATCH(request({ avatarSeed }, "null"), context)).status).toBe(403);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect((await PATCH(request({ avatarSeed }, "http://internal:8637"), context)).status).toBe(200);
+  });
   it.each([[null, 401], [{ type: "agent" }, 403]])("rejects unauthenticated and agent requests", async (identity, status) => {
     mocks.auth.mockResolvedValue(identity);
     expect((await PATCH(request(), context)).status).toBe(status);

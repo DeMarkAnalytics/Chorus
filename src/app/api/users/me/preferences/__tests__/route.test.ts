@@ -61,6 +61,13 @@ describe("PATCH /api/users/me/preferences", () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
+  it.each(["localhost:8637", "chorus.test"])("reads the configured address only as http or https: %s", async (configured) => {
+    vi.stubEnv("NEXTAUTH_URL", configured);
+    expect((await PATCH(patch({ pixelViewFlat2d: true }, "null"), context)).status).toBe(403);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect((await PATCH(patch({ pixelViewFlat2d: true }, "http://internal:8637"), context)).status).toBe(200);
+  });
+
   it("rejects agent callers", async () => {
     mocks.auth.mockResolvedValueOnce({ type: "agent" });
     expect((await PATCH(patch(), context)).status).toBe(403);

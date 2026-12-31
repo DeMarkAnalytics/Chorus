@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getAuthContext, isUser } from "@/lib/auth";
 import { withErrorHandler } from "@/lib/api-handler";
 import { errors, success } from "@/lib/api-response";
+import { httpOrigin } from "@/lib/chorus-link";
 import { updateUserAvatar } from "@/services/user-avatar.service";
 
 const avatarInput = z.object({ avatarSeed: z.string().uuid() }).strict();
@@ -24,7 +25,7 @@ export const PATCH = withErrorHandler(async (request: NextRequest) => {
   if (!auth) return errors.unauthorized();
   if (!isUser(auth)) return errors.forbidden("Only users can update their avatar");
 
-  const configuredOrigin = process.env.NEXTAUTH_URL ? new URL(process.env.NEXTAUTH_URL).origin : null;
+  const configuredOrigin = httpOrigin(process.env.NEXTAUTH_URL);
   const origin = request.headers.get("origin");
   if (!origin || (origin !== configuredOrigin && origin !== requestOrigin(request))) {
     return errors.forbidden("A trusted Origin is required");
