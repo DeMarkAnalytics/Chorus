@@ -122,7 +122,7 @@ const PEOPLE = [
 ] as const;
 
 describe("viewing agents", () => {
-  /** Agents by what they are to the caller, with their names. */
+  /** Agents by what they are to the caller. */
   const agentsFor = (name: string) => ({
     own: ownAgents[name],
     another: name === "owner" ? ownAgents.other : ownedAgent,
@@ -131,10 +131,14 @@ describe("viewing agents", () => {
   });
 
   beforeEach(async () => {
-    // Something to leak: a skill, a task in the queue and a limit.
-    for (const agentUuid of [ownedAgent, ownAgents.other, ownerlessAgent, foreignAgent]) {
+    // Something to leak: a skill and a task in the queue.
+    for (const agentUuid of new Set([...Object.values(ownAgents), ownerlessAgent, foreignAgent])) {
       await db.agentCapabilitySnapshot.create({ data: {
-        agentUuid, claudeCodeVersion: "unknown", reportedAt: new Date(), items: [{ type: "skill", name: "secret-skill", source: "plugin" }],
+        agentUuid, claudeCodeVersion: "unknown", reportedAt: new Date(), items: [{ type: "skill", name: "known-skill", source: "plugin" }],
+      } });
+      await db.task.create({ data: {
+        companyUuid, projectUuid, title: "Queued task", status: "assigned", assigneeType: "agent", assigneeUuid: agentUuid,
+        assignedAt: new Date(), createdByUuid: callers.owner.actorUuid,
       } });
     }
   });
@@ -144,9 +148,8 @@ describe("viewing agents", () => {
     const { status: code, body } = await answer(dashboard, "");
     expect(code).toBe(200);
     const everyone = [...new Set([...Object.values(ownAgents), ownerlessAgent, callers["agent key"].actorUuid])];
-    const mine = name.startsWith("allow-listed") ? everyone : [ownAgents[name]];
     const listed = (JSON.parse(body).data.agents as { uuid: string }[]).map((agent) => agent.uuid);
-    expect(listed.sort()).toEqual((seesAll ? everyone : mine).sort());
+    expect(listed.sort()).toEqual((seesAll ? everyone : [ownAgents[name]]).sort());
     if (!seesAll) expect(body).not.toContain(name === "owner" ? "Agent of other" : "Owned");
     expect(body).not.toContain("Foreign");
   });
@@ -162,8 +165,9 @@ describe("viewing agents", () => {
       const uuid = agents[kind];
       if (seen) {
         const { name: agentName } = await db.agent.findUniqueOrThrow({ where: { uuid } });
-        expect((await answer(capabilities, uuid)).status, kind).toBe(200);
-        expect((await answer(queue, uuid)).body, kind).toContain(agentName);
+        expect((await answer(capabilities, uuid)).body, kind).toContain("known-skill");
+        const { body } = await answer(queue, uuid);
+        for (const text of [agentName, "Queued task"]) expect(body, kind).toContain(text);
         expect(await sessionLimits(uuid), kind).toMatchObject({ name: agentName });
         const { props } = await openPage(uuid);
         expect(props, kind).toMatchObject({ name: agentName, summary: { online: false } });

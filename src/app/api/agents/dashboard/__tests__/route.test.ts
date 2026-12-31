@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
 const mockGetAuthContext = vi.fn();
@@ -14,8 +14,7 @@ vi.mock("@/services/agent-dashboard.service", () => ({
 import { GET } from "@/app/api/agents/dashboard/route";
 
 const companyUuid = "company-1";
-const ADMIN = "2edc1c42-0ec8-4952-9cca-ff5db4010a41";
-const OTHER = "9b8c7d6e-5f4a-4b3c-8d2e-1f0a9b8c7d6e";
+const USER = "2edc1c42-0ec8-4952-9cca-ff5db4010a41";
 const emptyCtx = { params: Promise.resolve({}) } as { params: Promise<Record<string, string>> };
 const dashboard = {
   generatedAt: "2026-12-03T12:00:00.000Z",
@@ -37,27 +36,23 @@ const get = () => GET(new NextRequest(new URL("/api/agents/dashboard", "http://l
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", ` ${ADMIN.toUpperCase()} , 6a1f0d3e-7b2c-4c55-9e10-3f4a5b6c7d8e`);
   mockGetAgentDashboardList.mockResolvedValue(dashboard);
-});
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe("GET /api/agents/dashboard", () => {
-  it.each([["an allow-listed", ADMIN], ["any other", OTHER]])("returns 200 with the dashboard contract for %s user", async (_name, actorUuid) => {
-    mockGetAuthContext.mockResolvedValue({ type: "user", companyUuid, actorUuid });
+  it("returns 200 with the dashboard contract for a signed-in user", async () => {
+    mockGetAuthContext.mockResolvedValue({ type: "user", companyUuid, actorUuid: USER });
 
     const res = await get();
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, data: dashboard });
-    expect(mockGetAgentDashboardList).toHaveBeenCalledWith(expect.objectContaining({ companyUuid, actorUuid }));
+    expect(mockGetAgentDashboardList).toHaveBeenCalledWith(expect.objectContaining({ companyUuid, actorUuid: USER }));
   });
 
-  it("returns 403 for an API-key agent, even when its owner is allow-listed", async () => {
+  it("returns 403 for an API-key agent", async () => {
     mockGetAuthContext.mockResolvedValue({
-      type: "agent", companyUuid, actorUuid: "agent-1", ownerUuid: ADMIN,
+      type: "agent", companyUuid, actorUuid: "agent-1", ownerUuid: USER,
       roles: ["admin_agent"], permissions: [], agentName: "Bob",
     });
 

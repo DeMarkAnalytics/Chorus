@@ -1,5 +1,5 @@
 // src/services/agent-dashboard.service.ts
-// Company-wide agent dashboard: presence, sessions, busy time, token spend and plan limits.
+// Agent dashboard, for the agents the user may see: presence, sessions, busy time, token spend and plan limits.
 
 import { visibleCapabilities } from "./agent-capabilities.service";
 import { viewableAgents } from "@/lib/agent-management";
