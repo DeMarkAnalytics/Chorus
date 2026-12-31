@@ -4,6 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Button } from "@/components/ui/button";
 import type { UpdateAtJobInput } from "@/services/at-job.service";
 import { templateValues } from "./template-values";
+import { ViewOnlyBadge } from "./schedule-card";
 import { ScheduleEditor } from "./schedule-editor";
 import type { AtJobDto, ScheduleProject } from "./schedule-types";
 import { scheduleRequest, usePollingQuery } from "./use-schedules";
@@ -36,9 +37,12 @@ export function useAtJobActions() {
   return { revision, reload, busy, failed, setFailed, act };
 }
 
-export function AtJobs({ projects, refreshSession, actions }: {
+export function AtJobs({ projects, canEditAny, viewOnly, refreshSession, actions }: {
   actions: ReturnType<typeof useAtJobActions>;
   projects: ScheduleProject[];
+  canEditAny: boolean;
+  /** The projects have loaded and the viewer can edit none of them. */
+  viewOnly: boolean;
   refreshSession?: () => Promise<boolean>;
 }) {
   const t = useTranslations("schedules");
@@ -56,10 +60,10 @@ export function AtJobs({ projects, refreshSession, actions }: {
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 id="schedules-heading" className="text-2xl font-semibold">{t("at.tab")}</h1>
-        <Button disabled={busy || !projects.some((p) => p.canEdit)} onClick={(event) => {
+        {viewOnly ? <ViewOnlyBadge /> : <Button disabled={busy || !canEditAny} onClick={(event) => {
           focus.current = event.currentTarget;
           setEditor(null);
-        }}>{t("at.create")}</Button>
+        }}>{t("at.create")}</Button>}
       </header>
       <div className="flex flex-wrap gap-3">
         <Select value={project || "all"} onValueChange={(value) => setProject(value === "all" ? "" : value)}>

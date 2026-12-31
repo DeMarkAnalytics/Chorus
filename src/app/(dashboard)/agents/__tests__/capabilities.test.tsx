@@ -115,6 +115,7 @@ it.each([
   [{ status: "not reported", reportedAt: null, items: null }, "Not reported"],
   [{ status: "reported", reportedAt, items: [] }, "No custom capabilities"],
   [{ status: "unavailable", reportedAt, items: null }, "Inventory unavailable"],
+  [{ status: "unavailable", reportedAt: null, items: null }, "Inventory unavailable"],
 ] satisfies [Snapshot, string][])("preserves report feedback when items cannot be shown (%j)", (data, message) => {
   const { container } = mount(data);
   const time = container.querySelector("time");

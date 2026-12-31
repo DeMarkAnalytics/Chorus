@@ -71,6 +71,7 @@
     },
     "title": "スケジュール",
     "create": "スケジュールを作成",
+    "viewOnly": "閲覧のみ",
     "filterProject": "プロジェクトで絞り込む",
     "allProjects": "すべてのプロジェクト",
     "loading": "スケジュールを読み込み中…",
