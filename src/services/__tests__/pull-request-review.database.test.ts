@@ -16,7 +16,8 @@ vi.mock("@/lib/event-bus", () => ({ eventBus: bus, controlEventName: (id: string
 vi.mock("@/lib/auth", async (original) => ({ ...(await original<object>()), getAuthContext: async () => state.auth }));
 // The background read after each recording would change the host fields that these tests set.
 const startRefresh = vi.hoisted(() => vi.fn());
-vi.mock("@/services/idea-branches/refresh", async (original) => ({ ...(await original<object>()), startRefresh }));
+// Without the original, which imports the services that call it: they would get that one.
+vi.mock("@/services/idea-branches/refresh", () => ({ startRefresh, refreshBranches: vi.fn(async () => {}), startIdleRefresh: vi.fn(), startIdeaRefresh: vi.fn() }));
 
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPmTools } from "@/mcp/tools/pm";
@@ -427,7 +428,7 @@ describe.each(backends)("shared pull requests on $name", { timeout: 30_000 }, ({
     const everything = async () => ({
       reviews: await db.ideaFinalReview.findMany({ where: { ideaUuid } }),
       // Without what people were told, which a background run may write at any time.
-      states: await db.pullRequestReviewState.findMany({ where: { branch: { companyUuid: w.companyUuid } }, select: { branchUuid: true, reviewedSha: true, reviewedAt: true } }),
+      states: await db.pullRequestReviewState.findMany({ where: { branch: { companyUuid: w.companyUuid } }, select: { branchUuid: true, reviewedSha: true, reviewedAt: true }, orderBy: { branchUuid: "asc" } }),
       activities: await db.activity.count({ where: { companyUuid: w.companyUuid } }),
     });
     /** The call is refused and changes nothing. */
