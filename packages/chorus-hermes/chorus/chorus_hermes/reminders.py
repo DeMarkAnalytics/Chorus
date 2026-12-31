@@ -208,11 +208,15 @@ def openspec_archive(proposal_uuid: str, slug: str, project_uuid: str) -> str:
     )
 
 
+def _max_code_review_rounds() -> int:
+    configured_limit = os.getenv("CHORUS_MAX_CODE_REVIEW_ROUNDS", "").strip()
+    return int(configured_limit) if configured_limit in ("1", "2") else 3
+
+
 def code_review(proposal_uuid: Optional[str], idea_uuid: str) -> str:
     """Gateway reminder; ``proposal_uuid=None`` means a linked Quick Task (no proposal) closed the idea."""
     marker = reviewer_marker("code")
-    configured_limit = os.getenv("CHORUS_MAX_CODE_REVIEW_ROUNDS", "").strip()
-    max_rounds = int(configured_limit) if configured_limit in ("1", "2") else 3
+    max_rounds = _max_code_review_rounds()
     if proposal_uuid:
         headline = (f"All tasks of idea-rooted proposal {proposal_uuid} (and any Quick Tasks linked to the idea) "
                     "are now done.")
@@ -263,7 +267,7 @@ def shared_group_review(idea_uuid: str, branch: str) -> str:
         f"Request `chorus_request_review` for targetType=idea, targetUuid={idea_uuid}, and branch={branch}, "
         "omitting reviewerUuid. Determine the review kind from the group's open pull requests and count "
         "rounds for this branch since its last recorded pass. Start at round 1 for a new cycle and stop "
-        "after round 3. On requested, end the turn. On self_review, use the read-only local reviewer "
+        f"after round {_max_code_review_rounds()}. On requested, end the turn. On self_review, use the read-only local reviewer "
         "for this group with the current branch evidence. Use the reviewer marker and pass the evidence bundle "
         f"and scoped checkout helper `{CHECKOUT_COMMAND}` when the local terminal backend can run it. "
         "Run tests at the current heads and record the "
@@ -433,6 +437,8 @@ def verify_task_reminders(
 
     delivery = task.get("delivery") or {}
 
+    code_reviewer_enabled = (env.get(ENV_ENABLE_CODE_REVIEWER) or "true") == "true"
+
     def shared_idea_finished() -> bool:
         if delivery.get("mode") != "idea_branch":
             return True
@@ -441,13 +447,14 @@ def verify_task_reminders(
         return bool(idea) and (
             not groups or (
                 idea.get("derivedStatus") == "done"
-                and all(not {"final_review", "new_commits"}.intersection(group.get("missing") or [])
-                        for group in groups)
+                # Switched off, nobody asks for a review, so only the tasks count.
+                and (not code_reviewer_enabled or all(not {"final_review", "new_commits"}.intersection(group.get("missing") or [])
+                        for group in groups))
             )
         )
 
     def branch_c() -> str:
-        if (env.get(ENV_ENABLE_CODE_REVIEWER) or "true") != "true":
+        if not code_reviewer_enabled:
             return ""
         if not idea_uuid:
             return ""

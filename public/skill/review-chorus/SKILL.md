@@ -154,7 +154,7 @@ Each set gets pull requests of its own, and a later set waits until the earlier 
 - [ ] **Each set's reason holds.** Verify that the tasks need an earlier PR to merge or that a person requested a split due to the earlier PR's size. A dependency on code available on the same branch alone does not justify a set.
 - [ ] **The reason is specific.** Name the required merge, release or deploy, or the PR size and the work the split moves.
 - [ ] **The tasks match the reason.** Keep work together when it can share a branch and there is no approved size split. Only work that has not started can move to a new set after approval.
-- [ ] **Work that needs the merge goes in a later set.** A release or deploy that needs no PR goes into a set of its own. If a task that needs a merge is still in the earlier set, ask the Idea's assigned agent to request a later set.
+- [ ] **Work that needs the merge goes in a later set.** A release or deploy that needs no PR goes into a set of its own. If a task that needs a merge is still in the earlier set, reject the proposal and ask its author to regroup the task drafts with `chorus_pm_set_task_sets`.
 - [ ] **The warnings are answered.** `W-SET-NO-DEP` from `chorus_pm_validate_proposal` says that no task in a later set depends on an earlier set, which is a sign that the sets are not needed. `W-SET-OFF` says that the idea does not use one feature branch, so the sets have no effect.
 
 When a reason does not hold, reject the proposal. Name the set in the note, and the tasks that can share the earlier pull request. Approving the proposal approves the split.

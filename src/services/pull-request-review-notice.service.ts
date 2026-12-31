@@ -142,7 +142,7 @@ function planPullRequest(
     due.notices.push({ key: `${action} ${branchUuid}`, to, action, text, mark: mark(marks) });
 
   // Without any review in the group, message 1 asks for the final review instead.
-  const isUncovered = isUnmerged(pullRequest) && headSha !== reviewedSha
+  const isUncovered = isUnmerged(pullRequest) && (!reviewedSha || headSha !== reviewedSha)
     && groups.some(({ group }) => everyTaskFinished(group) && group.pullRequests.some((other) => isUnmerged(other) && other.reviewedSha));
   if (!isUncovered) {
     if (row?.unreviewedSince || row?.unreviewedToldAt) due.silent.push(mark({ unreviewedSince: null, unreviewedToldAt: null }));
@@ -259,7 +259,8 @@ export async function refreshReviewsOfTasks(tasks: LinkedTask[], actor?: ReviewA
   const linked = tasks.filter(({ isDesign, ideaUuid, proposalUuid }) => !isDesign && (ideaUuid || proposalUuid));
   if (!linked.length) return;
   const [{ companyUuid }] = linked;
-  const ideaOf = await directIdeasOfTasks(prisma, companyUuid, linked.map(({ uuid, ideaUuid, proposalUuid }) => ({ uuid, ideaUuid: ideaUuid ?? null, proposalUuid })));
+  // A task that moved to another idea is listed twice, with both links.
+  const ideaOf = await directIdeasOfTasks(prisma, companyUuid, linked.map(({ ideaUuid, proposalUuid }, index) => ({ uuid: `${index}`, ideaUuid: ideaUuid ?? null, proposalUuid })));
   for (const ideaUuid of new Set(ideaOf.values())) if (ideaUuid) await refreshReviewState(ideaUuid, actor && { ...actor, tasks: linked }).catch(logFailure(ideaUuid));
 }
 

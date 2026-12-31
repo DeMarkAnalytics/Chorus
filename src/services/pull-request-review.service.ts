@@ -154,7 +154,7 @@ interface IdeaWork {
 async function workOfIdeas(db: ResearchDb, companyUuid: string, projectOf: Map<string, string>): Promise<Map<string, IdeaWork>> {
   const ideaUuids = [...projectOf.keys()];
   const found = await db.proposal.findMany({
-    where: { companyUuid, inputType: "idea", OR: ideaUuids.map((uuid) => ({ inputUuids: { array_contains: [uuid] } })) },
+    where: { companyUuid, projectUuid: { in: [...new Set(projectOf.values())] }, inputType: "idea", OR: ideaUuids.map((uuid) => ({ inputUuids: { array_contains: [uuid] } })) },
     select: {
       uuid: true, projectUuid: true, inputType: true, inputUuids: true,
       taskSets: { where: { status: "active" }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], select: { uuid: true, position: true, title: true } },

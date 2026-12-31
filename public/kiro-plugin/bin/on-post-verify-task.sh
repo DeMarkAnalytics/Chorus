@@ -138,6 +138,8 @@ IDEA_JSON=$("$API" mcp-tool chorus_get_idea "$(printf '{"ideaUuid":"%s"}' "$IDEA
   [ $? -lt 128 ] || exit 0
   IDEA_JSON=""
 }
+max_rounds="${CHORUS_MAX_CODE_REVIEW_ROUNDS:-3}"
+case "$max_rounds" in 1|2) ;; *) max_rounds=3 ;; esac
 # Match the verified task's canonical delivery branch, even while later sets wait.
 if printf '%s' "$IDEA_JSON" | jq -e '(.reviewGroups // []) | length > 0' >/dev/null 2>&1; then
   group_branch=$(printf '%s' "$TASK_JSON" | jq -r '
@@ -153,7 +155,7 @@ if printf '%s' "$IDEA_JSON" | jq -e '(.reviewGroups // []) | length > 0' >/dev/n
 Review group ${group_branch} of idea ${IDEA_UUID}: its tasks are finished and its final review is missing.
 
 Load the Chorus orchestrate or review skill for shared pull requests. For a managed Idea, only its active orchestrator requests review. For unmanaged work, the verifier asks.
-Request \`chorus_request_review\` for targetType=idea, targetUuid=${IDEA_UUID}, and branch=${group_branch}, omitting reviewerUuid. Determine the review kind from the group's open pull requests and count rounds for this branch since its last recorded pass. Start at round 1 for a new cycle and stop after round 3. On requested, end the turn. On self_review, use the read-only local reviewer for this group.
+Request \`chorus_request_review\` for targetType=idea, targetUuid=${IDEA_UUID}, and branch=${group_branch}, omitting reviewerUuid. Determine the review kind from the group's open pull requests and count rounds for this branch since its last recorded pass. Start at round 1 for a new cycle and stop after round ${max_rounds}. On requested, end the turn. On self_review, use the read-only local reviewer for this group.
 Run tests at the current heads and record the verdict and reviewed commits with \`chorus_record_final_review\`. Only take pull requests out of draft when \`canLeaveDraft\` is true. A person merges them. Archive the OpenSpec change and write a completion report only after the whole Idea is done and its final review passes.
 CTX
   exit 0
@@ -193,9 +195,6 @@ else
   FIX_TARGET="create new Quick Tasks linked to the idea (chorus_create_tasks with ideaUuid=\"${IDEA_UUID}\")"
   REPORT_LINE="A linked Quick Task closed this idea, so no completion-report reminder follows here. If the idea has no proposal, no idea-completion report applies and the VERDICT comment on the idea is the ship record; if it also has an approved proposal, write that proposal's idea-completion report only after this gateway passes."
 fi
-
-max_rounds="${CHORUS_MAX_CODE_REVIEW_ROUNDS:-3}"
-case "$max_rounds" in 1|2) ;; *) max_rounds=3 ;; esac
 
 # Last task of the idea verified -> emit the gateway nudge.
 printf '%s\n' "[Chorus Plugin — Code-Review Gateway]

@@ -451,3 +451,22 @@ def test_shared_group_review_only_fires_for_its_finished_group(repo, branch, mis
         assert "chorus_record_final_review" in out
     assert A not in out and B not in out
     assert sum(name == "chorus_get_idea" for name, _ in chorus.calls) == 1
+
+
+@pytest.mark.parametrize("configured, expected", [("", 3), ("0", 3), ("1", 1), ("2", 2), ("5", 3)])
+def test_shared_group_review_uses_the_configured_round_limit(monkeypatch, configured, expected):
+    monkeypatch.setenv("CHORUS_MAX_CODE_REVIEW_ROUNDS", configured)
+    assert f"stop after round {expected}." in r.shared_group_review("idea-1", "feature/one")
+
+
+@pytest.mark.parametrize("enabled, status, fires", [("false", "done", True), ("false", "in_progress", False), ("true", "done", False)])
+def test_shared_group_without_code_reviewer_waits_for_the_tasks_only(repo, enabled, status, fires):
+    chorus = FakeChorus(
+        branch="feature/one",
+        idea={"derivedStatus": status, "reviewGroups": [
+            {"branch": "feature/one", "tasks": {"finished": 2, "total": 2}, "missing": ["final_review"]},
+        ]},
+    )
+    out = run_verify(chorus, repo, env={"CHORUS_ENABLE_CODE_REVIEWER": enabled})
+    assert (A in out and B in out) is fires
+    assert (A in out or B in out) is fires

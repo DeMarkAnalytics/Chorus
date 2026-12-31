@@ -4,6 +4,18 @@
 set -euo pipefail
 
 fail() { printf '%s\n' "Reviewer checkout: $*" >&2; exit 1; }
+# A folder of the reviewed change that looks like a bare repository can't bring its own Git settings.
+git() { command git -c safe.bareRepository=explicit "$@"; }
+# The reviewed change can name programs in its settings, so an install gets no credentials.
+clean() {
+  local name
+  local -a kept
+  kept=(HOME="$HOME" PATH="$PATH" CI=true npm_config_manage_package_manager_versions=false)
+  for name in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy NODE_EXTRA_CA_CERTS SSL_CERT_FILE; do
+    [ -z "${!name:-}" ] || kept+=("$name=${!name}")
+  done
+  env -i "${kept[@]}" "$@"
+}
 
 operation="${1:-}"
 case "$operation:$#" in
@@ -54,15 +66,23 @@ case "$operation" in
     fi
 
     cd -P -- "$worktree"
-    export CI=true
+    # An install empties node_modules, also when it is a link to a folder somewhere else.
+    outside=$(find . -type l -exec bash -c '
+      root=$1; shift
+      for link; do
+        [ -d "$link" ] || continue
+        target=$(cd -P -- "$link" && pwd -P) || target=unreadable
+        case "$target/" in "$root"/*) ;; *) printf "%q " "$link" ;; esac
+      done' check-links "$(pwd -P)" {} +) || fail "could not check the links in the checkout"
+    [ -z "$outside" ] || fail "links point outside the checkout: ${outside% }. Use exact-head check evidence"
     if [ -f pnpm-lock.yaml ]; then
-      pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile
+      clean pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile
     elif [ -f yarn.lock ]; then
       fail "Yarn configuration may load project plugins. Use exact-head check evidence"
     elif [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then
-      npm ci --ignore-scripts
+      clean npm ci --ignore-scripts --git=git
     elif [ -f bun.lock ] || [ -f bun.lockb ]; then
-      bun install --frozen-lockfile --ignore-scripts
+      clean bun install --frozen-lockfile --ignore-scripts
     else
       fail "no supported lockfile, so dependencies could not be checked"
     fi

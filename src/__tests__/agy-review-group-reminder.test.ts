@@ -5,10 +5,10 @@ import { describe, expect, it } from "vitest";
 const script = path.resolve(__dirname, "../../public/agy-plugin/scripts/reminders.sh");
 
 function reminder(
-  options: { shared?: boolean; finished?: number; missing?: string[]; derivedStatus?: string; laterPassed?: boolean } = {},
+  options: { shared?: boolean; finished?: number; missing?: string[]; derivedStatus?: string; laterPassed?: boolean; env?: Record<string, string> } = {},
 ): string {
   const {
-    shared = true, finished = 1, missing = ["final_review"], derivedStatus = "in_progress", laterPassed = false,
+    shared = true, finished = 1, missing = ["final_review"], derivedStatus = "in_progress", laterPassed = false, env = {},
   } = options;
   const task = {
     project: { uuid: "project" },
@@ -50,6 +50,7 @@ function reminder(
       CHORUS_ENABLE_OPENSPEC: "false",
       TASK_JSON: JSON.stringify(task),
       IDEA_JSON: JSON.stringify(idea),
+      ...env,
     },
   });
 }
@@ -72,6 +73,19 @@ describe("Antigravity post-verification review reminder", () => {
     const completed = { derivedStatus: "done", laterPassed: true };
     expect(reminder({ ...completed, missing: [] })).toContain("Idea-Completion Report Trigger");
     expect(reminder({ ...completed, missing: ["new_commits"] })).not.toContain("Idea-Completion Report Trigger");
+  });
+
+  it("waits for the tasks only when the code reviewer is switched off", () => {
+    const env = { CHORUS_ENABLE_CODE_REVIEWER: "false" };
+    const output = reminder({ derivedStatus: "done", env });
+    expect(output).toContain("Idea-Completion Report Trigger");
+    expect(output).not.toContain("Code-Review Gateway Trigger");
+    expect(reminder({ env })).not.toContain("Idea-Completion Report Trigger");
+    expect(reminder({ derivedStatus: "done" })).not.toContain("Idea-Completion Report Trigger");
+  });
+
+  it.each([["0", 3], ["1", 1], ["2", 2], ["5", 3]])("with the round limit set to %s stops after round %i", (configured, expected) => {
+    expect(reminder({ env: { CHORUS_MAX_CODE_REVIEW_ROUNDS: configured } })).toContain(`stop after round ${expected}.`);
   });
 
   it("keeps the whole-Idea reminder and completion report for per-task pull requests", () => {

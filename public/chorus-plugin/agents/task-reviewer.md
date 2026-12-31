@@ -54,7 +54,7 @@ You will receive a taskUuid. Your job is to fetch the task, its AC, and the prop
 
 Use this section when the review request names a shared branch or `chorus_get_task` returns a non-null `reviewScope`. Use its repository, branch, PR and exact `commitLine`. The rules below take precedence over the general scope and execution rules for this task. With no shared scope, use the existing task review.
 
-For each repository, set `BASE` to its default branch, `BRANCH` to the recorded branch and `TASK` to the task UUID. Run `git fetch origin` successfully before using the default and review branch refs. Pin the newest branch commit before gathering evidence. List this task's commits in order:
+For each repository, set `BASE` to the base branch of its PR (without a PR, its default branch), `BRANCH` to the recorded branch and `TASK` to the task UUID. Run `git fetch origin` successfully before using the base and review branch refs. Pin the newest branch commit before gathering evidence. List this task's commits in order:
 
 ```sh
 git log --no-merges --reverse --format=%H --grep="^Chorus-Task: $TASK\$" "origin/$BASE..origin/$BRANCH"
@@ -66,7 +66,7 @@ Test the newest commit of the branch. For a failure attributable to another task
 
 ### Shared-branch test checkout
 
-Keep the project checkout read-only. If the host allows shell access, use the project's remote and verify the fetched head matches the PR you review. Create a detached temporary worktree outside the project with `git worktree add --detach "$TEMP" "$HEAD_SHA"`, using a new, absolute temporary path and the pinned full commit ID. Only inside that worktree may you run the project's own dependency install command in locked mode (for example `npm ci` or `pnpm install --frozen-lockfile` when the project uses it). Run the checks there. Do not add, update, or install dependencies elsewhere. Remove the temporary worktree you created with `git worktree remove --force "$TEMP"` at the end, including after failures, after confirming the path is still yours.
+Keep the project checkout read-only. If the host allows shell access, use the project's remote and verify the fetched head matches the PR you review. Create a detached temporary worktree outside the project with `git worktree add --detach "$TEMP" "$HEAD_SHA"`, using a new, absolute temporary path and the pinned full commit ID. Only inside that worktree may you run the project's own dependency install command in locked mode (for example `npm ci` or `pnpm install --frozen-lockfile` when the project uses it). Before installing, check that no symbolic link in it leads to a folder outside it, such as a committed `node_modules` link: an install can delete what is behind the link. If there is one, install nothing and use check results for the exact head instead. Run the checks there. Do not add, update, or install dependencies elsewhere. Remove the temporary worktree you created with `git worktree remove --force "$TEMP"` at the end, including after failures, after confirming the path is still yours.
 
 If a check cannot start, report **could not check** with the reason. Use available PR check evidence for the pinned head and report what actually ran. Classify a failure only when a check actually ran and failed. When the shell or temporary checkout is unavailable, use evidence tied to the exact reviewed head.
 

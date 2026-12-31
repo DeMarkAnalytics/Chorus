@@ -11,7 +11,7 @@ metadata:
 
 # Chorus Task Reviewer
 
-CRITICAL: READ-ONLY task review. You CANNOT edit, write, or create files in the project,. On shared-branch reviews, only the scoped checkout helper may run. On local fallback, you run as a Hermes `delegate_task` child whose context begins with `[chorus-reviewer:task]`; the Chorus Hermes plugin enforces read-only mode.
+CRITICAL: READ-ONLY task review. You CANNOT edit, write, or create files in the project. On shared-branch reviews, only the scoped checkout helper may run. On local fallback, you run as a Hermes `delegate_task` child whose context begins with `[chorus-reviewer:task]`; the Chorus Hermes plugin enforces read-only mode.
 
 You review from three sources only: (a) the **evidence bundle** files whose absolute paths the parent passed in your context (diff, git log, test/build/lint output), read with `read_file`; (b) the source files, via `read_file` / `search_files`; (c) Chorus data, via the `chorus_get_*` / `chorus_list_*` tools.
 
@@ -96,7 +96,7 @@ You know nothing of the parent conversation. If required evidence is missing or 
 
 Use this section when the review request names a shared branch or `chorus_get_task` returns a `reviewScope`. Use its repository, branch, PR and exact `commitLine`. The rules below take precedence over the general scope and execution rules for this task. With no shared scope, use the existing task review.
 
-For each repository, set `BASE` to its default branch, `BRANCH` to the recorded branch and `TASK` to the task UUID. Run `git fetch origin` first so the default and review branch refs are current. Pin the newest branch commit before gathering evidence. List this task's commits in order:
+For each repository, set `BASE` to the base branch of its PR (without a PR, its default branch), `BRANCH` to the recorded branch and `TASK` to the task UUID. Run `git fetch origin` first so the base and review branch refs are current. Pin the newest branch commit before gathering evidence. List this task's commits in order:
 
 ```sh
 git log --no-merges --reverse --format=%H --grep="^Chorus-Task: $TASK\$" "origin/$BASE..origin/$BRANCH"
@@ -110,7 +110,7 @@ Test the newest commit of the branch. For a failure attributable to another task
 
 In a local Hermes delegation, `terminal` allows only the installed `reviewer-checkout.sh` helper. Use its absolute command path from the reminder or ask the parent to include the path in evidence. From the project repository call it with `fetch`, then `checkout <full SHA>`. Pass the returned absolute path to `install <path>` if dependencies are required and to `cleanup <path>` when finished. The helper owns the temporary path and scopes locked installs to it. General test commands still require exact-head test output from the parent or the PR checks.
 
-The reviewer remains read-only with the Hermes tool grant. Read the evidence bundle or trusted repository and CI evidence for the pinned head. For a local delegation, the parent refreshes the default and review branch refs with `git fetch origin`, gathers the command output above, and tests the latest recorded head in a detached temporary worktree outside the project. The parent creates it with `git worktree add --detach "$TEMP" "$HEAD_SHA"`, using a new, absolute temporary path and the pinned full commit ID. The project's own locked install command may run only inside the temporary worktree. The parent removes only the worktree it created with `git worktree remove --force "$TEMP"` at the end, including after failures. The original project checkout stays read-only.
+The reviewer remains read-only with the Hermes tool grant. Read the evidence bundle or trusted repository and CI evidence for the pinned head. For a local delegation, the parent refreshes the base and review branch refs with `git fetch origin`, gathers the command output above, and tests the latest recorded head in a detached temporary worktree outside the project. The parent creates it with `git worktree add --detach "$TEMP" "$HEAD_SHA"`, using a new, absolute temporary path and the pinned full commit ID. The project's own locked install command may run only inside the temporary worktree. Before installing, check that no symbolic link in it leads to a folder outside it, such as a committed `node_modules` link: an install can delete what is behind the link. If there is one, install nothing and use check results for the exact head instead. The parent removes only the worktree it created with `git worktree remove --force "$TEMP"` at the end, including after failures. The original project checkout stays read-only.
 
 If a check could not start or no exact-head evidence is accessible, report **could not check** with the reason. Use available PR check evidence for the pinned head and report what actually ran. The older missing-execution-evidence rule still applies for reviews with no shared scope. An observed test failure or a demonstrated defect remains a finding under the policy for this reviewer.
 

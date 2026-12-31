@@ -434,7 +434,9 @@ case "$cmd" in
       shared-*:chorus_get_idea)
         missing='["final_review"]'
         [ "$fixture" != shared-already-reviewed ] || missing='[]'
-        printf '{"uuid":"idea-S","derivedStatus":"in_progress","reviewGroups":[{"branch":"feature/one","tasks":{"finished":2,"total":2},"missing":%s},{"branch":"feature/two","tasks":{"finished":1,"total":2},"missing":["tasks_open","final_review"]}]}' "$missing"
+        status=in_progress
+        case "$fixture" in shared-done*) status=done ;; esac
+        printf '{"uuid":"idea-S","derivedStatus":"%s","reviewGroups":[{"branch":"feature/one","tasks":{"finished":2,"total":2},"missing":%s},{"branch":"feature/two","tasks":{"finished":1,"total":2},"missing":["tasks_open","final_review"]}]}' "$status" "$missing"
         ;;
 
       # ----- Branch C: server-derived idea status (CR-R3 B3) -----
@@ -886,7 +888,9 @@ case "${fixture}:${tool}" in
   shared-*:chorus_get_idea)
     missing='["final_review"]'
     [ "$fixture" != shared-already-reviewed ] || missing='[]'
-    printf '{"uuid":"idea-S","derivedStatus":"in_progress","reviewGroups":[{"branch":"feature/one","tasks":{"finished":2,"total":2},"missing":%s},{"branch":"feature/two","tasks":{"finished":1,"total":2},"missing":["tasks_open","final_review"]}]}' "$missing"
+    status=in_progress
+    case "$fixture" in shared-done*) status=done ;; esac
+    printf '{"uuid":"idea-S","derivedStatus":"%s","reviewGroups":[{"branch":"feature/one","tasks":{"finished":2,"total":2},"missing":%s},{"branch":"feature/two","tasks":{"finished":1,"total":2},"missing":["tasks_open","final_review"]}]}' "$status" "$missing"
     ;;
 
   # ----- Branch C: server-derived idea status (CR-R3 B3) -----
@@ -1139,7 +1143,7 @@ run_one() {
   # The "codereview-toggle-off" fixture disables Branch C via the plugin
   # option env var; everything else leaves it unset (defaults to enabled).
   local CODEREVIEW_OPT_FOR_RUN=""
-  if [ "$fixture" = "codereview-toggle-off" ] || [ "$fixture" = "linked-toggle-off" ]; then
+  if [ "$fixture" = "codereview-toggle-off" ] || [ "$fixture" = "linked-toggle-off" ] || [ "$fixture" = "shared-done-toggle-off" ] || [ "$fixture" = "shared-toggle-off" ]; then
     CODEREVIEW_OPT_FOR_RUN="false"
   fi
 
@@ -1364,6 +1368,24 @@ for v in claude codex kiro; do
   run_one "shared-archive-waits" "shared-early-group" "$v" "must-not-contain" "" "openspec archive"
   run_one "shared-wrong-group" "shared-wrong-group" "$v" "must-not-contain" "" "ode-Review Gateway"
   run_one "shared-already-reviewed" "shared-already-reviewed" "$v" "must-not-contain" "" "ode-Review Gateway"
+done
+
+for v in claude kiro; do
+  for configured in 0 2 5; do
+    expected=3
+    if [ "$configured" = 2 ]; then expected=2; fi
+    CODE_REVIEW_ROUNDS_FOR_TEST="$configured" run_one "shared-limit-$configured" \
+      "shared-early-group" "$v" "must-contain" "stop after round $expected\."
+  done
+done
+# With the code reviewer switched off nobody asks for a review, so the reminders wait for the tasks only.
+for v in claude codex; do
+  for reminder in "create idea-completion report" "openspec archive"; do
+    run_one "shared-done-review-missing" "shared-done" "$v" "must-not-contain" "" "$reminder"
+    run_one "shared-done-toggle-off" "shared-done-toggle-off" "$v" "must-contain" "$reminder"
+    run_one "shared-toggle-off" "shared-toggle-off" "$v" "must-not-contain" "" "$reminder"
+  done
+  run_one "shared-done-toggle-off-gateway" "shared-done-toggle-off" "$v" "must-not-contain" "" "ode-Review Gateway"
 done
 
 # L2-L5: silent cases.

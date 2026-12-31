@@ -126,10 +126,11 @@ _tasks_all_terminal() {
 
 _shared_idea_finished() {
   [ -z "$V_GROUP_BRANCH" ] && return 0
-  printf '%s' "$V_SHARED_IDEA_JSON" | jq -e '
+  # With the code reviewer switched off nobody asks for a review, so only the tasks count.
+  printf '%s' "$V_SHARED_IDEA_JSON" | jq -e --arg reviewer "${CHORUS_ENABLE_CODE_REVIEWER:-true}" '
     (.reviewGroups // [] | length == 0) or
-    (.derivedStatus == "done" and all(.reviewGroups[];
-      (.missing | index("final_review") == null and index("new_commits") == null)))
+    (.derivedStatus == "done" and ($reviewer != "true" or all(.reviewGroups[];
+      (.missing | index("final_review") == null and index("new_commits") == null))))
   ' >/dev/null 2>&1
 }
 
@@ -199,6 +200,8 @@ CTX
 _branch_code_review() {
   local idea_uuid="" input_type idea_json status derived="" tasks_json linked_json headline fix_target report_line
   [ "${CHORUS_ENABLE_CODE_REVIEWER:-true}" = "true" ] || return 0
+  local max="${CHORUS_MAX_CODE_REVIEW_ROUNDS:-3}"
+  case "$max" in 1|2) ;; *) max=3 ;; esac
   if [ -n "$V_PROPOSAL_UUID" ]; then
     input_type=$(printf '%s' "$V_PROPOSAL_JSON" | jq -r '.inputType // empty' 2>/dev/null) || input_type=""
     [ "$input_type" = "idea" ] || return 0
@@ -226,7 +229,7 @@ _branch_code_review() {
 Review group ${V_GROUP_BRANCH} of idea ${idea_uuid}: its tasks are finished and its final review is missing.
 
 Load the Chorus orchestrate or review skill for shared pull requests. For a managed Idea, only its active orchestrator requests review. For unmanaged work, the verifier asks.
-Request \`chorus_request_review\` for targetType=idea, targetUuid=${idea_uuid}, and branch=${V_GROUP_BRANCH}, omitting reviewerUuid. Determine the review kind from the group's open pull requests and count rounds for this branch since its last recorded pass. Start at round 1 for a new cycle and stop after round 3. On requested, end the turn. On self_review, use the read-only local reviewer for this group.
+Request \`chorus_request_review\` for targetType=idea, targetUuid=${idea_uuid}, and branch=${V_GROUP_BRANCH}, omitting reviewerUuid. Determine the review kind from the group's open pull requests and count rounds for this branch since its last recorded pass. Start at round 1 for a new cycle and stop after round ${max}. On requested, end the turn. On self_review, use the read-only local reviewer for this group.
 Run tests at the current heads and record the verdict and reviewed commits with \`chorus_record_final_review\`. Only take pull requests out of draft when \`canLeaveDraft\` is true. A person merges them. Archive the OpenSpec change and write a completion report only after the whole Idea is done and its final review passes.
 CTX
     return 0
@@ -252,8 +255,6 @@ CTX
     fix_target="create new Quick Tasks linked to the idea (chorus_create_tasks with ideaUuid=\"${idea_uuid}\")"
     report_line="A linked Quick Task closed this idea, so no completion-report reminder follows here. If the idea has no proposal, no idea-completion report applies and the VERDICT comment on the idea is the ship record; if it also has an approved proposal, write that proposal's idea-completion report only after this gateway passes."
   fi
-  local max="${CHORUS_MAX_CODE_REVIEW_ROUNDS:-3}"
-  case "$max" in 1|2) ;; *) max=3 ;; esac
   cat <<CTX
 [Chorus Plugin — Code-Review Gateway Trigger]
 ${headline}

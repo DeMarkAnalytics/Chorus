@@ -158,10 +158,11 @@ shared_idea_finished() {
     idea_uuid=$(printf '%s' "$PROPOSAL_JSON" | jq -r '(.inputUuids // [])[0] // empty' 2>/dev/null) || return 1
     [ -n "$idea_uuid" ] || return 1
     idea=$("$MCP" chorus_get_idea "$(printf '{"ideaUuid":"%s"}' "$idea_uuid")" 2>/dev/null) || return 1
-    printf '%s' "$idea" | jq -e '
+    # With the code reviewer switched off nobody asks for a review, so only the tasks count.
+    printf '%s' "$idea" | jq -e --arg reviewer "${CLAUDE_PLUGIN_OPTION_ENABLECODEREVIEWER:-true}" '
       (.reviewGroups // [] | length == 0) or
-      (.derivedStatus == "done" and all(.reviewGroups[];
-        (.missing | index("final_review") == null and index("new_commits") == null)))
+      (.derivedStatus == "done" and ($reviewer != "true" or all(.reviewGroups[];
+        (.missing | index("final_review") == null and index("new_commits") == null))))
     ' >/dev/null 2>&1 || return 1
   fi
 }

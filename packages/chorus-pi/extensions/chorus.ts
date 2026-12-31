@@ -493,7 +493,7 @@ export default function (pi: ExtensionAPI) {
           message: "Read chorus_get_task and chorus_get_idea first. " +
             "When reviewGroups is nonempty, match the verified task's delivery.branch to a group. " +
             "For a non-design task, review only if that group's positive tasks.total equals tasks.finished and missing contains final_review. " +
-            "Earlier groups can finish while later sets wait. Pass branch and count rounds since that group's last recorded pass, at most three. " +
+            "Earlier groups can finish while later sets wait. Pass branch and count rounds since that group's last recorded pass. " +
             "Record the verdict with chorus_record_final_review. Take the group's PRs out of draft only when canLeaveDraft is true. A person merges them. " +
             "If there are no review groups, follow the last-task check: skip a design task whose proposal is not approved. " +
             "For an idea-rooted proposal, all linked Quick Tasks must also be done/closed. For a proposal-less idea, check all linked Quick Tasks. " +

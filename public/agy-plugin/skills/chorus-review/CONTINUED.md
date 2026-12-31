@@ -1,4 +1,17 @@
 <!-- agy-continued-from: SKILL.md (chorus-review); the first part of this skill is SKILL.md -->
+### Workflow C: Project & Idea Management
+
+#### Create Project
+
+```
+chorus_get_project_groups()  # List available groups first
+chorus_admin_create_project({
+  name: "My Project",
+  description: "Project goals...",
+  groupUuid: "<optional-group-uuid>"
+})
+```
+
 #### Manage Project Groups
 
 ```

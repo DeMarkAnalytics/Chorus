@@ -399,6 +399,22 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
       expect(message.split("\n")).toEqual([ASK("idea/$(id)"), expect.stringMatching(/Do not paste it into a shell/)]);
     });
 
+    it("a task that moves between ideas refreshes both", async () => {
+      const uuid = await seed(1);
+      const quick = await newTask({ proposalUuid: null, ideaUuid, status: "in_progress", completedAt: null });
+      await tell();
+      expect(await notices()).toEqual([]);
+      const other = await w.newIdea({ title: "PDF export" });
+      await updateTask(quick, { ideaUuid: other }, actor(w.person));
+      await vi.waitFor(async () => expect(await comments()).toMatchObject([{ content: ASK(branch) }]));
+
+      await reviewed(uuid);
+      await tell();
+      expect((await groupRow())!.canLeaveSince).toBeInstanceOf(Date);
+      await updateTask(quick, { ideaUuid }, actor(w.person));
+      await vi.waitFor(async () => expect(await groupRow()).toMatchObject({ canLeaveSince: null }));
+    });
+
     it("no message and no mark while a person or nobody is assigned", async () => {
       const uuid = await seed(1);
       const other = await seed(7, {}, { repo: API });
@@ -491,6 +507,16 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
       await wait15();
       await tell();
       expect(await messages()).toEqual([`Chorus doesn't know the newest commit of ${PR(1)}, so it can't tell whether a review covers it. Record the PR again with its newest commit.`]);
+    });
+
+    it("a pull request without a review and without a known commit counts as not covered", async () => {
+      await reviewed(await seed(1));
+      const api = await seed(7, { reportedHeadSha: null }, { repo: API });
+      await tell();
+      await wait15();
+      await tell();
+      expect(await messages()).toEqual([`Chorus doesn't know the newest commit of ${PR(7, API)}, so it can't tell whether a review covers it. Record the PR again with its newest commit.`]);
+      expect(await stateRow(api)).toMatchObject({ unreviewedToldAt: expect.any(Date) });
     });
   });
 

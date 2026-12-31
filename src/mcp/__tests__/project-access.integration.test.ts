@@ -58,6 +58,7 @@ const fixture = vi.hoisted(() => {
       }),
     },
     document: model("document"),
+    ideaBranchTask: model("ideaBranchTask"),
     comment: model("comment"),
     questionRound: model("questionRound"),
     referenceArtifact: model("reference"),
