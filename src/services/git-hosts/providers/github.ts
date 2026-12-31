@@ -277,15 +277,16 @@ type CommitLookup = (reviewId: string) => Promise<string | null | undefined>;
  * GraphQL gives the commit of a review only to a token that can read the code. REST gives it to one that can read pull requests.
  * A failure is not remembered, so the next read asks again.
  */
-function commitLookup(ctx: GitHostContext, token: { refused: boolean }, { repo, number }: PullRequestRef): CommitLookup {
+function commitLookup(ctx: GitHostContext, asking: { stopped: boolean }, { repo, number }: PullRequestRef): CommitLookup {
   return async reviewId => {
     const path = `/repos/${repo}/pulls/${number}/reviews/${reviewId}`;
     const known = approvedCommits.get(path);
     if (known) return known;
-    if (token.refused || !/^\d+$/.test(reviewId)) return undefined;
+    if (asking.stopped || !/^\d+$/.test(reviewId)) return undefined;
     const review = await rest(ctx, path, approvalSchema);
     if (!review.ok) {
-      token.refused ||= review.code === "auth";
+      // The next questions would fail the same way, and each one can take the full time limit.
+      asking.stopped ||= review.code === "auth" || review.code === "rate_limited" || review.code === "timeout";
       return undefined;
     }
     const { commit_id: sha } = review.data;
@@ -355,7 +356,7 @@ function lookup({ repo, number }: PullRequestRef): Lookup | null {
   return owner && Number.isInteger(number) && number > 0 && number <= MAX_GRAPHQL_INT ? { owner, name, number } : null;
 }
 
-async function readBatch(ctx: GitHostContext, token: { refused: boolean }, lookups: (Lookup | null)[]): Promise<{ results: GitHostResult<PullRequestFacts>[]; failed?: GitHostFailure }> {
+async function readBatch(ctx: GitHostContext, asking: { stopped: boolean }, lookups: (Lookup | null)[]): Promise<{ results: GitHostResult<PullRequestFacts>[]; failed?: GitHostFailure }> {
   const variables: Record<string, string | number> = {};
   const declarations: string[] = [];
   const selections: string[] = [];
@@ -371,7 +372,7 @@ async function readBatch(ctx: GitHostContext, token: { refused: boolean }, looku
   const results: GitHostResult<PullRequestFacts>[] = [];
   while (results.length < lookups.length) {
     results.push(...await Promise.all(lookups.slice(results.length, results.length + PARALLEL_READS).map((item, index) => item
-      ? resultFor(`r${results.length + index}`, answer, name => commitLookup(ctx, token, { repo: noteCurrentName(`${item.owner}/${item.name}`, name), number: item.number }))
+      ? resultFor(`r${results.length + index}`, answer, name => commitLookup(ctx, asking, { repo: noteCurrentName(`${item.owner}/${item.name}`, name), number: item.number }))
       : noAccess())));
   }
   return { results };
@@ -379,9 +380,9 @@ async function readBatch(ctx: GitHostContext, token: { refused: boolean }, looku
 
 async function readPullRequests(ctx: GitHostContext, refs: PullRequestRef[]): Promise<GitHostResult<PullRequestFacts>[]> {
   const results: GitHostResult<PullRequestFacts>[] = [];
-  const token = { refused: false };
+  const asking = { stopped: false };
   while (results.length < refs.length) {
-    const batch = await readBatch(ctx, token, refs.slice(results.length, results.length + GITHUB_BATCH_SIZE).map(lookup));
+    const batch = await readBatch(ctx, asking, refs.slice(results.length, results.length + GITHUB_BATCH_SIZE).map(lookup));
     results.push(...batch.results);
     // The next requests would fail the same way, and more requests make a rate limit worse.
     if (batch.failed?.code === "auth" || batch.failed?.code === "rate_limited") {

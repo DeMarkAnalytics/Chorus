@@ -329,6 +329,25 @@ describe("reviews and conflicts", () => {
     expect(await read()).toEqual(Array(25).fill("abc123"));
   });
 
+  it.each<[string, () => Response | Promise<Response>]>([
+    ["GitHub doesn't answer in time", () => Promise.reject(new DOMException("slow", "TimeoutError"))],
+    ["the time of a rate limit is already over", () => json({}, 429, { "retry-after": "0" })],
+  ])("stops asking for approvals in all batches of a read when %s", async (_name, reply) => {
+    const count = GITHUB_BATCH_SIZE + 5;
+    let questions = 0;
+    fetchMock.mockImplementation(async (url: string, init: { body?: string }) => {
+      if (!url.endsWith("/graphql")) {
+        questions += 1;
+        return reply();
+      }
+      const asked = Object.keys(JSON.parse(init.body!).variables).filter(name => name.startsWith("p")).length;
+      return found(...refs(asked).map(() => pr({ reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes: [opinion("APPROVED", "abc123")] } })));
+    });
+    const results = await github.readPullRequests(ctx(), refs(count));
+    expect(results.map(result => result.ok && [result.status, result.approvedSha])).toEqual(Array(count).fill(["approved", undefined]));
+    expect(questions).toBe(5);
+  });
+
   it("leaves out the author's own reviews and gives the others newest first", async () => {
     const { reviews } = await readOne({ reviews: { nodes: [
       review(), review({ id: "own", author: { login: "author" } }), null, review({ id: "odd", state: "PENDING", submittedAt: null }),
