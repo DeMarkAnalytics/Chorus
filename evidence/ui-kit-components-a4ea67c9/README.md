@@ -15,7 +15,7 @@ Not for merge. These pictures show the state of the OpenPencil documents after t
 |---|---|
 | `schedule-form-light.png` | Create schedule (Overview tab), Edit schedule scrolled to the end with the Enabled and Deployment switches, Edit schedule (Cron schedule tab), Light |
 | `schedule-form-dark.png` | The same three frames, Dark |
-| `schedule-form-advanced-cron.png` | "Schedule form - Advanced cron", Light and Dark |
+| `schedule-form-advanced-cron.png` | "Schedule form - Advanced cron", Light and Dark. The cron text is in the monospace font, as the shipped field draws it (corrected on 2026-12-31) |
 | `schedule-builder-states-dark.png` | "Schedule builder states": the seven states of the kit's Schedule builder (the frame is one row; the picture shows it in two) |
 
 ## Delete button in the dark project settings frames (Projects document)
