@@ -422,30 +422,6 @@ describe("Agent detail", () => {
     expect(screen.getByRole("tab", { name: "Session limits" })).toHaveAttribute("aria-selected", "true");
   });
 
-  describe("without the right to change any limit", () => {
-    beforeEach(() => {
-      mocks.limits.mockResolvedValue({ name: "Example agent", effective: null, company: null });
-    });
-
-    it("shows everything but the Session limits tab", async () => {
-      await openPage({ from: "agents" });
-
-      expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Capabilities", "Queue", "Sessions"]);
-      expect(screen.getByRole("region", { name: "Token spend and plan limits" })).toBeVisible();
-      expect(within(screen.getByTestId("agent-limits")).getAllByRole("img")[0]).toHaveAccessibleName("Slow at 70% · Source: Default");
-      expect(screen.queryByRole("spinbutton")).toBeNull();
-    });
-
-    it("opens Capabilities for a link to Session limits", async () => {
-      window.history.replaceState(null, "", "/agents/agent?from=settings&tab=limits");
-      await openPage({ from: "settings", tab: "limits" });
-
-      expect(screen.getByRole("tab", { name: "Capabilities" })).toHaveAttribute("aria-selected", "true");
-      expect(screen.getByText("Not reported")).toBeVisible();
-      expect(screen.getByRole("link", { name: "Back to Settings" })).toHaveAttribute("href", "/settings");
-    });
-  });
-
   it("shows only the company default to someone who may change only that", async () => {
     mocks.limits.mockResolvedValue({ name: "Example agent", effective: null, company: { ...builtin, fiveHourSlowPercent: 55 } });
     window.history.replaceState(null, "", "/agents/agent?tab=limits");
@@ -458,11 +434,9 @@ describe("Agent detail", () => {
     expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
   });
 
-  it.each([
-    ["an agent key", { type: "agent", companyUuid: "company", actorUuid: "agent" }],
-    ["nobody", null],
-  ])("answers not found to %s and reads nothing", async (_name, caller) => {
-    mocks.auth.mockResolvedValue(caller);
+  it.each(["someone without a login", "someone who may not see the agent"])("answers not found to %s and reads nothing", async (who) => {
+    if (who === "someone without a login") mocks.auth.mockResolvedValue(null);
+    else mocks.limits.mockResolvedValue(null);
     await expect(AgentPage({ params: Promise.resolve({ uuid: "agent" }) })).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
     for (const read of [mocks.capabilities, mocks.dashboard, mocks.queue, mocks.blockers]) expect(read).not.toHaveBeenCalled();
   });

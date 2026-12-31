@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { canManageSchedules, canViewAgentDashboard } from "@/lib/agent-dashboard-access";
+import { canManageSchedules, canViewSchedules } from "@/lib/agent-dashboard-access";
 import { type ApiHandler, withErrorHandler } from "@/lib/api-handler";
 import { errors, success } from "@/lib/api-response";
 import { getAuthContext } from "@/lib/auth";
@@ -17,7 +17,7 @@ export function withScheduleAccess<T = Record<string, string>>(
   return withErrorHandler(async (request, context) => {
     const auth = await getAuthContext(request);
     if (!auth) return errors.unauthorized();
-    if (!canViewAgentDashboard(auth)) return errors.forbidden("Schedules access requires a signed-in user");
+    if (!canViewSchedules(auth)) return errors.forbidden("Schedules access requires a signed-in user");
     const canManage = canManageSchedules(auth);
     if (!canManage && (typeof level === "function" ? level(request) : level) !== "view") {
       return errors.forbidden("Changing schedules requires an allow-listed user");

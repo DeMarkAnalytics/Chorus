@@ -8,7 +8,7 @@ import { assignedPermissions, reassignedPermissions, AGENT_OWNER_ACCESS, compute
 import type { Permission } from "@/lib/authz/types";
 import type { Prisma } from "@/generated/prisma/client";
 import type { UserAuthContext } from "@/types/auth";
-import { keyIssuableAgents, manageableAgents } from "@/lib/agent-management";
+import { keyIssuableAgents, manageableAgents, viewableAgents } from "@/lib/agent-management";
 import { releaseAgentAssignments } from "@/services/agent-assignment-release.service";
 import { publishAccountAccessChanged } from "@/lib/account-access-events";
 import { deleteActorCredentials } from "@/services/design-plugins/credential-cleanup";
@@ -108,6 +108,14 @@ export async function getAgentByUuid(companyUuid: string, uuid: string) {
   return prisma.agent.findFirst({
     where: { uuid, companyUuid, builtInKind: null },
     select: { uuid: true, name: true, roles: true, permissions: true },
+  });
+}
+
+// Whether the user may see this agent on the dashboard. False for an unknown agent too, so callers answer both alike.
+export async function canViewAgent(auth: UserAuthContext, uuid: string) {
+  return !!await prisma.agent.findFirst({
+    where: { uuid, ...viewableAgents(auth) },
+    select: { uuid: true },
   });
 }
 

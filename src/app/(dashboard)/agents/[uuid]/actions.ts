@@ -1,6 +1,7 @@
 "use server";
 
 import { getServerAuthContext } from "@/lib/auth-server";
+import { viewableAgents } from "@/lib/agent-management";
 import { prisma } from "@/lib/prisma";
 import { canManageAgent } from "@/services/agent.service";
 import {
@@ -15,7 +16,7 @@ export async function sessionLimits(uuid: string, change?: Change) {
   const { companyUuid } = auth;
   const [agent, editable] = await Promise.all([
     prisma.agent.findFirst({
-      where: { uuid, companyUuid, builtInKind: null },
+      where: { uuid, ...viewableAgents(auth) },
       select: { name: true },
     }),
     canManageAgent(auth, uuid),

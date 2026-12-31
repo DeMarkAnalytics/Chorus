@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-import { canManageSchedules, canViewAgentDashboard, isAgentDashboardAdmin } from "@/lib/agent-dashboard-access";
+import { canManageSchedules, canViewSchedules, isAgentDashboardAdmin } from "@/lib/agent-dashboard-access";
 import type { AuthContext } from "@/types/auth";
 
 const companyUuid = "company-1";
@@ -17,17 +17,17 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("canViewAgentDashboard", () => {
+describe("canViewSchedules", () => {
   it("allows every signed-in user, also without an allow-list", () => {
-    expect(canViewAgentDashboard(user(ADMIN))).toBe(true);
-    expect(canViewAgentDashboard(user(OTHER))).toBe(true);
+    expect(canViewSchedules(user(ADMIN))).toBe(true);
+    expect(canViewSchedules(user(OTHER))).toBe(true);
     delete process.env.CHORUS_AGENT_DASHBOARD_ADMINS;
-    expect(canViewAgentDashboard(user(OTHER))).toBe(true);
+    expect(canViewSchedules(user(OTHER))).toBe(true);
   });
 
   it("denies agents and super admins, also with an allow-listed UUID", () => {
-    expect(canViewAgentDashboard({ type: "agent", companyUuid, actorUuid: ADMIN })).toBe(false);
-    expect(canViewAgentDashboard({ type: "super_admin", companyUuid, actorUuid: ADMIN })).toBe(false);
+    expect(canViewSchedules({ type: "agent", companyUuid, actorUuid: ADMIN })).toBe(false);
+    expect(canViewSchedules({ type: "super_admin", companyUuid, actorUuid: ADMIN })).toBe(false);
   });
 });
 

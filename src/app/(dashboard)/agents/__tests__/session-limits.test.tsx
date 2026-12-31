@@ -90,8 +90,8 @@ it.skipIf(!connectionString)("saves defaults and owner overrides through the pag
     expect((await sessionLimits(uuid))?.company).toMatchObject({ source: "default", weeklySlowPercent: 45 });
     expect(await sessionLimits(uuid, { kind: "clear" })).toBeNull();
     state.auth = user;
-    await openPage();
-    expect(screen.queryByRole("tab", { name: "Session limits" })).toBeNull();
+    await expect(openPage()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+    expect(await sessionLimits(uuid)).toBeNull();
     expect(await sessionLimits(uuid, { kind: "clear" })).toBeNull();
     // One entry per changed threshold: default set (4), override set (4), override cleared (4), default changed (1).
     const entries = await db.activity.findMany({ where: { companyUuid }, orderBy: { id: "asc" } });

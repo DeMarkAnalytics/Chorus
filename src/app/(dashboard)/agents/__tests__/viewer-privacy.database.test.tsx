@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// What someone outside a private project sees of it on an agent's page and in Schedules, on a real database.
+// What someone outside a private project sees of it on the page of an agent they may see and in Schedules, on a real database.
 import "@testing-library/jest-dom/vitest";
 import { randomUUID } from "node:crypto";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -142,6 +142,7 @@ it.each(["queue", "sessions"])("hides the private project in the %s tab, with it
     for (const title of [`${SECRET} waiting task`, `${SECRET} blocker`, `${SECRET} reason`]) expect(seen.text).toContain(title);
   }
 
+  vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", outsider.actorUuid);
   state.caller = outsider;
   const { text, links } = await openTab(tab);
   expect(screen.getByRole("heading", { name: "Worker" })).toBeVisible();
@@ -153,7 +154,7 @@ it.each(["queue", "sessions"])("hides the private project in the %s tab, with it
 it.each(["a plain user", "an allow-listed user"])("hides the private project from %s in every answer of the server", async (who) => {
   vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", who === "a plain user" ? "" : outsider.actorUuid);
   const reads = [
-    [queueRoute, agentUuid], [dashboardRoute], [schedulesRoute], [optionsRoute], [jobsRoute],
+    ...(who === "a plain user" ? [] : [[queueRoute, agentUuid] as const]), [dashboardRoute], [schedulesRoute], [optionsRoute], [jobsRoute],
     [scheduleRoute, openSchedule], [runsRoute, openSchedule],
   ] as const;
   state.caller = member;
@@ -162,6 +163,7 @@ it.each(["a plain user", "an allow-listed user"])("hides the private project fro
   }
 
   state.caller = outsider;
+  if (who === "a plain user") expect((await call(queueRoute, agentUuid)).status).toBe(404);
   for (const [handler, uuid] of reads) {
     const { status, body } = await call(handler, uuid);
     expect(status).toBe(200);

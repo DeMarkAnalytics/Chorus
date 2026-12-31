@@ -18,7 +18,7 @@ it.skipIf(!connectionString)("reads only the latest report through the company-s
   state.db = db;
   const { uuid: companyUuid } = await db.company.create({ data: { name: "capability test" } });
   try {
-    const { uuid } = await db.agent.create({ data: { companyUuid, name: "collector" } });
+    const { uuid } = await db.agent.create({ data: { companyUuid, name: "collector", ownerUuid: "viewer" } });
     const get = () => GET(new NextRequest(`http://localhost/api/agents/${uuid}/capabilities`), {
       params: Promise.resolve({ uuid }),
     });

@@ -1,5 +1,5 @@
 // src/lib/agent-dashboard-access.ts
-// Who may view the agent dashboard and Schedules, and who is on the allow-list that may change more.
+// Who is on the dashboard allow-list, and who may view and change schedules.
 
 import { isUser } from "@/lib/auth";
 import type { AgentAuthContext, AuthContext, UserAuthContext } from "@/types/auth";
@@ -25,8 +25,8 @@ export function isAgentDashboardAdmin(auth: AuthContext): boolean {
   return allowListedUserUuids().has(auth.actorUuid.trim().toLowerCase());
 }
 
-/** Every signed-in user may view the dashboard, an agent's page and Schedules. Never use this as a right to change something. */
-export function canViewAgentDashboard(auth: AuthContext): auth is UserAuthContext {
+/** Every signed-in user may view schedules and at jobs, in the projects they can see. */
+export function canViewSchedules(auth: AuthContext): auth is UserAuthContext {
   return isUser(auth);
 }
 

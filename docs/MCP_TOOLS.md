@@ -685,7 +685,7 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
 
 ### chorus_get_my_queue
 
-**Description**: Read an agent's current work, tasks in progress, pickup order, and human waits. `GET /api/agents/[uuid]/queue` returns the same groups in the same order.
+**Description**: Read an agent's current work, tasks in progress, pickup order, and human waits. `GET /api/agents/[uuid]/queue` returns the same groups in the same order to signed-in users: for every agent to workspace admins and allow-listed dashboard users, and otherwise only for the agents that the user owns.
 
 **Access**: Every agent can read its own queue. Only agents with the PM or admin preset can name another agent, and then any agent in the company, whoever owns it. For all others another agent's UUID returns `Forbidden`, also with custom permissions. An unknown agent, one in another company, or a built-in agent returns `Agent not found`.
 
@@ -2964,7 +2964,7 @@ The run time is always text that the server resolves, so clients never compute a
 | `chorus_list_at_jobs` | Optional `projectUuid`, `state` (`pending`, `paused` or `missed`), `page` (default 1), `pageSize` (default and maximum 20) | `{ atJobs, page, pageSize, returned, total }`, soonest run time first. Each row is a summary without the template. |
 | `chorus_get_at_job` | `atJobUuid` | The full job, including its template |
 
-The assignee and template rules are the same as for recurring schedules. The assignee must be an agent with `task:write` and editor access to the project. The template needs a `title` and at least one acceptance criterion, and the job's time zone renders `{{date}}`, `{{time}}` and `{{datetime}}` in the title. The same operations are available over REST under `/api/at-jobs` (`preview`, `[uuid]`, `[uuid]/pause`, `[uuid]/resume`, `[uuid]/run`). Every signed-in user can read them there (the list and one job); only allow-listed dashboard users with editor access to the project can change them. Agent API keys use the MCP tools.
+The assignee and template rules are the same as for recurring schedules. The assignee must be an agent with `task:write` and editor access to the project. The template needs a `title` and at least one acceptance criterion, and the job's time zone renders `{{date}}`, `{{time}}` and `{{datetime}}` in the title. The same operations are available over REST under `/api/at-jobs` (`preview`, `[uuid]`, `[uuid]/pause`, `[uuid]/resume`, `[uuid]/run`). Every signed-in user can read the at jobs of projects they can see there (the list and one job); only allow-listed dashboard users with editor access to the project can change them. Agent API keys use the MCP tools.
 
 #### Example: from the command line with `chorus mcp call`
 

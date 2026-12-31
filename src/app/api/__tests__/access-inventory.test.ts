@@ -83,10 +83,10 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/design/credentials/[providerId]/route.ts": "caller's own design token (company and actor scoped); listing all needs a workspace admin; revoking another's needs one or the agent's owner",
   "src/app/api/design/providers/route.ts": "provider list with the caller's own token status; company scoped, no project data",
   "src/app/api/agents/[uuid]/route.ts": "agent management (owner or workspace admin)",
-  "src/app/api/agents/[uuid]/capabilities/route.ts": "company agent inventory (signed-in users only, no project data)",
-  "src/app/api/agents/[uuid]/queue/route.ts": "agent work queue (signed-in users only); titles filtered by accessibleProjectUuids in agent-queue.service",
+  "src/app/api/agents/[uuid]/capabilities/route.ts": "agent inventory (own agents; all for workspace admins and the allow-list), no project data",
+  "src/app/api/agents/[uuid]/queue/route.ts": "agent work queue (own agents; all for workspace admins and the allow-list); titles filtered by accessibleProjectUuids in agent-queue.service",
   "src/app/api/agents/[uuid]/sessions/route.ts": "agent sessions (owner or workspace admin)",
-  "src/app/api/agents/dashboard/route.ts": "company agent list with presence, busy time and limits (signed-in users only, no project data)",
+  "src/app/api/agents/dashboard/route.ts": "agent list with presence, busy time and limits (own agents; all for workspace admins and the allow-list), no project data",
   "src/app/api/agents/route.ts": "company agent list; create for the caller",
   "src/app/api/session-limits/activity/route.ts": "company-level session limit audit entries (no project); workspace admin or allow-listed user only",
   "src/app/api/api-keys/[uuid]/route.ts": "API key revocation (agent owner or workspace admin)",
@@ -269,7 +269,7 @@ const NON_PROJECT_ACTIONS: Record<string, string> = {
 
 // Whole files of server actions that are not project-scoped.
 const NON_PROJECT_ACTION_FILES: Record<string, string> = {
-  "src/app/(dashboard)/agents/[uuid]/actions.ts": "company-scoped agent limits for human sessions, no project data; an agent's limits by its managers, the company default by workspace admins and the allow-list",
+  "src/app/(dashboard)/agents/[uuid]/actions.ts": "agent limits for human sessions, on agents the user may see, no project data; an agent's limits by its managers, the company default by workspace admins and the allow-list",
   "src/app/(dashboard)/settings/actions.ts": "user/agent settings (agents, keys and sessions by owner or workspace admin) — no project data",
 };
 

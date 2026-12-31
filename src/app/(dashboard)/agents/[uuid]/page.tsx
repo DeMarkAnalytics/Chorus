@@ -1,11 +1,10 @@
 import { getServerAuthContext } from "@/lib/auth-server";
-import { canViewAgentDashboard } from "@/lib/agent-dashboard-access";
 import logger from "@/lib/logger";
 import { readCapabilities } from "@/services/agent-capabilities.service";
 import { getAgentDashboard } from "@/services/agent-dashboard.service";
 import { getAgentQueue, type AgentQueue } from "@/services/agent-queue.service";
 import { getBlockersToClear } from "@/services/blockers-to-clear.service";
-import type { AuthContext } from "@/types/auth";
+import type { AuthContext, UserAuthContext } from "@/types/auth";
 import { notFound } from "next/navigation";
 import { BlockersToClear } from "../blockers-to-clear";
 import { CapabilityDetail } from "../capabilities";
@@ -15,7 +14,7 @@ import { AgentDetail, type AgentSummary } from "./agent-detail";
 import { sessionLimits } from "./actions";
 import { SessionLimits } from "./session-limits";
 
-async function readSummary(auth: AuthContext, uuid: string): Promise<AgentSummary | null> {
+async function readSummary(auth: UserAuthContext, uuid: string): Promise<AgentSummary | null> {
   try {
     const { agents: [agent], generatedAt } = await getAgentDashboard(auth, undefined, uuid);
     if (!agent) return null;
@@ -75,7 +74,8 @@ export default async function AgentPage({ params, searchParams }: {
 }) {
   const [{ uuid }, query] = await Promise.all([params, searchParams ?? {}]);
   const [auth, limits] = await Promise.all([getServerAuthContext(), sessionLimits(uuid)]);
-  if (!auth || !canViewAgentDashboard(auth) || !limits) notFound();
+  // No limits: an unknown agent, or one this user may not see.
+  if (!auth || !limits) notFound();
   const [snapshot, summary, queue] = await Promise.all([
     readCapabilitySnapshot(auth, uuid), readSummary(auth, uuid), readQueue(auth, uuid),
   ]);
@@ -100,7 +100,7 @@ export default async function AgentPage({ params, searchParams }: {
       blockers={queue && <BlockersToClear groups={blockers} agentName={queue.agent.name}
         asOf={queue.generatedAt} viewerUuid={auth.actorUuid} />}
       queue={<QueueList queue={queueList} viewerUuid={auth.actorUuid} />}
-      limits={(limits.effective || limits.company) && <SessionLimits uuid={uuid} initial={limits} />}
+      limits={<SessionLimits uuid={uuid} initial={limits} />}
     />
   );
 }

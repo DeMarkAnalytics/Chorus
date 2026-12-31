@@ -73,15 +73,13 @@ export function AgentDetail({ name, summary, backLink, capabilities, queue, bloc
   capabilities: ReactNode;
   queue: ReactNode;
   blockers?: ReactNode;
-  /** Empty when the viewer may change neither this agent's limits nor the company default. */
   limits: ReactNode;
 }) {
   const t = useTranslations("agentPage");
   const dashboard = useTranslations("agentsDashboard");
   const searchParams = useSearchParams();
   const requestedTab = getAgentTab({ tab: searchParams?.get("tab") ?? undefined });
-  const unavailable = (requestedTab === "sessions" && !summary) || (requestedTab === "limits" && !limits);
-  const activeTab = unavailable ? "capabilities" : requestedTab;
+  const activeTab = requestedTab === "sessions" && !summary ? "capabilities" : requestedTab;
   const tabList = useRef<HTMLDivElement>(null);
   const generatedAt = summary && new Date(summary.generatedAt);
 
@@ -136,7 +134,7 @@ export function AgentDetail({ name, summary, backLink, capabilities, queue, bloc
           <TabsTrigger value="capabilities">{t("capabilities")}</TabsTrigger>
           <TabsTrigger value="queue">{t("queue")}</TabsTrigger>
           {summary && <TabsTrigger value="sessions">{t("sessions")}</TabsTrigger>}
-          {limits && <TabsTrigger value="limits">{t("limits")}</TabsTrigger>}
+          <TabsTrigger value="limits">{t("limits")}</TabsTrigger>
         </TabsList>
         <TabsContent value="capabilities">{capabilities}</TabsContent>
         <TabsContent value="queue" className="min-w-0 space-y-4">
@@ -152,7 +150,7 @@ export function AgentDetail({ name, summary, backLink, capabilities, queue, bloc
             </Card>
           </TabsContent>
         )}
-        {limits && <TabsContent value="limits" forceMount className="data-[state=inactive]:hidden">{limits}</TabsContent>}
+        <TabsContent value="limits" forceMount className="data-[state=inactive]:hidden">{limits}</TabsContent>
       </Tabs>
     </section>
   );

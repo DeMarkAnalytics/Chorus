@@ -1,4 +1,5 @@
-// Who may view the agent pages and Schedules and who may change what, by direct calls on a real database.
+// Who sees which agents and Schedules and who may change what, by direct calls on a real database.
+import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../../generated/prisma/client";
@@ -36,6 +37,9 @@ let companyUuid: string;
 let projectUuid: string;
 let ownedAgent: string;
 let ownerlessAgent: string;
+let foreignAgent: string;
+/** One agent of each person, by the person's name in `callers`. */
+let ownAgents: Record<string, string>;
 let scheduleUuid: string;
 let jobUuid: string;
 let callers: Record<string, UserAuthContext | AgentAuthContext>;
@@ -68,6 +72,14 @@ beforeEach(async () => {
     db.agent.create({ data: { companyUuid, name, ownerUuid, roles: [], permissions: ["task:write"] } });
   ownedAgent = (await agent("Owned", owner.actorUuid)).uuid;
   ownerlessAgent = (await agent("Ownerless", null)).uuid;
+  const own = async (name: string) => (await agent(`Agent of ${name}`, people[name].actorUuid)).uuid;
+  const listedAgent = await own("allow-listed");
+  ownAgents = {
+    owner: ownedAgent, other: await own("other"), "workspace admin": await own("workspace admin"),
+    "allow-listed": listedAgent, "allow-listed without local accounts": listedAgent,
+  };
+  const foreign = await db.company.create({ data: { name: "Foreign" } });
+  foreignAgent = (await db.agent.create({ data: { companyUuid: foreign.uuid, name: "Foreign agent", ownerUuid: owner.actorUuid } })).uuid;
   // The key of an agent whose owner is allow-listed.
   const key: AgentAuthContext = {
     type: "agent", companyUuid, actorUuid: (await agent("Key", listed.actorUuid)).uuid, ownerUuid: listed.actorUuid,
@@ -82,38 +94,114 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllEnvs());
 
 type Handler = (request: NextRequest, context: { params: Promise<never> }) => Promise<Response>;
-async function status(handler: unknown, uuid = "", method = "GET", body?: unknown, search = "") {
-  const request = new NextRequest(`http://localhost/api${search}`, {
+async function call(handler: unknown, uuid = "", method = "GET", body?: unknown) {
+  const request = new NextRequest("http://localhost/api", {
     method, headers: { Origin: "http://localhost" }, body: body === undefined ? undefined : JSON.stringify(body),
   });
-  return (await (handler as Handler)(request, { params: Promise.resolve({ uuid } as never) })).status;
+  return (handler as Handler)(request, { params: Promise.resolve({ uuid } as never) });
 }
+const status = async (...args: Parameters<typeof call>) => (await call(...args)).status;
+const answer = async (handler: unknown, uuid: string) => {
+  const response = await call(handler, uuid);
+  return { status: response.status, body: await response.text() };
+};
+const openPage = (uuid: string) => AgentPage({ params: Promise.resolve({ uuid }) });
+const PAGE_NOT_FOUND = "NEXT_HTTP_ERROR_FALLBACK;404";
 /** "saved", or the refusal's HTTP status. */
 const outcome = (write: Promise<unknown>) => write.then(() => "saved", (error: { status?: number }) => error.status ?? String(error));
 const overrides = () => db.agentSessionLimit.count({ where: { companyUuid, agentUuid: { not: null } } });
 const defaults = () => db.agentSessionLimit.count({ where: { companyUuid, agentUuid: null } });
 
-const PEOPLE = ["owner", "other", "workspace admin", "allow-listed", "allow-listed without local accounts"];
+// [caller, sees the agents of other people and those without an owner]
+const PEOPLE = [
+  ["owner", false],
+  ["other", false],
+  ["workspace admin", true],
+  ["allow-listed", true],
+  ["allow-listed without local accounts", true],
+] as const;
 
-describe("viewing", () => {
-  it.each(PEOPLE)("shows the agents, an agent's page and Schedules to: %s", async (name) => {
-    state.caller = callers[name];
-    expect(await status(dashboard)).toBe(200);
-    expect(await status(capabilities, ownedAgent)).toBe(200);
-    expect(await status(queue, ownedAgent)).toBe(200);
-    expect((await AgentPage({ params: Promise.resolve({ uuid: ownedAgent }) })).props).toMatchObject({ name: "Owned" });
-    for (const [handler, uuid] of [[listSchedules], [getSchedule, scheduleUuid], [history, scheduleUuid], [listJobs], [getJob, jobUuid]] as const) {
-      expect(await status(handler, uuid)).toBe(200);
+describe("viewing agents", () => {
+  /** Agents by what they are to the caller, with their names. */
+  const agentsFor = (name: string) => ({
+    own: ownAgents[name],
+    another: name === "owner" ? ownAgents.other : ownedAgent,
+    ownerless: ownerlessAgent,
+    foreign: foreignAgent,
+  });
+
+  beforeEach(async () => {
+    // Something to leak: a skill, a task in the queue and a limit.
+    for (const agentUuid of [ownedAgent, ownAgents.other, ownerlessAgent, foreignAgent]) {
+      await db.agentCapabilitySnapshot.create({ data: {
+        agentUuid, claudeCodeVersion: "unknown", reportedAt: new Date(), items: [{ type: "skill", name: "secret-skill", source: "plugin" }],
+      } });
     }
   });
 
-  it("refuses an agent key everywhere", async () => {
+  it.each(PEOPLE)("lists for %s: their own agents, and all others: %s", async (name, seesAll) => {
+    state.caller = callers[name];
+    const { status: code, body } = await answer(dashboard, "");
+    expect(code).toBe(200);
+    const everyone = [...new Set([...Object.values(ownAgents), ownerlessAgent, callers["agent key"].actorUuid])];
+    const mine = name.startsWith("allow-listed") ? everyone : [ownAgents[name]];
+    const listed = (JSON.parse(body).data.agents as { uuid: string }[]).map((agent) => agent.uuid);
+    expect(listed.sort()).toEqual((seesAll ? everyone : mine).sort());
+    if (!seesAll) expect(body).not.toContain(name === "owner" ? "Agent of other" : "Owned");
+    expect(body).not.toContain("Foreign");
+  });
+
+  it.each(PEOPLE)("opens for %s: their own agent, and all others: %s", async (name, seesAll) => {
+    state.caller = callers[name];
+    const unknown = randomUUID();
+    const notFound = { capabilities: await answer(capabilities, unknown), queue: await answer(queue, unknown) };
+    expect([notFound.capabilities.status, notFound.queue.status]).toEqual([404, 404]);
+
+    const agents = agentsFor(name);
+    for (const [kind, seen] of [["own", true], ["another", seesAll], ["ownerless", seesAll], ["foreign", false]] as const) {
+      const uuid = agents[kind];
+      if (seen) {
+        const { name: agentName } = await db.agent.findUniqueOrThrow({ where: { uuid } });
+        expect((await answer(capabilities, uuid)).status, kind).toBe(200);
+        expect((await answer(queue, uuid)).body, kind).toContain(agentName);
+        expect(await sessionLimits(uuid), kind).toMatchObject({ name: agentName });
+        const { props } = await openPage(uuid);
+        expect(props, kind).toMatchObject({ name: agentName, summary: { online: false } });
+      } else {
+        // The very same answer as for an agent that does not exist.
+        expect(await answer(capabilities, uuid), kind).toEqual(notFound.capabilities);
+        expect(await answer(queue, uuid), kind).toEqual(notFound.queue);
+        expect(await sessionLimits(uuid), kind).toBeNull();
+        await expect(openPage(uuid), kind).rejects.toThrow(PAGE_NOT_FOUND);
+      }
+    }
+  });
+
+  it("refuses an agent key everywhere, also for itself and for its owner's agent", async () => {
+    const key = callers["agent key"];
+    state.caller = key;
+    expect(await status(dashboard)).toBe(403);
+    expect(await status(activity)).toBe(403);
+    for (const uuid of [key.actorUuid, ownAgents["allow-listed"], ownedAgent, ownerlessAgent, foreignAgent]) {
+      expect(await status(capabilities, uuid)).toBe(403);
+      expect(await status(queue, uuid)).toBe(403);
+      expect(await sessionLimits(uuid)).toBeNull();
+      await expect(openPage(uuid)).rejects.toThrow(PAGE_NOT_FOUND);
+    }
+  });
+});
+
+describe("viewing schedules", () => {
+  const reads = () => [[listSchedules], [getSchedule, scheduleUuid], [history, scheduleUuid], [listJobs], [getJob, jobUuid]] as const;
+
+  it.each(PEOPLE)("shows them to: %s", async (name) => {
+    state.caller = callers[name];
+    for (const [handler, uuid] of reads()) expect(await status(handler, uuid)).toBe(200);
+  });
+
+  it("refuses an agent key", async () => {
     state.caller = callers["agent key"];
-    for (const [handler, uuid] of [
-      [dashboard], [capabilities, ownedAgent], [queue, ownedAgent], [activity],
-      [listSchedules], [getSchedule, scheduleUuid], [history, scheduleUuid], [listJobs], [getJob, jobUuid],
-    ] as const) expect(await status(handler, uuid)).toBe(403);
-    await expect(AgentPage({ params: Promise.resolve({ uuid: ownedAgent }) })).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+    for (const [handler, uuid] of reads()) expect(await status(handler, uuid)).toBe(403);
   });
 });
 
@@ -145,7 +233,10 @@ describe("changing limits", () => {
   it.each(TABLE)("%s through the page's action: owned agent %s, ownerless agent %s, company default %s", async (name, owned, ownerless, company) => {
     state.caller = callers[name];
     for (const [agentUuid, allowed] of [[ownedAgent, owned], [ownerlessAgent, ownerless]] as const) {
-      expect(await sessionLimits(agentUuid)).toMatchObject({
+      // Someone who may change neither limit of an agent may not see the agent either.
+      const read = await sessionLimits(agentUuid);
+      if (!allowed && !company) expect(read).toBeNull();
+      else expect(read).toMatchObject({
         effective: allowed ? { source: "builtin" } : null, company: company ? { source: "builtin" } : null,
       });
       const saved = await sessionLimits(agentUuid, { kind: "agent", value: LIMIT });
