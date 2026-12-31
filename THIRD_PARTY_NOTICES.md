@@ -194,8 +194,8 @@ SOFTWARE.
 
 Some icons are drawn from shapes copied out of [Lucide](https://github.com/lucide-icons/lucide), which began as a
 copy of Feather. They are in the project graph (`mindmap-canvas.tsx`), the mention editor (`mention-editor.tsx`), the
-task board (`kanban-board.tsx`), the task status (`task-status-progress.tsx`) and the document page
-(`document-content.tsx`).
+task board (`kanban-board.tsx`), the task status (`task-status-progress.tsx`), the document page
+(`document-content.tsx`) and the website (`packages/landing`).
 
 ```text
 ISC License

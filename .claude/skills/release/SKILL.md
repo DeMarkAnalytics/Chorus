@@ -42,7 +42,9 @@ Do this before every release, in both release flows.
 
 ```bash
 # The open warnings of the repository on GitHub, grouped by severity
-gh api --paginate 'repos/{owner}/{repo}/dependabot/alerts?state=open' \
+set -o pipefail
+repo=$(node -p 'require("./config/publishing.json").repository')
+gh api --paginate "repos/$repo/dependabot/alerts?state=open" \
   --jq '.[] | [.security_advisory.severity, .dependency.package.name, .dependency.manifest_path, .html_url] | @tsv' |
   sort
 
@@ -50,8 +52,6 @@ gh api --paginate 'repos/{owner}/{repo}/dependabot/alerts?state=open' \
 node scripts/audit-root.mjs
 ```
 
-- In a checkout with more than one Git remote, put `GH_REPO=<owner>/<repo>` of this repository before `gh`, so that it
-  does not read another project's warnings.
 - The warnings on GitHub also cover the packages in `packages/`, which `scripts/audit-root.mjs` leaves out.
 - If GitHub answers that the alerts are disabled for the repository, the result of `scripts/audit-root.mjs` is enough.
 - Repair each high or critical one before the release, or have a person accept it.

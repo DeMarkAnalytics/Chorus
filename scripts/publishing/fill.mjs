@@ -71,7 +71,7 @@ function rules(values) {
   const { repository, defaultBranch, pluginSource, packages, previous, chart, version } = values;
   const install = values.installSource.replaceAll("{version}", version);
   const source = `https://github.com/${repository}`;
-  // Also `chorus` of any other owner, such as upstream after a merge.
+  // Also `chorus` of any other owner.
   const plugins = `(?:[\\w.-]+/chorus|${either(previous.pluginSource, pluginSource)})(?![\\w-])`;
   const packageFiles = Object.values(PACKAGE_FILES);
   const branchAfter = (words) => new RegExp(`(?<=(?:${words}) \`)[^\`\\n]+(?=\`)`, "g");

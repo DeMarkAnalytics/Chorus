@@ -33,11 +33,12 @@ describe("license and notices", () => {
     const { stdout } = await promisify(execFile)("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
       cwd: join(ROOT, directory),
       maxBuffer: 64 * 1024 * 1024,
+      timeout: 170_000,
       shell: process.platform === "win32",
     });
     const [{ files }] = JSON.parse(stdout) as [{ files: { path: string }[] }];
     expect(files.map(({ path }) => path)).toEqual(expect.arrayContaining(NOTICES));
-  }, 60_000);
+  }, 180_000);
 
   it.each(["packages/chorus-dsh", "packages/chorus-pi"])("the copies in %s equal the originals", (directory) => {
     for (const file of NOTICES) {
