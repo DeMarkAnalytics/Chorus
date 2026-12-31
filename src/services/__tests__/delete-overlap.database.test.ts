@@ -21,7 +21,7 @@ import { deleteIdea } from "@/services/idea.service";
 import { recoverTaskAssignments } from "@/services/notification-listener";
 import { deleteProject } from "@/services/project.service";
 import { handoffProjectTeam } from "@/services/project-team-handoff.service";
-import { closeSession } from "@/services/session.service";
+import { closeSession, heartbeatSession } from "@/services/session.service";
 import { claimTaskWithAssignmentActivity } from "@/services/task.service";
 import {
   createWorld, isOperation, lockOf, overlapCalls, startPostgresDatabase, type PausePoint, type QueryCall, type World,
@@ -216,6 +216,23 @@ describe.skipIf(!databaseUrl)("a delete that overlaps a call on the same rows", 
       expect(removed).toEqual(OK);
       expect(closed).toMatchObject({ error: { message: "Session not found" } });
       expect(await left()).toEqual([0, 0]);
+    });
+
+    describe("or a heartbeat after a gap", () => {
+      beforeEach(async () => {
+        await db.agentSession.update({ where: { uuid: sessionUuid }, data: { lastActiveAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) } });
+      });
+      const beat = async () => { await heartbeatSession(w.companyUuid, sessionUuid, { activity: "working" }); return "done"; };
+      const intervals = () => db.agentSessionInterval.count({ where: { sessionUuid } });
+
+      it.each([
+        ["heartbeat", () => overlap(beat, { after: lockOf("AgentSession") }, remove)],
+        ["deletion", () => overlap(remove, { after: lockOf("Agent") }, beat)],
+      ])("the %s first: no interval is left behind", async (_first, run) => {
+        expect(await run()).toEqual([OK, OK]);
+        expect(await left()).toEqual([0, 0]);
+        expect(await intervals()).toBe(0);
+      });
     });
   });
 });
