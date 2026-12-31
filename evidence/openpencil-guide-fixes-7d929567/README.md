@@ -19,15 +19,15 @@ Each client then ran with one certificate file and with a combined file.
 | Node 22 and curl 8.5 | `t1-node-curl.sh`, `t1.log` | With the OpenPencil CA alone, both Chorus servers are refused. With the combined file, both servers are reached. Public sites still work. |
 | Claude Code 2.1.358 | `t2-claude.sh`, `t2.log` | `claude mcp list` connects to both servers only with the combined file in `NODE_EXTRA_CA_CERTS`. |
 | Codex 0.174.0 | `t3-codex.sh`, `t3.log` | With the combined file in `CODEX_CA_CERTIFICATE`, the `initialize` request reaches both MCP servers. With one certificate, it reaches only that server. |
-| Chrome 156 with the `certutil` calls of `chorus design-tab` | `t4-chrome.sh`, `t4.log` | Chrome trusts only the first certificate of the file. A combined file that starts with the Chorus certificate leaves OpenPencil untrusted. |
+| Chrome 156 with the `certutil` calls of `chorus design-tab` | `t4-chrome.sh`, `t4.log` | Chrome trusts only the first certificate of the file. A combined file that starts with the Chorus certificate leaves OpenPencil untrusted. With the OpenPencil CA first, as in the guide's example, OpenPencil is reached. |
 
 ## Preview messages
 
-`preview-causes.test.ts.txt` is a throwaway test that ran in `src/services/design-plugins/__tests__/` and was removed again. It calls the real preview code with the OpenPencil provider and a replaced `fetch`. `preview-causes.log` lists the message for each cause.
+`preview-causes.test.ts.txt` is a throwaway test that ran in `src/services/design-plugins/__tests__/` and was removed again. It calls the real preview code with the OpenPencil provider and a replaced `fetch`. `preview-causes.log` lists the message for each cause, and the steps after a new `DESIGN_CREDENTIALS_KEY`.
 
 The answer of OpenPencil when share links are switched off (HTTP 403) was read in the server code of the `ghcr.io/open-pencil/cloud:0.19.0` image. It was not run against a live server.
 
 ## Password command and links
 
 - `password-command.log`: both commands as written, the old commands, and the new command outside a checkout.
-- `links.py`, `links.log`: every link of `docs/CONNECT_OPENPENCIL.md` (21 relative, 7 external, none broken).
+- `links.py`, `links.log`: every link of `docs/CONNECT_OPENPENCIL.md` (22 relative, 7 external, none broken).

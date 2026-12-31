@@ -3,7 +3,7 @@
 set -u
 W=/tmp/opguide-7d92/work; cd "$W"
 p() { python3 -I -c "import json,sys;print(json.load(open('$W/ports.json'))[sys.argv[1]])" "$1"; }
-cat ca2.pem ca3.pem > both-cas-openpencil-first.pem
+cat ca3.pem ca2.pem > both-cas-chorus-first.pem
 try() { # $1 label, $2 CA file
   local label="$1" ca="$2" home db pair id name out
   home=$(mktemp -d "$W/chrome-home-XXXXXX"); db="$home/.local/share/pki/nssdb"; mkdir -p "$db"; ln -s "$home/.local/share/pki" "$home/.pki"
@@ -17,5 +17,5 @@ try() { # $1 label, $2 CA file
   done
 }
 try "OpenPencil CA only" "$W/ca2.pem"
-try "combined file, Chorus CA first" "$W/both-cas.pem"
-try "combined file, OpenPencil CA first" "$W/both-cas-openpencil-first.pem"
+try "combined file, OpenPencil CA first (the order of the guide)" "$W/both-cas.pem"
+try "combined file, Chorus CA first" "$W/both-cas-chorus-first.pem"

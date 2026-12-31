@@ -18,6 +18,7 @@ OK   ../README.md#quick-start
 OK   ../plugins/chorus/skills/develop/SKILL.md#live-editing-in-openpencil-cloud
 OK   #6-test-the-connection
 OK   #5-trust-a-private-certificate
+OK   #3-create-and-save-access-tokens
 OK   #start-the-editor-tab
 OK   #start-the-editor-tab
 OK   ../plugins/chorus/skills/develop/SKILL.md#live-editing-in-openpencil-cloud
@@ -27,4 +28,4 @@ OK   ../scripts/verification/openpencil-e2e/README.md
 OK   SELF_HOST.md
 OK  200 https://openpencil.dev/cloud/self-hosting/operations
 
-21 relative links (16 with an anchor), 7 external links, 0 broken
+22 relative links (17 with an anchor), 7 external links, 0 broken

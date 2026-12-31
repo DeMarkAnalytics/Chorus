@@ -4,8 +4,8 @@ set -u
 W=/tmp/opguide-7d92/work; cd "$W"
 p() { python3 -I -c "import json,sys;print(json.load(open('$W/ports.json'))[sys.argv[1]])" "$1"; }
 S1=https://127.0.0.1:$(p s1)/ S2=https://127.0.0.1:$(p s2)/ S3=https://127.0.0.1:$(p s3)/
-cat ca3.pem ca2.pem > both-cas.pem          # Chorus CA + OpenPencil CA
-cat s1.crt ca2.pem > selfsigned-and-ca.pem  # installer's self-signed Chorus certificate + OpenPencil CA
+cat ca2.pem ca3.pem > both-cas.pem          # OpenPencil CA + Chorus CA, the order of the guide
+cat ca2.pem s1.crt > selfsigned-and-ca.pem  # OpenPencil CA + the installer-style self-signed Chorus certificate
 echo "certificates in both-cas.pem: $(grep -c 'BEGIN CERTIFICATE' both-cas.pem)"
 echo "== Node $(node --version), NODE_EXTRA_CA_CERTS = OpenPencil CA only (the guide before this change)"
 NODE_EXTRA_CA_CERTS=$W/ca2.pem node /tmp/opguide-7d92/bin/node-client.mjs $S3 $S1 $S2

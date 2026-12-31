@@ -11,6 +11,12 @@ OpenPencil not reachable for the guest check: reader -> failed: Live preview is 
 after unlink and link again (new link row) -> ok: (live preview shown)
 DESIGN_CREDENTIALS_KEY changed: reader -> failed: Live preview is unavailable. Try again later.
 baseUrl changed: reader -> failed: Live preview is unavailable. Try again later.
-baseUrl changed: Write-token holder -> undefined: undefined
+baseUrl changed: Write-token holder -> the session is refused (not_found): This link belongs to another OpenPencil server. Unlink it and link the correct document.
 baseUrl changed, then unlink and link again -> ok: (live preview shown)
-      Tests  4 passed (4)
+key changed, tokens not saved again: the person who linked it -> failed: Live preview is unavailable. Try again later.
+key changed, tokens saved again: another Write-token holder opens the proposal -> failed: Live preview is unavailable. Try again later.
+key changed, tokens saved again: reader -> failed: Live preview is unavailable. Try again later.
+key changed, tokens saved again: the person who linked it opens the proposal -> ok: (live preview shown)
+   new share links created by that open: 1; requests that expired the old one: 0
+then the reader -> ok: (live preview shown)
+      Tests  5 passed (5)

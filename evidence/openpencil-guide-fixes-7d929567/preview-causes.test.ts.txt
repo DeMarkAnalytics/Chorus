@@ -23,7 +23,9 @@ const doc = "b68eb237-f651-40a7-92e3-4ec3eac8d24d";
 const shareId = "5753187b-182b-4a0f-a028-06c87ab779cb";
 const secret = "b".repeat(48);
 const out: string[] = [];
-const say = (cause: string, r: { embedUrl?: string | null; embedReason?: string | null }) => {
+const say = <T extends { embedUrl?: string | null; embedReason?: string | null }>(cause: string, r: T) => {
+  const refused = r as unknown as { ok?: boolean; code?: string; message?: string };
+  if (refused.ok === false) { out.push(`${cause} -> the session is refused (${refused.code}): ${refused.message}`); return r; }
   const text = r.embedUrl ? "(live preview shown)" : messages[r.embedReason ?? ""] ?? String(r.embedReason);
   out.push(`${cause} -> ${r.embedUrl ? "ok" : r.embedReason}: ${text}`);
   return r;
@@ -116,6 +118,24 @@ describe("causes of the preview messages (OpenPencil file link)", () => {
     say("baseUrl changed: Write-token holder", await openSession(writer, row.uuid));
     const again = seedLink({ providerId: "openpencil", externalId: doc, url: moved + "/documents/" + doc, createdByUuid: writer.actorUuid });
     expect(say("baseUrl changed, then unlink and link again", await openSession(writer, again.uuid)).embedUrl).toBeTruthy();
+  });
+
+
+  it("a new DESIGN_CREDENTIALS_KEY, step by step", async () => {
+    const row = await setup();
+    expect((await openSession(writer, row.uuid)).embedUrl).toBeTruthy();
+    const other = { ...user, actorUuid: "writer-2", workspaceAdmin: true };
+    vi.stubEnv("DESIGN_CREDENTIALS_KEY", Buffer.alloc(32, 9).toString("base64"));
+    say("key changed, tokens not saved again: the person who linked it", await openSession(writer, row.uuid, { automatic: true }));
+    await setOwnCredential(writer, "openpencil", { token: "design-token", scope: "write", expectedBaseUrl: baseUrl });
+    await setOwnCredential(other, "openpencil", { token: "design-token-2", scope: "write", expectedBaseUrl: baseUrl });
+    say("key changed, tokens saved again: another Write-token holder opens the proposal", await openSession(other, row.uuid, { automatic: true }));
+    say("key changed, tokens saved again: reader", await readPreview(reader, row.uuid));
+    const posts = () => (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls.filter(([u, i]) => String(u).endsWith("/shares") && i?.method === "POST").length;
+    const before = posts();
+    expect(say("key changed, tokens saved again: the person who linked it opens the proposal", await openSession(writer, row.uuid, { automatic: true })).embedUrl).toBeTruthy();
+    out.push(`   new share links created by that open: ${posts() - before}; requests that expired the old one: ${(fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls.filter(([, i]) => i?.method === "PATCH").length}`);
+    expect(say("then the reader", await readPreview(reader, row.uuid)).embedUrl).toBeTruthy();
   });
 
   it("prints the results", () => { console.log("\n" + out.join("\n") + "\n"); });
