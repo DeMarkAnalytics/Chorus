@@ -577,8 +577,9 @@ describe.each(backends)("shared pull requests from the first commit to the merge
     expect([...new Set(github.asked)].sort()).toEqual(connected ? [`${CLI}#1`, C2, P1] : []);
   });
 
-  it("after the pull requests left draft: a fix, an update from main, and an update that resolved a conflict", async () => {
-    const flow = await plan([BUILD, READ]);
+  it.each([{ connected: true }, { connected: false }])("after the pull requests left draft: a fix, an update from main, and an update that resolved a conflict (connected to GitHub: $connected)", async ({ connected }) => {
+    const flow = await plan([BUILD, READ], { connected });
+    const look = () => flow.look([PARSER, 1], [CLI, 1]);
     const { branch, lead, ideaUuid, proposalUuid } = flow;
     await wholeTask(flow, flow.uuidOf(BUILD), PARSER, "parser.ts", "one\n");
     await wholeTask(flow, flow.uuidOf(READ), CLI, "tool.ts", "one\n");
@@ -588,7 +589,7 @@ describe.each(backends)("shared pull requests from the first commit to the merge
       await flow.report(lead, { ideaUuid }, repo, 1);
     }
     github.approve(CLI, 1);
-    await flow.look();
+    await look();
     const ready = { [P1]: "ready", [C1]: "ready" };
     expect(await flow.states()).toEqual(ready);
     const messages = [ASK(branch)];
@@ -596,9 +597,10 @@ describe.each(backends)("shared pull requests from the first commit to the merge
 
     // ----- Main moves on. GitHub needs a moment to work out again whether the pull request merges, and nobody is told twice.
     moveMain(PARSER, "main.md", "work of another idea\n");
+    if (!connected) await flow.report(lead, { ideaUuid }, PARSER, 1);
     await refresh.runPullRequestRefresh();
     expect(await flow.states()).toEqual({ [P1]: "in_review", [C1]: "ready" });
-    await flow.look();
+    await look();
     expect(await flow.states()).toEqual(ready);
     expect((await flow.told()).person).toEqual([READY(PARSER), READY(CLI)]);
 
@@ -608,7 +610,7 @@ describe.each(backends)("shared pull requests from the first commit to the merge
     });
     await call(lead, "chorus_pm_assign_task", { taskUuid: fix.uuid, agentUuid: (await db.task.findUniqueOrThrow({ where: { uuid: flow.uuidOf(BUILD) } })).assigneeUuid });
     const fixed = await wholeTask(flow, fix.uuid, PARSER, "parser.ts", "one\ntwo\n");
-    await flow.look();
+    await look();
     expect(await flow.states()).toEqual({ [P1]: "new_commits", [C1]: "ready" });
     expect(github.view(PARSER, 1)!.isDraft).toBe(false);
 
@@ -619,7 +621,7 @@ describe.each(backends)("shared pull requests from the first commit to the merge
       { repo: PARSER, number: 1, headSha: fixed, new: { commits: ["change parser.ts"], merges: 0, mergeDiff: "" } },
       { repo: CLI, number: 1, headSha: tip(CLI, branch), new: { commits: [], merges: 0, mergeDiff: "" } },
     ]);
-    await flow.look();
+    await look();
     expect(await flow.states()).toEqual(ready);
     const person = [READY(PARSER), READY(CLI), READY(PARSER)];
     expect(await flow.told()).toEqual({ lead: [...messages], person });
@@ -629,17 +631,17 @@ describe.each(backends)("shared pull requests from the first commit to the merge
     const reviewed = tip(PARSER, branch);
     moveMain(PARSER, "other.md", "other work\n");
     const updated = mergeMainIn(PARSER, branch);
-    await flow.look();
+    await look();
     expect(await flow.states()).toEqual({ [P1]: "new_commits", [C1]: "ready" });
     expect((await flow.told()).lead).toEqual(messages);
     await flow.wait(16);
-    await flow.look();
-    await flow.look();
+    await look();
+    await look();
     messages.push(UNREVIEWED(PR(PARSER, 1)));
     expect((await flow.told()).lead).toEqual(messages);
     expect(after(PARSER, branch, reviewed)).toEqual({ commits: [], merges: 1, mergeDiff: "" });
     await flow.recordMainUpdate(PARSER, updated);
-    await flow.look();
+    await look();
     expect(await flow.states()).toEqual(ready);
     expect((await flow.page())[0]).toMatchObject({ reviewedSha: updated, reviewedAt });
     expect(await flow.told()).toEqual({ lead: messages, person });
@@ -649,15 +651,15 @@ describe.each(backends)("shared pull requests from the first commit to the merge
     deliver(fix.uuid, PARSER, branch, "README.md", "one\nfrom the branch\nthree\n");
     await flow.report(lead, { ideaUuid }, PARSER, 1);
     await flow.reviewBranch(1, "PASS");
-    await flow.look();
+    await look();
     expect(await flow.states()).toEqual({ [P1]: "in_review", [C1]: "ready" });
     const beforeConflict = tip(PARSER, branch);
     mergeMainIn(PARSER, branch, { file: "README.md", text: "one\nfrom both\nthree\n" });
-    await flow.look();
+    await look();
     expect(await flow.states()).toEqual({ [P1]: "new_commits", [C1]: "ready" });
     expect(after(PARSER, branch, beforeConflict)).toEqual({ commits: [], merges: 1, mergeDiff: expect.stringContaining("+from both") });
     expect((await flow.reviewBranch(1, "PASS")).read[0].new).toEqual({ commits: [], merges: 1, mergeDiff: expect.stringContaining("+from both") });
-    await flow.look();
+    await look();
     expect(await flow.states()).toEqual(ready);
   });
 
@@ -683,9 +685,9 @@ describe.each(backends)("shared pull requests from the first commit to the merge
     expect(await flow.states()).toEqual({ [P1]: "merged" });
   });
 
-  it("three sets: code, a deploy without a pull request, and code", async () => {
+  it.each([{ connected: true }, { connected: false }])("three sets: code, a deploy without a pull request, and code (connected to GitHub: $connected)", async ({ connected }) => {
     const [DEPLOY, USE] = ["Deploy the parser", "Use the deployed parser"];
-    const flow = await plan([BUILD, DEPLOY, USE], { sets: [
+    const flow = await plan([BUILD, DEPLOY, USE], { connected, sets: [
       { title: "Parser", tasks: [BUILD] },
       { title: "Deploy", reason: "Needs the merged parser", tasks: [DEPLOY] },
       { title: "Tool", reason: "Needs the deployed parser", tasks: [USE] },
@@ -712,24 +714,24 @@ describe.each(backends)("shared pull requests from the first commit to the merge
     expect(await flow.group()).toMatchObject({ taskSet: { position: 1, title: "Parser" }, tasks: { finished: 3, total: 3 }, canLeaveDraft: true });
     expect([await waits(deploy), await waits(use)]).toEqual([true, true]);
     github.ready(PARSER, 1);
-    await flow.look();
+    await flow.look([PARSER, 1]);
     expect(await flow.states()).toEqual({ [P1]: "ready" });
 
     // ----- After a pass, the rounds start again: a fourth verdict on the idea is round 1 of the new commits.
     deliver(build, PARSER, branch, "parser.ts", "3\n");
-    await flow.look();
+    await flow.look([PARSER, 1]);
     expect(await flow.states()).toEqual({ [P1]: "new_commits" });
     expect((await flow.reviewBranch(1, "PASS")).kind).toBe("new_commits");
-    await flow.look();
+    await flow.look([PARSER, 1]);
     github.merge(PARSER, 1);
-    await flow.look();
+    await flow.look([PARSER, 1]);
     expect(await flow.states()).toEqual({ [P1]: "merged" });
 
     // ----- The deploy can start now. It has no pull request, so the last set waits only for its task.
     expect([await waits(use), await waits(deploy)]).toEqual([true, false]);
     await flow.submit(deploy);
     await flow.verify(deploy);
-    await flow.look();
+    await flow.look([PARSER, 1]);
     expect((await flow.groups()).map(({ branch: name }) => name)).toEqual([branch]);
 
     // ----- The last set starts from the merged main and has a pull request and a final review of its own.
@@ -743,9 +745,9 @@ describe.each(backends)("shared pull requests from the first commit to the merge
     expect(await flow.reviewBranch(1, "PASS", last)).toMatchObject({ kind: "full", read: [{ repo: PARSER, number: 2 }] });
     expect(await flow.group(last)).toMatchObject({ taskSet: { position: 3, title: "Tool" }, canLeaveDraft: true });
     github.ready(PARSER, 2);
-    await flow.look();
+    await flow.look([PARSER, 2]);
     github.merge(PARSER, 2);
-    await flow.look();
+    await flow.look([PARSER, 2]);
     expect(await flow.states()).toEqual({ [P1]: "merged", [`${PARSER}#2`]: "merged" });
     expect(await flow.awaitsMerge()).toBe(false);
     expect(await db.ideaFinalReview.count({ where: { ideaUuid } })).toBe(5);
