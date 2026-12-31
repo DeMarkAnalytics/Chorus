@@ -578,7 +578,7 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
         # workers itself, but must render the main-agent completion wake identically).
         return (
             f"[Chorus] A swarm run you own on {_f(n, 'entityType')} '{title}' finished "
-            f"(entityUuid: {uuid}, projectUuid: {project}): {_f(n, 'message')}\n"
+            f"(entityUuid: {uuid}, projectUuid: {project}): {one_line(_f(n, 'message'))}\n"
             "Read the results with chorus_swarm_get_deliveries (and chorus_swarm_get_run), merge each writable "
             "worker's verified commit into your working branch with git merge --no-ff <verifiedSha> (the delivery's "
             "verifiedSha, never the branch tip; stop and report any conflict), then call chorus_swarm_finalize with a "
@@ -589,8 +589,8 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
     if action == "swarm_requested":
         # simplify-swarm-goal-entry — mirrors cli/prompts.mjs byte for byte.
         return (
-            f"[Chorus] {_f(n, 'actorName')} requested a swarm run on {etype} '{title}' "
-            f"(entityUuid: {uuid}, projectUuid: {project}): {_f(n, 'message')}\n"
+            f"[Chorus] {one_line(_f(n, 'actorName'))} requested a swarm run on {etype} '{title}' "
+            f"(entityUuid: {uuid}, projectUuid: {project}): {one_line(_f(n, 'message'))}\n"
             f"Read the {etype} first (chorus_get_{etype} plus chorus_get_comments). Split the goal "
             "into parallel workers only when every shard has a clear input, a clear expected output and you can "
             "aggregate the results. Size the worker count to the tier budget: its tokens and dollars are split evenly "

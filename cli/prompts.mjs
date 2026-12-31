@@ -646,8 +646,8 @@ function buildPromptBody(n) {
     case "swarm_run_completed":
       // add-swarm-run-single-agent §3.8: every worker of a swarm run you own is terminal.
       return (
-        `[Chorus] A swarm run you own on ${n.entityType} '${n.entityTitle}' finished ` +
-        `(entityUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}): ${n.message}\n` +
+        `[Chorus] A swarm run you own on ${n.entityType} '${title}' finished ` +
+        `(entityUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}): ${oneLine(n.message)}\n` +
         `Read the results with chorus_swarm_get_deliveries (and chorus_swarm_get_run), merge each writable ` +
         `worker's verified commit into your working branch with git merge --no-ff <verifiedSha> (the delivery's ` +
         `verifiedSha, never the branch tip; stop and report any conflict), then call chorus_swarm_finalize with a ` +
@@ -659,8 +659,8 @@ function buildPromptBody(n) {
       // simplify-swarm-goal-entry: a user asked for a swarm run on a target you own; the
       // request is the authorisation. The message carries the run uuid, tier and goal.
       return (
-        `[Chorus] ${n.actorName} requested a swarm run on ${n.entityType} '${n.entityTitle}' ` +
-        `(entityUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}): ${n.message}\n` +
+        `[Chorus] ${oneLine(n.actorName)} requested a swarm run on ${n.entityType} '${title}' ` +
+        `(entityUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}): ${oneLine(n.message)}\n` +
         `Read the ${n.entityType} first (chorus_get_${n.entityType} plus chorus_get_comments). Split the goal ` +
         `into parallel workers only when every shard has a clear input, a clear expected output and you can ` +
         `aggregate the results. Size the worker count to the tier budget: its tokens and dollars are split evenly ` +
