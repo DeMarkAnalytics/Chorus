@@ -42,7 +42,9 @@
     "dist",
     "skills",
     "cordis.patch.yml",
-    "README.md"
+    "README.md",
+    "NOTICE.md",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "dsh": {
     "bundle": {
