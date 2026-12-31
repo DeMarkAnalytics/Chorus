@@ -123,6 +123,7 @@ async function requestScope({ companyUuid, targetType, targetUuid, branch, revie
     throw new ReviewRequestError(branch === undefined ? "this idea has no shared branch to review" : "branch is not in reviewGroups of this idea");
   }
   const open = group.pullRequests.filter(isUnmerged);
+  if (group.pullRequests.length && !open.length) throw new ReviewRequestError("every recorded pull request of this branch is merged or closed; record the open one before you ask for its review");
   const hasReview = open.some(({ reviewedSha }) => reviewedSha);
   if (reviewKind === "new_commits" && !hasReview) throw new ReviewRequestError("no open pull request of this branch has a passed review yet; ask for a full review");
   const kind = reviewKind ?? (hasReview ? "new_commits" : "full");

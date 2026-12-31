@@ -1335,7 +1335,7 @@ For a request, the server posts a `Team review request — <kind>, round N` comm
 | reviewerUuid | string | No | Leave out to let Chorus pick. A named reviewer must have project access, differ from the caller, and not be an author of the target |
 | round | integer | Yes | Current review round, 1–3. A higher round is refused |
 | note | string | No | Extra instructions appended to the request |
-| branch | string | No | Only for an Idea: which `reviewGroups[].branch` to review. Needed when more than one of them is not merged yet |
+| branch | string | No | Only for an Idea: which `reviewGroups[].branch` to review. Needed when more than one of them is not merged yet. Refused when every recorded pull request of the branch is merged or closed |
 | reviewKind | enum | No | Only for an Idea with `reviewGroups[]`: `full` (the whole diff) or `new_commits` (only what came after the last passed review). Without it, `new_commits` once an open pull request of the branch has a passed review, and `full` before that |
 
 When the work shares a branch, the request also says what to review. For a Task: the branch, its pull request and the line that marks the Task's commits. For an Idea: the branch, the kind, and each open pull request with its reviewed commit. Each shared branch of an Idea has its own requests: a request for one neither answers nor ends a request for another. See [Shared pull requests](#shared-pull-requests).

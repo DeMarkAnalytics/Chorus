@@ -824,6 +824,15 @@ describe.each(backends)("review routing on $name", { timeout: 30_000 }, ({ start
       expect(await commentsOf(ideaUuid)).toEqual([]);
     });
 
+    it.each(["merged", "closed"] as const)("refuses a branch whose pull requests are all %s", async (status) => {
+      await record(1, { status });
+      await expect(askIdea({ branch })).rejects.toThrow("record the open one");
+      expect(await commentsOf(ideaUuid)).toEqual([]);
+      await record(2);
+      await askIdea({ branch });
+      expect(await scopeOf(ideaUuid)).toContain(`Open pull request: https://github.com/${WEB}/pull/2, reviewed commit: none`);
+    });
+
     it("refuses both fields for a task, and for an idea without a shared branch", async () => {
       const taskUuid = await newTask();
       await expect(ask(taskUuid, { branch })).rejects.toThrow("only for the review of an idea");

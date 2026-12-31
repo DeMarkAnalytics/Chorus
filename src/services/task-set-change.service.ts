@@ -147,7 +147,8 @@ export async function moveTaskToSet(auth: AuthContext, taskUuid: string, setUuid
     publish();
     eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
     startSetRefresh(proposal.uuid);
-    startReviewRefresh(directIdeaUuidOfProposal(proposal)!, { type: auth.type, actorUuid: auth.actorUuid, tasks: [{ uuid: taskUuid, taskSetUuid: move.from.uuid }] });
+    const ideaUuid = directIdeaUuidOfProposal(proposal);
+    if (ideaUuid) startReviewRefresh(ideaUuid, { type: auth.type, actorUuid: auth.actorUuid, tasks: [{ uuid: taskUuid, taskSetUuid: move.from.uuid }] });
   }
   return move;
 }
@@ -454,6 +455,6 @@ export async function applyTaskSetAnswer(
       }
     }
     startSetRefresh(proposal.uuid);
-    startReviewRefresh(directIdeaUuidOfProposal(proposal)!, { type: actor.actorType, actorUuid: actor.actorUuid, tasks: moved });
+    if (ideaUuid) startReviewRefresh(ideaUuid, { type: actor.actorType, actorUuid: actor.actorUuid, tasks: moved });
   };
 }
