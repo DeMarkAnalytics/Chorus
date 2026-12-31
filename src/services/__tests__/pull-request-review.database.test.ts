@@ -1,6 +1,7 @@
 // Pull requests that several tasks share: which ones belong together, their review state, recording a final review, and what the tools say.
 // Runs the real services on PGlite, and on PostgreSQL when RESEARCH_DATABASE_URL is set.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
 import type { PrismaClient } from "../../generated/prisma/client";
 import {
@@ -716,11 +717,18 @@ describe.each(backends)("shared pull requests on $name", { timeout: 30_000 }, ({
       expect(JSON.parse(refusal.text).error.code).toBe("REVIEW_COMMENT_USED");
     });
 
+    it("the tool publishes the list with its limits and its description", () => {
+      const schemas = new Map<string, z.ZodType>();
+      registerPmTools({ registerTool: (name: string, tool: { inputSchema: z.ZodType }) => schemas.set(name, tool.inputSchema) } as never, homer);
+      const { properties } = z.toJSONSchema(schemas.get("chorus_record_final_review")!, { io: "input" });
+      expect(properties?.pullRequests).toMatchObject({ type: "array", minItems: 1, maxItems: 100, description: expect.stringContaining("reviewed pull requests") });
+    });
+
     it.each<[string, () => string, RegExp]>([
       ["broken JSON", () => "[{", /expected array/],
       ["JSON that is not a list", () => "{}", /expected array/],
       ["a short commit ID", () => JSON.stringify([{ branchUuid: web, headSha: "abc1234" }]), /full commit ID/],
-      ["an empty list", () => "[]", /VALIDATION_ERROR.*pullRequests/],
+      ["an empty list", () => "[]", /too_small/],
     ])("the tool refuses %s sent as a string", async (_name, pullRequests, reason) => {
       const tools = mcpTools((server) => registerPmTools(server, homer));
       const input = { ideaUuid, kind: "full", result: "pass", commentUuid: await verdict(), pullRequests: pullRequests() };
