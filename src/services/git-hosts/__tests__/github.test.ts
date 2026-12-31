@@ -348,6 +348,7 @@ describe("checks", () => {
     ["a failed status", "failed", [], [status({ state: "failure" })]],
     ["a status with an error, while a run goes on", "failed", [run({ status: "in_progress", conclusion: null })], [status({ state: "error" })]],
     ["an older failure of the same workflow", "passed", [run({ run_number: 1, conclusion: "failure" }), run({ run_number: 2 })], []],
+    ["an older failure that comes after the newer run", "passed", [run({ run_number: 2 }), run({ run_number: 1, conclusion: "failure" })], []],
     ["a failure for another event", "failed", [run({ run_number: 1, event: "pull_request", conclusion: "failure" }), run({ run_number: 2 })], []],
   ])("%s: %s", async (_name, state, runs, statuses) => expect(await read(runs, statuses)).toMatchObject({ ok: true, state, missingPermissions: [] }));
 
