@@ -88,6 +88,13 @@ describe("connecting", () => {
     expect(await getConnectionContext(COMPANY, "github")).toMatchObject({ ok: true, token: TOKEN, provider: { id: "github" } });
   });
 
+  it("names the permissions that the token lacks for the checks", async () => {
+    await put({ token: TOKEN });
+    expect((await get()).data.missingPermissions).toEqual([]);
+    row()!.missingPermissions = ["actions"];
+    expect((await get()).data).toMatchObject({ missingPermissions: ["actions"], problem: null });
+  });
+
   it("binds the stored token to its company and host", async () => {
     await put({ token: TOKEN });
     const { secret } = row()!;

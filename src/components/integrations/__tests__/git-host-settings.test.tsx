@@ -17,7 +17,7 @@ import { GitHostSettings } from "../git-host-settings";
 const URL = "/api/git-hosts/github/connection";
 const TOKEN = "github_pat_SECRET";
 const texts = en.integrations.gitHosts;
-const none = { hostId: "github", connected: false, secretsWritable: true, account: null, tokenExpiresAt: null, lastOkAt: null, problem: null, envVar: null };
+const none = { hostId: "github", connected: false, secretsWritable: true, account: null, tokenExpiresAt: null, lastOkAt: null, problem: null, envVar: null, missingPermissions: [] };
 const connected = { ...none, connected: true, account: "octo", lastOkAt: "2026-12-25T10:00:00.000Z", tokenExpiresAt: "2027-01-31T09:30:00.000Z" };
 const ok = (data: unknown) => new Response(JSON.stringify({ success: true, data }));
 const fail = (status: number, code: string) => new Response(JSON.stringify({ success: false, error: { code, message: `raw ${code}` } }), { status });

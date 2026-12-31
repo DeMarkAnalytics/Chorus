@@ -14,3 +14,33 @@ ALTER TABLE "GitHostConnection" ADD COLUMN     "missingPermissions" TEXT[] DEFAU
 
 -- AlterTable
 ALTER TABLE "GitHostEnvironmentState" ADD COLUMN     "missingPermissions" TEXT[] DEFAULT ARRAY[]::TEXT[];
+
+-- AlterTable
+ALTER TABLE "Notification" ADD COLUMN     "details" JSONB;
+
+-- CreateTable
+CREATE TABLE "PullRequestWatch" (
+    "branchUuid" TEXT NOT NULL,
+    "startedAt" TIMESTAMP(3),
+    "reviewToldAt" TIMESTAMP(3),
+    "changesToldSha" TEXT,
+    "conflictToldSha" TEXT,
+    "checksToldSha" TEXT,
+    "approvedToldSha" TEXT,
+    "finishedTold" TEXT,
+    "readySha" TEXT,
+    "readySince" TIMESTAMP(3),
+    "readyToldSha" TEXT,
+    "hiddenSha" TEXT,
+
+    CONSTRAINT "PullRequestWatch_pkey" PRIMARY KEY ("branchUuid")
+);
+
+-- CreateTable
+CREATE TABLE "GitHostWatchStart" (
+    "companyUuid" TEXT NOT NULL,
+    "hostId" TEXT NOT NULL,
+    "watchedSince" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "GitHostWatchStart_pkey" PRIMARY KEY ("companyUuid","hostId")
+);

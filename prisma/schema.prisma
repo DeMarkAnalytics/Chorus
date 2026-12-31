@@ -1268,6 +1268,8 @@ model Notification {
   approvalRequestUuid String?
   // Structured review requests stay read-only even when no daemon turn was queued.
   isReviewRequest Boolean?
+  // NotificationDetails: what the text for a person names, such as a pull request.
+  details         Json?
   wakeTurn DaemonSessionTurn?
   actorType       String // user | agent
   actorUuid       String
@@ -1448,8 +1450,8 @@ model ExternalUserNotice {
   provider      String
   companyUuid   String
   userUuid      String
-  kind          String // approval_request | pending_summary
-  refKey        String // request uuid, or the server-local date (YYYY-MM-DD)
+  kind          String // approval_request | pending_summary | pull_request_ready
+  refKey        String // request uuid, the server-local date (YYYY-MM-DD), or <branchUuid>:<commit>
   createdAt     DateTime  @default(now())
   nextAttemptAt DateTime? @default(now()) // null = finished
   attemptedAt   DateTime?
@@ -1700,6 +1702,7 @@ model IdeaBranch {
   tasks          IdeaBranchTask[]
   // At most one. As a list, because Prisma can't cascade a one-to-one relation from several rows at once.
   reviewStates   PullRequestReviewState[]
+  watches        PullRequestWatch[] // At most one, a list for the same reason
 
   @@unique([repositoryUuid, prNumber])
   @@index([companyUuid])
@@ -1745,6 +1748,23 @@ model PullRequestReviewState {
   sizeToldAt       DateTime?
 }
 
+// What was told about one pull request, and since when it is ready. A field for one commit doesn't count for a newer one.
+model PullRequestWatch {
+  branchUuid      String     @id
+  branch          IdeaBranch @relation(fields: [branchUuid], references: [uuid], onDelete: Cascade)
+  startedAt       DateTime? // The first successful read since watchedSince; null = not started, so nothing is told
+  reviewToldAt    DateTime? // submittedAt of the newest review that was told
+  changesToldSha  String?
+  conflictToldSha String?
+  checksToldSha   String?
+  approvedToldSha String?
+  finishedTold    String? // merged | closed
+  readySha        String? // Ready since this commit; null = not ready
+  readySince      DateTime?
+  readyToldSha    String?
+  hiddenSha       String? // "Not now" was chosen for this commit
+}
+
 // What the assigned agent was told about one shared branch of an idea.
 model IdeaReviewGroup {
   ideaUuid         String
@@ -1770,6 +1790,15 @@ model GitHostConnection {
   missingPermissions String[] @default([]) // What the token lacks to read checks, as the provider's own IDs
   updatedByUuid  String
   updatedAt      DateTime  @updatedAt
+
+  @@id([companyUuid, hostId])
+}
+
+// Since when a workspace is watched on a Git host. Written once: it stays when the token is replaced or connected again.
+model GitHostWatchStart {
+  companyUuid  String
+  hostId       String
+  watchedSince DateTime @default(now())
 
   @@id([companyUuid, hostId])
 }

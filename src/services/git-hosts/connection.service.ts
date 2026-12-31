@@ -29,6 +29,8 @@ export interface GitHostConnectionView {
   problem: GitHostConnectionProblem | null;
   /** The environment variable that supplies the token, or null for a saved one. */
   envVar: string | null;
+  /** IDs of the permissions that the token lacks to read checks. The plugin has a text for each. */
+  missingPermissions: string[];
 }
 
 // error.code of a refused PUT. Settings translates it.
@@ -95,6 +97,7 @@ async function view(companyUuid: string, provider: GitHostProvider): Promise<Git
     lastOkAt: row?.lastOkAt?.toISOString() ?? null,
     problem: row && row.token === null ? "token_unreadable" : lastError,
     envVar: row?.envVar ?? null,
+    missingPermissions: row?.missingPermissions ?? [],
   };
 }
 
@@ -159,6 +162,18 @@ export async function allConnections(): Promise<{ companyUuid: string; hostId: s
     environmentConnections(),
   ]);
   return [...given, ...saved.filter(row => !given.some(({ companyUuid, hostId }) => companyUuid === row.companyUuid && hostId === row.hostId))];
+}
+
+/**
+ * Remembers since when the pull requests of this company are watched on a host. Written once, before the first read. What was recorded
+ * earlier starts without a message.
+ */
+export async function noteWatchStart(companyUuid: string, hostId: string): Promise<void> {
+  // One statement that waits for a deletion of the company that is running. The time is this server's, like that of the records and reads.
+  await prisma.$executeRaw`
+    INSERT INTO "GitHostWatchStart" ("companyUuid", "hostId", "watchedSince")
+    SELECT "uuid", ${hostId}, ${new Date()} FROM "Company" WHERE "uuid" = ${companyUuid} FOR KEY SHARE
+    ON CONFLICT DO NOTHING`;
 }
 
 // How long nothing is read after the host refused the token, and after a rate limit that names no time.
