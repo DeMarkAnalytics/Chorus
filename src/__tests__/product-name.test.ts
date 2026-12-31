@@ -63,7 +63,9 @@ function texts(file: string, source: string): { line: number; text: string }[] {
 function typedIn(file: string, source: string): string[] {
   const former = !isTest(file) && !file.startsWith(TOOLS);
   // In the source, "\nName" has a letter in front of the name, so this first look ignores the borders of words.
-  if (!SPELLINGS?.test(source) && ![PRODUCT_NAME, ...FORMER_NAMES].some((name) => source.includes(name))) return [];
+  // Parsing is slow under coverage, so a file where a former name is allowed is parsed only for the name of today.
+  const names = former ? [PRODUCT_NAME, ...FORMER_NAMES] : [PRODUCT_NAME];
+  if (!SPELLINGS?.test(source) && !names.some((name) => source.includes(name))) return [];
   return texts(file, source)
     .filter(({ text }) => hasName(text) || (former && hasFormerName(text)))
     .map(({ line }) => `${file}:${line}`);
@@ -78,7 +80,7 @@ describe("the product name comes from public/brand/identity.json", () => {
     expect(FILES.length).toBeGreaterThan(1000);
     expect(FILES.flatMap((file) => typedIn(file, read(file)))).toEqual([]);
     expect(FILES.filter(hasName)).toEqual([]);
-  });
+  }, 30_000);
 
   it.each(locales)(`is typed in nowhere in messages/%s.json; write ${PRODUCT_NAME_MARKER}`, (locale) => {
     const messages = flat(JSON.parse(read(`messages/${locale}.json`)));
