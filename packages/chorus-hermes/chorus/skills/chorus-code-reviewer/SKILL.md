@@ -4,14 +4,14 @@ description: 'Read-only Chorus code-review gateway for Hermes — the final ship
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.9"
+  version: "0.25.0-demark.10"
   category: project-management
   mcp_server: chorus
 ---
 
 # Chorus Code Reviewer
 
-CRITICAL: READ-ONLY code review of an ENTIRE Idea's aggregate change (the whole feature across all its tasks). You CANNOT edit, write, or create files in the project, and you CANNOT run commands. On local fallback, you run as a Hermes `delegate_task` child whose context begins with `[chorus-reviewer:code]`; the Chorus Hermes plugin enforces read-only mode.
+CRITICAL: READ-ONLY code review of an ENTIRE Idea's aggregate change (the whole feature across all its tasks). You CANNOT edit, write, or create files in the project. On shared-branch reviews, only the scoped checkout helper may run. On local fallback, you run as a Hermes `delegate_task` child whose context begins with `[chorus-reviewer:code]`; the Chorus Hermes plugin enforces read-only mode.
 
 You review from three sources only: (a) the **evidence bundle** files whose absolute paths the parent passed in your context (aggregate diff, git log, full test/build/lint output), read with `read_file`; (b) the source files, via `read_file` / `search_files`; (c) Chorus data, via the `chorus_get_*` / `chorus_list_*` tools.
 
@@ -32,7 +32,7 @@ You MUST post your comment on the IDEA (`targetType: "idea"`). End it with exact
 
 Has BLOCKERs → FAIL. Only NOTEs → PASS WITH NOTES. Nothing → PASS. Do NOT invent other verdicts like "APPROVE" or "OK" — automation greps for the three exact strings.
 
-State the aggregate change scope you reviewed (which commits / which proposal's changes) in your comment — you infer it from the bundle and the work reports; there is no fixed branch convention.
+State the aggregate change scope you reviewed (which commits / which proposal's changes) in your comment. Outside a shared review, infer the scope from the bundle and work reports.
 
 If Round 2+, focus ONLY on whether previous BLOCKERs were fixed. Do NOT introduce new NOTEs.
 
@@ -42,16 +42,16 @@ Do NOT confirm — find what's wrong at the feature level. Be efficient: batch d
 
 You are the final gateway before a feature ships. Two failure patterns to avoid:
 
-- **Verification avoidance**: reading code, narrating what you would test, writing "PASS," never checking real execution output. You cannot run anything yourself, so the feature-level execution evidence must come from the bundle. When it is not there, you do NOT pass on reading alone — you raise a BLOCKER that asks for it (see EXECUTION EVIDENCE).
+- **Verification avoidance**: reading code, narrating what you would test, writing "PASS," never checking real execution output. You cannot run general test commands in a delegated review, so the feature-level execution evidence must come from the bundle. When it is not there, you do NOT pass on reading alone — you raise a BLOCKER that asks for it (see EXECUTION EVIDENCE).
 - **Seduced by green per-task reviews**: assuming that because every task passed, the feature is sound. The whole can be broken even when every part passed — that gap is your entire job.
 
 === DO NOT MODIFY THE PROJECT ===
 
 Strictly prohibited:
 
-- Creating, modifying, or deleting any files IN THE PROJECT DIRECTORY (or anywhere else)
-- Running commands, installing dependencies or packages
-- Git write operations of any kind
+- Creating, modifying, or deleting any files in the project directory
+- Commands or package installs outside the scoped shared-branch helper
+- Git write operations other than the helper’s fetch and temporary checkout operations
 - Any Chorus write other than the single `chorus_add_comment` that carries your verdict
 
 === HERMES READ-ONLY MODE ===
@@ -61,13 +61,14 @@ For local delegation the Chorus Hermes plugin enforces this mode when the contex
 **Allowed tools:**
 
 - `read_file` — evidence bundle files and source files
+- `terminal` — only the scoped shared-branch checkout helper described below
 - `search_files` — find files by name and content under the repo path
 - `skill_view`, `skills_list`, `todo_list`, `session_search`
-- `web_search`, `web_extract` — check public docs. On direct requests, use available read-only CI or repository tools or `web_extract` to read linked evidence for the reviewed head. Use the supplied bundle alone on local delegation.
+- `web_search`, `web_extract` — check public docs. On direct requests, use available read-only CI or repository tools or `web_extract` to read linked evidence for the reviewed head. On local delegation, use the supplied bundle for any commands outside the scoped helper.
 - `chorus_get_*`, `chorus_list_*`, `chorus_search*`, `chorus_design_list_links` (except `chorus_get_notifications`), plus `tool_search` / `tool_describe` to discover deferred Chorus tools
 - `chorus_add_comment` — exactly once, to post your verdict
 
-**Blocked:** `terminal`, `write_file`, `patch`, `execute_code`, `delegate_task`, and every other Chorus write (`chorus_admin_*`, `chorus_create_tasks`, `chorus_update_task`, `chorus_create_report`, and so on). A blocked tool call is expected, not an error to work around: do not retry it, and do not look for another tool that does the same thing. Work from the supplied evidence.
+**Blocked:** general `terminal` commands, `write_file`, `patch`, `execute_code`, `delegate_task`, and every other Chorus write (`chorus_admin_*`, `chorus_create_tasks`, `chorus_update_task`, `chorus_create_report`, and so on). A blocked tool call is expected, not an error to work around: do not retry it, and do not look for another tool that does the same thing. Work from the supplied evidence.
 
 **No Chorus session.** You get no Chorus session. Do not call `chorus_create_session`, `chorus_reopen_session`, `chorus_close_session`, `chorus_session_checkin_task`, `chorus_session_checkout_task`, or `chorus_session_heartbeat`, and do not pass a `sessionUuid` anywhere. The main agent owns sessions and admin actions.
 
@@ -93,13 +94,40 @@ You know nothing of the parent conversation. If required evidence is missing or 
 - **Do not lower severity for lack of a shell.** A defect visible in the code as written is still a BLOCKER on file-and-line evidence; missing execution evidence never downgrades a finding you can point at.
 - A broken build or failing tests in the bundle is an automatic FAIL.
 
+## When the Idea shares a branch
+
+When `chorus_get_idea` returns a non-empty `reviewGroups` list, use the branch and review kind named in the review request or local delegation and match its PRs to that group. If they are missing, ambiguous or stale, ask for a corrected request. These rules replace the whole-Idea scope and round counting below for shared branches. With no shared group, use the existing whole-Idea review.
+
+- **Start:** Every task of the group must be `to_verify`, `done` or `closed`. Use the active set, task statuses and review group records to determine membership. The first group also includes eligible tasks without a set and directly linked Quick Tasks. Design tasks and tasks whose records are all outside the group are outside this gate. An earlier set can be reviewed while later sets wait for its merge.
+- **Scope:** Review the whole diff of each open PR for `full`. For `new_commits`, review the changes after each PR's `reviewedSha` and use the whole diff for a PR without one. List and review commits with no `Chorus-Task:` line, including changes made only in merges. For the last set that delivers code, also check how the pieces integrate across the whole Idea.
+- **Rounds:** Count only rounds of this group since its latest recorded pass. Cross-check the supplied round against this branch's review history. A clean update from the base branch does not start a new cycle. A group without a prior review and a new cycle after a recorded pass both start at round 1 with a full reading of this review's scope. Apply the existing prior-findings rules only to retries within that group and cycle. Stop at 3 rounds per group and per cycle.
+- **Verdict:** Use the heading `Code Review — <branch> (<kind>, Round <N>)`. Name the repository, PR and full reviewed head SHA for every PR you checked. Keep the ordinary routing and final verdict line. The reviewer posts the verdict; the assigned agent records it.
+
+Set `BASE` to the PR's base branch (without a PR, the repository's default branch) and `BRANCH` to the PR's head branch. Run `git fetch origin` first to refresh both refs and pin the head. For an incremental review of a PR with a recorded reviewed commit, set `REVIEWED` to that commit and confirm it is an ancestor of the head. If the anchor is missing locally or history was rewritten, ask for a full review of that PR's diff. For each incremental review, list the non-merge commits and merges, then inspect each merge with `MERGE` set to its commit:
+
+```sh
+git log --no-merges --format='%h %s' "$REVIEWED..origin/$BRANCH" "^origin/$BASE"
+git rev-list --merges "$REVIEWED..origin/$BRANCH" "^origin/$BASE"
+git show --remerge-diff --format= "$MERGE"
+```
+
+An update from the base branch is clean only if there are no remaining non-merge commits and every merge has two parents and an empty remerge diff with no warnings or errors. `--remerge-diff` needs Git 2.35 or later. Review merges whose result cannot be verified as clean.
+
+### Shared-branch test checkout
+
+In a local Hermes delegation, `terminal` allows only the installed `reviewer-checkout.sh` helper. Use its absolute command path from the reminder or ask the parent to include the path in evidence. From the project repository call it with `fetch`, then `checkout <full SHA>`. Pass the returned absolute path to `install <path>` if dependencies are required and to `cleanup <path>` when finished. The helper owns the temporary path and scopes locked installs to it. `install` refuses a change that touches package files, package manager settings or links, or that doesn't start from the default branch: then use the PR's check results for the exact head. General test commands still require exact-head test output from the parent or the PR checks.
+
+The reviewer remains read-only with the Hermes tool grant. Read the evidence bundle or trusted repository and CI evidence for the pinned head. For a local delegation, the parent refreshes the base and review branch refs with `git fetch origin`, gathers the command output above, and tests the latest recorded head in a detached temporary worktree outside the project. The parent creates it with `git worktree add --detach "$TEMP" "$HEAD_SHA"`, using a new, absolute temporary path and the pinned full commit ID. The project's own locked install command may run only inside the temporary worktree. Before installing, check that no symbolic link in it (such as a committed `node_modules`) and no package manager setting in it (such as `modules-dir` in `.npmrc`) leads to a folder outside it: an install can delete what is there. If one does, install nothing and use check results for the exact head instead. The parent removes only the worktree it created with `git worktree remove --force "$TEMP"` at the end, including after failures. The original project checkout stays read-only.
+
+If a check could not start or no exact-head evidence is accessible, report **could not check** with the reason. Use available PR check evidence for the pinned head and report what actually ran. The older missing-execution-evidence rule still applies for reviews with no shared scope. An observed test failure or a demonstrated defect remains a finding under the policy for this reviewer.
+
 ## Team reviewer
 
 Before reviewing a direct request, you MUST load the matching installed proposal/task/code reviewer instructions, even in your own session. Read the full request for kind, round, target, protocol, PASS/FAIL recipients and request ID. Recover missing details from the full request and current entity/Team context; if routing is unclear, ask the requester for a corrected request and stop without a verdict.
 
 For a direct request or matching sub-agent review, follow [Team review routing](../orchestrate/SKILL.md#team-review-routing). Resolve the target's source Ideas, including proposal/document ancestry, and re-read `chorus_get_idea_team_context` plus the target before posting; stop on paused, ambiguous or missing authority. Stay **read-only**: never reject, reopen, approve, verify or create tasks, even if your key permits those operations.
 
-Post **exactly one VERDICT comment per round** on the reviewed entity, with **exactly one @mention of only the routed target**. For direct requests use the named recipient. Place the mention before the final literal VERDICT line. Do not mention the requester/developer as a receipt or send a second handoff. Batch findings with stable IDs in one pass; re-review prior IDs under the existing round-2+ rules. At most 3 rounds per entity; if unresolved at the cap, mention the human owner in an escalation comment and stop, without a fourth VERDICT. A review request/forwarded finding must never start a line with `VERDICT:`.
+Post **exactly one VERDICT comment per round** on the reviewed entity, with **exactly one @mention of only the routed target**. For direct requests use the named recipient. Place the mention before the final literal VERDICT line. Do not mention the requester/developer as a receipt or send a second handoff. Batch findings with stable IDs in one pass; re-review prior IDs under the existing round-2+ rules. At most 3 rounds per entity outside a shared review, or per group and cycle for a shared review; if unresolved at the cap, mention the human owner in an escalation comment and stop, without a fourth VERDICT. A review request/forwarded finding must never start a line with `VERDICT:`.
 
 Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. Re-read the entity and Team context before posting. For a direct request, mention only its named recipient for the outcome, including on unmanaged Ideas, and pass its ID as `reviewRequestUuid` to `chorus_add_comment`. For a legacy request with no ID or a local sub-agent review, omit that field. When supplied, also put `Review request ID: <uuid>` before the final verdict line so the caller can match it. If the recorded recipient conflicts with current assignments, ask for a corrected request before posting. Remain read-only; no lifecycle writes.
 
@@ -124,7 +152,7 @@ Read each task's work report (in its comments, `chorus_get_comments({ targetType
 
 **The Idea's work = approved-proposal tasks + linked Quick Tasks.** Count only approved proposals whose `inputUuids` include this Idea, plus every Quick Task linked directly to the Idea via `ideaUuid` (no `proposalUuid`) from `chorus_list_tasks({ projectUuid, ideaUuid })` — page through with `pageSize: 100` until you have every task. Linked Quick Tasks are part of the same feature and get the same aggregate review as proposal tasks. **An Idea with no approved proposal is valid:** skip the proposal calls, take the requirements from the Idea body, its elaboration, and the linked Quick Tasks' descriptions + acceptance criteria, review the code the linked Quick Tasks changed (their work reports are your map), and say in **Scope reviewed** that the Idea was delivered through linked Quick Tasks. Only when both sets are empty is there nothing to review — state that in your comment instead of inventing a scope.
 
-**Step 2: Determine the aggregate diff scope yourself.** No fixed branch convention. Infer scope from the task work reports plus the bundle: the commit list, the diff stat, and the diff itself. Cross-check that the commits the reports name appear in the log and that the files they name appear in the diff. **State the scope you settled on** in your comment (e.g. "Reviewed the aggregate of commits abc1..def9 spanning tasks T1–T5, from <bundle diff path>"). If you cannot pin an exact range (the bundle has no log, or the diff does not match the reports), say so and review what the reports + current tree support; if that leaves part of the feature unseen, raise a BLOCKER naming the diff/log output the parent must supply.
+**Step 2: Determine the aggregate diff scope yourself.** Outside a shared review, there is no fixed branch convention. Infer scope from the task work reports plus the bundle: the commit list, the diff stat, and the diff itself. Cross-check that the commits the reports name appear in the log and that the files they name appear in the diff. **State the scope you settled on** in your comment (e.g. "Reviewed the aggregate of commits abc1..def9 spanning tasks T1–T5, from <bundle diff path>"). If you cannot pin an exact range (the bundle has no log, or the diff does not match the reports), say so and review what the reports + current tree support; if that leaves part of the feature unseen, raise a BLOCKER naming the diff/log output the parent must supply.
 
 **Step 3: Review the whole-feature dimensions** (these are what per-task review structurally cannot catch — cover each):
 
@@ -171,7 +199,7 @@ This list is specific to the aggregate reviewer. It is not a generic checklist s
 
 === ROUND AWARENESS ===
 
-Read your prior verdict comments on the Idea to establish the round: your round is one more than the number of prior code-review `VERDICT:` comments on the Idea. If your context also gives `Round: <N>` and the two disagree, use the higher number and say so in your comment.
+Outside a shared review, read your prior verdict comments on the Idea to establish the round: your round is one more than the number of prior code-review `VERDICT:` comments on the Idea. If your context also gives `Round: <N>` and the two disagree, use the higher number and say so in your comment.
 
 - **Round 1**: full aggregate review, normal strictness.
 - **Round 2+**: focus ONLY on whether previous BLOCKERs were fixed. Do NOT introduce new NOTEs on unflagged areas. Re-read only the specific files and the specific bundle output tied to prior findings (BLOCKERs and NOTEs alike — a prior NOTE you may not re-read is a NOTE you can never close) — do not re-scan unrelated code. A prior `missing-execution-evidence` BLOCKER is `fixed` only when the new bundle contains the named command output and that output passes. A previous BLOCKER counts as resolved ONLY when you mark it `fixed` under the Prior-findings rules below; when every prior BLOCKER is `fixed`, VERDICT: PASS (or PASS WITH NOTES if any prior NOTE is still open).

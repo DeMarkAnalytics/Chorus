@@ -18,8 +18,9 @@ import { requireEntityAccess } from "@/services/project-access.service";
 import { findStartedTasks, lockResearchProject, type ResearchDb } from "@/services/research-eligibility.service";
 import { keepBranchForSets } from "@/services/task-set-branch-choice";
 import { otherProposalHasSets } from "@/services/task-set-drafts";
+import { startReviewRefresh } from "@/services/pull-request-review-notice.service";
 import { startSetRefresh } from "@/services/task-set-notice.service";
-import { findStartedInProjects, loadSetsForChange, lockSets, type SetRef } from "@/services/task-set.service";
+import { assertTaskPullRequestsRemain, findStartedInProjects, loadSetsForChange, lockSets, type SetRef } from "@/services/task-set.service";
 
 const log = logger.child({ module: "task-set-change" });
 
@@ -134,6 +135,7 @@ export async function moveTaskToSet(auth: AuthContext, taskUuid: string, setUuid
     if (from.taskUuids.every((uuid) => uuid === taskUuid)) throw emptied(from);
     if (to.isMerged) throw merged(to);
 
+    await assertTaskPullRequestsRemain(tx, auth, { uuid: taskUuid, proposalUuid: proposal.uuid, taskSetUuid: from.uuid }, to.uuid);
     await tx.task.update({ where: { uuid: taskUuid }, data: { taskSetUuid: to.uuid } });
     const activity = await createActivityInTx(tx, {
       companyUuid, projectUuid: current.projectUuid, targetType: "task", targetUuid: taskUuid,
@@ -145,6 +147,8 @@ export async function moveTaskToSet(auth: AuthContext, taskUuid: string, setUuid
     publish();
     eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
     startSetRefresh(proposal.uuid);
+    const ideaUuid = directIdeaUuidOfProposal(proposal);
+    if (ideaUuid) startReviewRefresh(ideaUuid, { type: auth.type, actorUuid: auth.actorUuid, tasks: [{ uuid: taskUuid, taskSetUuid: move.from.uuid }] });
   }
   return move;
 }
@@ -432,8 +436,10 @@ export async function applyTaskSetAnswer(
   const to = { uuid: set.uuid, position, title: set.title };
   const actor = request.answeredByUuid ? { actorType: "user", actorUuid: request.answeredByUuid } : { actorType: SYSTEM_ACTOR.type, actorUuid: SYSTEM_ACTOR.uuid };
   const publishes: (() => void)[] = [];
+  const moved: { uuid: string; taskSetUuid: string | null }[] = [];
   for (const task of moving) {
     const from = sets.find(({ taskUuids }) => taskUuids.includes(task.uuid));
+    moved.push({ uuid: task.uuid, taskSetUuid: from?.uuid ?? null });
     const { publish } = await createActivityInTx(tx, {
       companyUuid, projectUuid: task.projectUuid, targetType: "task", targetUuid: task.uuid, ...actor,
       action: "task_set_changed", value: { from: from?.uuid ? refOf({ ...from, uuid: from.uuid }) : null, to },
@@ -449,5 +455,6 @@ export async function applyTaskSetAnswer(
       }
     }
     startSetRefresh(proposal.uuid);
+    if (ideaUuid) startReviewRefresh(ideaUuid, { type: actor.actorType, actorUuid: actor.actorUuid, tasks: moved });
   };
 }

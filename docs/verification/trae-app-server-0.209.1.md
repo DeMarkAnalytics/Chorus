@@ -178,11 +178,11 @@ Tasks 1–4 of `add-trae-cli-backend` were exercised together on Linux x86_64 wi
 | Wake 2: instruction on the same session | `backend resumed session`. `~/.chorus/trae-sessions.json` maps idea → `01a13628-862b-…`, and turns 1 and 3 both carry that `backendSessionId`. The model answered from the earlier turn ("e2e-yolo.txt: yolo-ok") without tools |
 | Wake 3: `sleep 300`, then `POST /api/daemon/control {command:"interrupt", entityType:"idea"}` | `control: interrupting running subprocess … (pid=…)` → `exited non-zero (130)` → turn `interrupted` (`interruptedReason:"user"`). Afterwards no `traecli app-server` or `sleep 300` process was left |
 
-The first wake-2 attempt failed with `DirectoryDiscoveryError: OUTSIDE_ROOT`. This is a
-setup artifact: with an isolated `HOME`, the default browse root (`$HOME`) did not contain
-the served cwd, and the session's `runtimeCwd` is validated against browse roots. With
-`--browse-root <cwd>` it passed. This is general daemon behavior, not TRAE-specific: a
-served `--cwd` outside every browse root cannot be resumed with a stored runtime cwd.
+The first wake-2 attempt failed with `DirectoryDiscoveryError: OUTSIDE_ROOT` on the
+version tested. Adding the served directory as a browse root let the wake resume.
+The daemon now accepts the configured path or its canonical path for a stored
+runtime cwd outside the browse roots, provided the path still resolves to the
+connection's served directory.
 
 ### `--chorus-only` (read-only posture)
 

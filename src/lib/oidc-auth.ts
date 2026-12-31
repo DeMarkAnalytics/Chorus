@@ -31,46 +31,78 @@ export interface OidcTokenPayload extends JWTPayload {
   token_use?: string;
 }
 
+// Verify a new sign-in against server-owned company settings before a user exists.
+export async function verifyOidcCallbackTokens(
+  idToken: string,
+  accessToken: string,
+  issuer: string,
+  clientId: string,
+): Promise<{ sub: string; email: string; emailVerified?: boolean; name?: string } | null> {
+  try {
+    if (idToken === accessToken) return null;
+    const jwks = getJwks(issuer);
+    const { payload: identity } = await jwtVerify(idToken, jwks, {
+      issuer,
+      audience: clientId,
+      requiredClaims: ["sub", "exp", "iat"],
+    });
+    if (identity.token_use !== undefined && identity.token_use !== "id") return null;
+    if ((identity.azp !== undefined || (Array.isArray(identity.aud) && identity.aud.length > 1))
+      && identity.azp !== clientId) return null;
+    if (!identity.sub?.trim() || typeof identity.email !== "string" || !identity.email.trim()) return null;
+    if (identity.email_verified !== undefined && typeof identity.email_verified !== "boolean") return null;
+
+    const { payload: access } = await jwtVerify(accessToken, jwks, {
+      issuer,
+      subject: identity.sub,
+      requiredClaims: ["exp"],
+    });
+    if (access.token_use !== undefined && access.token_use !== "access") return null;
+
+    // Cognito uses client_id. Other issuers may use azp or the client as audience.
+    const accessClient = access.client_id ?? access.azp;
+    const audiences = typeof access.aud === "string" ? [access.aud] : access.aud;
+    if (accessClient !== undefined ? accessClient !== clientId : !audiences?.includes(clientId)) return null;
+
+    return {
+      sub: identity.sub,
+      email: identity.email,
+      emailVerified: identity.email_verified,
+      name: typeof identity.name === "string" ? identity.name : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// Use an unverified issuer only as a lookup key, before any JWKS access.
+async function findOidcCompanyForToken(token: string) {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const { iss } = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf-8"));
+  if (typeof iss !== "string" || !iss) return null;
+
+  const company = await prisma.company.findFirst({
+    where: { oidcEnabled: true, oidcIssuer: iss },
+  });
+  if (!company?.oidcIssuer || company.localAuthEnabled) return null;
+
+  return { company, issuer: company.oidcIssuer };
+}
+
 // Verify OIDC access token and return user context
 export async function verifyOidcAccessToken(
   token: string
 ): Promise<UserAuthContext | null> {
   try {
-    // First, decode the token to get the issuer (without verification)
-    const parts = token.split(".");
-    if (parts.length !== 3) return null;
+    const configured = await findOidcCompanyForToken(token);
+    if (!configured) return null;
+    const { company, issuer } = configured;
 
-    const payloadJson = JSON.parse(
-      Buffer.from(parts[1], "base64url").toString("utf-8")
-    );
-    const issuer = payloadJson.iss;
-
-    if (!issuer) return null;
-
-    // Get JWKS and verify the token
-    const jwks = getJwks(issuer);
-    const { payload } = await jwtVerify(token, jwks, {
-      issuer,
-    });
-
+    const { payload } = await jwtVerify(token, getJwks(issuer), { issuer });
     const oidcPayload = payload as OidcTokenPayload;
-
-    // Must be an access token (not id token)
-    if (oidcPayload.token_use && oidcPayload.token_use !== "access") {
-      return null;
-    }
-
-    // Find company by OIDC issuer
-    const company = await prisma.company.findFirst({
-      where: {
-        oidcEnabled: true,
-        oidcIssuer: issuer,
-      },
-    });
-
-    if (!company || company.localAuthEnabled) {
-      return null;
-    }
+    if (oidcPayload.token_use && oidcPayload.token_use !== "access") return null;
+    if (typeof oidcPayload.sub !== "string" || !oidcPayload.sub.trim()) return null;
 
     // Find user by OIDC sub
     const user = await prisma.user.findFirst({
@@ -119,15 +151,11 @@ export async function verifyOidcAccessTokenAllowExpired(
   maxExpiredSeconds: number
 ): Promise<{ companyUuid: string; issuer: string; clientId: string | null } | null> {
   try {
-    const parts = token.split(".");
-    if (parts.length !== 3) return null;
+    const configured = await findOidcCompanyForToken(token);
+    if (!configured) return null;
+    const { company, issuer } = configured;
 
-    const payloadJson = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf-8"));
-    const issuer = payloadJson.iss;
-    if (!issuer) return null;
-
-    const jwks = getJwks(issuer);
-    const { payload } = await jwtVerify(token, jwks, {
+    const { payload } = await jwtVerify(token, getJwks(issuer), {
       issuer,
       // jose's clockTolerance stretches the exp check without weakening the signature
       // or issuer verification.
@@ -135,14 +163,7 @@ export async function verifyOidcAccessTokenAllowExpired(
     });
 
     const oidcPayload = payload as OidcTokenPayload;
-    if (oidcPayload.token_use && oidcPayload.token_use !== "access") {
-      return null;
-    }
-
-    const company = await prisma.company.findFirst({
-      where: { oidcEnabled: true, oidcIssuer: issuer },
-    });
-    if (!company || company.localAuthEnabled) return null;
+    if (oidcPayload.token_use && oidcPayload.token_use !== "access") return null;
 
     return { companyUuid: company.uuid, issuer, clientId: company.oidcClientId };
   } catch (error) {

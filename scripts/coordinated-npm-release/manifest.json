@@ -3,7 +3,7 @@
     {
       "label": "Chorus CLI",
       "directory": ".",
-      "packageName": "@chorus-aidlc/chorus",
+      "package": "cli",
       "installCommands": [
         "pnpm install --frozen-lockfile",
         "npm ci --prefix scripts/design --ignore-scripts"
@@ -24,6 +24,7 @@
         "package.json",
         "chorus.mjs",
         "cli/daemon.mjs",
+        "config/publishing.json",
         "prisma/schema.prisma",
         ".next/standalone/server.js"
       ],
@@ -37,7 +38,7 @@
     {
       "label": "OpenClaw plugin",
       "directory": "packages/openclaw-plugin",
-      "packageName": "@chorus-aidlc/chorus-openclaw-plugin",
+      "package": "openclaw",
       "installCommands": [
         "npm ci --ignore-scripts --no-audit --no-fund"
       ],
@@ -71,7 +72,7 @@
     {
       "label": "dsh plugin",
       "directory": "packages/chorus-dsh",
-      "packageName": "@chorus-aidlc/chorus-dsh",
+      "package": "dsh",
       "installCommands": [
         "pnpm install --frozen-lockfile"
       ],
@@ -110,7 +111,7 @@
     {
       "label": "chorus-pi plugin",
       "directory": "packages/chorus-pi",
-      "packageName": "@chorus-aidlc/chorus-pi",
+      "package": "pi",
       "installCommands": [
         "pnpm install --frozen-lockfile"
       ],

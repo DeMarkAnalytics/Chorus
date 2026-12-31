@@ -401,6 +401,8 @@ model Idea {
   parent            Idea?     @relation("IdeaLineage", fields: [parentUuid], references: [uuid], onDelete: Restrict, onUpdate: Restrict)
   children          Idea[]    @relation("IdeaLineage")
   repositories      IdeaRepository[]
+  finalReviews      IdeaFinalReview[]
+  reviewGroupMarks  IdeaReviewGroup[]
   includesUi          Boolean? // null = not set
   includesUiSetByType String? // user | agent; an agent cannot change a person's choice
   // Read these three through getIdeaFeatureBranch, never directly.
@@ -1305,6 +1307,7 @@ model NotificationPreference {
   questionsAnswered    Boolean  @default(true)
   approvalRequested    Boolean  @default(true)
   mentioned            Boolean  @default(true)
+  pullRequests         Boolean  @default(true)
   // Daily in-app digest of the owner's open pending items (users only; add-pending-actions-view D9)
   pendingDigest        Boolean  @default(true)
   createdAt            DateTime @default(now())
@@ -1667,6 +1670,11 @@ model IdeaBranch {
   reportedByType String? // user | agent
   reportedByUuid String?
   reportedAt     DateTime?
+  // Part of the same report. Every new report replaces all four; null = not reported.
+  reportedHeadSha  String?
+  reportedCanMerge Boolean?
+  reportedLines    Int?
+  reportedFiles    Int?
   hostStatus     String? // Same values as reportedStatus
   hostReadAt     DateTime? // Last successful read
   hostCheckedAt  DateTime? // Last attempt
@@ -1681,6 +1689,8 @@ model IdeaBranch {
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   tasks          IdeaBranchTask[]
+  // At most one. As a list, because Prisma can't cascade a one-to-one relation from several rows at once.
+  reviewStates   PullRequestReviewState[]
 
   @@unique([repositoryUuid, prNumber])
   @@index([companyUuid])
@@ -1694,6 +1704,48 @@ model IdeaBranchTask {
 
   @@id([branchUuid, taskUuid])
   @@index([taskUuid])
+}
+
+// A recorded final review of the pull requests of one shared branch.
+model IdeaFinalReview {
+  uuid           String   @id @default(uuid())
+  companyUuid    String
+  ideaUuid       String
+  idea           Idea     @relation(fields: [ideaUuid], references: [uuid], onDelete: Cascade)
+  branch         String // The shared branch
+  kind           String // full | new_commits | main_update
+  result         String // pass | fail
+  commentUuid    String?  @unique // The verdict; null only for main_update
+  pullRequests   Json // [{ branchUuid, headSha }]
+  recordedByType String // agent
+  recordedByUuid String
+  createdAt      DateTime @default(now())
+
+  @@index([ideaUuid, branch])
+}
+
+// The last review of one recorded pull request, and what its people were told. Read it through listReviewGroups.
+model PullRequestReviewState {
+  branchUuid       String     @id
+  branch           IdeaBranch @relation(fields: [branchUuid], references: [uuid], onDelete: Cascade)
+  reviewedSha      String? // Changes only in recordFinalReview
+  reviewedAt       DateTime? // Last pass of kind full or new_commits that covered new commits
+  unreviewedSince  DateTime?
+  unreviewedToldAt DateTime?
+  readyToldAt      DateTime?
+  sizeToldAt       DateTime?
+}
+
+// What the assigned agent was told about one shared branch of an idea.
+model IdeaReviewGroup {
+  ideaUuid         String
+  idea             Idea      @relation(fields: [ideaUuid], references: [uuid], onDelete: Cascade)
+  branch           String
+  finalAskedAt     DateTime?
+  canLeaveSince    DateTime?
+  leaveDraftToldAt DateTime?
+
+  @@id([ideaUuid, branch])
 }
 
 // The company's access token for a Git host. `secret` is secret-box ciphertext, bound to the company and host.

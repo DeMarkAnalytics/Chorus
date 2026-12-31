@@ -42,4 +42,5 @@ hook on-post-verify-task.sh
 hook chorus-api.sh
 hook resolve-spec-mode.sh
 hook verify-document-roundtrip.sh
+hook reviewer-checkout.sh
 hook test-syntax.sh

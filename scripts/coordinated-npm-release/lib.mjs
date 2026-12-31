@@ -9,26 +9,28 @@ export const repositoryRoot = resolve(scriptDirectory, "../..");
 export const artifactDirectory = resolve(repositoryRoot, ".release-artifacts/npm");
 export const prepareResultPath = resolve(artifactDirectory, "prepare-result.json");
 
-const expectedPackages = [
-  [".", "@chorus-aidlc/chorus"],
-  ["packages/openclaw-plugin", "@chorus-aidlc/chorus-openclaw-plugin"],
-  ["packages/chorus-dsh", "@chorus-aidlc/chorus-dsh"],
-  ["packages/chorus-pi", "@chorus-aidlc/chorus-pi"],
+/** Directory and key of each npm package, in publish order. */
+export const expectedPackages = [
+  [".", "cli"],
+  ["packages/openclaw-plugin", "openclaw"],
+  ["packages/chorus-dsh", "dsh"],
+  ["packages/chorus-pi", "pi"],
 ];
 
 export async function loadManifest() {
   const manifest = JSON.parse(
     await readFile(resolve(scriptDirectory, "manifest.json"), "utf8"),
   );
-  const identities = manifest.packages?.map(({ directory, packageName }) => [
-    directory,
-    packageName,
-  ]);
+  const identities = manifest.packages?.map(({ directory, package: key }) => [directory, key]);
   if (JSON.stringify(identities) !== JSON.stringify(expectedPackages)) {
     throw new Error(
       "Release manifest must contain exactly Chorus CLI, OpenClaw, dsh, and chorus-pi in publish order",
     );
   }
+  const { packages: names } = JSON.parse(
+    await readFile(resolve(repositoryRoot, "config/publishing.json"), "utf8"),
+  );
+  for (const entry of manifest.packages) entry.packageName = names[entry.package];
   return manifest;
 }
 

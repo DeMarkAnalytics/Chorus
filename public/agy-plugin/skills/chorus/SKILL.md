@@ -4,7 +4,7 @@ description: Chorus AI Agent collaboration platform — overview, shared MCP too
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.9"
+  version: "0.25.0-demark.10"
   category: project-management
   mcp_server: chorus
 ---
@@ -105,7 +105,7 @@ The DTO source is `src/types/project-agent-team.ts`. It contains `projectUuid`, 
 
 **Idea Team orchestration:** an Idea is Team-managed only when its owner assigns it to one of their own agents after binding a Team (or that agent assigns a child Idea to another of the owner's agents). That assignee is the Idea's orchestrator — not necessarily the Team lead. The Team decides **who does which work**: product work goes to product agents (`chorus_delegate_team_product`) and development tasks to development agents — pick with `chorus_recommend_team_agent({ideaUuid, role, taskUuid?, proposalUuid?})`, follow its `decision`, then assign the task. If the recommendation is yourself, claim and start that task in the same turn — assigning a task to yourself sends no wake. This division of labor is the same with or without YOLO; YOLO only decides whether approvals still need a human. When `state` is `paused`, stop and ask a human. A product delegate elaborates and creates/submits the proposal without claiming or reassigning the Idea. Unmanaged Ideas keep the normal workflow; never claim an unassigned Idea because a Team exists.
 
-**Team reviews:** follow [Team review routing](../chorus-orchestrate/SKILL.md#team-review-routing) for all three review kinds. Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for whole-Idea review. Current-round PASS / PASS WITH NOTES gates managed task verification and human-YOLO approval. Managed whole-Idea review starts when all source-proposal tasks are terminal or submitted and gates the report/PR.
+**Team reviews:** follow [Team review routing](../chorus-orchestrate/SKILL.md#team-review-routing) for all three review kinds. Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for whole-Idea review. Current-round PASS / PASS WITH NOTES gates managed task verification and human-YOLO approval. With shared PRs, review each group once its tasks are submitted or finished, including while later sets wait. Pass the group's branch, review kind and cycle round to the review request. The group must pass its draft gate, and the report waits for the whole Idea. Without shared PRs, managed whole-Idea review starts when all source-proposal tasks are terminal or submitted and gates the report/PR.
 
 **Review requests:** Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review. The server posts the `Team review request — <kind>, round N` envelope and wakes only the reviewer in an isolated session. A plain comment never opens a review session. A request must never start a line with `VERDICT:`.
 

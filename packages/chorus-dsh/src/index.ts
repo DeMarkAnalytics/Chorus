@@ -63,6 +63,12 @@ const SUBMISSION_REVIEW =
   "For managed Ideas, only the active orchestrator asks; the submitter leaves dispatch to that orchestrator. " +
   "For unmanaged work, the submitter asks.";
 
+/** The configured limit of code-review rounds: 1 or 2, else 3. */
+const codeReviewRounds = () => {
+  const configured = process.env.CHORUS_MAX_CODE_REVIEW_ROUNDS;
+  return configured === "1" || configured === "2" ? configured : "3";
+};
+
 const ACTIONS = {
   chorus_pm_submit_proposal: {
     argument: "proposalUuid",
@@ -80,7 +86,17 @@ const ACTIONS = {
     argument: "taskUuid",
     label: "aggregate-review",
     instruction: (target: string) =>
-      `First verify whether task ${target} was the final task of its idea: the last task of an idea-rooted proposal (with any Quick Tasks linked to that idea via ideaUuid also done/closed), or — for a Quick Task with no proposal but an ideaUuid — the last of the Quick Tasks linked to that idea (chorus_list_tasks with ideaUuid). A design task (isDesign) whose proposal is not approved yet never counts as the final task. If it was the last task of an unmanaged Idea, the agent who verified it asks for aggregate review (targetType=idea). For a managed Idea only the active orchestrator routes aggregate review; avoid a duplicate. ${REQUEST_REVIEW} On local fallback, spawn the reviewer sub-agent with run_in_background: false (foreground — the call waits for the reviewer to finish), then read THIS round's "VERDICT:" comment on the idea with chorus_get_comments and base the ship decision on that comment, not on the call's return value. Then close the reviewer agent. Only set run_in_background: true when you deliberately want to fan out and collect the verdict later.`,
+      `First verify whether task ${target} gates an Idea review with chorus_get_task and chorus_get_idea. ` +
+      "When reviewGroups is nonempty, match the verified task's delivery.branch to a group. " +
+      "For a non-design task, review that branch only if its positive tasks.total equals tasks.finished and missing contains final_review. " +
+      "Earlier groups can finish while later sets wait. Pass branch and count rounds since that group's last recorded pass. " +
+      "Record the verdict with chorus_record_final_review. Take the group's PRs out of draft only when canLeaveDraft is true. A person merges them. " +
+      "If there are no review groups, check whether this was the last task of an idea-rooted proposal with all linked Quick Tasks done/closed, " +
+      "or the last Quick Task of a proposal-less Idea. A design task whose proposal is not approved does not count. " +
+      "Wait until the entire Idea is done and its final whole-Idea review passes before archiving or writing its completion report. " +
+      `For unmanaged work, the verifier asks for targetType=idea. For managed Ideas, only the active orchestrator routes the review. ${REQUEST_REVIEW} The cap of this review is round ${codeReviewRounds()}. ` +
+      "On local fallback, run the reviewer sub-agent in the foreground for the selected scope, read this round's verdict on the Idea " +
+      "and close the reviewer agent.",
   },
 } as const;
 

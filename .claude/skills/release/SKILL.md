@@ -215,7 +215,8 @@ EOF
 **Important:** The `--notes` should contain **only** the new version's content, not the entire CHANGELOG file.
 
 Publishing the GitHub Release triggers
-`.github/workflows/publish-npm.yml`. That workflow prepares and validates all
+`.github/workflows/publish-npm.yml`, if the repository variable `PUBLISH_ENABLED` is `true`
+(see `docs/PUBLISHING.md`). That workflow prepares and validates all
 four tarballs before publishing, then publishes Chorus CLI → OpenClaw → dsh →
 chorus-pi through npm Trusted Publishing/OIDC. Do not run the legacy interactive
 publish scripts as an additional release step.

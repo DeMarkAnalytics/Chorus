@@ -69,6 +69,7 @@ interface LoadedSet extends Omit<SetState, "state"> {
   proposalUuid: string;
   /** null: the idea has no branch of its own, so no set of the proposal waits. */
   ideaUuid: string | null;
+  branch: string | undefined;
   tasks: SetTask[];
   records: SetRecord[];
   isDone: boolean;
@@ -90,18 +91,22 @@ interface SetRecord {
   closedNotifiedAt: Date | null;
 }
 
-/**
- * The records of one set that hold back the next one. In each repository: every branch without a pull request, every pull request
- * that is neither merged nor closed, and the newest pull request when it is closed. A newer merged one takes the place of a closed one.
- */
-function unsettled(records: SetRecord[]): SetRecord[] {
+type BranchRecord = { repositoryUuid: string; pullRequest: { number: number | null; status: CountedStatus | null } };
+
+/** The records of one shared branch without the closed pull requests that a newer one in the same repository replaced. */
+export function withoutReplaced<T extends BranchRecord>(records: T[]): T[] {
   const newest = new Map<string, number>();
   for (const { repositoryUuid, pullRequest } of records) {
     newest.set(repositoryUuid, Math.max(newest.get(repositoryUuid) ?? 0, pullRequest.number ?? 0));
   }
-  return records.filter(({ repositoryUuid, pullRequest: { number, status } }) =>
-    status !== "merged" && (status !== "closed" || number === newest.get(repositoryUuid)));
+  return records.filter(({ repositoryUuid, pullRequest: { number, status } }) => status !== "closed" || number === newest.get(repositoryUuid));
 }
+
+/**
+ * The records of one shared branch that still need a merge; for a set, they hold back the next one. In each repository: every branch without a pull request, every pull request
+ * that is neither merged nor closed, and the newest pull request when it is closed. A newer merged one takes the place of a closed one.
+ */
+export const unsettled = <T extends BranchRecord>(records: T[]): T[] => withoutReplaced(records).filter(({ pullRequest }) => pullRequest.status !== "merged");
 
 async function recordsOfIdeas(db: ResearchDb, companyUuid: string, projectOfIdea: Map<string, string>): Promise<Map<string, SetRecord[]>> {
   const result = new Map<string, SetRecord[]>();
@@ -187,6 +192,7 @@ async function loadSets(db: ResearchDb, companyUuid: string, proposalUuids: stri
       return {
         proposalUuid: proposal.uuid,
         ideaUuid: idea?.ideaUuid ?? null,
+        branch,
         set: { uuid: row.uuid, position: row.position, title: row.title, reason: row.reason },
         waitingFor, allowed, tasks: ownTasks, records: ownRecords,
         isDone: !unfinished.length && !awaited.length,
@@ -422,6 +428,47 @@ export async function allowSetToStart(auth: AuthContext, setUuid: string, reason
 }
 
 // ===== The records of earlier sets =====
+
+/** Refuse a task removal or move that would drop a branch or PR from a later unfinished set's wait. The caller holds the write locks. */
+export async function assertTaskPullRequestsRemain(
+  tx: ResearchDb,
+  auth: AuthContext,
+  task: { uuid: string; proposalUuid: string; taskSetUuid: string },
+  destinationUuid?: string,
+): Promise<void> {
+  if (auth.type !== "agent") return;
+  const sets = await loadSets(tx, auth.companyUuid, [task.proposalUuid]);
+  const source = sets.find(({ set }) => set.uuid === task.taskSetUuid);
+  if (!source) return;
+
+  const remainingTasks = new Set(source.tasks.filter(({ uuid }) => uuid !== task.uuid).map(({ uuid }) => uuid));
+  const linked = source.records.filter(({ taskUuids }) => taskUuids.includes(task.uuid));
+  const removed = linked.filter(({ pullRequest, taskUuids }) =>
+    pullRequest.branch !== source.branch && !taskUuids.some((uuid) => remainingTasks.has(uuid)));
+  const removedUuids = new Set(removed.map(({ pullRequest }) => pullRequest.uuid));
+  const lostRecords = new Set(unsettled(source.records)
+    .filter(({ pullRequest }) => removedUuids.has(pullRequest.uuid))
+    .map(({ pullRequest }) => pullRequest.uuid));
+  if (!lostRecords.size) return;
+
+  // A record can still count through another earlier set, including the move's destination.
+  const stillAwaited = new Set<string>();
+  for (const { set, records, waitingFor, isDone } of sets) {
+    if (!isDone && waitingFor.pullRequests.some(({ uuid }) => lostRecords.has(uuid) && !stillAwaited.has(uuid))) {
+      throw new ApiError(
+        "TASK_SET_RECORD_IN_USE",
+        "A later set waits for a branch or pull request linked to this task. Ask a person to delete or move the task.",
+        409,
+      );
+    }
+    const after = set.uuid === source.set.uuid
+      ? records.filter(({ pullRequest }) => !removedUuids.has(pullRequest.uuid))
+      : set.uuid === destinationUuid
+        ? [...records, ...linked.filter((record) => !records.includes(record))]
+        : records;
+    for (const { pullRequest } of unsettled(after)) stillAwaited.add(pullRequest.uuid);
+  }
+}
 
 /**
  * An agent can't take a record away from a set while a later set isn't finished: the later set would start without that work.

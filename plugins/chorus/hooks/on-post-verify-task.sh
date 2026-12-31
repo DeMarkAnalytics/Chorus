@@ -151,6 +151,22 @@ tasks_all_terminal() {
   [ "$non_terminal" = "0" ]
 }
 
+# Shared Ideas finish the whole review cycle before archiving or reporting.
+shared_idea_finished() {
+  if printf '%s' "$TASK_JSON" | jq -e '.delivery.mode == "idea_branch"' >/dev/null 2>&1; then
+    local idea_uuid idea
+    idea_uuid=$(printf '%s' "$PROPOSAL_JSON" | jq -r '(.inputUuids // [])[0] // empty' 2>/dev/null) || return 1
+    [ -n "$idea_uuid" ] || return 1
+    idea=$("$MCP" chorus_get_idea "$(printf '{"ideaUuid":"%s"}' "$idea_uuid")" 2>/dev/null) || return 1
+    # With the code reviewer switched off nobody asks for a review, so only the tasks count.
+    printf '%s' "$idea" | jq -e --arg reviewer "${CLAUDE_PLUGIN_OPTION_ENABLECODEREVIEWER:-true}" '
+      (.reviewGroups // [] | length == 0) or
+      (.derivedStatus == "done" and ($reviewer != "true" or all(.reviewGroups[];
+        (.missing // [] | length == 0))))
+    ' >/dev/null 2>&1 || return 1
+  fi
+}
+
 # ===== Branch A: OpenSpec archive trigger =====
 #
 # Returns the archive-reminder context on stdout when all conditions
@@ -227,6 +243,8 @@ branch_openspec_archive() {
     return 0
   fi
 
+  shared_idea_finished || return $?
+
   # Build the archive reminder. (chorus_get_documents only supports
   # projectUuid + type as server-side filters — title matching is
   # client-side, canonical §3.8.)
@@ -284,6 +302,8 @@ branch_idea_report_reminder() {
   non_terminal_count=$(printf '%s' "$tasks_json" | jq -r '[(.tasks // [])[] | select(.status != "done" and .status != "closed")] | length' 2>/dev/null) || return 0
   [ "$non_terminal_count" = "0" ] || return 0
 
+  shared_idea_finished || return $?
+
   # Check 2: no report Document on this proposal yet.
   # chorus_get_documents only filters by type server-side; we do the
   # proposalUuid filter client-side. pageSize=100 (the MCP maximum) + total>returned guard
@@ -336,7 +356,9 @@ branch_code_review() {
     return 0
   fi
 
-  local idea_uuid tasks_json linked_json idea_json derived_status
+  local idea_uuid tasks_json linked_json idea_json derived_status group_branch
+  local max_rounds="${CHORUS_MAX_CODE_REVIEW_ROUNDS:-3}"
+  case "$max_rounds" in 1|2) ;; *) max_rounds=3 ;; esac
   if [ -n "$PROPOSAL_UUID" ]; then
     # Only idea-rooted proposals get a code-review gateway.
     local input_type
@@ -357,6 +379,27 @@ branch_code_review() {
   # Server-side completion: the idea's derivedStatus is the single source of
   # truth (same computation as the tracker/dashboard). Fire only on "done".
   idea_json=$("$MCP" chorus_get_idea "$(printf '{"ideaUuid":"%s"}' "$idea_uuid")" 2>/dev/null) || idea_json=""
+  # Match the verified task's canonical delivery branch, even while later sets wait.
+  if printf '%s' "$idea_json" | jq -e '(.reviewGroups // []) | length > 0' >/dev/null 2>&1; then
+    group_branch=$(printf '%s' "$TASK_JSON" | jq -r '
+      select(.isDesign != true and .delivery.mode == "idea_branch") | .delivery.branch // empty
+    ' 2>/dev/null) || return 0
+    [ -n "$group_branch" ] || return 0
+    printf '%s' "$idea_json" | jq -e --arg branch "$group_branch" '
+      any(.reviewGroups[]; .branch == $branch and .tasks.total > 0
+        and .tasks.finished == .tasks.total and (.missing | index("final_review") != null))
+    ' >/dev/null 2>&1 || return 0
+    cat <<CTX
+[Chorus — Code-Review Gateway Trigger]
+Review group ${group_branch} of idea ${idea_uuid}: its tasks are finished and its final review is missing.
+
+Load the Chorus orchestrate or review skill for shared pull requests. For a managed Idea, only its active orchestrator requests review. For unmanaged work, the verifier asks.
+Request \`chorus_request_review\` for targetType=idea, targetUuid=${idea_uuid}, and branch=${group_branch}, omitting reviewerUuid. Determine the review kind from the group's open pull requests and count rounds for this branch since its last recorded pass. Start at round 1 for a new cycle and stop after round ${max_rounds}. On requested, end the turn. On self_review, use the read-only local reviewer for this group.
+Run tests at the current heads and record the verdict and reviewed commits with \`chorus_record_final_review\`. Only take pull requests out of draft when \`canLeaveDraft\` is true. A person merges them. Archive the OpenSpec change and write a completion report only after the whole Idea is done and its final review passes.
+CTX
+    return 0
+  fi
+
   derived_status=""
   if [ -n "$idea_json" ]; then
     derived_status=$(printf '%s' "$idea_json" | jq -r '.derivedStatus // empty' 2>/dev/null) || derived_status=""
@@ -408,9 +451,9 @@ branch_code_review() {
 [Chorus — Code-Review Gateway Trigger]
 ${headline}
 
-ACTION REQUESTED: request the whole-Idea code review. For a managed Idea, only its active orchestrator routes aggregate review through the Team protocol; do not start a duplicate. For an unmanaged Idea, the agent who verified the last task asks. Call \`chorus_request_review\` with targetType=idea, targetUuid=${idea_uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Stop at the 3-round cap and ask a person. Run it before any completion report.
+ACTION REQUESTED: request the whole-Idea code review. For a managed Idea, only its active orchestrator routes aggregate review through the Team protocol; do not start a duplicate. For an unmanaged Idea, the agent who verified the last task asks. If the round exceeds ${max_rounds}, stop and ask a person before requesting or starting a reviewer. Call \`chorus_request_review\` with targetType=idea, targetUuid=${idea_uuid}, and the current round (1–3). Omit \`reviewerUuid\`. On \`requested\`, end the turn without polling. On \`self_review\`, start the matching read-only reviewer sub-agent. If the tool is missing or an older server requires \`reviewerUuid\`, take that local fallback once. Run it before any completion report.
 
-On local fallback, spawn code-reviewer for this idea — an independent, read-only review of the idea's AGGREGATE code change (the whole feature across all its tasks), not a single task. ${spawn_how}, where the round number comes from prior code-review verdict comments on the idea. It reviews cross-task integration, architecture/convention consistency, security, regression/performance, feature-level test coverage, and overall code soundness, then posts ONE VERDICT comment on the idea. Read THIS round's VERDICT on the idea (chorus_get_comments targetType="idea") — the comment posted after your dispatch, not an earlier round's, and do not declare the feature shippable before you have read it: PASS / PASS WITH NOTES -> may ship; FAIL -> the orchestrator must invoke Quick Dev to ${fix_target} (group related small BLOCKERs; split only materially large or independently testable work; never reopen completed tasks or apply untracked fixes). Re-run only after every fix task passes AC self-check, independent task review, and admin verification to \`done\`; failed or cancelled fixes stop and escalate. Keep the maxCodeReviewRounds cap. ${report_line}
+On local fallback, spawn code-reviewer for this idea — an independent, read-only review of the idea's AGGREGATE code change (the whole feature across all its tasks), not a single task. ${spawn_how}, where the round number comes from prior code-review verdict comments on the idea. It reviews cross-task integration, architecture/convention consistency, security, regression/performance, feature-level test coverage, and overall code soundness, then posts ONE VERDICT comment on the idea. Read THIS round's VERDICT on the idea (chorus_get_comments targetType="idea") — the comment posted after your dispatch, not an earlier round's, and do not declare the feature shippable before you have read it: PASS / PASS WITH NOTES -> may ship; FAIL -> the orchestrator must invoke Quick Dev to ${fix_target} (group related small BLOCKERs; split only materially large or independently testable work; never reopen completed tasks or apply untracked fixes). Re-run only after every fix task passes AC self-check, independent task review, and admin verification to \`done\`; failed or cancelled fixes stop and escalate. Keep the maxCodeReviewRounds cap of ${max_rounds}. ${report_line}
 CTX
 }
 

@@ -138,6 +138,7 @@ async function hideRunTargets<T extends { value: unknown }>(viewer: AuthContext,
 
 const BRANCH_RECORD_ACTIONS = new Set([
   "branch_recorded", "branch_record_changed", "branch_record_removed", "pull_request_merged", "pull_request_closed",
+  "final_review_recorded",
 ]);
 
 /** Stored activities as the viewer may see them. The caller has already checked access to `ownProjects`. */

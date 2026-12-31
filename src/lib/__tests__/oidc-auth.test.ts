@@ -142,10 +142,12 @@ describe('verifyOidcAccessToken', () => {
       protectedHeader: { alg: 'RS256' },
     } as any);
 
+    vi.mocked(prisma.company.findFirst).mockResolvedValue(mockCompany as any);
+
     const result = await verifyOidcAccessToken(token);
 
     expect(result).toBeNull();
-    expect(prisma.company.findFirst).not.toHaveBeenCalled();
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
   });
 
   it('returns null when company is not found', async () => {
@@ -169,6 +171,24 @@ describe('verifyOidcAccessToken', () => {
 
     expect(result).toBeNull();
     expect(prisma.user.findFirst).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["authentication", verifyOidcAccessToken],
+    ["recovery", (token: string) => verifyOidcAccessTokenAllowExpired(token, 3600)],
+  ] as const)("does not initialize a key resolver for an unconfigured issuer during %s", async (mode, verify) => {
+    const issuer = `https://unknown-${mode}.example.test`;
+    const payload = { iss: issuer, sub: "test-subject" };
+    const token = createFakeJwt({ alg: "RS256" }, payload);
+    vi.mocked(jwtVerify).mockResolvedValue({ payload, protectedHeader: { alg: "RS256" }, key: new Uint8Array() });
+    vi.mocked(prisma.company.findFirst).mockResolvedValue(null);
+
+    expect(await verify(token)).toBeNull();
+    expect(prisma.company.findFirst).toHaveBeenCalledWith({
+      where: { oidcEnabled: true, oidcIssuer: issuer },
+    });
+    expect(createRemoteJWKSet).not.toHaveBeenCalled();
+    expect(jwtVerify).not.toHaveBeenCalled();
   });
 
   it('returns null when user is not found', async () => {

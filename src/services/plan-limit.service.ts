@@ -8,8 +8,9 @@ import logger from "@/lib/logger";
 import {
   CREDENTIAL_KINDS, PLAN_LIMIT_EXPIRY_MS, PLAN_LIMIT_WINDOWS, type CredentialKind, type PlanLimitWindow,
 } from "@/lib/plan-limit-constants";
+import { connectionAvailability } from "./daemon-connection.service";
 import { getEffectiveLimits } from "./session-limit.service";
-import { agentLimitState, type AgentLimitState, isOlderThanStale, type LimitState, staleReasonFor, type StaleReason, type WindowLimitState } from "@/lib/plan-limit-state";
+import { agentLimitState, type AgentLimitState, type EffectiveThresholds, isOlderThanStale, type LimitState, staleReasonFor, type StaleReason, type AgentTokenLimit, type WindowLimitState } from "@/lib/plan-limit-state";
 
 export const PLAN_LIMIT_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 // Tolerated reporter clock skew; a far-future observedAt would never turn stale.
@@ -151,7 +152,14 @@ export interface PlanLimitSampleRow {
   observedAt: Date;
 }
 
-/** Newest sample per (agent, credentialKey, window) of the last 24 hours, or since `since`. One query for any agent count. */
+/**
+ * Newest sample per (agent, credentialKey, window) of the last 24 hours, or since `since`. One query for any agent count.
+ *
+ * PostgreSQL has no skip scan, so a `DISTINCT ON` over the range reads every sample in it: with the 14-day range
+ * that is every stored sample of the agents. This query reads a few index entries for each group instead. For each
+ * agent it steps through the (credentialKey, window) groups of the (agentUuid, credentialKey, window, observedAt)
+ * index, and takes the newest row of each group. That index has no `companyUuid`, so the company is checked on the rows.
+ */
 export async function latestPlanLimitSamples(
   companyUuid: string,
   agentUuids: string[],
@@ -160,24 +168,38 @@ export async function latestPlanLimitSamples(
 ): Promise<PlanLimitSampleRow[]> {
   if (agentUuids.length === 0) return [];
   return prisma.$queryRaw<PlanLimitSampleRow[]>`
-    -- All-DESC order lets a backward scan of the (agentUuid, credentialKey, window, observedAt) index serve it.
-    SELECT DISTINCT ON ("agentUuid", "credentialKey", "window")
-      "agentUuid", "credentialKey", "credentialKind", "source", "window",
-      "usedPercent", "resetsAt", "status", "observedAt"
-    FROM "AgentPlanLimitSample"
-    WHERE "companyUuid" = ${companyUuid}
-      AND "agentUuid" = ANY(${agentUuids}::text[])
-      AND "observedAt" >= ${since}
-    ORDER BY "agentUuid" DESC, "credentialKey" DESC, "window" DESC, "observedAt" DESC`;
+    SELECT newest.*
+    FROM (SELECT DISTINCT unnest(${agentUuids}::text[]) AS uuid) agent
+    CROSS JOIN LATERAL (
+      WITH RECURSIVE grp AS (
+        (SELECT "credentialKey", "window" FROM "AgentPlanLimitSample"
+          WHERE "agentUuid" = agent.uuid
+          ORDER BY "credentialKey" DESC, "window" DESC LIMIT 1)
+        UNION ALL
+        SELECT following."credentialKey", following."window"
+        FROM grp CROSS JOIN LATERAL (
+          SELECT "credentialKey", "window" FROM "AgentPlanLimitSample"
+          WHERE "agentUuid" = agent.uuid AND ("credentialKey", "window") < (grp."credentialKey", grp."window")
+          ORDER BY "credentialKey" DESC, "window" DESC LIMIT 1) following
+      )
+      SELECT "credentialKey", "window" FROM grp
+    ) grp
+    CROSS JOIN LATERAL (
+      SELECT "agentUuid", "credentialKey", "credentialKind", "source", "window",
+        "usedPercent", "resetsAt", "status", "observedAt"
+      FROM "AgentPlanLimitSample"
+      WHERE "agentUuid" = agent.uuid AND "credentialKey" = grp."credentialKey" AND "window" = grp."window"
+        AND "companyUuid" = ${companyUuid}
+        AND "observedAt" >= ${since}
+      ORDER BY "observedAt" DESC LIMIT 1
+    ) newest
+    ORDER BY newest."agentUuid" DESC, newest."credentialKey" DESC, newest."window" DESC`;
 }
 
 const KIND_BY_CLIENT = new Map<string, CredentialKind>([["claude_code", "daemon"], ["codex", "codex"]]);
 
-/**
- * When the plan limit ends that stops runs of this client now; null when it can run or nothing is known.
- * The `seat` reading can belong to another account, so it isn't used.
- */
-export function planLimitResetsAt(samples: PlanLimitSampleRow[], agentUuid: string, clientType: string, now: Date): Date | null {
+/** The newest reading of each window for this client. The `seat` reading can belong to another account, so it isn't used. */
+function newestWindowReadings(samples: PlanLimitSampleRow[], agentUuid: string, clientType: string): PlanLimitSampleRow[] {
   const kind = KIND_BY_CLIENT.get(clientType);
   const newest = new Map<string, PlanLimitSampleRow>();
   for (const sample of samples) {
@@ -185,9 +207,86 @@ export function planLimitResetsAt(samples: PlanLimitSampleRow[], agentUuid: stri
     const current = newest.get(sample.window);
     if (!current || sample.observedAt > current.observedAt) newest.set(sample.window, sample);
   }
-  const resets = [...newest.values()].flatMap(({ status, usedPercent, resetsAt }) =>
-    (status === "rejected" || usedPercent >= 100) && resetsAt && resetsAt > now ? [resetsAt.getTime()] : []);
-  return resets.length > 0 ? new Date(Math.max(...resets)) : null;
+  return [...newest.values()];
+}
+
+type AheadReading = PlanLimitSampleRow & { resetsAt: Date };
+/** A reading counts until its reset, however old it is: usage does not go down before then. Without a reset time it never counts. */
+const resetAhead = (reading: PlanLimitSampleRow, now: Date): reading is AheadReading => !!reading.resetsAt && reading.resetsAt > now;
+const usedUp = ({ status, usedPercent }: PlanLimitSampleRow) => status === "rejected" || usedPercent >= 100;
+const latestReset = (readings: AheadReading[]) =>
+  readings.length > 0 ? new Date(Math.max(...readings.map((reading) => reading.resetsAt.getTime()))) : null;
+
+/**
+ * When the plan limit ends that stops runs of this client now; null when it can run or nothing is known.
+ * The `seat` reading can belong to another account, so it isn't used.
+ */
+export function planLimitResetsAt(samples: PlanLimitSampleRow[], agentUuid: string, clientType: string, now: Date): Date | null {
+  return latestReset(newestWindowReadings(samples, agentUuid, clientType).filter((reading) => resetAhead(reading, now)).filter(usedUp));
+}
+
+export type { AgentTokenLimit };
+
+type LimitConnection = { status: string; lastSeenAt: Date; clientType: string };
+type StopThresholds = Pick<EffectiveThresholds, "fiveHourStopPercent" | "weeklyStopPercent">;
+
+/**
+ * One agent's token limit from the readings of its live daemon clients, or null when at least one of them can run,
+ * nothing is known, or no client is connected. Out: every client is used up, until the first of them resets.
+ * Near: every client is at a stop threshold or used up, until the first of them is below all of them again.
+ */
+export function agentTokenLimit(
+  agentUuid: string, connections: LimitConnection[], samples: PlanLimitSampleRow[], thresholds: StopThresholds, now: Date,
+): AgentTokenLimit | null {
+  const clientTypes = new Set(connectionAvailability(connections, now.getTime()).live.map((connection) => connection.clientType));
+  if (clientTypes.size === 0) return null;
+  const stopAt = (window: string) => window === "five_hour" ? thresholds.fiveHourStopPercent : thresholds.weeklyStopPercent;
+  const clients = [...clientTypes].map((clientType) => {
+    const readings = newestWindowReadings(samples, agentUuid, clientType).filter((reading) => resetAhead(reading, now));
+    const out = readings.filter(usedUp);
+    // A window that is used up is past its threshold too, whatever percentage came with the refusal.
+    const near = readings.filter((reading) => usedUp(reading) || reading.usedPercent >= stopAt(reading.window));
+    return { out, outUntil: planLimitResetsAt(samples, agentUuid, clientType, now), near, nearUntil: latestReset(near) };
+  });
+  const earliest = (times: Date[]) => new Date(Math.min(...times.map((time) => time.getTime())));
+  const observedAt = (readings: AheadReading[]) => new Date(Math.max(...readings.map((reading) => reading.observedAt.getTime())));
+  const outUntil = clients.flatMap((client) => client.outUntil ?? []);
+  if (outUntil.length === clients.length) {
+    return { state: "out", resetsAt: earliest(outUntil), observedAt: observedAt(clients.flatMap((client) => client.out)) };
+  }
+  // The time of every client, also of one that is used up: after an earlier reset the agent would still be near its limit.
+  const nearUntil = clients.flatMap((client) => client.nearUntil ?? []);
+  if (nearUntil.length < clients.length) return null;
+  return { state: "near", resetsAt: earliest(nearUntil), observedAt: observedAt(clients.flatMap((client) => client.near)) };
+}
+
+/**
+ * The token limit of each agent, null without one. It reads the whole retention period, not the last 24 hours: an
+ * agent that is out of tokens makes no new readings, so `agentLimitStates`, which takes a reading older than six
+ * hours as `ok`, would put it back to work long before a weekly reset.
+ *
+ * It doesn't check who asks. By design, everyone who can see an agent in Pixel View sees the state and the reset
+ * time. That is wider than the note on `agentLimitStates`, so callers pass on `state` and `resetsAt` only: never a
+ * percentage, an account or a plan name.
+ */
+export async function agentTokenLimits(
+  companyUuid: string, agentUuids: string[], now: Date = new Date(),
+): Promise<Map<string, AgentTokenLimit | null>> {
+  if (agentUuids.length === 0) return new Map();
+  const [connections, samples, limits] = await Promise.all([
+    prisma.daemonConnection.findMany({
+      where: { companyUuid, agentUuid: { in: agentUuids } },
+      select: { agentUuid: true, status: true, lastSeenAt: true, clientType: true },
+    }),
+    latestPlanLimitSamples(companyUuid, agentUuids, now, new Date(now.getTime() - PLAN_LIMIT_RETENTION_MS)),
+    getEffectiveLimits(companyUuid, agentUuids),
+  ]);
+  const connectionsByAgent = Map.groupBy(connections, (connection) => connection.agentUuid);
+  const samplesByAgent = Map.groupBy(samples, (sample) => sample.agentUuid);
+  return new Map(agentUuids.map((uuid) => [
+    uuid,
+    agentTokenLimit(uuid, connectionsByAgent.get(uuid) ?? [], samplesByAgent.get(uuid) ?? [], limits.get(uuid)!, now),
+  ]));
 }
 
 /** Client types seen per agent in the last 14 days; drives the expected credential set (C4). */

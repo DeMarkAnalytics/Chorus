@@ -195,15 +195,14 @@ dsh tracks the **app version** (currently `0.16.3`), NOT the 0.9.x skill sequenc
 
 The fork's CLI is not on npm. Skills, hook scripts, READMEs, docs and the web install guide link to
 the tarball on the fork's GitHub release, at this tree's root `package.json` version. When that
-version changes, replace the old version in every link and in the Hermes `VERSION=` lines:
+version changes, run `pnpm publishing:fill`. It writes the new version into every link, the Hermes
+`VERSION=` lines and `FORK_CLI_VERSION`. The addresses come from `config/publishing.json` (see
+`docs/PUBLISHING.md`).
 
-```bash
-OLD=0.25.0-demark.4 NEW=0.25.0-demark.5
-git grep -lF "$OLD" -- 'README*.md' docs plugins public packages src/lib/fork-release.ts \
-  | xargs sed -i "s/${OLD//./\\.}/$NEW/g"
-```
+The command does not change the versions of the Hermes manifests and skills. Set those too: see "Version sync" in the
+Hermes section below.
 
-This edits plugin text, so bump the Claude, Codex, Antigravity and Kiro plugin versions too.
+The command edits plugin text, so bump the Claude, Codex, Antigravity and Kiro plugin versions too.
 The OpenClaw, Pi and dsh packages keep upstream's version: the fork does not publish them.
 `src/__tests__/fork-install-sources.test.ts` fails on a stale link or an upstream install command.
 Publish the GitHub release right after merging: the links 404 until it exists.
@@ -211,7 +210,8 @@ Publish the GitHub release right after merging: the links 404 until it exists.
 ### Coordinated npm release identity
 
 This section is upstream's npm release process. The fork does not publish to npm, and the
-`publish-npm.yml` run that a fork release triggers is expected to fail. For a fork release, follow
+`publish-npm.yml` run that a fork release triggers is expected to fail, or to be skipped while the
+repository variable `PUBLISH_ENABLED` is not set. For a fork release, follow
 [DeMark fork: pinned install links](#demark-fork-pinned-install-links) above.
 
 When cutting an application release, the four public npm packages are one

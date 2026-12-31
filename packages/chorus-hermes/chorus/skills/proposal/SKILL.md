@@ -4,7 +4,7 @@ description: Chorus Proposal workflow on Hermes — create proposals with docume
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.9"
+  version: "0.25.0-demark.10"
   category: project-management
   mcp_server: chorus
 ---
@@ -198,7 +198,7 @@ chorus_pm_set_proposal_repositories({ proposalUuid: "<proposal-uuid>", repositor
 
 ### Step 3.6: Split the Tasks into Sets (Only When Needed)
 
-Most proposals need no sets: all their tasks share one pull request in each repository. Split the task drafts into sets only when some tasks can't work until an earlier pull request is merged. The rule, the call and two examples are in "Sets of tasks" below.
+Most proposals need no sets: all their tasks share one pull request in each repository. Split the task drafts into sets when some tasks need an earlier pull request to merge, or when a person asks to split an oversized pull request. The rules and examples are in "Sets of tasks" below.
 
 ### Step 4: Review and Refine Drafts
 
@@ -458,14 +458,14 @@ A set is a group of tasks in one proposal that share a branch and a pull request
 
 Most proposals need no sets. Sets work only when the idea uses one feature branch (`featureBranch.enabled` in `chorus_get_idea`). Without it, no set waits.
 
-**When a new set is allowed.** A new set is only for tasks that can't work until the earlier pull request is merged. A task that only depends on an earlier task stays in the same set, because it builds on the same branch.
+**When a new set is allowed.** Create a later set for tasks that need the earlier PR to merge, or when a person asks to split an oversized PR. Chorus warns at 10,000 changed lines or 150 files. Give the merge dependency or PR size as the reason. With an approved proposal send the new-set request using only tasks that have not started. A dependency on work that is available on the same branch is not by itself a reason for a separate set.
 
 - **Needs a set:** the web app installs the client library from the package registry, and the library is published only after its pull request is merged. The app's tasks can't work before that merge, so they go into set 2.
 - **Needs no set:** the API handler reads a new database table in the same repository. The handler's task depends on the table's task and finds the table on the shared branch. Both stay in one set, with one pull request.
 
 If you are not sure, use no sets. A person approves the split, and a reviewer checks every reason.
 
-**A release or a deploy between two sets** is a set of its own, without a pull request: the release or deploy task is its only task. Do not put that task into the earlier set. There it could never finish: it waits for the merge, and the pull request is merged only after the tasks of its set are finished.
+**Work that requires the merge**, such as release or deploy, gets a later set. When the release or deploy needs no PR, put it in a set of its own without a PR. The earlier set must complete its review and have its PRs merged before that work can start.
 
 **How to add sets.** Call this while the proposal is a draft, after you added the task drafts:
 
@@ -481,7 +481,7 @@ chorus_pm_set_task_sets({
 
 - The call replaces all sets, and `sets: []` removes them.
 - Use two to ten sets, or none. Every task draft is in exactly one set.
-- Every set after the first needs a `reason`: one line on why it can't share the earlier pull request, up to 200 characters. A `title` has up to 80 characters.
+- Every set after the first needs a `reason`: one line on the merge dependency or PR size, up to 200 characters. A `title` has up to 80 characters.
 - No task depends on a task in a later set.
 - Only one proposal of an idea can have sets.
 - `chorus_pm_validate_proposal` reports a wrong grouping as `E-SET-*`, which blocks submitting. `W-SET-NO-DEP` says that no task in a later set depends on an earlier set: check that the sets are needed. `W-SET-OFF` says that the idea does not use one feature branch, so the sets have no effect.

@@ -482,6 +482,11 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
         expect(listed.map(({ delivery }) => delivery)).toEqual(expected.slice(0, take));
         return withDelivery - queries;
       };
+      // Recording the pull requests started work in the background, and its queries would be counted too.
+      for (let before = -1; before !== queries;) {
+        before = queries;
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
       const single = await deliveryQueries(1);
       expect(single).toBeGreaterThan(0);
       expect(await deliveryQueries(10)).toBe(single);

@@ -161,6 +161,25 @@ describe("mergeChorusServer", () => {
 });
 
 describe("installFileTemplate (temp dir + faked fetch)", () => {
+  it("binds reviewer checkout permission to the installed helper path", async () => {
+    const kiroDir = join(tmp("kiro-review-"), ".kiro with spaces");
+    const route = "/kiro-plugin/.kiro/agents/chorus-task-reviewer.json";
+    const routes = fullRoutes();
+    routes[route] = JSON.stringify({
+      prompt: "Use __CHORUS_REVIEW_COMMAND__ fetch.",
+      toolsSettings: { shell: { allowedCommands: ["^__CHORUS_REVIEW_COMMAND__ fetch$"], deniedCommands: ["npm ci.*"] } },
+    });
+    await installFileTemplate({ chorusUrl: "https://x.dev", kiroDir, fetchImpl: makeFetch(routes) });
+    const agent = JSON.parse(readFileSync(join(kiroDir, "agents", "chorus-task-reviewer.json"), "utf8"));
+    const command = `'${join(kiroDir, "chorus-bin", "reviewer-checkout.sh")}' fetch`;
+    expect(agent.prompt).toContain(command);
+    const [pattern] = agent.toolsSettings.shell.allowedCommands;
+    expect(new RegExp(pattern).test(command)).toBe(true);
+    expect(new RegExp(pattern).test(command.replace(".kiro", "xkiro"))).toBe(false);
+    expect(new RegExp(pattern).test(`${command}; git push`)).toBe(false);
+    expect(agent.toolsSettings.shell.deniedCommands).toEqual(["npm ci.*"]);
+  });
+
   it("downloads, writes the tree, substitutes __CHORUS_BIN__, and merges the chorus server", async () => {
     const kiroDir = join(tmp("kiro-"), ".kiro");
     const fetchImpl = makeFetch(fullRoutes());

@@ -47,11 +47,12 @@ const develop = section(skill(claude, "develop"));
 const orchestrate = section(skill(claude, "orchestrate"));
 const review = reviewStep(skill(claude, "review"));
 
+const sharedReview = part(skill(claude, "orchestrate"), "## Shared pull-request review", /^## /m);
 const YOLO =
-  "**Sets:** Most proposals need no sets. Split the task drafts into sets with `chorus_pm_set_task_sets` only when some tasks can't work " +
-  "until an earlier pull request is merged. The proposal skill has the rule and two examples (\"Sets of tasks\"). A later set waits until a " +
-  "person has merged the earlier pull request, so the run can't finish such a set: when only tasks of a waiting set are left, stop, and say " +
-  "in the summary which set waits and for which pull requests. Never start a waiting task another way.";
+  "**Sets:** Most proposals need no sets. Use `chorus_pm_set_task_sets` for work that requires an earlier merge or for a size split " +
+  "requested by a person. Put release or deploy work that needs the merge in a later set. If remaining tasks are in a waiting set, " +
+  "first run the [earlier group's review](REVIEW_LINK) and take eligible PRs out of draft. Then report which set waits and for which " +
+  "merges. Never start a waiting task another way.";
 const START_NOTE =
   "> **Waiting set**: The call is also rejected, with `TASK_SET_WAITING`, when the task's set waits for an earlier set. " +
   "Do not work around it. See \"Sets of tasks\".";
@@ -87,16 +88,18 @@ describe("sets of tasks in the proposal, develop and orchestrate skills of all n
 
   it.each(surfaces)("$name: yolo says the same where it writes the task drafts", (surface) => {
     const text = skill(surface, "yolo");
-    expect(linesWith(text, "**Sets:**")).toEqual([YOLO]);
-    const at = text.indexOf(YOLO);
+    const target = surface.name === "agy" ? "CONTINUED.md" : "SKILL.md";
+    const rule = YOLO.replace("REVIEW_LINK", `../${surface.prefix}orchestrate${surface.suffix}/${target}#shared-pull-request-review`);
+    expect(linesWith(text, "**Sets:**")).toEqual([rule]);
+    const at = text.indexOf(rule);
     expect(at).toBeGreaterThan(text.indexOf("chorus_pm_add_task_draft({"));
-    expect(text.slice(at + YOLO.length)).toMatch(/^\n\n4\. \*\*Validate/);
+    expect(text.slice(at + rule.length)).toMatch(/^\n\n4\. \*\*Validate/);
   });
 
   it.each(surfaces)("$name points to the sections from the steps, and names the tools", (surface) => {
     const proposalText = skill(surface, "proposal");
     expect(proposalStep(proposalText)).toBe(proposalStep(skill(claude, "proposal")));
-    expect(proposalStep(proposalText)).toContain("The rule, the call and two examples are in \"Sets of tasks\" below.");
+    expect(proposalStep(proposalText)).toContain("The rules and examples are in \"Sets of tasks\" below.");
     expect(proposalText.indexOf(PROPOSAL_STEP)).toBeLessThan(proposalText.indexOf("### Step 4: Review and Refine Drafts\n"));
     expect(proposalText.indexOf(PROPOSAL_STEP)).toBeLessThan(proposalText.indexOf(HEADING));
     expect(linesWith(proposalText, "| `chorus_pm_set_task_sets` |").concat(linesWith(proposalText, "| `chorus_pm_request_task_set` |"))).toEqual(TOOL_ROWS);
@@ -111,6 +114,15 @@ describe("sets of tasks in the proposal, develop and orchestrate skills of all n
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatch(/ \/ `chorus_pm_set_task_sets` \/ `chorus_pm_request_task_set` \/ .*\| `proposal:write` \|/);
     }
+  });
+
+  it.each(surfaces)("$name starts a shared review by group and keeps the draft transition conditional", (surface) => {
+    const text = skill(surface, "orchestrate");
+    expect(part(text, "## Shared pull-request review", /^## /m)).toBe(sharedReview);
+    expect(sharedReview).toContain("An earlier set gets its own review while later sets are waiting.");
+    expect(sharedReview).toContain("Wait for `canLeaveDraft: true`");
+    expect(sharedReview).toContain("After a pass, the next review cycle starts at round 1");
+    expect(sharedReview).toContain("A person merges the PRs.");
   });
 
   it("fails for a copy that differs, that has the section twice, or that has none", () => {
@@ -131,9 +143,9 @@ describe("sets of tasks in the proposal, develop and orchestrate skills of all n
 });
 
 describe("what the skills say about sets", () => {
-  it("proposal: a new set is only for tasks that can't work until the earlier pull request is merged, with one example each way", () => {
-    expect(proposal).toContain("**When a new set is allowed.** A new set is only for tasks that can't work until the earlier pull request is merged.");
-    expect(proposal).toContain("A task that only depends on an earlier task stays in the same set, because it builds on the same branch.");
+  it("proposal: a new set needs a merge dependency or a size split requested by a person", () => {
+    expect(proposal).toContain("Create a later set for tasks that need the earlier PR to merge, or when a person asks to split an oversized PR.");
+    expect(proposal).toContain("A dependency on work that is available on the same branch is not by itself a reason for a separate set.");
     expect(proposal.match(/^- \*\*Needs a set:\*\* /gm)).toHaveLength(1);
     expect(proposal.match(/^- \*\*Needs no set:\*\* /gm)).toHaveLength(1);
     expect(proposal).toMatch(/^- \*\*Needs a set:\*\* .*published only after its pull request is merged.*so they go into set 2\.$/m);
@@ -162,11 +174,11 @@ describe("what the skills say about sets", () => {
 
   it("a release or a deploy between two sets is a set of its own, without a pull request", () => {
     expect(proposal).toContain(
-      "**A release or a deploy between two sets** is a set of its own, without a pull request: the release or deploy task is its only task. " +
-      "Do not put that task into the earlier set.",
+      "**Work that requires the merge**, such as release or deploy, gets a later set. " +
+      "When the release or deploy needs no PR, put it in a set of its own without a PR.",
     );
     expect(orchestrate).toContain("- A release or a deploy that later tasks need is a set of its own, without a pull request (see \"Sets of tasks\" in the proposal skill).");
-    expect(review).toContain("- [ ] **A release or a deploy between two sets is a set of its own**, without a pull request, and not a task of the earlier set.");
+    expect(review).toContain("- [ ] **Work that needs the merge goes in a later set.** A release or deploy that needs no PR goes into a set of its own.");
   });
 
   it("develop: a refused start is not worked around", () => {
@@ -176,7 +188,7 @@ describe("what the skills say about sets", () => {
       "Do not ask another agent to force the status: `force` does not skip the wait.",
       "- **Leave the task as it is.** Keep it assigned to you. Do not flag it as blocked: Chorus knows this wait and shows it on the task.",
       "- **Say on the task what it waits for,** once, if no comment says so yet.",
-      "- **You don't have to check back.**",
+      "If a set already announced has a started task and later waits again because an earlier task reopened, Chorus does not announce it again.",
       "- **Only a person can let a waiting set start early.** No agent can, whatever its permissions.",
       "A task that has started is never refused, also after a hand-off or a release.",
       "follow \"Deliver to the idea's branch\" with `delivery.branch` as `chorus_get_task` gives it",
@@ -205,7 +217,7 @@ describe("what the skills say about sets", () => {
 
   it("orchestrate: shows how to record a replacement pull request, move a task and ask for a new set", () => {
     const [record] = calls(orchestrate, "chorus_record_branch");
-    expect(Object.keys(record).sort()).toEqual(["branch", "pullRequestUrl", "repository", "status", "taskUuid"]);
+    expect(Object.keys(record).sort()).toEqual(["branch", "canMerge", "changedFiles", "changedLines", "headSha", "pullRequestUrl", "repository", "status", "taskUuid"]);
     expect(orchestrate).toContain("**Record a replacement pull request.** Record the new pull request in the same repository, with a task of the set that the closed one belongs to:");
     expect(orchestrate).toContain("The closed pull request stops counting when the newer one is merged.");
 
@@ -233,8 +245,8 @@ describe("what the skills say about sets", () => {
   });
 
   it("review: a reviewer checks that each set's reason holds", () => {
-    expect(review).toContain("- [ ] **Each set's reason holds.** For every set after the first, read its `reason` and its tasks.");
-    expect(review).toContain("\"It depends on an earlier task\" is not a reason");
+    expect(review).toContain("- [ ] **Each set's reason holds.** Verify that the tasks need an earlier PR to merge or that a person requested a split due to the earlier PR's size.");
+    expect(review).toContain("A dependency on code available on the same branch alone does not justify a set.");
     expect(review).toContain("When a reason does not hold, reject the proposal.");
     expect(review).toContain("Only a person can let a waiting set start");
     expect(review.match(/^- \[ \] /gm)).toHaveLength(5);
@@ -260,12 +272,9 @@ describe("what the skills say about sets", () => {
     // The same rule as step A2.5 of the review skill, also for how serious a finding is.
     expect(line).toContain("`chorus_get_proposal` returns them in `taskSetDrafts[]`");
     expect(review).toContain("`chorus_get_proposal` returns the sets of the task drafts in `taskSetDrafts[]`");
-    const shared = "can't work until the earlier pull request is merged, for example because they need a published package or a deployed service.";
-    expect(line).toContain(`a set is only right when its tasks ${shared}`);
-    expect(review.replace("The tasks must be unable to work", "The tasks can't work")).toContain(`The tasks ${shared}`);
-    expect(line).toContain("such a task builds on the same branch and belongs to the earlier set.");
-    expect(review).toContain("such a task builds on the same branch and stays in the same set.");
-    expect(line).toContain("A reason that does not hold, or a task that is in a later set without need, is a BLOCKER: name the set and the tasks that can share the earlier pull request.");
+    expect(line).toMatch(/earlier (?:PR|pull request).{0,40}merge/);
+    expect(line).toMatch(/person.{0,30}(?:ask|request).{0,55}(?:split|size)/);
+    expect(line).toContain("BLOCKER");
     expect(review).toContain("When a reason does not hold, reject the proposal. Name the set in the note, and the tasks that can share the earlier pull request.");
     expect(line).toContain("When the list is empty, or an older server returns no such field, skip this check and report nothing about it.");
     expect(review).toContain("With an empty list, the proposal has no sets and this step does not apply.");

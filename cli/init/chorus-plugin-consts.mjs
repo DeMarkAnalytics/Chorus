@@ -3,7 +3,7 @@
 // per-agent install methods. Kept in its own module so adapters.mjs and
 // install-methods.mjs can both import them without a circular dependency.
 
-import { FORK_REPO } from "../fork-release.mjs";
+import { PLUGIN_SOURCE } from "../fork-release.mjs";
 
 /** Plugin selector used by marketplace-based agents (Claude Code, Codex). */
 export const CHORUS_PLUGIN_ID = "chorus@chorus-plugins";
@@ -15,4 +15,4 @@ export const CHORUS_MARKETPLACE_NAME = "chorus-plugins";
  * CHORUS_MARKETPLACE_SOURCE. Accepted by `claude plugin marketplace add`
  * (URL/path/repo). Codex prefers the `owner/repo` slug — see installCodex.
  */
-export const CHORUS_MARKETPLACE_SOURCE = `https://github.com/${FORK_REPO}`;
+export const CHORUS_MARKETPLACE_SOURCE = `https://github.com/${PLUGIN_SOURCE}`;

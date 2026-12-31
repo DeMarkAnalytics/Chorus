@@ -22,6 +22,7 @@
 import { spawnSync } from "node:child_process";
 import { safeSpawnError, redactedSetupError } from "./launch-diagnostics.mjs";
 import { getAgentEnv, overlayAgentEnv } from "./agent-cli-config.mjs";
+import { PACKAGES } from "./fork-release.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
@@ -34,7 +35,7 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const DSH_BUNDLE = "@chorus-aidlc/chorus-dsh";
+export const DSH_BUNDLE = PACKAGES.dsh;
 /** The shipped profile template the daemon boots: dsh-base + dsh-sdk-app. */
 export const DSH_PROFILE = "sdk";
 export const DSH_RC_VERSION = "0.1.2-rc.1";

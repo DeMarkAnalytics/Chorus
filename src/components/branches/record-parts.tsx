@@ -4,12 +4,14 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import {
-  Bot, CircleCheck, CircleDashed, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, TriangleAlert, User, type LucideIcon,
+  Bot, CircleCheck, CircleDashed, Clock, ExternalLink, Eye, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, TriangleAlert,
+  User, type LucideIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { PullRequestStatus } from "@/services/git-hosts/provider";
 import type { BranchView } from "@/services/idea-branches/view.service";
+import type { PrState } from "@/services/pull-request-review.service";
 import { gitHost } from "./git-hosts";
 
 type Status = BranchView["status"];
@@ -21,6 +23,17 @@ const STATUS: Record<PullRequestStatus, { icon: LucideIcon; className: string }>
   approved: { icon: CircleCheck, className: "bg-green-100 text-green-700 dark:bg-[#14281A] dark:text-[#6FD19A]" },
   merged: { icon: GitMerge, className: "bg-purple-100 text-purple-700 dark:bg-[#2B1F3D] dark:text-[#C4A1F5]" },
   closed: { icon: GitPullRequestClosed, className: "bg-red-100 text-red-700 dark:bg-[#3A1A1A] dark:text-[#F28B8B]" },
+};
+const dashed = "border-dashed border-border bg-transparent text-muted-foreground";
+const REVIEW_STATE: Record<PrState, { icon: LucideIcon; className: string }> = {
+  unknown: { icon: Clock, className: dashed },
+  draft: STATUS.draft,
+  not_finished: { icon: TriangleAlert, className: "bg-amber-100 text-amber-800 dark:bg-[#33290F] dark:text-[#F2C46D]" },
+  new_commits: { icon: GitCommitHorizontal, className: "bg-[#FFF3E0] text-[#E65100] dark:bg-[#3a2a12] dark:text-[#F0A050]" },
+  in_review: { icon: Eye, className: STATUS.open.className },
+  ready: { icon: CircleCheck, className: STATUS.approved.className },
+  merged: STATUS.merged,
+  closed: STATUS.closed,
 };
 // Problems of one record. The problems of the whole connection are said once, above the repositories.
 const ROW_PROBLEMS: Problem[] = ["no_access", "timeout", "upstream"];
@@ -48,6 +61,26 @@ export function PullRequestStatusBadge({ status }: { status: PullRequestStatus }
   return <Badge className={cn(badgeClass, "border-0", className)}><Icon aria-hidden="true" />{t(`status.${status}`)}</Badge>;
 }
 
+/** The review state of a pull request on a shared branch, as the server worked it out. */
+export function ReviewStateBadge({ state }: { state: PrState }) {
+  const t = useTranslations("branches.review");
+  const { icon: Icon, className } = REVIEW_STATE[state];
+  return <Badge className={cn(badgeClass, className)}><Icon aria-hidden="true" />{t(`state.${state}`)}</Badge>;
+}
+
+/** Beside "Done": every task of the idea is finished, but a pull request still has to be merged. `row`: in a list of ideas. */
+export function NotMergedYetBadge({ row = false }: { row?: boolean }) {
+  const t = useTranslations("branches");
+  const Tag = row ? "span" : Badge;
+  return (
+    <Tag data-testid="pr-not-merged-yet" className={row
+      ? "flex shrink-0 items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-[11px] text-[#C47A20] dark:text-[#E0A050]"
+      : "bg-amber-100 text-amber-800 dark:bg-[#33290F] dark:text-[#F2C46D]"}>
+      <GitPullRequest aria-hidden="true" className={row ? "size-2.5" : undefined} />{t("notMergedYet")}
+    </Tag>
+  );
+}
+
 /** For a branch that has no pull request yet. */
 export function NoPullRequestBadge() {
   const t = useTranslations("branches");
@@ -68,7 +101,7 @@ export function PullRequestLink({ pullRequest, muted }: { pullRequest: { number:
 }
 
 /** Where the status comes from: the Git host, or who reported it, and when. */
-export function SourceLine({ status, hostId, now }: { status: Status; hostId: string; now: number }) {
+export function SourceLine({ status, hostId, now }: { status: Pick<Status, "source" | "at" | "by">; hostId: string; now: number }) {
   const t = useTranslations("branches");
   const locale = useLocale();
   if (!status.source) return null;

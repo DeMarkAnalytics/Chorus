@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({ fetch: vi.fn(), live: new Map<string, () => vo
 vi.mock("@/lib/auth-client", () => ({ authFetch: mocks.fetch }));
 vi.mock("@/contexts/realtime-context", () => ({
   useRealtimeEntityEvent: (type: string, uuid: string, onEvent: () => void) => { mocks.live.set(`${type}:${uuid}`, onEvent); },
+  useRealtimeEntityTypeEvent: () => {},
 }));
 
 import { ProjectAccessProvider, type ProjectAccessLevel } from "@/contexts/project-access-context";

@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
 import type { PrismaClient } from "../../generated/prisma/client";
 import {
-  adminAgent, createWorld, isOperation, mcpTools, overlapCalls, startDatabase, startPostgresDatabase, type World,
+  adminAgent, callRoute, createWorld, isOperation, mcpTools, overlapCalls, startDatabase, startPostgresDatabase, type World,
 } from "../design-plugins/__tests__/design-database-kit";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
@@ -18,6 +18,9 @@ vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.au
 // The background read after each recording would change the host fields that these tests set.
 vi.mock("@/services/idea-branches/refresh", async (original) => ({ ...(await original<object>()), startRefresh: () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+const reviews = vi.hoisted(() => ({ refresh: vi.fn() }));
+// Its messages have tests of their own, and here its reads would be counted at a random time.
+vi.mock("@/services/pull-request-review-notice.service", async (original) => ({ ...(await original<object>()), startReviewRefresh: reviews.refresh, startReviewRefreshOfTasks: () => {} }));
 // A test that counts the reads of one call holds the background refresh of the sets back: it reads the same tables at its own time.
 const refresh = vi.hoisted(() => ({ held: null as string[] | null }));
 vi.mock("@/services/task-set-notice.service", async (original) => {
@@ -25,6 +28,10 @@ vi.mock("@/services/task-set-notice.service", async (original) => {
   return { ...real, startSetRefresh: (proposalUuid: string) => { if (refresh.held) refresh.held.push(proposalUuid); else real.startSetRefresh(proposalUuid); } };
 });
 
+import { POST as moveTaskRoute } from "@/app/api/tasks/[uuid]/task-set/route";
+import { DELETE as deleteTaskRoute } from "@/app/api/tasks/[uuid]/route";
+import { prisma } from "@/lib/prisma";
+import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerPmTools } from "@/mcp/tools/pm";
 import { registerPublicTools } from "@/mcp/tools/public";
 import * as activityService from "@/services/activity.service";
@@ -32,12 +39,13 @@ import { deleteAgent } from "@/services/agent.service";
 import { answerRequest, createRequest, withdrawRequest } from "@/services/approval-request.service";
 import { setBranchName, suggestBranchName } from "@/services/idea-branches/branch-name";
 import { recordBranch } from "@/services/idea-branches/record.service";
+import { moveIdea } from "@/services/idea.service";
 import { getPendingActions } from "@/services/pending-actions.service";
 import { revokeProposal } from "@/services/proposal.service";
 import { getTaskDelivery } from "@/services/task-delivery.service";
 import { listTaskSets, moveTaskToSet, requestTaskSet, TASK_SET_REFERENCE } from "@/services/task-set-change.service";
 import { evaluateSets } from "@/services/task-set.service";
-import { addTaskDependency, updateTask } from "@/services/task.service";
+import { addTaskDependency, deleteTask, updateTask } from "@/services/task.service";
 
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
 const APP = "task-set-change";
@@ -122,6 +130,111 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
     vi.restoreAllMocks();
   });
 
+  describe("removing a task's pull request from a set", () => {
+    async function linkPullRequest(taskUuid: string, from = "replacement-branch", status = "open") {
+      await recordBranch(w.person, { taskUuid }, { repository: WEB, branch: from, pullRequestUrl: PR(1), status });
+    }
+
+    const agentDelete = (auth: AgentAuthContext, taskUuid: string) =>
+      mcpTools((server) => registerAdminTools(server, auth)).call("chorus_admin_delete_task", { taskUuid });
+
+    it.runIf(concurrent)("refuses deletion when the task changes projects before its project is locked", async () => {
+      const taskUuid = tasks[0];
+      const other = await newTask({ taskSetUuid: sets[0] });
+      await linkPullRequest(taskUuid);
+      await linkPullRequest(other);
+      const agent = await adminAgent(w);
+      const target = await w.newProject("target");
+      const [deletion, move] = await overlapCalls(
+        db, APP, (client) => { state.db = client; }, () => deleteTask(taskUuid, agent),
+        { after: isOperation("Task", "findUnique") },
+        () => moveIdea(w.companyUuid, ideaUuid, target, w.person.actorUuid),
+      ).finally(() => { state.db = db; });
+      expect(move.error).toBeUndefined();
+      expect(deletion.error).toMatchObject({ code: "CONFLICT", status: 409 });
+      expect(await taskRow(taskUuid)).toMatchObject({ projectUuid: target, taskSetUuid: sets[0] });
+    });
+
+    it("refuses an agent deletion that drops the only link to an awaited pull request", async () => {
+      const taskUuid = tasks[0];
+      await linkPullRequest(taskUuid);
+      const result = await agentDelete(await adminAgent(w), taskUuid);
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.text)).toMatchObject({ error: { code: "TASK_SET_RECORD_IN_USE" } });
+      expect(await setOf(taskUuid)).toBe(sets[0]);
+
+      expect(await callRoute(deleteTaskRoute, { uuid: taskUuid }, undefined, "DELETE")).toMatchObject({ status: 200 });
+      expect(await db.task.findUnique({ where: { uuid: taskUuid } })).toBeNull();
+      expect((await evaluateSets(prisma, proposalUuid))[1].waitingFor.pullRequests).toEqual([]);
+    });
+
+    it("refuses an agent move that drops the only link to an awaited pull request", async () => {
+      const taskUuid = await newTask({ taskSetUuid: sets[0] });
+      await linkPullRequest(taskUuid);
+      state.auth = pam;
+      const result = await tools(pam).call("chorus_update_task", { taskUuid, taskSetUuid: sets[1] });
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.text)).toMatchObject({ error: { code: "TASK_SET_RECORD_IN_USE" } });
+      expect(await callRoute(moveTaskRoute, { uuid: taskUuid }, { taskSetUuid: sets[1] })).toMatchObject({
+        status: 409, body: { error: { code: "TASK_SET_RECORD_IN_USE" } },
+      });
+      expect(await setOf(taskUuid)).toBe(sets[0]);
+
+      state.auth = w.person;
+      expect(await callRoute(moveTaskRoute, { uuid: taskUuid }, { taskSetUuid: sets[1] })).toMatchObject({ status: 200 });
+      expect(await setOf(taskUuid)).toBe(sets[1]);
+      expect((await evaluateSets(prisma, proposalUuid))[1].waitingFor.pullRequests).toEqual([]);
+    });
+
+    it.each(["delete", "move"] as const)("refuses an agent %s of the only link to an awaited branch without a pull request", async (operation) => {
+      const taskUuid = await newTask({ taskSetUuid: sets[0] });
+      await recordBranch(w.person, { taskUuid }, { repository: WEB, branch: "replacement-branch" });
+      expect((await evaluateSets(prisma, proposalUuid))[1].waitingFor.pullRequests).toMatchObject([{ number: null }]);
+
+      const result = operation === "delete"
+        ? await agentDelete(await adminAgent(w), taskUuid)
+        : await tools(pam).call("chorus_update_task", { taskUuid, taskSetUuid: sets[1] });
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.text)).toMatchObject({ error: { code: "TASK_SET_RECORD_IN_USE" } });
+      expect(await setOf(taskUuid)).toBe(sets[0]);
+    });
+
+    describe.each(["delete", "move"] as const)("agent %s", (operation) => {
+      it.each(["own branch", "another task in the set", "merged pull request", "finished later sets", "later sets allowed to start"])(
+        "is allowed with %s",
+        async (scenario) => {
+          const taskUuid = await newTask({ taskSetUuid: sets[0] });
+          await linkPullRequest(taskUuid, scenario === "own branch" ? branch : undefined, scenario === "merged pull request" ? "merged" : "open");
+          if (scenario === "another task in the set") await linkPullRequest(tasks[0]);
+          if (scenario === "finished later sets") {
+            for (const uuid of [...tasks.slice(1), extra]) await editTask(uuid, { status: "done" });
+          }
+          if (scenario === "later sets allowed to start") {
+            await db.taskSet.updateMany({
+              where: { uuid: { in: sets.slice(1) } },
+              data: { allowedAt: new Date(), allowedByUuid: w.person.actorUuid, allowedReason: WHY },
+            });
+          }
+
+          if (operation === "delete") {
+            expect(await agentDelete(await adminAgent(w), taskUuid)).toMatchObject({ isError: false });
+            expect(await db.task.findUnique({ where: { uuid: taskUuid } })).toBeNull();
+          } else {
+            expect(await moveTaskToSet(pam, taskUuid, sets[1])).toMatchObject({ moved: true });
+            expect(await setOf(taskUuid)).toBe(sets[1]);
+          }
+        },
+      );
+    });
+
+    it("allows an earlier destination that keeps the pull request in the later set's wait", async () => {
+      const taskUuid = await newTask({ taskSetUuid: sets[1] });
+      await linkPullRequest(taskUuid);
+      expect(await moveTaskToSet(pam, taskUuid, sets[0])).toMatchObject({ moved: true });
+      expect((await evaluateSets(prisma, proposalUuid))[2].waitingFor.pullRequests).toMatchObject([{ number: 1, setPosition: 1 }]);
+    });
+  });
+
   describe("moving a task", () => {
     it("the agent that the idea is assigned to moves a task that hasn't started, and the task's activity shows the old and the new set", async () => {
       const move = await moveTaskToSet(pam, extra, sets[1]);
@@ -138,6 +251,16 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
       // The same set again changes nothing and records nothing.
       expect(await moveTaskToSet(pam, extra, sets[1])).toMatchObject({ moved: false, to: { position: 2 } });
       expect(await moves(extra)).toHaveLength(1);
+    });
+
+    it("refreshes the review state of the proposal's idea, and of none when the proposal has no idea", async () => {
+      reviews.refresh.mockClear();
+      await moveTaskToSet(w.person, extra, sets[1]);
+      expect(reviews.refresh.mock.calls).toEqual([[ideaUuid, expect.objectContaining({ tasks: [{ uuid: extra, taskSetUuid: sets[2] }] })]]);
+      reviews.refresh.mockClear();
+      await db.proposal.update({ where: { uuid: proposalUuid }, data: { inputType: "document" } });
+      expect(await moveTaskToSet(w.person, extra, sets[2])).toMatchObject({ moved: true });
+      expect(reviews.refresh).not.toHaveBeenCalled();
     });
 
     it("an agent that is pinned to one of its instances owns the idea as that agent", async () => {

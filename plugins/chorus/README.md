@@ -19,7 +19,7 @@ Chorus AI-DLC collaboration platform plugin for OpenAI Codex CLI, ported from th
 ### One-command setup (recommended)
 
 ```bash
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.9/chorus-aidlc-chorus-0.25.0-demark.9.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.10/chorus-aidlc-chorus-0.25.0-demark.10.tgz
 chorus agents add --agents codex
 ```
 
@@ -62,7 +62,7 @@ Inside Codex, type `$chorus` (or any of `$idea` / `$proposal` / `$develop` / `$r
 ### Non-interactive install (CI / scripted)
 
 ```bash
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.9/chorus-aidlc-chorus-0.25.0-demark.9.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.10/chorus-aidlc-chorus-0.25.0-demark.10.tgz
 chorus agents add --agents codex \
   --url "https://chorus.example.com" \
   --api-key "cho_..." \
@@ -86,6 +86,8 @@ CHORUS_URL=https://chorus.example.com
 CHORUS_API_KEY=cho_your_key_here
 CHORUS_AGENT_PROFILE=<your-agent-uuid>
 ```
+
+Set `CHORUS_MAX_CODE_REVIEW_ROUNDS` to `1` or `2` in the same file to lower the limit of three code-review rounds that the hooks name.
 
 Then register the marketplace and install:
 

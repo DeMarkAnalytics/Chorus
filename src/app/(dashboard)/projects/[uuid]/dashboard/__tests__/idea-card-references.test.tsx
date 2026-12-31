@@ -158,3 +158,13 @@ describe("IdeaCard references panel — expand lazy-fetches read-only", () => {
     await waitFor(() => expect(listReferencesAction).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("IdeaCard: a pull request that isn't merged yet", () => {
+  it("says so in the row only when the server does, and the title stays in it", () => {
+    const { rerender } = render(<IdeaCard idea={idea({ derivedStatus: "done", badgeHint: null, awaitsMerge: true })} />);
+    expect(screen.getByTestId("pr-not-merged-yet").textContent).toBe("PR not merged yet");
+    expect(screen.getByText("Ground the plan in evidence")).toBeTruthy();
+    rerender(<IdeaCard idea={idea({ derivedStatus: "done", awaitsMerge: false })} />);
+    expect(screen.queryByTestId("pr-not-merged-yet")).toBeNull();
+  });
+});

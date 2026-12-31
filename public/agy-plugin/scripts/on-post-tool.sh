@@ -11,7 +11,7 @@
 # PostToolUse output is `{}` only — it cannot inject steps).
 #
 # invoke_subagent: the result carries each new subagent's conversationId. Record
-# it and open its Chorus session now (on-subagent-start.sh parity). The session is
+# their names, then open the workers' Chorus sessions (on-subagent-start.sh parity). A session is
 # closed by the subagent's own Stop with fullyIdle=true — NOT here, because
 # invoke_subagent returns immediately while the subagent runs asynchronously.
 #
@@ -33,20 +33,33 @@ ERR=$(json_str error)
 
 # ----- subagent spawn -----
 if [ "$NAME" = "invoke_subagent" ]; then
-  ROOT=$(json_str rootConversationId)
-  [ -n "$ROOT" ] || ROOT="$CONV"
+  IDS=$(spawned_sub_ids)
+  NAMES=$(spawn_names)
+  COMMON=$(printf '%s\n' "$NAMES" | common_sub_name) || COMMON=""
+  PAIRED=0
+  [ "$(printf '%s\n' "$IDS" | wc -l)" -eq "$(printf '%s\n' "$NAMES" | wc -l)" ] && PAIRED=1
+  # Name every subagent before the first (slow) session call: each one waits for its name.
   IDX=0
-  for SUB in $(spawned_sub_ids); do
-    TYPE_NAME=""; ROLE=""
-    if [ "$HAVE_JQ" -eq 1 ]; then
-      TYPE_NAME=$(printf '%s' "$EVENT" | jq -r --argjson i "$IDX" '.toolCall.args | (if (.Subagents | type) == "array" then .Subagents[$i] else . end) | .TypeName // empty' 2>/dev/null) || TYPE_NAME=""
-      ROLE=$(printf '%s' "$EVENT" | jq -r --argjson i "$IDX" '.toolCall.args | (if (.Subagents | type) == "array" then .Subagents[$i] else . end) | .Role // empty' 2>/dev/null) || ROLE=""
-    else
-      TYPE_NAME=$(tool_arg TypeName); ROLE=$(tool_arg Role)
-    fi
-    SNAME=$(sub_session_name "$TYPE_NAME" "$ROLE" "$SUB")
-    open_sub_session "$SUB" "$SNAME" "$CONV" >/dev/null
+  for SUB in $IDS; do
     IDX=$((IDX + 1))
+    SDIR=$(sub_dir "$SUB")
+    SNAME="$COMMON"
+    [ "$PAIRED" -eq 1 ] && SNAME=$(printf '%s\n' "$NAMES" | sed -n "${IDX}p")
+    if [ -z "$SNAME" ]; then
+      # A mixed batch without one id per name: any of them could be a reviewer.
+      write_file "$SDIR/status" skipped
+      SNAME=self
+    fi
+    [ -d "$SDIR/claim" ] || write_file "$SDIR/name" "$(sub_session_name "$SNAME" "$SUB")"
+  done
+  # Without ids or an error, unnamed subagents may be running: they need the record.
+  SPAWN=$(spawn_file)
+  if [ -n "$SPAWN" ] && [ -n "$IDS$ERR" ]; then rm -f "$SPAWN"; fi
+  for SUB in $IDS; do
+    # A subagent that has ended before it had a session gets one if it is woken again.
+    SDIR=$(sub_dir "$SUB")
+    [ -f "$SDIR/stopped" ] && continue
+    open_sub_session "$SUB" "$(cat "$SDIR/name" 2>/dev/null)" "$CONV" >/dev/null
   done
   emit_json '{}'
   exit 0

@@ -67,7 +67,7 @@ import {
   resolveFlatAgentCliConfig,
   hasConfiguredAgents,
 } from "./daemon-config.mjs";
-import { discoverDirectories, validateDirectory } from "./directory-discovery.mjs";
+import { createRuntimeDirectoryValidator, discoverDirectories, validateDirectory } from "./directory-discovery.mjs";
 import {
   startBackground,
   stopDaemon,
@@ -312,6 +312,8 @@ export function buildDaemon(creds, deps = {}) {
     // transcript (new-vs-resume) and to spawn, so they never diverge (Module Contract
     // 1 — resolveCwd is the single source). `cwd` is `undefined` for the single-path /
     // old-daemon default, which the Waker degrades to process.cwd() (HARD-1).
+    const startupKey = cwd ?? process.cwd();
+    const validateRuntimeCwd = createRuntimeDirectoryValidator(startupKey, browseRoots);
     const makeWaker = (boundCwd) =>
       new Waker({
         creds,
@@ -334,11 +336,10 @@ export function buildDaemon(creds, deps = {}) {
           router.rejectAdmission(report);
           recovery.reconcile();
         },
-        validateRuntimeCwd: (runtimeCwd) => validateDirectory({ cwd: runtimeCwd, browseRoots }),
+        validateRuntimeCwd,
         killer: deps.killer,
         sigintTimeoutMs,
       });
-    const startupKey = cwd ?? process.cwd();
     runtimeWakers.set(startupKey, makeWaker(cwd));
     const selectWaker = (notification) => {
       const runtimeCwd =

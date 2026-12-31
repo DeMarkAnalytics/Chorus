@@ -164,7 +164,7 @@ function wakerSessionGuidance(n) {
  */
 export const PUSH_RULE_EXCEPTION =
   "One exception: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval " +
-  "to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge.";
+  "to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.";
 
 /**
  * Where the work goes, appended to a wake body when the notification carries `delivery`: the work of the wake's task, or

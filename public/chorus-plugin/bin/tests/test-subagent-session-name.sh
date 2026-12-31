@@ -35,7 +35,7 @@
 #                        as the name (FIFO mis-pairing can no longer mis-name)
 #   5. gate            — SubagentStart with an empty pending dir issues NO
 #                        chorus_create_session and exits 0
-#   6. skip parity     — a Task spawn of a skip-listed type (chorus:task-reviewer)
+#   6. skip parity     — reviewer spawns bypass session and workflow hooks
 #                        writes NO pending file, so it cannot be FIFO-claimed
 #                        later by an unrelated agent
 #   7. shared stop     — TEARDOWN of a shared type-named session (on-subagent-stop.sh).
@@ -219,6 +219,7 @@ run_hook() {
   local err
   err=$(mktemp)
   LAST_RC=0
+  local out="$SANDBOX/hook-stdout"
   printf '%s' "$event" \
     | env -i \
         HOME="$SANDBOX/home" \
@@ -231,7 +232,7 @@ run_hook() {
         CHORUS_STUB_TASK_JSON="${STUB_TASK_JSON:-}" \
         CHORUS_STUB_PROPOSAL_STATUS="${STUB_PROPOSAL_STATUS:-}" \
         CLAUDE_PROJECT_DIR="$SANDBOX/project" \
-        /bin/bash "$HOOK_DIR/$hook" >/dev/null 2>"$err" || LAST_RC=$?
+        /bin/bash "$HOOK_DIR/$hook" >"$out" 2>"$err" || LAST_RC=$?
   LAST_STDERR=$(cat "$err")
   rm -f "$err"
 }
@@ -423,19 +424,34 @@ else
   pass "gate (empty pending dir -> no session created, exit 0)"
 fi
 
-# ===== Case 5: skip-list parity — skipped type writes no pending file =====
-# on-subagent-start.sh exits early on chorus:task-reviewer, so
-# on-pre-spawn-agent.sh must not leave a pending file for it — otherwise that
-# orphan could be FIFO-claimed by an unrelated internal agent, defeating the gate.
-new_case "skip-parity"
-pre_spawn "chorus:task-reviewer"
-if [ "$LAST_RC" -ne 0 ]; then
-  fail "skip-parity" "on-pre-spawn-agent.sh exited $LAST_RC: $LAST_STDERR"
-elif [ "$(pending_count)" != "0" ]; then
-  fail "skip-parity" "skip-listed type left an orphan pending file: $(pending_names | tr '\n' ' ')"
+# ===== Case 5: skip-list parity and reviewer isolation =====
+pre_spawn_skip=$(sed -n '/^case .*\$AGENT_TYPE/,/^esac$/p' "$HOOK_DIR/on-pre-spawn-agent.sh")
+subagent_start_skip=$(sed -n '/^case .*\$AGENT_TYPE/,/^esac$/p' "$HOOK_DIR/on-subagent-start.sh")
+if [ -n "$pre_spawn_skip" ] && [ "$pre_spawn_skip" = "$subagent_start_skip" ]; then
+  pass "skip-parity (Claude Code hook lists match)"
 else
-  pass "skip-parity (chorus:task-reviewer leaves no pending file)"
+  fail "skip-parity" "Claude Code hook skip lists differ"
 fi
+
+for reviewer in chorus:proposal-reviewer chorus:task-reviewer chorus:code-reviewer; do
+  new_case "skip-${reviewer#chorus:}"
+  pre_spawn "$reviewer"
+  if [ "$LAST_RC" -ne 0 ] || [ "$(pending_count)" != "0" ]; then
+    fail "$reviewer" "PreToolUse must exit without recording a pending spawn"
+  else
+    pass "$reviewer (no pending spawn)"
+  fi
+
+  # A reviewer's start must leave an unrelated worker's pending file alone.
+  pre_spawn "general-purpose"
+  subagent_start "aaaa000011112222" "$reviewer"
+  if [ "$LAST_RC" -ne 0 ] || [ "$(pending_count)" != "1" ] ||
+    [ "$(created_count)" != "0" ] || [ -s "$SANDBOX/hook-stdout" ]; then
+    fail "$reviewer" "SubagentStart must leave the worker pending and emit no session or workflow"
+  else
+    pass "$reviewer (no session or developer workflow)"
+  fi
+done
 
 # ===== Case 6: same-type parallel — FIRST stop must NOT tear down the session ==
 # Two "claude" sub-agents run in parallel. Because the session name is the

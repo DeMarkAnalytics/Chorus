@@ -26,7 +26,7 @@ HAVE_JQ=0
 if command -v jq >/dev/null 2>&1; then HAVE_JQ=1; fi
 
 # Print the fallback JSON and exit 0 if anything below trips `set -e` or a
-# signal. Each hook sets HOOK_FALLBACK before sourcing ({} or {"decision":"allow"}).
+# signal. Each hook sets HOOK_FALLBACK before sourcing ({} or a decision).
 HOOK_EMITTED=0
 hook_exit_guard() {
   if [ "$HOOK_EMITTED" -eq 0 ]; then
@@ -159,6 +159,44 @@ result_text() {
   fi
 }
 
+# json_strings — every string of the event as "<path><TAB><value>", for example
+# "toolCall.args.Subagents.0.TypeName<TAB>self". Without jq the value keeps its JSON escapes.
+json_strings() {
+  [ -n "$EVENT" ] || return 0
+  if [ "$HAVE_JQ" -eq 1 ]; then
+    printf '%s' "$EVENT" | jq -r 'paths(type == "string") as $p | ($p | map(tostring) | join(".")) + "\t" + (getpath($p) | split("\n") | join(" "))' 2>/dev/null || true
+  else
+    printf '%s' "$EVENT" | LC_ALL=C grep -oE '"([^"\\]|\\.)*"|[][{}:,]' | LC_ALL=C awk '
+      $0 == "{" { d++; obj[d] = 1; want[d] = 1; p[d] = ""; next }
+      $0 == "[" { d++; obj[d] = 0; want[d] = 0; p[d] = 0; next }
+      $0 == "}" || $0 == "]" { d--; next }
+      $0 == ":" { want[d] = 0; next }
+      $0 == "," { if (obj[d]) want[d] = 1; else p[d]++; next }
+      {
+        v = substr($0, 2, length($0) - 2)
+        if (want[d]) { p[d] = v; next }
+        path = p[1]
+        for (i = 2; i <= d; i++) path = path "." p[i]
+        print path "\t" v
+      }' || true
+  fi
+}
+
+# spawn_names — one line per subagent of an invoke_subagent call (single or Subagents[]):
+# its TypeName, else its Role, else "self".
+spawn_names() {
+  json_strings | LC_ALL=C awk -F '\t' '
+    function name(t, r) { return (t != "" && t != "self") ? t : (r != "" ? r : "self") }
+    $1 ~ /^toolCall\.args\.Subagents\.[0-9]+\.[^.]+$/ {
+      split($1, a, "."); i = a[4]; if (!(i in seen)) { seen[i] = 1; order[n++] = i }
+      if (a[5] == "TypeName") type[i] = $2
+      if (a[5] == "Role") role[i] = $2
+    }
+    $1 == "toolCall.args.TypeName" { t = $2 }
+    $1 == "toolCall.args.Role" { r = $2 }
+    END { if (!n) print name(t, r); for (i = 0; i < n; i++) print name(type[order[i]], role[order[i]]) }' || true
+}
+
 # spawned_sub_ids — subagent conversationIds from an invoke_subagent result
 # ("Created the following subagent:\n{\n  \"conversationId\":  \"<id>\", ...").
 spawned_sub_ids() {
@@ -166,7 +204,7 @@ spawned_sub_ids() {
   if [ "$HAVE_JQ" -eq 1 ]; then
     result_text | grep -o '"conversationId"[[:space:]]*:[[:space:]]*"[0-9a-fA-F-]\{36\}"' | grep -o '[0-9a-fA-F-]\{36\}' || true
   else
-    printf '%s' "$EVENT" | grep -o '\\"conversationId\\"[[:space:]]*:[[:space:]]*\\"[0-9a-fA-F-]\{36\}' | grep -o '[0-9a-fA-F-]\{36\}$' || true
+    json_strings | sed -n "s/^result$(printf '\t')//p" | grep -o '\\"conversationId\\"[[:space:]]*:[[:space:]]*\\"[0-9a-fA-F-]\{36\}' | grep -o '[0-9a-fA-F-]\{36\}$' || true
   fi
 }
 
@@ -234,35 +272,80 @@ conv_dir() {
   printf '%s/conv/%s' "$STATE_DIR" "$id"
 }
 
+# write_file <path> <text> — atomic, so a reader never sees half of it.
+write_file() {
+  local dir tmp
+  dir=$(dirname "$1")
+  mkdir -p "$dir" 2>/dev/null || return 0
+  tmp=$(mktemp "${dir}/.tmp.XXXXXX" 2>/dev/null) || return 0
+  printf '%s\n' "$2" > "$tmp"
+  mv "$tmp" "$1" 2>/dev/null || rm -f "$tmp"
+}
+
 # queue_reminder <conversationId> <text> — delivered by the next PreInvocation
 # of that conversation (agy's PostToolUse/PreToolUse outputs cannot inject).
 queue_reminder() {
-  local dir tmp
   [ -n "$1" ] && [ -n "$2" ] || return 0
-  dir="$(conv_dir "$1")/pending"
-  mkdir -p "$dir" 2>/dev/null || return 0
-  tmp=$(mktemp "${dir}/.tmp.XXXXXX" 2>/dev/null) || return 0
-  printf '%s' "$2" > "$tmp"
-  mv "$tmp" "${dir}/$(date +%s)-$$-${RANDOM}.txt" 2>/dev/null || rm -f "$tmp"
+  write_file "$(conv_dir "$1")/pending/$(date +%s)-$$-${RANDOM}.txt" "$2"
 }
 
 # ----- sub-agent sessions -----
-# One Chorus session per spawned worker subagent, keyed by the subagent's
-# conversationId under $STATE_DIR/subs/<subId>/. `mkdir` is the atomic claim, so
-# whichever of PostToolUse(invoke_subagent) / the subagent's SessionStart runs
-# first opens the session and the other waits for it: exactly one per subagent.
+# One Chorus session per worker subagent, state in $STATE_DIR/subs/<subId>/. `mkdir claim` is atomic:
+# the first hook opens the session, the others wait for `status`. `workflow-pending`: PreInvocation
+# still has to serve this subagent. `stopped`: it ended before that.
 
 sub_dir() {
   printf '%s/subs/%s' "$STATE_DIR" "$(printf '%s' "$1" | tr -c '[:alnum:]._-' '_')"
 }
 
-# Reviewer subagents are read-only and need no session — same skip list as the
-# Claude Code plugin's on-subagent-start.sh (task + proposal reviewer).
+# Reviewer subagents (proposal, task, code) are read-only and need no session —
+# same skip list as the Claude Code plugin's on-subagent-start.sh.
 sub_skipped_name() {
-  case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
-    chorus-proposal-reviewer|chorus-task-reviewer|chorus:proposal-reviewer|chorus:task-reviewer|research|browser) return 0 ;;
+  local skipped=1
+  shopt -s nocasematch   # no subprocess: a spawn can have many names
+  case "$1" in
+    chorus-proposal-reviewer|chorus-task-reviewer|chorus-code-reviewer|chorus:proposal-reviewer|chorus:task-reviewer|chorus:code-reviewer|research|browser) skipped=0 ;;
   esac
-  return 1
+  shopt -u nocasematch
+  return "$skipped"
+}
+
+# common_sub_name — reads spawn_names lines. Reviewers only: prints a reviewer's name.
+# Workers only: prints their name if they share one, else "self". A mix or nothing: fails.
+common_sub_name() {
+  local name reviewer="" worker=""
+  while IFS= read -r name; do
+    if sub_skipped_name "$name"; then
+      reviewer="$name"
+    elif [ -z "$worker" ] || [ "$worker" = "$name" ]; then
+      worker="$name"
+    else
+      worker="self"
+    fi
+  done
+  if [ -n "$reviewer" ]; then
+    [ -z "$worker" ] || return 1
+    printf '%s' "$reviewer"
+  else
+    [ -n "$worker" ] || return 1
+    printf '%s' "$worker"
+  fi
+}
+
+# spawn_file — where the current invoke_subagent call is recorded (nothing without ids).
+spawn_file() {
+  local root id
+  root=$(json_str rootConversationId)
+  [ -n "$root" ] || root=$(json_str conversationId)
+  id=$(json_strings | sed -n "s/^toolCall\.id$(printf '\t')//p" | tr -c '[:alnum:]._\n-' '_')
+  [ -n "$root" ] && [ -n "$id" ] || return 0
+  printf '%s/spawns/%s' "$(conv_dir "$root")" "$id"
+}
+
+# late_sub_name <rootId> — the name of a subagent that PostToolUse has not named yet.
+# Read subs/<subId>/name again afterwards: the record may have been dropped meanwhile.
+late_sub_name() {
+  cat "$(conv_dir "$1")/spawns"/* 2>/dev/null | common_sub_name
 }
 
 # extract_uuid <json-text> — the response's own .uuid
@@ -272,18 +355,29 @@ extract_uuid() {
     v=$(printf '%s' "$1" | jq -r '.uuid // .session.uuid // empty' 2>/dev/null) || v=""
   fi
   if [ -z "$v" ]; then
-    v=$(printf '%s' "$1" | grep -o '"uuid"[[:space:]]*:[[:space:]]*"[0-9a-fA-F-]\{36\}"' | head -1 | grep -o '[0-9a-fA-F-]\{36\}') || v=""
+    # Without the CLI and jq the answer is still escaped: \"uuid\": \"...\"
+    v=$(printf '%s' "$1" | grep -o '"uuid\\*"[[:space:]]*:[[:space:]]*\\*"[0-9a-fA-F-]\{36\}' | head -1 | grep -o '[0-9a-fA-F-]\{36\}') || v=""
   fi
   printf '%s' "$v"
+}
+
+# expire_sub_claim <sub dir> — a claim without a status after minutes belongs to a killed
+# hook (they run for 30 s at most), so nobody waits for it: no session, or one to reopen.
+expire_sub_claim() {
+  if [ ! -f "$1/status" ] && [ -n "$(find "$1/claim" -mmin +1 2>/dev/null)" ]; then
+    if [ -f "$1/session" ]; then printf 'closed' > "$1/status"; else printf 'failed' > "$1/status"; fi
+  fi
 }
 
 # open_sub_session <subId> <name> <rootId> — prints the session UUID (or nothing).
 open_sub_session() {
   local id="$1" name="$2" root="$3" dir i uuid="" list match_uuid="" match_status="" resp payload
   dir=$(sub_dir "$id")
-  mkdir -p "$STATE_DIR/subs" 2>/dev/null || return 0
-  if mkdir "$dir" 2>/dev/null; then
-    printf '%s' "$name" > "$dir/name"
+  mkdir -p "$dir" 2>/dev/null || return 0
+  expire_sub_claim "$dir"
+  # A status without a claim comes from an older plugin version: join that session.
+  if [ ! -f "$dir/status" ] && mkdir "$dir/claim" 2>/dev/null; then
+    write_file "$dir/name" "$name"
     printf '%s' "$root" > "$dir/root"
     if sub_skipped_name "$name"; then
       printf 'skipped' > "$dir/status"
@@ -309,6 +403,8 @@ open_sub_session() {
     if [ -n "$uuid" ]; then
       printf '%s' "$uuid" > "$dir/session"
       printf 'active' > "$dir/status"
+      # The subagent ended while this hook opened its session.
+      [ -f "$dir/stopped" ] && close_sub_session "$id"
       printf '%s' "$uuid"
     else
       printf 'failed' > "$dir/status"
@@ -328,14 +424,22 @@ open_sub_session() {
   return 0
 }
 
-# sub_session_name <TypeName> <Role> <subId>
+# close_sub_session <subId> — `closed` before Chorus answers, as the hook may be killed: if the
+# subagent is woken again and the session is still open, PreInvocation gives it another one.
+close_sub_session() {
+  local dir sid
+  dir=$(sub_dir "$1")
+  [ -f "$dir/session" ] || return 0
+  sid=$(cat "$dir/session")
+  printf 'closed' > "$dir/status"
+  "$API" mcp-tool chorus_close_session "{\"sessionUuid\":\"${sid}\"}" >/dev/null 2>&1 || true
+}
+
+# sub_session_name <spawn name> <subId>
 sub_session_name() {
-  local type="$1" role="$2" id="$3"
-  if [ -n "$type" ] && [ "$type" != "self" ]; then
-    printf '%s' "$type"
-  elif [ -n "$role" ]; then
-    printf '%s' "$role"
+  if [ "$1" != "self" ]; then
+    printf '%s' "$1"
   else
-    printf 'agy-subagent-%s' "$(printf '%s' "$id" | cut -c1-8)"
+    printf 'agy-subagent-%s' "$(printf '%s' "$2" | cut -c1-8)"
   fi
 }

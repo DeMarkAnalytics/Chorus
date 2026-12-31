@@ -10,8 +10,8 @@ Hermes differences: sub-agents are spawned with ``delegate_task(goal, context)``
 instead of Codex ``spawn_agent``; the reviewer ``context`` (and ``goal``) start
 with the ``[chorus-reviewer:<kind>]`` marker that the read-only reviewer guard
 (``skills.py``) keys on; the child loads its workflow with
-``skill_view("chorus:chorus-<kind>-reviewer")``. The guard blocks ``terminal``
-inside reviewers, so the parent prepares an evidence bundle first.
+``skill_view("chorus:chorus-<kind>-reviewer")``. The guard blocks general terminal
+commands inside reviewers, so the parent prepares an evidence bundle first.
 
 This module never raises on bad data from Chorus: every gate that cannot be
 evaluated is a silent skip, exactly like the shell hooks.
@@ -24,6 +24,8 @@ import re
 import shutil
 import subprocess
 from typing import Any, Callable, Mapping, Optional
+
+from .skills import CHECKOUT_COMMAND
 
 PROPOSAL_OP = "chorus_pm_submit_proposal"
 SUBMIT_VERIFY_OP = "chorus_submit_for_verify"
@@ -58,7 +60,8 @@ def reviewer_marker(kind: str) -> str:
 
 
 _EVIDENCE = (
-    "The reviewer is read-only: it cannot run `terminal` (no tests, no `git diff`). Before delegating, "
+    "The reviewer keeps the project read-only. On the local terminal backend the only checkout command "
+    "you may pass to the reviewer is `{checkout}`; general test and Git commands still need evidence. Before delegating, "
     "prepare the evidence bundle yourself — write `git diff` / `git log` of the change{tests} to files "
     "(e.g. under /tmp/chorus-review/{uuid}/) and pass the file paths in `context` "
     "(\"Evidence: /tmp/chorus-review/{uuid}/diff.patch, tests.txt\"); the reviewer reads them with read_file."
@@ -159,7 +162,7 @@ def task_submitted(task_uuid: Optional[str], design_waits: Optional[bool] = None
                           "Before ending a managed last-task submission turn, request any due aggregate review too. "
                           "For unmanaged work, the submitter asks.")
         + "\n\nLocal reviewer fallback instructions:\n\n"
-        + _EVIDENCE.format(tests=" and the project test command output", uuid=uuid)
+        + _EVIDENCE.format(tests=" and the project test command output", uuid=uuid, checkout=CHECKOUT_COMMAND)
         + "\n\n"
         + _delegate_block(
             "task", uuid,
@@ -205,11 +208,15 @@ def openspec_archive(proposal_uuid: str, slug: str, project_uuid: str) -> str:
     )
 
 
+def _max_code_review_rounds() -> int:
+    configured_limit = os.getenv("CHORUS_MAX_CODE_REVIEW_ROUNDS", "").strip()
+    return int(configured_limit) if configured_limit in ("1", "2") else 3
+
+
 def code_review(proposal_uuid: Optional[str], idea_uuid: str) -> str:
     """Gateway reminder; ``proposal_uuid=None`` means a linked Quick Task (no proposal) closed the idea."""
     marker = reviewer_marker("code")
-    configured_limit = os.getenv("CHORUS_MAX_CODE_REVIEW_ROUNDS", "").strip()
-    max_rounds = int(configured_limit) if configured_limit in ("1", "2") else 3
+    max_rounds = _max_code_review_rounds()
     if proposal_uuid:
         headline = (f"All tasks of idea-rooted proposal {proposal_uuid} (and any Quick Tasks linked to the idea) "
                     "are now done.")
@@ -233,7 +240,7 @@ def code_review(proposal_uuid: Optional[str], idea_uuid: str) -> str:
         + "\n\nOn local fallback, spawn code-reviewer for this idea — an independent, read-only review of the idea's "
         "AGGREGATE code change (the whole feature across all its tasks), not a single task. "
         + _EVIDENCE.format(tests=" across all of the idea's tasks and the project test command output",
-                           uuid=idea_uuid)
+                           uuid=idea_uuid, checkout=CHECKOUT_COMMAND)
         + f" Then call delegate_task(goal=\"{marker} Review aggregate code for idea {idea_uuid} and post one "
         f"VERDICT comment\", context=\"{marker}\\nFirst call skill_view(\\\"chorus:chorus-code-reviewer\\\") and "
         f"follow it. Review aggregate code for idea {idea_uuid}. Round: <N>. Max review rounds: {max_rounds}. Post VERDICT.\\nEvidence: <paths>\"), "
@@ -248,6 +255,25 @@ def code_review(proposal_uuid: Optional[str], idea_uuid: str) -> str:
         "untracked fixes). Re-run only after every fix task passes AC self-check, independent task review, and "
         "admin verification to `done`; failed or cancelled fixes stop and escalate. Honor the effective maxCodeReviewRounds "
         f"of {max_rounds}. {report_line}"
+    )
+
+
+def shared_group_review(idea_uuid: str, branch: str) -> str:
+    return (
+        "[Chorus — Code-Review Gateway Trigger]\n"
+        f"Review group {branch} of idea {idea_uuid}: its tasks are finished and its final review is missing.\n\n"
+        "Load the Chorus orchestrate or review skill for shared pull requests. For a managed Idea, only "
+        "its active orchestrator requests review. For unmanaged work, the verifier asks. "
+        f"Request `chorus_request_review` for targetType=idea, targetUuid={idea_uuid}, and branch={branch}, "
+        "omitting reviewerUuid. Determine the review kind from the group's open pull requests and count "
+        "rounds for this branch since its last recorded pass. Start at round 1 for a new cycle and stop "
+        f"after round {_max_code_review_rounds()}. On requested, end the turn. On self_review, use the read-only local reviewer "
+        "for this group with the current branch evidence. Use the reviewer marker and pass the evidence bundle "
+        f"and scoped checkout helper `{CHECKOUT_COMMAND}` when the local terminal backend can run it. "
+        "Run tests at the current heads and record the "
+        "verdict and reviewed commits with `chorus_record_final_review`. Only take pull requests out of "
+        "draft when `canLeaveDraft` is true. A person merges them. Archive and write a completion report only after "
+        "the whole Idea is done and its final review passes."
     )
 
 
@@ -317,7 +343,8 @@ def verify_task_reminders(
 
     A Quick Task with no proposal but a linked ``ideaUuid`` runs only branch C;
     A and B stay proposal-only. Branch C resolves the idea (proposal
-    ``inputUuids[0]`` or ``task.ideaUuid``) and fires only when the server's
+    ``inputUuids[0]`` or ``task.ideaUuid``). A shared delivery checks the
+    verified task's review group. Without groups it fires only when the server's
     ``chorus_get_idea`` ``derivedStatus`` is ``"done"`` (union of
     approved-proposal and linked Quick Tasks), so a mixed idea never fires
     while either side is still building. When ``derivedStatus`` is absent
@@ -384,36 +411,69 @@ def verify_task_reminders(
         items = tasks()
         if not items:  # unusable, truncated, or zero-task proposal
             return ""
-        if any(s != "done" for s in _statuses(items)):
+        if any(s != "done" for s in _statuses(items)) or not shared_idea_finished():
             return ""
         return openspec_archive(proposal_uuid, slug, project_uuid)
 
     def all_terminal(items: Optional[list]) -> bool:
         return items is not None and all(s in ("done", "closed") for s in _statuses(items))
 
-    def idea_derived_status(idea_uuid: str) -> Optional[str]:
-        """Server-computed ``derivedStatus`` of the idea, or ``None`` when absent (older server) / unreadable."""
-        try:
-            idea = call("chorus_get_idea", {"ideaUuid": idea_uuid})
-        except Exception:
-            return None
-        status = idea.get("derivedStatus") if isinstance(idea, Mapping) else None
-        return status if isinstance(status, str) and status else None
+    idea_uuid = task_idea_uuid
+    if proposal_uuid:
+        inputs = proposal.get("inputUuids") or []
+        idea_uuid = inputs[0] if proposal.get("inputType") == "idea" and isinstance(inputs, list) and inputs else None
+
+    idea_cache: Optional[Mapping] = None
+
+    def idea_result() -> Mapping:
+        nonlocal idea_cache
+        if idea_cache is None:
+            try:
+                idea = call("chorus_get_idea", {"ideaUuid": idea_uuid})
+                idea_cache = idea if isinstance(idea, Mapping) else {}
+            except Exception:
+                idea_cache = {}
+        return idea_cache
+
+    delivery = task.get("delivery") or {}
+
+    code_reviewer_enabled = (env.get(ENV_ENABLE_CODE_REVIEWER) or "true") == "true"
+
+    def shared_idea_finished() -> bool:
+        if delivery.get("mode") != "idea_branch":
+            return True
+        idea = idea_result() if idea_uuid else {}
+        groups = idea.get("reviewGroups") or []
+        return bool(idea) and (
+            not groups or (
+                idea.get("derivedStatus") == "done"
+                # Switched off, nobody asks for a review, so only the tasks count.
+                and (not code_reviewer_enabled or all(not group.get("missing") for group in groups))
+            )
+        )
 
     def branch_c() -> str:
-        if (env.get(ENV_ENABLE_CODE_REVIEWER) or "true") != "true":
+        if not code_reviewer_enabled:
             return ""
-        if proposal_uuid:
-            if proposal.get("inputType") != "idea":
-                return ""
-            inputs = proposal.get("inputUuids") or []
-            idea_uuid = inputs[0] if isinstance(inputs, list) and inputs else None
-        else:
-            idea_uuid = task_idea_uuid
         if not idea_uuid:
             return ""
-        derived = idea_derived_status(idea_uuid)
-        if derived is not None:
+        idea = idea_result()
+        groups = idea.get("reviewGroups") or []
+        if groups:
+            if delivery.get("mode") != "idea_branch" or task.get("isDesign") is True:
+                return ""
+            branch = delivery.get("branch")
+            for group in groups:
+                if not branch or group.get("branch") != branch:
+                    continue
+                counts = group.get("tasks") or {}
+                if (isinstance(counts.get("total"), int) and counts["total"] > 0
+                        and counts.get("finished") == counts["total"]
+                        and "final_review" in (group.get("missing") or [])):
+                    return shared_group_review(idea_uuid, branch)
+            return ""
+        derived = idea.get("derivedStatus")
+        if isinstance(derived, str) and derived:
             # Server is the single source of truth (tracker/dashboard parity).
             if derived != "done":
                 return ""
@@ -439,6 +499,8 @@ def verify_task_reminders(
         if proposal.get("inputType") != "idea":
             return ""
         if not all_terminal(tasks()):
+            return ""
+        if not shared_idea_finished():
             return ""
         try:
             docs = _page(call("chorus_get_documents", {

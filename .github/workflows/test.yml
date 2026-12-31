@@ -91,6 +91,7 @@ jobs:
         # smoke (it greps for Bash-4+ constructs), not execution on a real 3.2.
         run: |
           bash public/chorus-plugin/bin/test-syntax.sh
+          bash public/kiro-plugin/bin/tests/test-reviewer-checkout.sh
           bash public/chorus-plugin/bin/tests/test-spec-mode-resolution.sh
           bash public/chorus-plugin/bin/tests/test-resolver-drift.sh
           bash public/chorus-plugin/bin/tests/test-skill-harness-fidelity.sh

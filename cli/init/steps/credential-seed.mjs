@@ -98,37 +98,8 @@ function resolveDshHome(env) {
 }
 
 /**
- * Merge-preserving upsert of CHORUS_URL + CHORUS_API_KEY into `$DSH_HOME/.env`,
- * faithfully taking over what the RETIRED public/dsh-credentials.sh used to write.
- *
- * This is dsh's ESTABLISHED credential channel — NOT a new general per-agent
- * secret write. dsh scrubs credential-shaped variables from tool subprocesses, so
- * its doc-mirror wrapper (packages/chorus-dsh/bin/chorus-mcp-call.mjs) reads the
- * credential keys (CHORUS_URL / CHORUS_API_KEY) from `$DSH_HOME/.env` via node:util
- * `parseEnv` whenever the `chorus` CLI is absent from PATH (e.g. invoked via `npx`
- * rather than the documented `npm install -g @chorus-aidlc/chorus`
- * global-install path). Only a `dsh` selection ever reaches this writer; every
- * other agent gets no .env.
- *
- * CHORUS_AGENT_PROFILE (the agent's UUID) is written here too, but for a DIFFERENT
- * reason than the credentials: it is NOT credential-shaped, so dsh does NOT scrub
- * it — dsh loads `$DSH_HOME/.env` into the session, and the profile reaches tools
- * (including the wrapper) directly on `process.env`. Persisting it here is what lets
- * `chorus agents add` skip the manual `export CHORUS_AGENT_PROFILE=…` hint for dsh
- * (init.mjs profileExportHint), and pins WHICH agent dsh acts as when several are
- * configured (the wrapper then delegates `chorus mcp call --agent <profile>`).
- *
- * Behavior (mirrors the old shell writer):
- *   - Preserves every unrelated line verbatim.
- *   - Upserts CHORUS_URL / CHORUS_API_KEY, plus CHORUS_AGENT_PROFILE when provided
- *     (replacing an existing line in place — with or without an `export ` prefix,
- *     and collapsing any duplicates — else appending). Idempotent: a re-run with
- *     the same values reproduces the file.
- *   - Creates `$DSH_HOME` + the file if absent. Atomic write (temp + rename) at
- *     mode 0600.
- *
- * The secret is only ever written into the 0600 file — never argv, never a log.
- * (The profile is a UUID, not a secret.)
+ * Writes CHORUS_URL, CHORUS_API_KEY and a given CHORUS_AGENT_PROFILE to `$DSH_HOME/.env` (mode 0600).
+ * Other lines stay. dsh hides credentials from its tools, so chorus-mcp-call.mjs reads them there.
  *
  * @param {{ dshHome: string, url: string, apiKey: string, agentProfile?: string }} args
  * @param {{

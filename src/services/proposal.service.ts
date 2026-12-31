@@ -29,7 +29,9 @@ import { isPrismaNotFound } from "@/lib/errors";
 import { assertTaskStoryPoints } from "./task-story-points-guard";
 import { assertText } from "./text-field-guard";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
+import { startReviewRefresh, type ReviewChange } from "./pull-request-review-notice.service";
 import { createTasksFromProposal } from "./task.service";
+import { directIdeaUuidOfProposal } from "./lineage.service";
 import { prepareWaitingTaskRefresh } from "./waiting-task-refresh.service";
 import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
 import {
@@ -1254,6 +1256,7 @@ export async function approveProposal(
   eventBus.emitChange({ companyUuid: updatedProposal.companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
   if (changedIdeaUuid) eventBus.emitChange({ companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "idea", entityUuid: changedIdeaUuid, action: "updated" });
   approvalActivity?.publish();
+  if (materializedTasks.length) refreshReviewsOfProposal(updatedProposal);
   pinForProposalInBackground(proposalUuid, "proposal_approve", { actorType: reviewerType, actorUuid: reviewedByUuid });
 
   // Note: We do NOT auto-complete input Ideas here.
@@ -1271,6 +1274,12 @@ export async function approveProposal(
   if (materializedTasks.length > 0) response.materializedTasks = materializedTasks;
   if (materializedDocuments.length > 0) response.materializedDocuments = materializedDocuments;
   return response;
+}
+
+/** Its tasks were added or closed, which changes whether the shared branch of its idea has open work. */
+function refreshReviewsOfProposal(proposal: Parameters<typeof directIdeaUuidOfProposal>[0], change?: ReviewChange): void {
+  const ideaUuid = directIdeaUuidOfProposal(proposal);
+  if (ideaUuid) startReviewRefresh(ideaUuid, change);
 }
 
 export async function getMaterializedEntities(companyUuid: string, proposalUuid: string) {
@@ -1405,6 +1414,8 @@ export async function revokeProposal(
   emitTasksUpdated(companyUuid, projectUuid, closedTasks.map((task) => task.uuid));
   refreshWaitingTasks();
   activity?.publish();
+  // Its sets are deleted by now, so its tasks count on the idea's own branch.
+  if (closedTasks.length) refreshReviewsOfProposal(proposal, actor && { type: actor.type, actorUuid: actor.actorUuid, tasks: closedTasks.map(({ uuid }) => ({ uuid, taskSetUuid: null })) });
 
   return { proposalUuid, projectUuid, closedTasks, deletedDocuments };
 }
@@ -1632,13 +1643,18 @@ export const removeProposalRepository = (proposalUuid: string, companyUuid: stri
   changeRepositories(proposalUuid, companyUuid, (current) => withoutRepository(current, url));
 
 /** Replaces the sets of a draft's tasks; an empty list removes them. What is wrong with the grouping is reported by `validateProposal`. */
-export async function setProposalTaskSets(proposalUuid: string, companyUuid: string, sets: TaskSetInput[]): Promise<ProposalResponse> {
+export async function setProposalTaskSets(proposalUuid: string, companyUuid: string, projectUuid: string, sets: TaskSetInput[]): Promise<ProposalResponse> {
   const taskSetDrafts = newTaskSets(sets);
-  const updated = await withLockedDraftProposal(proposalUuid, companyUuid, (tx) => tx.proposal.update({
-    where: { uuid: proposalUuid },
-    data: { taskSetDrafts: taskSetDrafts as unknown as Prisma.InputJsonValue },
-    include: { project: { select: { uuid: true, name: true } } },
-  }));
+  const updated = await withLockedDraftProposal(proposalUuid, companyUuid, (tx, proposal) => {
+    if (proposal.projectUuid !== projectUuid) {
+      throw new ApiError("CONFLICT", "The proposal changed projects. Refresh and try again.", 409);
+    }
+    return tx.proposal.update({
+      where: { uuid: proposalUuid },
+      data: { taskSetDrafts: taskSetDrafts as unknown as Prisma.InputJsonValue },
+      include: { project: { select: { uuid: true, name: true } } },
+    });
+  });
   eventBus.emitChange({ companyUuid, projectUuid: updated.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
   return formatProposalResponse(updated);
 }

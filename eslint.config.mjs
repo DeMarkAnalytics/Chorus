@@ -45,7 +45,7 @@ const eslintConfig = [
   },
   {
     // These CLIs report through stdout/stderr. Everything else still applies.
-    files: ["scripts/iso-assets/**/*.mjs", "scripts/design/**/*.mjs"],
+    files: ["scripts/iso-assets/**/*.mjs", "scripts/design/**/*.mjs", "scripts/publishing/**/*.mjs"],
     rules: {
       "no-console": "off",
     },

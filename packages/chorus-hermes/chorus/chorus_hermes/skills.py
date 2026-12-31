@@ -20,9 +20,10 @@ marks the child whose goal matches. A marker directly in ``child_goal`` also
 counts. ``subagent_stop`` clears the record.
 
 While a session is marked, ``pre_tool_call`` allows only an explicit read
-allowlist plus ``chorus_add_comment``. Everything else is blocked fail-closed,
-including terminal, file writes, code execution, nested delegation and every
-other Chorus tool. Unknown tools are blocked too.
+allowlist plus ``chorus_add_comment``. Task and code reviewers can also
+invoke the packaged checkout helper with four narrowly checked commands.
+Other terminal calls, file writes, code execution, nested delegation and
+unknown tools are blocked.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import shlex
 import threading
 import time
 from pathlib import Path
@@ -38,6 +40,12 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 logger = logging.getLogger(__name__)
 
 SKILLS_DIR = Path(__file__).resolve().parent.parent / "skills"
+CHECKOUT_COMMAND = shlex.quote(str(Path(__file__).resolve().with_name("reviewer-checkout.sh")))
+CHECKOUT_WORKTREE = r"/tmp/chorus-review\.[A-Za-z0-9]{8}/checkout"
+CHECKOUT_TERMINAL = re.compile(
+    re.escape(CHECKOUT_COMMAND) + r" (?:fetch|checkout (?:[0-9a-f]{40}|[0-9a-f]{64})|"
+    + r"(?:install|cleanup) " + CHECKOUT_WORKTREE + r")"
+)
 
 REVIEWER_SKILLS = ("chorus-proposal-reviewer", "chorus-task-reviewer", "chorus-code-reviewer")
 
@@ -94,6 +102,15 @@ def is_reviewer_allowed(tool_name: str) -> bool:
     if via_mcp:
         return base in ALLOWED_MCP_UTILITIES
     return base in ALLOWED_BUILTIN_TOOLS
+
+
+def is_checkout_terminal(args: Any) -> bool:
+    if not isinstance(args, dict) or set(args) - {"command", "workdir", "timeout", "background", "pty"}:
+        return False
+    if args.get("background") or args.get("pty"):
+        return False
+    command = args.get("command")
+    return isinstance(command, str) and CHECKOUT_TERMINAL.fullmatch(command) is not None
 
 
 def block_message(tool_name: str, kind: str) -> str:
@@ -155,6 +172,8 @@ class ReviewerGuard:
             kind = self.reviewer_kind(session_id)
             if kind is not None:
                 if is_reviewer_allowed(tool_name):
+                    return None
+                if tool_name == "terminal" and kind in ("task", "code") and is_checkout_terminal(args):
                     return None
                 return {"action": "block", "message": block_message(tool_name, kind)}
             if tool_name == "delegate_task" and session_id:

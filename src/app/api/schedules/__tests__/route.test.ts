@@ -180,6 +180,18 @@ describe("Schedules REST service contracts", () => {
     expect(mocks.runNow).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["https://chorus.test", "https://chorus.test", 200],
+    ["localhost:8637", "null", 403],
+    ["chorus.test", "null", 403],
+    ["localhost:8637", "http://localhost", 200],
+  ])("reads the configured address only as http or https: %s with Origin %s", async (configured, origin, status) => {
+    vi.stubEnv("NEXTAUTH_URL", configured);
+    const req = new NextRequest("http://localhost/api/schedules/schedule/run", { method: "POST", headers: { Origin: origin } });
+    expect((await run(req, params)).status).toBe(status);
+    expect(mocks.runNow).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+  });
+
   it("filters schedules by project and serializes timestamps", async () => {
     const response = await list(request("GET", "?projectUuid=project"), params);
     expect(response.status).toBe(200);

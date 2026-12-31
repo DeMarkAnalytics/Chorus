@@ -25,7 +25,8 @@ import { hasUnattributedOpenItems, lockLiveAgent, moveOpenQuestions, retiredInst
 import { getReviewWarningInTx, type ReviewWarning } from "./review-status.service";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { assertDependencyOrder, setOfNewTask, type KnownSets } from "@/services/task-set-change.service";
-import { findWaitingSet, findWaitingTasks, type WaitingSet } from "@/services/task-set.service";
+import { assertTaskPullRequestsRemain, findWaitingSet, findWaitingTasks, type WaitingSet } from "@/services/task-set.service";
+import { startReviewRefreshOfTasks } from "@/services/pull-request-review-notice.service";
 import { startSetRefresh } from "@/services/task-set-notice.service";
 import { TaskSetWaitingError } from "@/services/task-set-waiting-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
@@ -982,6 +983,7 @@ export async function createTaskInTx(db: ResearchDb, params: TaskCreateParams, k
       storyPoints: true,
       isDeploy: true,
       isDesign: true,
+      taskSetUuid: true,
       acceptanceCriteria: true,
       companyUuid: true,
       assigneeType: true,
@@ -1017,6 +1019,7 @@ export async function createTask(params: TaskCreateParams): Promise<TaskResponse
     : await createTaskInTx(prisma, params);
   publish();
   refreshSetsOfNewTasks([setsOfProposalUuid]);
+  startReviewRefreshOfTasks([task]);
   return formatTaskResponse(task);
 }
 
@@ -1069,6 +1072,7 @@ export async function createTaskBatch(
   });
   for (const row of created) row.publish();
   refreshSetsOfNewTasks(created.map(({ setsOfProposalUuid }) => setsOfProposalUuid));
+  startReviewRefreshOfTasks(created.map(({ task }) => task));
   return created.map(({ task }) => ({ uuid: task.uuid, title: task.title }));
 }
 
@@ -1266,6 +1270,7 @@ async function applyTaskUpdate(
   let publishForcedStart: (() => void) | undefined;
   let publishRelease: (() => void) | undefined;
   let statusBefore: string | undefined;
+  let linkBefore: string | null | undefined;
   let publishVerification: (() => void) | undefined;
   let refreshWaitingTasks: (() => void) | undefined;
   let reviewWarning: ReviewWarning | undefined;
@@ -1325,6 +1330,7 @@ async function applyTaskUpdate(
       // Deleting the idea unlinks the task without the project lock.
       const relinked = storedLink && (current?.ideaUuid ?? null) !== (storedLink.ideaUuid ?? null);
       if (current && moved) throw new TaskStatusChangedError();
+      if (links) linkBefore = current?.ideaUuid;
       if (current && (current.projectUuid !== anchor.projectUuid || relinked)) {
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
       }
@@ -1538,9 +1544,11 @@ async function applyTaskUpdate(
   publishRelease?.();
   for (const publish of publishFixedIdeas) publish();
   // A later set can start when the last task before it is finished, and waits again when one is reopened.
-  if (task.taskSetUuid && task.proposalUuid && statusBefore !== undefined
-      && FINISHED_TASK_STATUSES.includes(statusBefore) !== FINISHED_TASK_STATUSES.includes(task.status)) {
-    startSetRefresh(task.proposalUuid);
+  const finishedChanged = statusBefore !== undefined && FINISHED_TASK_STATUSES.includes(statusBefore) !== FINISHED_TASK_STATUSES.includes(task.status);
+  if (task.taskSetUuid && task.proposalUuid && finishedChanged) startSetRefresh(task.proposalUuid);
+  const linkChanged = linkBefore !== undefined && linkBefore !== task.ideaUuid;
+  if (finishedChanged || linkChanged) {
+    startReviewRefreshOfTasks([task, ...(linkChanged ? [{ ...task, ideaUuid: linkBefore }] : [])], actorContext && { type: actorContext.actorType, actorUuid: actorContext.actorUuid });
   }
   publishVerification?.();
 
@@ -1756,21 +1764,28 @@ export async function releaseTask(
   }
 }
 
-// Delete Task
-export async function deleteTask(uuid: string) {
+export async function deleteTask(uuid: string, auth?: AuthContext) {
   let publishFixedIdeas = () => {};
   let refreshWaitingTasks = () => {};
   const task = await prisma.$transaction(async (tx) => {
     const anchor = await tx.task.findUnique({ where: { uuid }, select: { companyUuid: true, projectUuid: true } });
     if (anchor) {
       await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
-      // Re-read after the lock: an execution/reopen may have committed while waiting.
+      // Execution, reopening, or a project move may have committed while the lock was pending.
       const current = await tx.task.findUnique({ where: { uuid } });
+      const { proposalUuid, taskSetUuid } = current ?? {};
+      const guardSetPullRequests = auth?.type === "agent" && current && proposalUuid && taskSetUuid;
+      if (guardSetPullRequests && current.projectUuid !== anchor.projectUuid) {
+        throw new ApiError("CONFLICT", "Task changed projects during deletion. Refresh and try again.", 409);
+      }
       if (current && (current.proposalUuid || current.ideaUuid) && await hasTaskStarted(tx, current)) {
         publishFixedIdeas = await preserveIdeaExecution(tx, current);
       }
       // A branch record that links this task commits first, so the delete also removes its link.
       await tx.$queryRaw`SELECT "uuid" FROM "Task" WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
+      if (guardSetPullRequests) {
+        await assertTaskPullRequestsRemain(tx, auth, { uuid, proposalUuid, taskSetUuid });
+      }
       refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, anchor.companyUuid, [uuid]);
     }
     return tx.task.delete({ where: { uuid } });
@@ -1780,6 +1795,7 @@ export async function deleteTask(uuid: string) {
   publishFixedIdeas();
   // The later sets no longer wait for a deleted task.
   if (task.taskSetUuid && task.proposalUuid) startSetRefresh(task.proposalUuid);
+  startReviewRefreshOfTasks([task], auth);
   return task;
 }
 

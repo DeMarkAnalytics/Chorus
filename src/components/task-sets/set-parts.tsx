@@ -38,6 +38,14 @@ export function SetStateBadge({ state }: { state: SetStateName }) {
   return <Badge variant="outline" className={cn(badgeClass, "shrink-0", className)}><Icon aria-hidden="true" />{t(`state.${state}`)}</Badge>;
 }
 
+/** "Set 2" in its frame. */
+export function SetLabel({ position }: { position: number }) {
+  const t = useTranslations("taskSets");
+  return (
+    <span className="shrink-0 rounded border border-border bg-card px-1.5 text-[11px] font-semibold leading-[18px] text-foreground">{t("label", { position })}</span>
+  );
+}
+
 export const setCard = "space-y-2 rounded-lg border border-border bg-background p-3";
 
 /** "Set 2", the title and the state. `children` go under the reason. */
@@ -50,9 +58,7 @@ export function SetCard({ set, children, className }: {
   return (
     <div className={cn(setCard, className)}>
       <div className="flex items-start gap-2">
-        <span className="shrink-0 rounded border border-border bg-card px-1.5 text-[11px] font-semibold leading-[18px] text-foreground">
-          {t("label", { position: set.position })}
-        </span>
+        <SetLabel position={set.position} />
         <span className="min-w-0 flex-1 text-[13px] font-medium leading-5 text-foreground wrap-anywhere">{set.title}</span>
         <SetStateBadge state={set.state} />
       </div>

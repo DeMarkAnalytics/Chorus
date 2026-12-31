@@ -162,6 +162,7 @@ export const NOTIFICATION_PREFERENCE_KEYS = [
   "questionsAnswered",
   "approvalRequested",
   "mentioned",
+  "pullRequests",
   "pendingDigest",
 ] as const;
 
@@ -1184,6 +1185,7 @@ export async function getPreferences(
     questionsAnswered: pref.questionsAnswered,
     approvalRequested: pref.approvalRequested,
     mentioned: pref.mentioned,
+    pullRequests: pref.pullRequests,
     pendingDigest: pref.pendingDigest,
   };
 }
@@ -1234,6 +1236,7 @@ export async function updatePreferences(
     questionsAnswered: pref.questionsAnswered,
     approvalRequested: pref.approvalRequested,
     mentioned: pref.mentioned,
+    pullRequests: pref.pullRequests,
     pendingDigest: pref.pendingDigest,
   };
 }
