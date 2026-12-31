@@ -121,7 +121,7 @@ During planning, follow the Idea and Proposal routes to `research-chorus` (`<BAS
 Call `chorus_get_idea_team_context({ideaUuid})` before executing. If `managed: true` and you are the `orchestrator`, YOLO keeps the Team's division of labor — it only removes the need for a human to approve:
 
 - **Product work**: delegate via `chorus_recommend_team_agent({ideaUuid, role: "product"})` + `chorus_delegate_team_product`, instead of elaborating and writing the proposal yourself (if the recommendation is yourself, do it yourself).
-- **Reviews**: follow [Team review routing](../orchestrate-chorus/SKILL.md#team-review-routing) for proposal, task and whole-Idea reviews. Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for whole-Idea review.
+- **Reviews**: follow [Team review routing](../orchestrate-chorus/SKILL.md#team-review-routing) for proposal, task and whole-Idea reviews. Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for code review of its shared group, or of the whole Idea when it has no shared review groups.
 
 **Review requests:** Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review. The server posts the `Team review request — <kind>, round N` envelope and wakes only the reviewer in an isolated session. A plain comment never opens a review session. A request must never start a line with `VERDICT:`.
 
@@ -130,12 +130,12 @@ Before reviewing a direct request, you MUST load the matching installed proposal
 Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. Re-read the entity and Team context before posting. For a direct request, mention only its named recipient for the outcome, including on unmanaged Ideas, and pass its ID as `reviewRequestUuid` to `chorus_add_comment`. For a legacy request with no ID or a local sub-agent review, omit that field. When supplied, also put `Review request ID: <uuid>` before the final verdict line so the caller can match it. If the recorded recipient conflicts with current assignments, ask for a corrected request before posting. Remain read-only; no lifecycle writes.
 - **Approval**: only the current orchestrator may approve with existing `proposal:admin` permission after current-round PASS / PASS WITH NOTES and server-confirmed human YOLO for this exact Idea. Otherwise request human approval once and stop. A proposal that includes UI, in a project that requires a design, is always approved by a person, even under YOLO: see Step 1.25.
 - **Development**: for each ready task use `chorus_recommend_team_agent({ideaUuid, role: "development", taskUuid})` and assign the recommended agent, instead of spawning sub-agents or implementing yourself. If the recommendation is yourself, claim and implement it in this turn.
-- **Verification**: only the current orchestrator verifies with existing permissions after a current-round task PASS / PASS WITH NOTES. Re-read all source Idea contexts before acting. After self-submission, route review immediately (no self-wake), including the all-source-proposals last-task check; start aggregate review in parallel at `to_verify`, not after every task is verified. Its PASS gates report/PR only. Honor paused state, routed mentions, stable IDs, batching and the 3-round human escalation cap. A design task (`isDesign`) is verified only after its proposal is approved.
+- **Verification**: only the current orchestrator verifies with existing permissions after a current-round task PASS / PASS WITH NOTES. Re-read all source Idea contexts before acting. After self-submission, route review immediately (no self-wake), including the last-task check for the relevant group or the whole Idea. Start eligible aggregate review in parallel at `to_verify`. Its PASS gates report/PR only. Honor paused state, routed mentions, stable IDs, batching and the 3-round human escalation cap. A design task (`isDesign`) is verified only after its proposal is approved.
 - Unmanaged Ideas (`managed: false`): follow the workflow below unchanged.
 
 ## Workflow
 
-Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for whole-Idea review. Use the local reviewer steps below only on `self_review` or an older server without automatic routing.
+Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for code review of its shared group, or of the whole Idea when it has no shared review groups. Use the local reviewer steps below only on `self_review` or an older server without automatic routing.
 
 ### Phase 1: Planning
 
@@ -309,7 +309,7 @@ In yolo mode you generate the elaboration questions AND answer them yourself —
 
    **Task kind:** `implementation`, `verification`, `docs`, or `other`. Set `kind` on each draft to describe its actual purpose. Both `chorus_pm_add_task_draft` and `chorus_pm_update_task_draft` accept it; omitting `kind` on update preserves the existing value. It is optional for compatibility with older proposals. Kind is draft-only metadata, visible in `taskDraftIndex`, and is not copied to materialized Tasks; do not add it to `chorus_create_tasks` or `chorus_update_task`.
 
-   **Sets:** Most proposals need no sets. Split the task drafts into sets with `chorus_pm_set_task_sets` only when some tasks can't work until an earlier pull request is merged. The proposal skill has the rule and two examples ("Sets of tasks"). A later set waits until a person has merged the earlier pull request, so the run can't finish such a set: when only tasks of a waiting set are left, stop, and say in the summary which set waits and for which pull requests. Never start a waiting task another way.
+   **Sets:** Most proposals need no sets. Use `chorus_pm_set_task_sets` for work that requires an earlier merge or for a size split requested by a person. Put release or deploy work that needs the merge in a later set. If remaining tasks are in a waiting set, first run the [earlier group's review](../orchestrate-chorus/SKILL.md#shared-pull-request-review) and take eligible PRs out of draft. Then report which set waits and for which merges. Never start a waiting task another way.
 
 4. **Validate** and fix any reported errors before submitting:
 
@@ -445,6 +445,7 @@ loop:
     break   # pipeline complete
 
   if no unblocked tasks and some tasks not done:
+    # First run any eligible shared group review and draft transition. Then check remaining waits.
     # Open questions and approval requests can leave this list empty. Check for pending answers before escalating.
     pause for human waits, otherwise break with escalation report
 
@@ -550,6 +551,12 @@ After verifying every task in the wave, return to **Phase 3** and re-run `chorus
 
 ### Phase 4.5: Code-Review Gateway (mandatory pre-ship)
 
+When `reviewGroups[]` from `chorus_get_idea` contains a shared group, follow [Shared pull-request review](../orchestrate-chorus/SKILL.md#shared-pull-request-review) as part of each wave. A later set can wait for the earlier set's PRs while that earlier group completes its own review. Use that group's branch and review kind, and count rounds within that group and cycle, starting again at round 1 after a recorded pass and escalating at the applicable limit of at most three rounds.
+
+Handle Chorus's three messages by checking fresh group state. If every task on the branch is finished, update its PR branches from their base, test, get the review and record it. If a PR has uncovered commits, refresh its facts, then test and record a clean `main_update` or request review. If the review covers the newest commits, confirm the live heads and `canLeaveDraft: true` before taking the group's PRs out of draft. Send `headSha`, `changedLines`, `changedFiles` and `canMerge` with status after every push, after the PRs leave draft or when told of an approval or merge. Use the fact reporting rules in the orchestrate skill. Report remaining waits and let a person merge the PRs. The final set also checks the whole Idea, and the completion report still waits for every task.
+
+Without a shared review group, use the original code-review gateway below.
+
 Before the completion report or shipping, read the current aggregate code-review verdict on the Idea. For a managed Idea, the orchestrator starts this review at submission as described above. For an unmanaged Idea, the agent who verified the last task asks Chorus for it. If the current request is confirmed delivered, end the turn. The caller can retry the same round if delivery is uncertain. The examples below apply only on local fallback.
 
 > **Local reviewer fallback (framework-neutral).** Spawn a **read-only** sub-agent and have it load the `code-reviewer-chorus` skill (`<BASE_URL>/skill/code-reviewer-chorus/SKILL.md`), pass it the `ideaUuid` and the current review round number, and instruct it to post exactly one `VERDICT` comment on the **idea**. It reviews cross-task integration, architecture/convention consistency, security, regression/performance, and feature-level test coverage — dimensions a single-task review cannot see — and may run read-only tests/build/lint, but never writes. After it returns, read the verdict via `chorus_get_comments({ targetType: "idea", targetUuid: "<idea-uuid>" })`.
@@ -630,7 +637,7 @@ result = chorus_create_report({
 | Code-review gateway FAILs after `maxCodeReviewRounds` (3) | Stop before ship; escalate the persisting feature-level BLOCKERs to a human (Idea UUID); do not write the completion report. |
 | Reviewer returns no VERDICT | Apply step 3 of the **Reviewer contract**: an explicit refusal or reported round limit is an escalation — STOP; genuine silence — respawn once and re-check what the retry posts, and only on a second true silence review the entity yourself and POST the VERDICT. |
 | Worker crashes / never submits | Log it, leave the task non-`to_verify`; re-pick it in a later wave or escalate if it stays stuck. |
-| No unblocked tasks but some not done | Stuck DAG (failed reviews or bad dependencies). Break with an escalation report; do not loop. |
+| No unblocked tasks but some not done | Run any eligible shared group review and draft transition first. If tasks wait for a merge, report it and end the turn. Escalate a stuck DAG or unresolved failed review. |
 | Sub-agents unavailable | Use the inline self-review fallback (reviews) and the sequential main-agent fallback (execution). |
 | Interrupted mid-run | All entities persist in Chorus. Resume via `develop-chorus` or `review-chorus`. |
 

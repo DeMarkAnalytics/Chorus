@@ -45,6 +45,7 @@ import { pinActivityValue, resolveAssignmentTarget } from "@/services/assignment
 import { handoffTask, MAX_HANDOFF_REASON_LENGTH } from "@/services/task-handoff.service";
 import { ApiError } from "@/lib/api-handler";
 import { ApprovalRequestError } from "@/services/approval-request.service";
+import { finalReviewSchema, recordFinalReview } from "@/services/pull-request-review.service";
 import { requestTaskSet } from "@/services/task-set-change.service";
 import { TASK_STORY_POINTS_HINT } from "@/lib/task-story-points";
 
@@ -656,12 +657,12 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     "proposal:write",
     "chorus_pm_set_task_sets",
     {
-      description: "Split the task drafts of a draft Proposal into ordered sets. Each set gets its own branch and pull request per repository, and waits until the pull requests of the earlier sets are merged. Use sets only when tasks can't work until an earlier pull request is merged, for example because they need a published package; other dependent tasks stay in the same set. This replaces all sets; an empty list removes them. Every task draft must be in exactly one set. Check the result with chorus_pm_validate_proposal.",
+      description: "Split the task drafts of a draft Proposal into ordered sets. Each set gets its own branch and pull request per repository, and waits until the pull requests of the earlier sets are merged. Use a later set when work needs an earlier pull request to merge, or when the person requests a split because of PR size. Ordinary task dependencies can stay in the same set. This replaces all sets; an empty list removes them. Every task draft must be in exactly one set. Check the result with chorus_pm_validate_proposal.",
       inputSchema: z.object({
         proposalUuid: z.string().describe("Proposal UUID"),
         sets: zArray(z.object({
           title: z.string().describe(`Title of the set (up to ${MAX_SET_TITLE} characters)`),
-          reason: z.string().optional().describe(`One line on why the set can't share the earlier pull request (up to ${MAX_SET_REASON} characters). Needed for every set after the first`),
+          reason: z.string().optional().describe(`One line on the merge dependency or the size of the earlier pull request (up to ${MAX_SET_REASON} characters). Needed for every set after the first`),
           taskDraftUuids: zArray(z.string(), MAX_TASK_DRAFTS_PER_SET).describe(`UUIDs of the task drafts in this set (up to ${MAX_TASK_DRAFTS_PER_SET})`),
         })).describe(`The sets in order (up to ${MAX_TASK_SETS}). A proposal has at least two sets, or none`),
       }),
@@ -687,11 +688,11 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     "proposal:write",
     "chorus_pm_request_task_set",
     {
-      description: "Ask a person for a new set of tasks in an approved Proposal, when tasks turn out not to work until an earlier pull request is merged. Only the agent that the Idea is assigned to can ask. The new set is always the last one; in a Proposal without sets the other tasks become set 1. This saves the request and raises one approval request on the Idea with the answers `approve` and `decline`, and changes no task. End your turn after asking: the answer wakes you, and chorus_get_proposal then shows the set in `taskSets[]` as `active` or `declined`. Approving moves the named tasks that have not started by then. Asking again with the same title while the request is open returns it (existing: true); withdraw it with chorus_withdraw_approval_request to take the set back.",
+      description: "Ask a person for a new set of tasks in an approved Proposal when work needs an earlier merge or the person requests a split because of PR size. Only the agent that the Idea is assigned to can ask. The new set is always the last one; in a Proposal without sets the other tasks become set 1. This saves the request and raises one approval request on the Idea with the answers `approve` and `decline`, and changes no task. End your turn after asking: the answer wakes you, and chorus_get_proposal then shows the set in `taskSets[]` as `active` or `declined`. Approving moves the named tasks that have not started by then. Asking again with the same title while the request is open returns it (existing: true); withdraw it with chorus_withdraw_approval_request to take the set back.",
       inputSchema: z.object({
         proposalUuid: z.string().describe("UUID of the approved Proposal"),
         title: z.string().describe(`Title of the set (up to ${MAX_SET_TITLE} characters)`),
-        reason: z.string().describe(`One line on why the set can't share the earlier pull request (up to ${MAX_SET_REASON} characters)`),
+        reason: z.string().describe(`One line on the merge dependency or the size of the earlier pull request (up to ${MAX_SET_REASON} characters)`),
         taskUuids: zArray(z.string()).describe("UUIDs of the tasks that move into the set. None of them may have started, and no task that stays behind may depend on one of them"),
       }),
     },
@@ -1495,6 +1496,27 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           content: [{ type: "text", text: `Failed to create Idea: ${error instanceof Error ? error.message : "Unknown error"}` }],
           isError: true,
         };
+      }
+    }
+  );
+
+  // chorus_record_final_review - Record which commits the final review of an idea's shared pull requests covered
+  registerPermissionedTool(
+    server,
+    auth,
+    "idea:write",
+    "chorus_record_final_review",
+    {
+      description: "Record the result of the final review of the pull requests that an Idea's tasks share, or that an update from main needed none. Only for the Idea's assigned agent, or an agent of the assigned person; then read `canLeaveDraft` and `missing` in `reviewGroups[]` of chorus_get_idea.",
+      inputSchema: finalReviewSchema.extend({ ideaUuid: z.string().describe("Idea UUID") }),
+    },
+    async ({ ideaUuid, ...input }) => {
+      try {
+        const review = await recordFinalReview(auth, ideaUuid, input);
+        return { content: [{ type: "text", text: JSON.stringify(review, null, 2) }] };
+      } catch (error) {
+        if (error instanceof ApiError) return setRefusal(error);
+        throw error;
       }
     }
   );

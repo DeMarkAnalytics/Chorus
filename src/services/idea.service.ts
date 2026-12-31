@@ -26,6 +26,7 @@ import {
 import { assigneeForViewer, assigneeWithInstance, loadAssigneeInstances, type AssigneeInstances } from "@/services/assignee-access.service";
 import { canActorAccessProject, type ProjectAccessClient } from "@/services/project-access.service";
 import logger from "@/lib/logger";
+import { ideasAwaitingMerge } from "@/services/pull-request-review.service";
 import {
   emptyIdeaTaskContext,
   ideaTaskStatuses,
@@ -2003,11 +2004,22 @@ export interface TrackerIdeaItem {
   // Drives the tracker row's collapsible references panel; the panel is hidden
   // entirely when 0. Always present (0 when none).
   referenceCount: number;
+  // Every task is done, but a pull request on its shared branch still has to be merged.
+  awaitsMerge: boolean;
 }
 
 export interface TrackerGroupsResult {
   groups: Record<string, TrackerIdeaItem[]>;
   counts: Record<string, number>;
+}
+
+/** Those of these ideas that show "PR not merged yet" next to "Done". A theme has no pull request of its own. */
+export async function doneIdeasAwaitingMerge(
+  companyUuid: string,
+  ideas: { uuid: string; derivedStatus: DerivedIdeaStatus; isContainer: boolean }[],
+): Promise<Set<string>> {
+  const done = ideas.filter(({ derivedStatus, isContainer }) => derivedStatus === "done" && !isContainer);
+  return done.length ? ideasAwaitingMerge(prisma, companyUuid, done.map(({ uuid }) => uuid)) : new Set();
 }
 
 /** The 4 tracker columns (closed is excluded from the board view) */
@@ -2027,6 +2039,7 @@ export async function getTrackerGroups(
   projectUuid: string,
 ): Promise<TrackerGroupsResult> {
   const ideas = await getIdeasWithDerivedStatus(companyUuid, projectUuid);
+  const awaitingMerge = await doneIdeasAwaitingMerge(companyUuid, ideas);
 
   const groups: Record<string, TrackerIdeaItem[]> = {};
   const counts: Record<string, number> = {};
@@ -2050,6 +2063,7 @@ export async function getTrackerGroups(
       isContainer: idea.isContainer,
       childProgress: idea.childProgress ?? null,
       referenceCount: idea.referenceCount ?? 0,
+      awaitsMerge: awaitingMerge.has(idea.uuid),
     };
 
     if (groups[ds]) {

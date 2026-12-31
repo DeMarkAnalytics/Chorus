@@ -15,7 +15,7 @@ function protocol(text: string): string {
 
 const routingRules = [
   "Only the current active orchestrator requests reviews for a managed Idea",
-  "the agent verifying the last task asks for whole-Idea review",
+  "the agent verifying the last task asks for code review of its shared group, or of the whole Idea when it has no shared review groups",
   "On `requested`, end the turn without polling",
   "On `self_review`, start the matching read-only reviewer sub-agent",
   "If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once",

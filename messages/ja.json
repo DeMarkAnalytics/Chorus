@@ -420,6 +420,7 @@
     "repositoryRemoved": "{actor}がリポジトリを削除しました",
     "pullRequestMerged": "プルリクエストがマージされました",
     "pullRequestClosed": "プルリクエストがマージされずにクローズされました",
+    "finalReviewRecorded": "{actor}が最終レビューを記録しました",
     "taskSetAllowed": "{actor}が待機中のセットの開始を許可しました",
     "taskSetChanged": "{actor}がこの課題をセット{fromPosition}「{fromTitle}」からセット{toPosition}「{toTitle}」に移動しました",
     "taskSetPut": "{actor}がこの課題をセット{toPosition}「{toTitle}」に入れました",
@@ -499,6 +500,7 @@
     "actionPullRequestMerged": "プルリクエストのマージを確認",
     "actionPullRequestClosed": "プルリクエストのクローズを確認",
     "actionTaskSetAllowed": "待機中のセットの開始を許可",
+    "actionFinalReviewRecorded": "最終レビューを記録",
     "actionTaskSetChanged": "別のセットに移動：",
     "designWaiverReason": "理由：{reason}",
     "actionDesignSnapshotFailed": "デザインのスナップショットに失敗",
@@ -1637,6 +1639,8 @@
     "noPullRequest": "PR なし",
     "pullRequestName": "PR #{number}",
     "current": "使用中",
+    "notMergedYet": "PR 未マージ",
+    "otherPullRequests": "その他の PR",
     "add": "ブランチまたは PR を追加",
     "addAction": "追加",
     "editTitle": "ブランチまたは PR を編集",
@@ -1655,6 +1659,32 @@
       "approved": "承認済み",
       "merged": "マージ済み",
       "closed": "クローズ"
+    },
+    "review": {
+      "state": {
+        "unknown": "未確認",
+        "draft": "ドラフト",
+        "not_finished": "未完了",
+        "new_commits": "新しいコミットは未レビュー",
+        "in_review": "レビュー中",
+        "ready": "マージ可能",
+        "merged": "マージ済み",
+        "closed": "クローズ"
+      },
+      "missingDraft": "ドラフトを解除するには次が必要です:",
+      "missingOpen": "ドラフトは解除済みですが、未完了です。不足しているもの:",
+      "tasksOpen": "課題 {total} 件中 {count} 件が未完了",
+      "finalReviewMissing": "最終レビューがありません",
+      "newCommits": "新しいコミットは未レビュー",
+      "noPullRequest": "{repository} に PR のないブランチがあります",
+      "onlyClosed": "{repository} にはクローズされた PR しかありません。新しい PR が必要です。",
+      "nothingMissing": "不足しているものはありません。着想の担当エージェントが、このブランチのすべての PR のドラフトをまとめて解除します。",
+      "passedBy": "最終レビュー合格 · <time>{date}</time> · コミット {commit} · {name} が記録",
+      "passed": "最終レビュー合格 · <time>{date}</time> · コミット {commit}",
+      "waitingForHost": "{host} がマージを許可するのを待っています。",
+      "approvalNotSeen": "{host} での承認は、エージェントが再度報告したときにのみここに表示されます。{host} をこのリポジトリに接続すると、最新の状態に保たれます。",
+      "large": "大きな PR: {files, number} 個のファイルで {lines, number} 行の変更。Chorus は変更が {maxLines, number} 行または {maxFiles, number} ファイルに達すると警告します。分割するには、着想の担当エージェントに依頼してください。",
+      "nobodyAssigned": "この着想には担当者がいません。担当者以外は最終レビューを記録できないため、割り当てが必要です。"
     },
     "problems": {
       "not_connected": "{host} に接続されていません。以下の{count, plural, other {ステータス}}は古い可能性があります。",
@@ -2144,7 +2174,9 @@
       "approval_requested": "判断の依頼",
       "pending_digest": "毎日の保留中ダイジェスト",
       "task_set_can_start": "タスクのセットを開始できます",
-      "task_set_pr_closed": "セットが待っているプルリクエストがマージされずにクローズされました"
+      "task_set_pr_closed": "セットが待っているプルリクエストがマージされずにクローズされました",
+      "pull_request_ready": "プルリクエストをマージできます",
+      "pull_request_too_large": "プルリクエストが非常に大きくなっています"
     },
     "preferences": {
       "title": "通知設定",
@@ -2161,6 +2193,7 @@
       "proposalApproved": "提案の承認",
       "proposalRejected": "提案の却下",
       "ideaClaimed": "着想の担当",
+      "pullRequests": "プルリクエスト",
       "commentAdded": "コメントの追加",
       "elaborationEvents": "要件詳細化イベント",
       "elaborationRequested": "要件詳細化の依頼",

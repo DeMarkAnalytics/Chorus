@@ -18,7 +18,7 @@ const STORED = {
   taskAssigned: true, taskStatusChanged: true, taskVerified: true, taskReopened: true,
   proposalSubmitted: true, proposalApproved: true, proposalRejected: true, ideaClaimed: true, commentAdded: true,
   elaborationRequested: true, elaborationAnswered: true, questionsRequested: true, questionsAnswered: true,
-  approvalRequested: true, mentioned: true, pendingDigest: true,
+  approvalRequested: true, mentioned: true, pullRequests: true, pendingDigest: true,
 };
 const fetchMock = vi.fn();
 const reply = (data: unknown, ok = true) => ({ ok, json: async () => ({ success: true, data }) });
@@ -79,6 +79,20 @@ describe("NotificationPreferencesForm", () => {
     fireEvent.click(toggle);
     await act(async () => { vi.advanceTimersByTime(500); });
     expect(saved()[1]).toMatchObject({ approvalRequested: true, taskAssigned: false });
+  });
+
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("%s switches the pull request notifications off with the idea events", async (locale, messages) => {
+    fetchMock.mockResolvedValue(reply(STORED));
+    renderForm(locale);
+    const texts = messages.notifications.preferences;
+    const toggle = await screen.findByLabelText(texts.pullRequests);
+    expect(screen.getByText(texts.ideaEvents).parentElement!.contains(toggle)).toBe(true);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    fakeSaveTimer();
+    fireEvent.click(toggle);
+    await act(async () => { vi.advanceTimersByTime(500); });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(saved()).toEqual([{ ...STORED, pullRequests: false }]);
   });
 
   it("treats a preference the server did not send as on", async () => {

@@ -46,6 +46,7 @@ function section(text: string, heading: string): string {
 function withoutSelfDispatch(text: string): string {
   return text
     .replace(/^- \*\*Local reviewer fallback:\*\*.*$/m, "HOST_SELF_DISPATCH")
+    .replaceAll("(CONTINUED.md#shared-pull-request-review)", "(#shared-pull-request-review)")
     .replace(/(\[(?:proposal|task|code) reviewer protocol\])\([^)]+\)(?: — load with `skill_view\("chorus:chorus-(?:proposal|task|code)-reviewer"\)`)?/g, "$1(HOST_PATH)");
 }
 

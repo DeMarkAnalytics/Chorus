@@ -153,7 +153,7 @@ def build_context_block(url: str, checkin: Any, spec: SpecMode) -> str:
         "- **Reviewer sub-agents**: after `chorus_pm_submit_proposal` / `chorus_submit_for_verify` the plugin "
         "reminds you to run the reviewer via `delegate_task` with `[chorus-reviewer:<kind>]` on the first line of "
         "`context` (kind: proposal | task | code) and the child told to `skill_view(\"chorus:chorus-<kind>-reviewer\")`. "
-        "Reviewers are read-only (no terminal): pass evidence files (diff, test output) in `context`."
+        "Pass evidence files (diff, test output) in `context`; reviewers keep the project read-only and cannot run general terminal commands."
     )
     if isinstance(checkin, str):
         checkin_text = checkin

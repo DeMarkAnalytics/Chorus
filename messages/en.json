@@ -420,6 +420,7 @@
     "repositoryRemoved": "{actor} removed a repository",
     "pullRequestMerged": "A pull request was merged",
     "pullRequestClosed": "A pull request was closed without merging",
+    "finalReviewRecorded": "{actor} recorded a final review",
     "taskSetAllowed": "{actor} let a waiting set of tasks start",
     "taskSetChanged": "{actor} moved this task from set {fromPosition} \"{fromTitle}\" to set {toPosition} \"{toTitle}\"",
     "taskSetPut": "{actor} put this task in set {toPosition} \"{toTitle}\"",
@@ -499,6 +500,7 @@
     "actionPullRequestMerged": "noted a merged pull request of",
     "actionPullRequestClosed": "noted a closed pull request of",
     "actionTaskSetAllowed": "let a waiting set of tasks start in",
+    "actionFinalReviewRecorded": "recorded a final review for",
     "actionTaskSetChanged": "moved to another set:",
     "designWaiverReason": "Reason: {reason}",
     "actionDesignSnapshotFailed": "had a design snapshot fail on",
@@ -1637,6 +1639,8 @@
     "noPullRequest": "No PR yet",
     "pullRequestName": "PR #{number}",
     "current": "Current",
+    "notMergedYet": "PR not merged yet",
+    "otherPullRequests": "Other PRs",
     "add": "Add branch or PR",
     "addAction": "Add",
     "editTitle": "Edit branch or PR",
@@ -1655,6 +1659,32 @@
       "approved": "Approved",
       "merged": "Merged",
       "closed": "Closed"
+    },
+    "review": {
+      "state": {
+        "unknown": "Not checked yet",
+        "draft": "Draft",
+        "not_finished": "Not finished",
+        "new_commits": "New commits not reviewed yet",
+        "in_review": "In review",
+        "ready": "Ready to merge",
+        "merged": "Merged",
+        "closed": "Closed"
+      },
+      "missingDraft": "Missing before it can leave draft:",
+      "missingOpen": "Out of draft, but not finished. Missing:",
+      "tasksOpen": "{count} of {total, plural, one {# task} other {# tasks}} {count, plural, one {is} other {are}} not finished",
+      "finalReviewMissing": "Final review missing",
+      "newCommits": "New commits not reviewed yet",
+      "noPullRequest": "{repository} has a branch without a PR",
+      "onlyClosed": "{repository} has only a closed PR. It needs a new one.",
+      "nothingMissing": "Nothing is missing. The idea's assigned agent takes all PRs of this branch out of draft together.",
+      "passedBy": "Final review passed · <time>{date}</time> · commit {commit} · recorded by {name}",
+      "passed": "Final review passed · <time>{date}</time> · commit {commit}",
+      "waitingForHost": "Waiting for {host} to allow the merge.",
+      "approvalNotSeen": "An approval on {host} shows here only when an agent reports again. Connecting {host} to this repository keeps it current.",
+      "large": "Large PR: {lines, number} changed {lines, plural, one {line} other {lines}} in {files, number} {files, plural, one {file} other {files}}. Chorus warns at {maxLines, number} changed lines or {maxFiles, number} files. To split it, ask the idea's assigned agent.",
+      "nobodyAssigned": "Nobody is assigned to this idea. Someone must be, because nobody else can record the final review."
     },
     "problems": {
       "not_connected": "{host} is not connected. The {count, plural, one {status} other {statuses}} below may be out of date.",
@@ -2144,7 +2174,9 @@
       "approval_requested": "Decision requested",
       "pending_digest": "Daily pending digest",
       "task_set_can_start": "A set of tasks can start",
-      "task_set_pr_closed": "A pull request that a set waits for was closed without merging"
+      "task_set_pr_closed": "A pull request that a set waits for was closed without merging",
+      "pull_request_ready": "A pull request can be merged",
+      "pull_request_too_large": "A pull request is very large"
     },
     "preferences": {
       "title": "Notification Preferences",
@@ -2161,6 +2193,7 @@
       "proposalApproved": "Proposal approved",
       "proposalRejected": "Proposal rejected",
       "ideaClaimed": "Idea claimed",
+      "pullRequests": "Pull requests",
       "commentAdded": "Comment added",
       "elaborationEvents": "Elaboration Events",
       "elaborationRequested": "Elaboration requested",

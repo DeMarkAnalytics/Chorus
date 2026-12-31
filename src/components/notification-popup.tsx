@@ -19,6 +19,7 @@ import {
   Search,
   Inbox,
   CircleHelp,
+  TriangleAlert,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { staggerItem } from "@/lib/animation";
@@ -86,7 +87,10 @@ function getTypeIcon(action: string) {
     case "proposal_approved":
     case "task_verified":
     case "task_set_can_start":
+    case "pull_request_ready":
       return { Icon: CheckCircle2, color: "text-green-600" };
+    case "pull_request_too_large":
+      return { Icon: TriangleAlert, color: "text-amber-600" };
     case "task_set_pr_closed":
     case "at_job_missed":
     case "proposal_rejected":

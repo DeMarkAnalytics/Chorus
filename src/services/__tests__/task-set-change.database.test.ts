@@ -18,6 +18,9 @@ vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.au
 // The background read after each recording would change the host fields that these tests set.
 vi.mock("@/services/idea-branches/refresh", async (original) => ({ ...(await original<object>()), startRefresh: () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+const reviews = vi.hoisted(() => ({ refresh: vi.fn() }));
+// Its messages have tests of their own, and here its reads would be counted at a random time.
+vi.mock("@/services/pull-request-review-notice.service", async (original) => ({ ...(await original<object>()), startReviewRefresh: reviews.refresh, startReviewRefreshOfTasks: () => {} }));
 // A test that counts the reads of one call holds the background refresh of the sets back: it reads the same tables at its own time.
 const refresh = vi.hoisted(() => ({ held: null as string[] | null }));
 vi.mock("@/services/task-set-notice.service", async (original) => {
@@ -248,6 +251,16 @@ describe.each(backends)("changing sets after approval on $name", { timeout: 30_0
       // The same set again changes nothing and records nothing.
       expect(await moveTaskToSet(pam, extra, sets[1])).toMatchObject({ moved: false, to: { position: 2 } });
       expect(await moves(extra)).toHaveLength(1);
+    });
+
+    it("refreshes the review state of the proposal's idea, and of none when the proposal has no idea", async () => {
+      reviews.refresh.mockClear();
+      await moveTaskToSet(w.person, extra, sets[1]);
+      expect(reviews.refresh.mock.calls).toEqual([[ideaUuid, expect.objectContaining({ tasks: [{ uuid: extra, taskSetUuid: sets[2] }] })]]);
+      reviews.refresh.mockClear();
+      await db.proposal.update({ where: { uuid: proposalUuid }, data: { inputType: "document" } });
+      expect(await moveTaskToSet(w.person, extra, sets[2])).toMatchObject({ moved: true });
+      expect(reviews.refresh).not.toHaveBeenCalled();
     });
 
     it("an agent that is pinned to one of its instances owns the idea as that agent", async () => {

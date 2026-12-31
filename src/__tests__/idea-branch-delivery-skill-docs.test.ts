@@ -27,6 +27,8 @@ const surfaces = [
 const skill = (surface: (typeof surfaces)[number], name: string) => `${surface.dir}/${surface.prefix}${name}${surface.suffix}/SKILL.md`;
 
 const canonical = deliverySection(read("public/skill/develop-chorus/SKILL.md"));
+const reviewLink = /\[Shared pull-request review\]\(([^)]+)#shared-pull-request-review\)/;
+const normalizeReviewLink = (text: string) => text.replace(reviewLink, "[Shared pull-request review](#shared-pull-request-review)");
 
 // The Yolo wake message is about an idea and says "a task's `delivery`". The skills speak to the agent that has a task and say "the task's".
 const SKILL_EXCEPTION = PUSH_RULE_EXCEPTION.replace("when a task's `delivery`", "when the task's `delivery`");
@@ -71,8 +73,8 @@ const rules = [
   "If the two tasks want opposite things, run `git rebase --abort`, stop, and ask the idea's assigned agent.",
   "If git refuses because the branch has moved, another task delivered first. Go back to point 1.",
   "If the host says that one exists already, use that one.",
-  "Do this also when the pull request was already there, then with the status that it has (`draft`, `open` or `approved`):",
-  'chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>", pullRequestUrl: "<link>", status: "draft" })',
+  "**Report facts after every push to a shared branch with a PR.**",
+  'chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>", pullRequestUrl: "<link>", status: "draft", headSha: "<full SHA>", changedLines: 42, changedFiles: 3, canMerge: false })',
   "Keep the `&&`: the mark may move only after git accepted the push.",
   'origin "refs/heads/$TASK_BRANCH:refs/heads/$TASK_BRANCH" &&\n  git update-ref "$SAVED" "refs/heads/$TASK_BRANCH"',
   "The command names your task's branch, so it saves that branch also while you are on another commit, as in step 6.",
@@ -133,7 +135,11 @@ describe("\"Deliver to the idea's branch\" in the develop skill of all nine copi
     expect(text.split(DELIVERY_HEADING)).toHaveLength(2);
     const section = deliverySection(text);
     expect(missing(section)).toEqual([]);
-    expect(section).toBe(canonical);
+    const target = section.match(reviewLink)?.[1];
+    expect(target).toBeDefined();
+    const targetPath = path.posix.join(path.posix.dirname(skill(surface, "develop")), target!);
+    expect(raw(targetPath)).toContain("## Shared pull-request review\n");
+    expect(normalizeReviewLink(section)).toBe(normalizeReviewLink(canonical));
   });
 
   it("has the eight steps in order", () => {
@@ -240,11 +246,11 @@ describe("the rule against merging or pushing without a person's approval", () =
     expect(SKILL_EXCEPTION).not.toBe(PUSH_RULE_EXCEPTION);
     expect(SKILL_EXCEPTION).toBe(
       "One exception: when the task's `delivery` sends its work to the idea's branch, turning that option on is the approval " +
-      "to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge.",
+      "to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.",
     );
     expect(PUSH_RULE_EXCEPTION).toBe(
       "One exception: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval " +
-      "to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge.",
+      "to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.",
     );
   });
 
@@ -258,7 +264,9 @@ describe("the rule against merging or pushing without a person's approval", () =
     expect(rulesWithoutException(`1. First.\n2. ${rule} ${SKILL_EXCEPTION}\n`)).toEqual([]);
     expect(rulesWithoutException(`1. First.\n2. ${rule} ${PUSH_RULE_EXCEPTION}\n`)).toEqual([]);
     expect(rulesWithoutException(`- ${rule} ${SKILL_EXCEPTION.replace("that branch and to", "that branch\n  and to")}\n`)).toEqual([]);
-    expect(rulesWithoutException(`- ${rule} ${SKILL_EXCEPTION.replace("It never covers a merge.", "")}\n`)).toHaveLength(1);
+    expect(rulesWithoutException(`- ${rule} ${SKILL_EXCEPTION.replace("A person merges the PRs.", "")}\n`)).toHaveLength(1);
+    const withoutReadyGate = SKILL_EXCEPTION.replace(" when Chorus reports `canLeaveDraft: true`", "");
+    expect(rulesWithoutException(`- ${rule} ${withoutReadyGate}\n`)).toHaveLength(1);
     // The exception in the next paragraph does not count: an agent reads the rule alone.
     expect(rulesWithoutException(`${rule}\n\n${SKILL_EXCEPTION}\n`)).toEqual([rule]);
     for (const { file } of listed) {
@@ -282,23 +290,19 @@ describe("the rule against merging or pushing without a person's approval", () =
 });
 
 describe("the idea's branch in the orchestrate and yolo skills of all nine copies", () => {
-  const duty =
-    "- **Bring the Idea's branch up to date before the whole-Idea review.** When the Idea uses one feature branch (`delivery.mode` is " +
-    "`idea_branch` in `chorus_get_task` for its tasks), the Idea's assigned agent merges the base branch into the Idea's branch, runs the " +
-    "tests and pushes, before the whole-Idea review starts. It does so in every repository of the Idea whose `target` in " +
-    "`delivery.repositories` is still `idea_branch`. Follow step 6 of \"Deliver to the idea's branch\" in the develop skill, without " +
-    "waiting for a conflict. This is not a merge of the pull request, and the push is the one that the exception above allows. " +
-    "Reviewers stay read-only: a reviewer never merges or pushes.\n";
   const gate =
     "- **Whole-Idea gate:** PASS / PASS WITH NOTES gates only the **completion report and PR**, not individual task verification. " +
-    "When the Idea uses one feature branch, its draft PR is already open: there the review gates the completion report and taking the PR out of draft. ";
+    "With shared PRs, the [group gate](#shared-pull-request-review) controls when that group's PRs leave draft.";
 
-  it.each(surfaces)("$name: the assigned agent merges the base branch in before the final review, which gates taking the PR out of draft", (surface) => {
+  it.each(surfaces)("$name: each shared branch has its own final review and draft gate", (surface) => {
     const text = read(skill(surface, "orchestrate"));
-    expect(text.split(duty)).toHaveLength(2);
-    expect(text.split(gate)).toHaveLength(2);
-    // The duty stands right after the rule and its exception.
-    expect(text).toContain(`it does not merge, push, or otherwise ship autonomously. ${SKILL_EXCEPTION}\n${duty}`);
+    expect(text.replaceAll("(CONTINUED.md#shared-pull-request-review)", "(#shared-pull-request-review)").split(gate)).toHaveLength(2);
+    const [, group] = text.split("## Shared pull-request review\n");
+    expect(group).toMatch(/1\. \*\*Prepare the group\.\*\*[^\n]+An earlier set gets its own review while later sets are waiting/);
+    expect(group).toMatch(/1\. \*\*Prepare the group\.\*\*[^\n]+merge the base into the PR branch[^\n]+test, then push and report/);
+    expect(group).toMatch(/2\. \*\*Request the review\.\*\*[^\n]+cap each cycle at three rounds/);
+    expect(group).toMatch(/3\. \*\*Record the outcome\.\*\*[^\n]+chorus_record_final_review/);
+    expect(group).toMatch(/4\. \*\*Take the group out of draft\.\*\*[^\n]+canLeaveDraft: true[^\n]+gh pr ready[^\n]+A person merges the PRs\./);
     expect(canonical).toContain("### 6. Conflict with the base branch\n");
   });
 

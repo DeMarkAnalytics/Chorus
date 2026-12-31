@@ -420,6 +420,7 @@
     "repositoryRemoved": "{actor}님이 저장소를 삭제했습니다",
     "pullRequestMerged": "풀 리퀘스트가 병합되었습니다",
     "pullRequestClosed": "풀 리퀘스트가 병합되지 않고 닫혔습니다",
+    "finalReviewRecorded": "{actor}님이 최종 리뷰를 기록했습니다",
     "taskSetAllowed": "{actor}님이 대기 중인 세트의 시작을 허용했습니다",
     "taskSetChanged": "{actor}님이 이 작업을 세트 {fromPosition} \"{fromTitle}\"에서 세트 {toPosition} \"{toTitle}\"(으)로 옮겼습니다",
     "taskSetPut": "{actor}님이 이 작업을 세트 {toPosition} \"{toTitle}\"에 넣었습니다",
@@ -499,6 +500,7 @@
     "actionPullRequestMerged": "풀 리퀘스트 병합을 확인함",
     "actionPullRequestClosed": "풀 리퀘스트 닫힘을 확인함",
     "actionTaskSetAllowed": "대기 중인 세트의 시작을 허용함",
+    "actionFinalReviewRecorded": "최종 리뷰를 기록함",
     "actionTaskSetChanged": "다른 세트로 옮김:",
     "designWaiverReason": "사유: {reason}",
     "actionDesignSnapshotFailed": "디자인 스냅샷 생성에 실패함",
@@ -1637,6 +1639,8 @@
     "noPullRequest": "아직 PR 없음",
     "pullRequestName": "PR #{number}",
     "current": "사용 중",
+    "notMergedYet": "PR 아직 병합 안 됨",
+    "otherPullRequests": "기타 PR",
     "add": "브랜치 또는 PR 추가",
     "addAction": "추가",
     "editTitle": "브랜치 또는 PR 편집",
@@ -1655,6 +1659,32 @@
       "approved": "승인됨",
       "merged": "병합됨",
       "closed": "닫힘"
+    },
+    "review": {
+      "state": {
+        "unknown": "아직 확인 안 됨",
+        "draft": "초안",
+        "not_finished": "미완료",
+        "new_commits": "새 커밋 검토 안 됨",
+        "in_review": "검토 중",
+        "ready": "병합 가능",
+        "merged": "병합됨",
+        "closed": "닫힘"
+      },
+      "missingDraft": "초안을 해제하기 전에 필요한 것:",
+      "missingOpen": "초안은 해제되었지만 완료되지 않았습니다. 필요한 것:",
+      "tasksOpen": "작업 {total}개 중 {count}개가 완료되지 않음",
+      "finalReviewMissing": "최종 검토 없음",
+      "newCommits": "새 커밋 검토 안 됨",
+      "noPullRequest": "{repository}에 PR이 없는 브랜치가 있습니다",
+      "onlyClosed": "{repository}에는 닫힌 PR만 있습니다. 새 PR이 필요합니다.",
+      "nothingMissing": "부족한 것이 없습니다. 아이디어의 담당 에이전트가 이 브랜치의 모든 PR을 함께 초안에서 해제합니다.",
+      "passedBy": "최종 검토 통과 · <time>{date}</time> · 커밋 {commit} · {name} 기록",
+      "passed": "최종 검토 통과 · <time>{date}</time> · 커밋 {commit}",
+      "waitingForHost": "{host}에서 병합을 허용하기를 기다리는 중입니다.",
+      "approvalNotSeen": "{host}의 승인은 에이전트가 다시 보고할 때만 여기에 표시됩니다. {host}를 이 저장소에 연결하면 최신 상태로 유지됩니다.",
+      "large": "큰 PR: 파일 {files, number}개에서 {lines, number}줄 변경. Chorus는 변경이 {maxLines, number}줄 또는 파일 {maxFiles, number}개에 이르면 경고합니다. 나누려면 아이디어의 담당 에이전트에게 요청하세요.",
+      "nobodyAssigned": "이 아이디어에는 담당자가 없습니다. 담당자가 아니면 최종 검토를 기록할 수 없으므로 배정이 필요합니다."
     },
     "problems": {
       "not_connected": "{host}에 연결되어 있지 않습니다. 아래 {count, plural, other {상태}}는 최신이 아닐 수 있습니다.",
@@ -2144,7 +2174,9 @@
       "approval_requested": "결정 요청",
       "pending_digest": "일일 대기 항목 요약",
       "task_set_can_start": "작업 세트를 시작할 수 있습니다",
-      "task_set_pr_closed": "세트가 기다리는 풀 리퀘스트가 병합되지 않고 닫혔습니다"
+      "task_set_pr_closed": "세트가 기다리는 풀 리퀘스트가 병합되지 않고 닫혔습니다",
+      "pull_request_ready": "풀 리퀘스트를 병합할 수 있습니다",
+      "pull_request_too_large": "풀 리퀘스트가 매우 큽니다"
     },
     "preferences": {
       "title": "알림 설정",
@@ -2161,6 +2193,7 @@
       "proposalApproved": "제안 승인됨",
       "proposalRejected": "제안 거부됨",
       "ideaClaimed": "아이디어 가져감",
+      "pullRequests": "풀 리퀘스트",
       "commentAdded": "댓글 추가됨",
       "elaborationEvents": "구체화 이벤트",
       "elaborationRequested": "구체화 요청됨",

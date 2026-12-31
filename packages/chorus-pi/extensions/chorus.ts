@@ -490,7 +490,16 @@ export default function (pi: ExtensionAPI) {
           enabled: ENABLE_TASK_REVIEWER,
         },
         chorus_admin_verify_task: {
-          message: `Unless this was a design task (isDesign) whose proposal is not approved yet: if this was the last task of an idea-rooted proposal (and any Quick Tasks linked to that idea via ideaUuid are also done/closed), or the last Quick Task linked to a proposal-less idea (chorus_list_tasks with ideaUuid), the verifier asks for targetType=idea on unmanaged work. For managed Ideas only the orchestrator routes the aggregate review; avoid a duplicate. ${routing(MAX_CODE_REVIEW_ROUNDS)} On local fallback, spawn chorus-code-reviewer over the idea's aggregate change, wait for its VERDICT comment. After a passing aggregate verdict, archive the OpenSpec change where applicable, including when the verdict arrived from a remote reviewer`,
+          message: "Read chorus_get_task and chorus_get_idea first. " +
+            "When reviewGroups is nonempty, match the verified task's delivery.branch to a group. " +
+            "For a non-design task, review only if that group's positive tasks.total equals tasks.finished and missing contains final_review. " +
+            "Earlier groups can finish while later sets wait. Pass branch and count rounds since that group's last recorded pass. " +
+            "Record the verdict with chorus_record_final_review. Take the group's PRs out of draft only when canLeaveDraft is true. A person merges them. " +
+            "If there are no review groups, follow the last-task check: skip a design task whose proposal is not approved. " +
+            "For an idea-rooted proposal, all linked Quick Tasks must also be done/closed. For a proposal-less idea, check all linked Quick Tasks. " +
+            `For unmanaged work, the verifier asks for targetType=idea. For managed Ideas, only the orchestrator routes aggregate review. ${routing(MAX_CODE_REVIEW_ROUNDS)} ` +
+            "On local fallback, spawn chorus-code-reviewer for the selected scope and read its VERDICT comment. " +
+            "Archive the OpenSpec change and write the completion report only after the entire Idea is done and its final whole-Idea review passes.",
           enabled: ENABLE_CODE_REVIEWER,
         },
       };

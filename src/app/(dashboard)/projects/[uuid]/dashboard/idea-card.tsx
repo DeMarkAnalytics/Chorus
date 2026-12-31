@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/collapsible";
 import { listReferencesAction } from "@/app/(dashboard)/projects/[uuid]/references-actions";
 import type { ReferenceArtifactResponse } from "@/services/reference-artifact.service";
+import { NotMergedYetBadge } from "@/components/branches/record-parts";
+import { cn } from "@/lib/utils";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 import { OpenQuestionIdeasContext } from "./open-question-ideas-context";
 import { IdeaReferencesContent } from "./idea-references-panel";
@@ -36,6 +38,8 @@ export interface IdeaCardItem {
   // scoped, no rollup). Drives the collapsible references panel; the count badge
   // is hidden entirely when 0/absent.
   referenceCount?: number;
+  // Every task is done, but a pull request still has to be merged.
+  awaitsMerge?: boolean;
 }
 
 interface IdeaRowProps {
@@ -114,36 +118,46 @@ export function IdeaCard({ idea, onClick, depth = 0, showConnector = false }: Id
   // legible at a glance with zero extra horizontal space — critical on mobile.
   const isTheme = idea.isContainer === true;
 
+  const heading = (
+    <>
+      {showConnector && (
+        // ↳ derivation connector — NOT a folder metaphor (weak lineage).
+        <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      )}
+      <span
+        className={`shrink-0 text-[11px] font-semibold tracking-wide ${
+          isTheme ? "text-primary" : "font-normal tracking-normal text-muted-foreground"
+        }`}
+      >
+        {isTheme ? t("lineage.typeTheme") : t("lineage.typeIdea")}
+      </span>
+      <span className={`truncate text-[13px] text-foreground ${isTheme ? "font-medium" : ""}`}>
+        {idea.title}
+      </span>
+    </>
+  );
+
   return (
     <Collapsible open={refsOpen} onOpenChange={handleRefsOpenChange}>
       <div
-        className={`flex items-center justify-between px-3.5 py-3 transition-colors ${
-          onClick ? "cursor-pointer hover:bg-background" : ""
-        }`}
+        className={cn(
+          "flex items-center justify-between px-3.5 py-3 transition-colors",
+          onClick && "cursor-pointer hover:bg-background",
+          idea.awaitsMerge && "max-sm:items-start",
+        )}
         onClick={onClick ? () => onClick(idea.uuid) : undefined}
         style={depth > 0 ? { paddingLeft: `${14 + depth * 22}px` } : undefined}
       >
         {/* Left: [connector] TYPE-eyebrow + Title + status badge + derived rollup */}
-        <div className="flex min-w-0 items-center gap-2.5">
-          {showConnector && (
-            // ↳ derivation connector — NOT a folder metaphor (weak lineage).
-            <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          )}
-          <span
-            className={`shrink-0 text-[11px] font-semibold tracking-wide ${
-              isTheme ? "text-primary" : "font-normal tracking-normal text-muted-foreground"
-            }`}
-          >
-            {isTheme ? t("lineage.typeTheme") : t("lineage.typeIdea")}
-          </span>
-          <span className={`truncate text-[13px] text-foreground ${isTheme ? "font-medium" : ""}`}>
-            {idea.title}
-          </span>
+        <div className={cn("flex min-w-0 items-center gap-2.5", idea.awaitsMerge && "max-sm:flex-1 max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-[5px]")}>
+          {/* On a phone two badges don't fit beside the title, so this takes the first line. */}
+          {idea.awaitsMerge ? <div className="flex min-w-0 items-center gap-2.5 max-sm:w-full">{heading}</div> : heading}
           {badgeKey && (
             <span className={`shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[11px] ${badgeColor}`}>
               {t(`badge.${badgeKey}`)}
             </span>
           )}
+          {idea.awaitsMerge && <NotMergedYetBadge row />}
           {questionsPending && <QuestionsPendingBadge className="shrink-0" />}
           {isTheme && idea.childProgress && idea.childProgress.total > 0 ? (
             // Theme with children: a Linear-style x/y progress ring rolled up from

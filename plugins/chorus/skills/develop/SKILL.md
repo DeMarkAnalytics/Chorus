@@ -364,7 +364,7 @@ chorus_report_criteria_self_check({
 
 ### Step 8: Submit for Verification
 
-Follow [Team review routing](../orchestrate/SKILL.md#team-review-routing). Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for whole-Idea review. Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review.
+Follow [Team review routing](../orchestrate/SKILL.md#team-review-routing). Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for code review of its shared group, or of the whole Idea when it has no shared review groups. Call `chorus_request_review({ targetType, targetUuid, round })` without `reviewerUuid`. On `requested`, end the turn without polling. On `self_review`, start the matching read-only reviewer sub-agent in the same turn. If the tool is missing or an older server requires `reviewerUuid`, use that same fallback once. Other errors need resolution; a round-limit error stops the loop for human review.
 
 > **Close open question rounds first.** While any round on the task is open, every move into
 > `to_verify` is refused with `OPEN_QUESTION_ROUND` and the round's UUID. Resolve or withdraw a round
@@ -396,6 +396,7 @@ chorus_submit_for_verify({
 > Verification is blocked on the verdict, so this call site waits. Once the reviewer finishes, close it promptly to release its thread slot. The reviewer posts a `VERDICT:` comment on the task.
 
 > **Final code-review gateway (after the Idea's LAST task is verified):** For an unmanaged Idea, the agent who verifies its last task asks Chorus for `targetType: "idea"` before writing a report or shipping. For managed Ideas, the orchestrator uses the aggregate review from the submission stage.
+> When this task has a [shared review group](../orchestrate/SKILL.md#shared-pull-request-review), use its branch and the group’s last-task check. The whole-Idea path below applies when there are no shared review groups.
 
 > **On local fallback:** start the reviewer, mounting `chorus:chorus-code-reviewer` and passing the `ideaUuid` + round number; it reviews the Idea's **aggregate** code change (cross-task integration, architecture, security, regression, feature-level coverage) and posts one `VERDICT:` comment on the **idea**. `PASS` / `PASS WITH NOTES` → ship; `FAIL` → fix via the **quick-dev** workflow (`$quick-dev`): `chorus_create_tasks` with `proposalUuid` set to the **current approved proposal** so the fix tasks attach to it (do not reopen old tasks). Group related small BLOCKERs into one cohesive task by default; split only materially large or independently testable fixes. Each fix task must self-check its acceptance criteria and pass independent task review plus admin verification. Re-run the gateway only after every fix task is successfully `done`; if there is a failed or cancelled fix task, stop and escalate instead. Advisory/behavioral, same as the other reviewers. Run it **before** any idea-completion report.
 >
@@ -515,7 +516,7 @@ A project can use one feature branch per idea. Every task of such an idea puts i
 
 **When this section applies.** Only when `delivery.mode` is `idea_branch`, and in each repository only while its `target` in `delivery.repositories` is `idea_branch`. A repository that is not listed yet counts as `idea_branch` without a pull request. In every other case deliver as without the option, with your own branch and pull request as Step 5.1 says: when the mode is `own_pr`, when the repository's `target` is `own_pr` (the idea's pull request there is merged), and when the task has no `delivery` (an older server).
 
-**What you may push.** Never merge or push without explicit human approval. One exception: when the task's `delivery` sends its work to the idea's branch, turning that option on is the approval to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge. The approval is for the agent that has the task, and for the idea's assigned agent when it merges the base branch in (step 6). A reviewer pushes nothing.
+**What you may push.** Never merge or push without explicit human approval. One exception: when the task's `delivery` sends its work to the idea's branch, turning that option on is the approval to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs. The approval is for the agent that has the task, and for the idea's assigned agent when it merges the base branch in (step 6). A reviewer pushes nothing.
 
 These rules hold in every step:
 
@@ -621,11 +622,13 @@ When the work is finished and committed:
 
 Read `delivery` again with `chorus_get_task`. If `pullRequestUrl` is null for the repository, open a draft pull request from `$BRANCH` into `$BASE`, for example with `gh pr create --draft --base "$BASE" --head "$BRANCH" --title '<title of the idea>' --body '<what the idea delivers>'`. Put the title and the body in single quotes, like the values above, so that the shell runs nothing in them; write a `'` inside them as `'\''`. If the host says that one exists already, use that one.
 
-Then record the branch, the pull request and its status for your task. Do this also when the pull request was already there, then with the status that it has (`draft`, `open` or `approved`):
+**Report facts after every push to a shared branch with a PR.** Read `gh pr view <number> -R <repo> --json state,isDraft,reviewDecision,headRefOid,mergeStateStatus,additions,deletions,changedFiles`. Send the current status and all available facts with `chorus_record_branch`: `headSha` from `headRefOid`, `changedLines` as additions plus deletions, `changedFiles`, and `canMerge`. Use `canMerge: false` for draft, merged or closed PRs. For open non-drafts, use true for `CLEAN`, `HAS_HOOKS` and `UNSTABLE`, false for other known states, and omit it for `UNKNOWN` or unavailable values. Every status report replaces all four facts. Report the PR again after opening it, taking it out of draft, or learning it was approved or merged. Use the existing status when the PR already exists. For example, after reading the facts for a draft:
 
 ```
-chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>", pullRequestUrl: "<link>", status: "draft" })
+chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>", pullRequestUrl: "<link>", status: "draft", headSha: "<full SHA>", changedLines: 42, changedFiles: 3, canMerge: false })
 ```
+
+When you are the Idea's assigned agent, handle the shared-review messages using [Shared pull-request review](../orchestrate/SKILL.md#shared-pull-request-review): prepare and request the group's final review when its last task finishes, test and record a clean base update or request review when its PR has uncovered commits, and confirm `canLeaveDraft` before taking the group's PRs out of draft and reporting them again. If you are only the developer, leave the group's coordination to the Idea's assigned agent.
 
 Never merge the pull request.
 
@@ -646,7 +649,7 @@ git switch --detach "origin/$BRANCH"
 git merge "origin/$BASE"
 ```
 
-Fix the conflicts, `git add` the files, and finish the merge with `git commit --no-edit`. When there was no conflict to fix, as it can be when the idea's assigned agent merges before the final review, git finishes the merge by itself: leave out `git commit`. A commit that only merges the base branch in gets no `Chorus-Task` line. Run the project's tests, then push as in step 4 with `git push origin "HEAD:refs/heads/$BRANCH"`. If git refuses the push, run `git fetch origin` and begin this step again: the merge that you made is dropped, and you make it again on the new state. Afterwards go back to your task's branch, if you have one, with `git switch "$TASK_BRANCH"`.
+Fix the conflicts, `git add` the files, and finish the merge with `git commit --no-edit`. When there was no conflict to fix, as it can be when the idea's assigned agent merges before the final review, git finishes the merge by itself: leave out `git commit`. A commit that only merges the base branch in gets no `Chorus-Task` line. Run the project's tests, then push as in step 4 with `git push origin "HEAD:refs/heads/$BRANCH"`. If git refuses the push, run `git fetch origin` and begin this step again: the merge that you made is dropped, and you make it again on the new state. Report the current PR facts as in step 5. Afterwards go back to your task's branch, if you have one, with `git switch "$TASK_BRANCH"`.
 
 This puts the base branch into the idea's branch. It is not a merge of the pull request, which stays forbidden.
 
@@ -739,7 +742,7 @@ A proposal can split its tasks into ordered sets. Each set has a branch of its o
 - **Do not work around it.** Do not write the task's code on another branch or in a pull request of your own. Do not build on the earlier set's branch before it is merged. Do not ask another agent to force the status: `force` does not skip the wait.
 - **Leave the task as it is.** Keep it assigned to you. Do not flag it as blocked: Chorus knows this wait and shows it on the task.
 - **Say on the task what it waits for,** once, if no comment says so yet. Name the tasks and pull requests from the refusal.
-- **You don't have to check back.** Chorus tells the agent or person that the idea is assigned to when the set can start. Until then, `chorus_get_unblocked_tasks` leaves the task out.
+- **Check whether the set can start.** Chorus tells the Idea's assignee when a set first can start. If a set already announced has a started task and later waits again because an earlier task reopened, Chorus does not announce it again. Re-read the task's `delivery.taskSet.waiting` on resumption and use `chorus_get_unblocked_tasks` to find ready work.
 - **Only a person can let a waiting set start early.** No agent can, whatever its permissions. If you think that the wait is wrong, for example because a listed pull request is in fact merged, say so on the task and mention the agent that the idea is assigned to.
 
 A task that has started is never refused, also after a hand-off or a release. When a finished task of an earlier set is reopened, the tasks of the later sets that have not started wait again.
@@ -807,5 +810,5 @@ chorus_add_comment({ targetType: "task", targetUuid: "<task-uuid>", content: "Re
 ## Next
 
 - After submitting for verification, an Admin reviews using `$review`
-- **Human "Yolo" wake:** a `yolo_requested` wake (the human clicked **Yolo** on the idea-detail panel) means: drive the WHOLE idea to done via the yolo skill (the full-auto AI-DLC pipeline), not just the execute stage — read the idea's current state and resume from whatever phase it is in. It is stage-adaptive, and it must never merge or push a PR without explicit human approval. One exception: when the task's `delivery` sends its work to the idea's branch, turning that option on is the approval to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge.
+- **Human "Yolo" wake:** a `yolo_requested` wake (the human clicked **Yolo** on the idea-detail panel) means: drive the WHOLE idea to done via the yolo skill (the full-auto AI-DLC pipeline), not just the execute stage — read the idea's current state and resume from whatever phase it is in. It is stage-adaptive, and it must never merge or push a PR without explicit human approval. One exception: when the task's `delivery` sends its work to the idea's branch, turning that option on is the approval to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.
 - For platform overview and shared tools, see `$chorus`

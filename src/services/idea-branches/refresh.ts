@@ -6,6 +6,7 @@ import { createDedicatedDatabaseClient, prisma, type ExtendedTransactionClient }
 import { allConnections, connectedGitHosts, getConnectionContext, noteReadResults, recheckConnection, type GitHostReadError } from "@/services/git-hosts/connection.service";
 import { readGitHostPullRequests, type GitHostResult, type PullRequestFacts } from "@/services/git-hosts/provider";
 import { findUnfinishedSets } from "@/services/task-set.service";
+import { refreshOpenReviews, refreshReviewState } from "@/services/pull-request-review-notice.service";
 import { refreshSets, refreshSetsOfIdea } from "@/services/task-set-notice.service";
 import { lockIdea, noteChange, pageUpdate, withTasks } from "./change";
 import { fixFeatureBranchName } from "./feature-branch-name";
@@ -94,7 +95,7 @@ async function markUnread(uuids: string[], code: GitHostReadError): Promise<Row[
 type ReadOptions = {
   signal?: AbortSignal;
   checkedBefore?: Date;
-  /** Gets the ideas with a record that changed: what a set waits for can be different now. */
+  /** Gets the ideas with a record that changed: what a set waits for and the review state can be different now. */
   changedIdeas?: Set<string>;
 };
 
@@ -142,6 +143,7 @@ async function readFromHosts(companyUuid: string, matching: Prisma.IdeaBranchWhe
   // A pull request that was merged can let a later set start, and one that was closed keeps it waiting.
   for (const ideaUuid of changedIdeas) {
     await refreshSetsOfIdea(companyUuid, ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell the idea's owner about its sets"));
+    await refreshReviewState(ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell what the pull requests of an idea need"));
   }
 }
 
@@ -217,7 +219,7 @@ let running = false;
 
 /**
  * Reads every pull request that is not finished on its host, for all companies with a connection, then looks at the sets that
- * wait, for all companies. Returns false when another tick is still running.
+ * wait and at the open shared pull requests, for all companies. Returns false when another tick is still running.
  */
 export async function runPullRequestRefresh(): Promise<boolean> {
   if (running) return false;
@@ -232,6 +234,7 @@ export async function runPullRequestRefresh(): Promise<boolean> {
           .catch((err) => log.error({ err, companyUuid, hostId }, "Could not refresh the pull requests of a company"));
       }
       await refreshWaitingSets(signal, tickStart);
+      await refreshOpenReviews(signal);
     });
   } finally {
     running = false;

@@ -64,6 +64,8 @@ function formatActivityMessage(activity: ActivityResponse, t: TranslateFn): stri
       return t("activity.pullRequestMerged");
     case "pull_request_closed":
       return t("activity.pullRequestClosed");
+    case "final_review_recorded":
+      return t("activity.finalReviewRecorded", { actor: actorName });
     case "task_set_allowed":
       return t("activity.taskSetAllowed", { actor: actorName });
     case "task_set_changed":

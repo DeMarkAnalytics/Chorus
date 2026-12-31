@@ -26,7 +26,7 @@ is the **Reversed Conversation**: AI proposes, humans verify.
 - **Keep the human in the verify seat.** Outside `/chorus-yolo`, get explicit human confirmation before
   irreversible gates. Never merge or push without explicit human approval. One exception: when the
   task's `delivery` sends its work to the idea's branch, turning that option on is the approval to push
-  to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge.
+  to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.
 - **Headless rule.** When `CHORUS_DAEMON_HEADLESS=1` (a Chorus daemon wake — no human at the terminal),
   never call `ask_question` or wait on terminal input. Ask through Chorus instead: an approval request
   (`chorus_request_approval`) for one decision with fixed answers, a question or elaboration round for
