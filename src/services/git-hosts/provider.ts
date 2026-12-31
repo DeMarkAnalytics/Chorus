@@ -48,8 +48,8 @@ export interface PullRequestFacts {
   // With the base branch. null when the host does not know yet.
   hasConflict: boolean | null;
   changesRequested: boolean;
-  /** The newest commit that a counting approval covers. null: none, or the host could not be asked now. */
-  approvedSha: string | null;
+  /** The newest commit that a counting approval covers. null: there is none. undefined: there is one, but its commit can't be read now. */
+  approvedSha: string | null | undefined;
   /** Submitted reviews without those of the pull request's author. Newest first, at most MAX_REVIEWS. */
   reviews: PullRequestReview[];
 }

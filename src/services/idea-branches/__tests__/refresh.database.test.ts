@@ -733,6 +733,24 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       expect(await row(uuid)).toMatchObject({ hasConflict: null, reviews: [{ id: "r2" }, { id: "r1" }] });
     });
 
+    it("keeps a stored approval while its commit can't be read, but not after a new commit or when it was withdrawn", async () => {
+      await connect();
+      const uuid = await seed(1);
+      const approved = async (answer: Partial<PullRequestFacts>) => {
+        host.answers.set(1, answer);
+        await refresh.runPullRequestRefresh();
+        return (await row(uuid)).approvedSha;
+      };
+      expect(await approved({ approvedSha: undefined })).toBeNull();
+      expect(await approved({ approvedSha: "abc" })).toBe("abc");
+      bus.emitChange.mockClear();
+      expect(await approved({ approvedSha: undefined })).toBe("abc");
+      expect(updatedPages()).toEqual([]);
+      expect(await approved({ approvedSha: null })).toBeNull();
+      expect(await approved({ approvedSha: "abc" })).toBe("abc");
+      expect(await approved({ approvedSha: undefined, headSha: "def" })).toBeNull();
+    });
+
     it("writes an activity only when a pull request becomes merged or closed, and notifies nobody", async () => {
       await connect();
       await db.idea.update({ where: { uuid: ideaUuid }, data: { assigneeType: "user", assigneeUuid: w.person.actorUuid } });

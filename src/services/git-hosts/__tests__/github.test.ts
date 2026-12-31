@@ -270,10 +270,21 @@ describe("reviews and conflicts", () => {
   ])("still reads the pull requests when an approval can't be read: %s", async (_name, reply, questions) => {
     const nodes = [opinion("APPROVED", "abc123"), opinion("APPROVED", "abc123"), opinion("APPROVED", "abc123")];
     answerReviews(reply);
-    expect(await readOne({ reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes } })).toMatchObject({ ok: true, status: "approved", approvedSha: null });
+    expect(await readOne({ reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes } })).toMatchObject({ ok: true, status: "approved", approvedSha: undefined });
     expect(fetchMock).toHaveBeenCalledTimes(1 + questions);
     answerReviews();
     expect((await readOne({ reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes } })).approvedSha).toBe("abc123");
+  });
+
+  it("doesn't fall back to an older approval when the newest one can't be read", async () => {
+    const [older, newest] = [opinion("APPROVED", "old"), opinion("APPROVED", "abc123", "2026-12-24T12:00:00Z")];
+    const over = { reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes: [older, newest] } };
+    answerReviews(id => (id === newest.fullDatabaseId ? json({}, 502) : json({ commit_id: commits.get(id) })));
+    expect((await readOne(over)).approvedSha).toBeUndefined();
+    // The older one is enough when it covers the newest commit.
+    expect((await readOne({ ...over, headRefOid: "old" })).approvedSha).toBe("old");
+    answerReviews();
+    expect((await readOne(over)).approvedSha).toBe("abc123");
   });
 
   it("leaves out the author's own reviews and gives the others newest first", async () => {

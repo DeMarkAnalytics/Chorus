@@ -245,22 +245,23 @@ const submitted = <T extends { submittedAt: string | null }>(reviews: (T | null)
   .flatMap(review => (review?.submittedAt ? [{ ...review, submittedAt: new Date(review.submittedAt) }] : [])).sort((a, b) => b.submittedAt.getTime() - a.submittedAt.getTime());
 
 const approvalSchema = z.object({ commit_id: z.string().nullable() });
-type CommitLookup = (reviewId: string) => Promise<string | null>;
+/** undefined: it can't be read now. */
+type CommitLookup = (reviewId: string) => Promise<string | null | undefined>;
 
 /**
  * GraphQL gives the commit of a review only to a token that can read the code. REST gives it to one that can read pull requests.
- * An approval whose commit can't be read now counts as none, and the next read asks again.
+ * A failure is not remembered, so the next read asks again.
  */
 function commitLookup(ctx: GitHostContext, limits: { reached: boolean }, { repo, number }: PullRequestRef): CommitLookup {
   return async reviewId => {
     const path = `/repos/${repo}/pulls/${number}/reviews/${reviewId}`;
     const known = approvedCommits.get(path);
     if (known) return known;
-    if (limits.reached || !/^\d+$/.test(reviewId)) return null;
+    if (limits.reached || !/^\d+$/.test(reviewId)) return undefined;
     const review = await rest(ctx, path, approvalSchema);
     if (!review.ok) {
       limits.reached ||= review.code === "auth" || review.code === "rate_limited";
-      return null;
+      return undefined;
     }
     const { commit_id: sha } = review.data;
     if (sha) remember(approvedCommits, path, sha);
@@ -268,16 +269,18 @@ function commitLookup(ctx: GitHostContext, limits: { reached: boolean }, { repo,
   };
 }
 
-async function approvedSha(pr: PullRequest, commitOf: CommitLookup): Promise<string | null> {
+async function approvedSha(pr: PullRequest, commitOf: CommitLookup): Promise<string | null | undefined> {
   // REVIEW_REQUIRED: approved by somebody, but the repository requires more than that.
   if (pr.state !== "OPEN" || pr.reviewDecision === "REVIEW_REQUIRED") return null;
-  let newest: string | null = null;
+  const commits: (string | null | undefined)[] = [];
   for (const { state, fullDatabaseId } of submitted(opinions(pr))) {
-    const sha = state === "APPROVED" && fullDatabaseId ? await commitOf(fullDatabaseId) : null;
+    if (state !== "APPROVED" || !fullDatabaseId) continue;
+    const sha = await commitOf(fullDatabaseId);
     if (sha === pr.headRefOid) return sha;
-    newest ??= sha;
+    commits.push(sha);
   }
-  return newest;
+  // The unknown one can be for the newest commit, so an older approval is no answer.
+  return commits.includes(undefined) ? undefined : commits.find(sha => sha) ?? null;
 }
 
 const REVIEW_STATES: Record<string, PullRequestReview["state"] | undefined> = { APPROVED: "approved", CHANGES_REQUESTED: "changes_requested", COMMENTED: "commented" };

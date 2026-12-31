@@ -48,7 +48,9 @@ async function store(row: Row, readAt: Date, result: GitHostResult<PullRequestFa
     await updateRecordPages(row);
     return true;
   }
-  const { status, headBranch: branch, headSha, additions, deletions, changedFiles, mergedAt, canMerge, hasConflict, changesRequested, approvedSha } = result;
+  const { status, headBranch: branch, headSha, additions, deletions, changedFiles, mergedAt, canMerge, hasConflict, changesRequested } = result;
+  // An approval that can't be read now stays as it was, but never for a newer commit.
+  const approvedSha = result.approvedSha !== undefined ? result.approvedSha : headSha === row.headSha ? row.approvedSha : null;
   const reviews = result.reviews.map((review) => ({ ...review, submittedAt: review.submittedAt.toISOString() }));
   const shown = { hostStatus: status, branch, headSha, additions, deletions, changedFiles, mergedAt, canMerge, hasConflict, changesRequested, approvedSha, reviews, hostError: null };
   const data = { ...shown, hostReadAt: readAt };
