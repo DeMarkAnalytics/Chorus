@@ -139,7 +139,7 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
     expect(posts).toEqual([
       {
         channel, ...identity(), metadata: metadata(first),
-        text: `*${NAME_SHOWN}* on task <${taskUrl()}|${TITLE_SHOWN}>:\n\n${shown.replace("**here**", "*here*")}\n\n`
+        text: `*${NAME_SHOWN}* on task <${taskUrl()}?tab=activity|${TITLE_SHOWN}>:\n\n${shown.replace("**here**", "*here*")}\n\n`
           + `_Reply in this thread to answer ${NAME_SHOWN}._`,
       },
       { channel, thread_ts: ts, ...identity(), metadata: metadata(second), text: "@Admin *Again*" },
@@ -161,7 +161,7 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
     await mention("Go?");
     await mention("Again");
     expect(posts.map(post => post.text)).toEqual([
-      `*${NAME_SHOWN}* on task <${taskUrl()}|${TITLE_SHOWN}>:\n\n@Admin Go?\n\n`
+      `*${NAME_SHOWN}* on task <${taskUrl()}?tab=activity|${TITLE_SHOWN}>:\n\n@Admin Go?\n\n`
         + `${DEPLOY_NOTE}\n\n_Reply in this thread to answer ${NAME_SHOWN}._`,
       "@Admin Again",
     ]);
@@ -183,7 +183,7 @@ describe.skipIf(!databaseUrl)("exact Slack messages", () => {
     const thread = await reply("Thanks");
     await mention("Again");
     expect(posts.map(post => [post.thread_ts, post.text])).toEqual([
-      [undefined, `*${NAME_SHOWN}* on task <${taskUrl()}|${TITLE_SHOWN}>:\n\n@Admin Live\n\n_Reply in this thread to answer ${NAME_SHOWN}._`],
+      [undefined, `*${NAME_SHOWN}* on task <${taskUrl()}?tab=activity|${TITLE_SHOWN}>:\n\n@Admin Live\n\n_Reply in this thread to answer ${NAME_SHOWN}._`],
       [thread, "@Admin Again"],
     ]);
   });

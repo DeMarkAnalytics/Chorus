@@ -1095,7 +1095,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     await mention("@[External comms](agent:" + actor.uuid + ") Following up.");
     await drainAdminRelays(provider, () => true);
     expect(await db.externalPost.count({ where: { companyUuid } })).toBe(2);
-    const taskUrl = "https://chorus.example.test/projects/" + projectUuid + "/tasks/" + taskUuid;
+    const taskUrl = "https://chorus.example.test/projects/" + projectUuid + "/tasks/" + taskUuid + "?tab=activity";
     expect(send.mock.calls[0][0]).toMatchObject({
       destination: { channel }, displayName: "Bob",
       text: "*Bob* on task <" + taskUrl + "|External routing>:\n\n@Admin Please confirm.\n\n_Reply in this thread to answer Bob._",

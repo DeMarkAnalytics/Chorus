@@ -97,9 +97,7 @@ import { TASK_STORY_POINTS_MAX, TASK_STORY_POINTS_MIN } from "@/lib/task-story-p
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import {
   isTaskPanelTab,
-  readStoredTaskPanelTab,
   resolveTaskPanelTab,
-  saveTaskPanelTab,
   type TaskPanelTab,
 } from "@/lib/task-panel-tab";
 
@@ -443,8 +441,7 @@ export function TaskDetailPanel({
   const [editError, setEditError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Storage is read after mount (before paint) so the server render and hydration agree.
-  const [activeTab, setActiveTab] = useState<TaskPanelTab>(() => resolveTaskPanelTab(urlTab, null));
+  const [activeTab, setActiveTab] = useState<TaskPanelTab>(() => resolveTaskPanelTab(urlTab));
   const [commentCount, setCommentCount] = useState(0);
   const [countTaskUuid, setCountTaskUuid] = useState(task?.uuid);
   if (countTaskUuid !== task?.uuid) {
@@ -452,13 +449,12 @@ export function TaskDetailPanel({
     setCommentCount(0);
   }
   useLayoutEffect(() => {
-    setActiveTab(resolveTaskPanelTab(urlTab, readStoredTaskPanelTab()));
+    setActiveTab(resolveTaskPanelTab(urlTab));
   }, [task?.uuid, urlTab]);
 
   const handleTabChange = (value: string) => {
     if (!isTaskPanelTab(value)) return;
     setActiveTab(value);
-    saveTaskPanelTab(value);
     onTabChange?.(value);
   };
 
@@ -622,7 +618,7 @@ export function TaskDetailPanel({
     if (reopened) onReopened?.();
   };
 
-  // The edit form and its error live on Overview; showing it is not a tab preference, so it is not saved.
+  // The edit form and its error live on Overview.
   const showOverview = () => {
     setActiveTab("overview");
     onTabChange?.("overview");
