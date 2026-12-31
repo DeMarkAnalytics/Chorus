@@ -24,7 +24,7 @@ import { registerPublicTools } from "@/mcp/tools/public";
 import { listTaskBranches } from "@/services/idea-branches/view.service";
 import { getPendingActions } from "@/services/pending-actions.service";
 import { hidePullRequest, showPullRequestAgain } from "@/services/pull-request-pending.service";
-import { refreshPullRequestWatch, watchNote, withWatch } from "@/services/pull-request-watch.service";
+import { refreshPullRequestWatch, refreshWatchedPullRequests, watchNote, withWatch } from "@/services/pull-request-watch.service";
 
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
 const APP = `pull-request-watch-${process.pid}`;
@@ -243,11 +243,18 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
     it("never repeats text from outside in full, and a name in it wakes nobody", async () => {
       await seed(1);
       const author = `@[Bob](agent:${scout.actorUuid})\n${"x".repeat(200)}`;
+      failedChecks.set(A, [author]);
       await says({ changesRequested: true, reviews: [review("changes_requested", { author })] });
       const [message] = await messages();
-      expect(message.split("\n")).toHaveLength(3);
+      expect(message.split("\n")).toHaveLength(4);
       expect(message).not.toContain("](agent:");
       expect(message).not.toContain("x".repeat(100));
+      // An agent reads the same names through the tools.
+      const [{ pullRequest }] = await listTaskBranches(w.companyUuid, taskUuid);
+      for (const name of [pullRequest!.reviews[0].author!, pullRequest!.checks!.failed[0].name]) {
+        expect(name).not.toMatch(/\]\(agent:|\n/);
+        expect(name).toHaveLength(100);
+      }
     });
 
     it("each agent of the linked tasks hears it once, on a task that isn't finished, and the comment is on each of these tasks", async () => {
@@ -296,6 +303,16 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       await says({ status: "closed" });
       await says({ status: "open" });
       expect(await db.ideaBranch.findUnique({ where: { uuid } })).toMatchObject({ hostStatus: "closed" });
+    });
+
+    it("once told, a closed pull request is no work for the timer, also one that was reported as open", async () => {
+      await seed(1, { over: { reportedStatus: "open", reportedAt: minutes(-5) } });
+      await says({ status: "closed" });
+      const loads: string[] = [];
+      state.db = db.$extends({ query: { idea: { findUnique: ({ args, query }) => { loads.push("idea"); return query(args); } } } });
+      await refreshWatchedPullRequests(new AbortController().signal);
+      expect(loads).toEqual([]);
+      expect(await notices()).toHaveLength(1);
     });
 
     describe("without an assigned agent", () => {
@@ -390,6 +407,37 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       await tick();
       expect(await notices()).toHaveLength(1);
       expect(await comments()).toHaveLength(1);
+    });
+
+    it("a merge that is stored while a pass looks which pull requests are new is told by the next pass", async () => {
+      const uuid = await seed(1);
+      await connections.noteWatchStart(w.companyUuid, "forge");
+      let isStored = false;
+      state.db = db.$extends({ query: { ideaBranch: { findMany: async ({ args, query }) => {
+        const found = await query(args);
+        if (!isStored) {
+          isStored = true;
+          await db.ideaBranch.update({ where: { uuid }, data: { hostStatus: "merged", hostReadAt: minutes(1) } });
+        }
+        return found;
+      } } } });
+      await refreshPullRequestWatch(ideaUuid);
+      state.db = db;
+      expect(isStored).toBe(true);
+      await refreshPullRequestWatch(ideaUuid);
+      expect(await messages()).toEqual([expect.stringContaining("- Merged")]);
+    });
+
+    it.skipIf(!concurrent)("correcting the pull request while its message is sent doesn't stop either of them", async () => {
+      const uuid = await seed(1);
+      await tick();
+      await db.ideaBranch.update({ where: { uuid }, data: { approvedSha: A, hostStatus: "approved" } });
+      const results = await overlapCalls(
+        db, APP, (client) => { state.db = client; }, () => refreshPullRequestWatch(ideaUuid), { after: isOperation("Notification", "create") },
+        () => updateBranchRecord(w.person, ideaUuid, uuid, { pullRequestUrl: LINK(2), status: "open" }),
+      ).finally(() => { state.db = db; });
+      expect(results.map(({ error }) => error)).toEqual([undefined, undefined]);
+      expect(await db.ideaBranch.findUnique({ where: { uuid } })).toMatchObject({ prNumber: 2 });
     });
 
     it.skipIf(!concurrent)("two servers at once send one message", async () => {
@@ -555,6 +603,33 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       expect(await pending()).toHaveLength(1);
     });
 
+    it.each<[string, (uuid: string) => Promise<unknown>]>([
+      ["when it is recorded", () => recordBranch(scout, { taskUuid }, { repository: `https://forge.test/${REPO}`, branch: "work-1", pullRequestUrl: LINK(1), status: "open" })],
+      ["when the record is corrected", (uuid) => updateBranchRecord(w.person, ideaUuid, uuid, { pullRequestUrl: LINK(1), status: "open" })],
+    ])("the pull request that an earlier branch gets later is not an earlier one (%s)", async (_name, add) => {
+      const uuid = await seed(1, { ...old, over: { prNumber: null, prUrl: null } });
+      await connect();
+      answers.set(1, { hasConflict: true });
+      failedChecks.set(A, ["build"]);
+      await add(uuid);
+      await tick();
+      // The read that the record starts can tell the conflict before the checks are read.
+      await vi.waitFor(async () => {
+        const text = (await messages()).join("\n");
+        expect([text.split("- Conflict").length, text.split("- 1 check failed").length]).toEqual([2, 2]);
+      });
+    });
+
+    it("an earlier one that was closed, opened again and closed again is told", async () => {
+      await seed(1, { ...old, taskUuids: [] });
+      await connect();
+      await says({ status: "closed" });
+      await says({ status: "open" });
+      expect(await notices()).toEqual([]);
+      await says({ status: "closed" });
+      expect(await messages()).toEqual([expect.stringContaining("- Closed without a merge")]);
+    });
+
     it("connecting again keeps the first start", async () => {
       await connect();
       await tick();
@@ -624,10 +699,13 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
     it("doesn't wait longer than ten seconds", async () => {
       await connect();
       const slow = Promise.withResolvers<void>();
-      beforeAnswer = () => slow.promise;
+      const asked = Promise.withResolvers<void>();
+      beforeAnswer = () => { asked.resolve(); return slow.promise; };
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true, advanceTimeDelta: 200 });
       try {
         const answer = record(1);
+        // The limit runs from before this moment.
+        await asked.promise;
         await vi.advanceTimersByTimeAsync(10_000);
         const watched = await answer;
         expect(watched).toEqual({ active: false, reason: "not_read_yet", wakes: ["Scout"] });

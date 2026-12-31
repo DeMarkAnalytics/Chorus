@@ -65,11 +65,21 @@ async function countSharedAsTold(tx: ResearchDb, companyUuid: string, ideaUuid: 
   }
 }
 
-/** `none`: the host wasn't read since the workspace is watched, so nothing is told yet. `quiet`: the record is older than that. */
-const startOf = ({ createdAt, hostReadAt }: { createdAt: Date; hostReadAt: Date | null }, watchedSince: Date | undefined): "none" | "quiet" | "loud" => {
+/** `none`: the host wasn't read since the workspace is watched, so nothing is told yet. `quiet`: the pull request was recorded before that. */
+const startOf = (
+  { createdAt, prRecordedAt, hostReadAt }: Pick<IdeaBranch, "createdAt" | "prRecordedAt" | "hostReadAt">, watchedSince: Date | undefined,
+): "none" | "quiet" | "loud" => {
   if (!watchedSince || !hostReadAt || hostReadAt < watchedSince) return "none";
-  return createdAt < watchedSince ? "quiet" : "loud";
+  return (prRecordedAt ?? createdAt) < watchedSince ? "quiet" : "loud";
 };
+
+/** Since when each host of the company is watched. */
+const watchStarts = async (db: ResearchDb, companyUuid: string) =>
+  new Map((await db.gitHostWatchStart.findMany({ where: { companyUuid } })).map(({ hostId, watchedSince }) => [hostId, watchedSince]));
+
+/** Whether the host was read a moment ago and the watch of this pull request is only about to start. */
+export const isAboutToStart = async (db: ResearchDb, row: IdeaBranch, hostId: string): Promise<boolean> =>
+  row.hostReadAt !== null && startOf(row, (await watchStarts(db, row.companyUuid)).get(hostId)) !== "none";
 
 /**
  * Starts the watch of each pull request that the host was read for since the workspace is watched. For a record from before that,
@@ -84,7 +94,7 @@ export async function startWatches(ideaUuid: string): Promise<void> {
   const [first] = found;
   if (!first) return;
   const { companyUuid } = first;
-  const watchedSince = new Map((await prisma.gitHostWatchStart.findMany({ where: { companyUuid } })).map((start) => [start.hostId, start.watchedSince]));
+  const watchedSince = await watchStarts(prisma, companyUuid);
   // A pull request that was finished before is never read again, so its watch never starts.
   if (found.every((row) => startOf(row, watchedSince.get(row.repository.hostId)) === "none")) return;
   await prisma.$transaction(async (tx) => {

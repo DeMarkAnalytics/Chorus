@@ -1697,6 +1697,7 @@ model IdeaBranch {
   checksReadAt   DateTime? // Last attempt
   checksError    String? // no_permission | auth | no_access | rate_limited | timeout | upstream; null = the last attempt succeeded
   closedNotifiedAt DateTime? // The idea's owner was told that the pull request was closed without merging
+  prRecordedAt   DateTime? // When a record that existed before got its pull request; null = together with the record
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   tasks          IdeaBranchTask[]

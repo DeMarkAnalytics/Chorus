@@ -7,9 +7,10 @@ import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import type { PullRequestReview } from "@/services/git-hosts/provider";
 import { updateRecordPages } from "@/services/idea-branches/change";
 import { workOf } from "@/services/idea-branches/finished-work";
+import { hostName } from "@/services/idea-branches/host-name";
 import { workInclude } from "@/services/idea-branches/work-include";
 import { personOf, plain, sendOnce, type NoticeOutcome, type NoticeTarget, type Recipient, type SystemNotice } from "@/services/idea-notice.service";
-import { markReadyAsTold, saveMarks, startWatches, watchedFacts } from "@/services/pull-request-watch-marks.service";
+import { isAboutToStart, markReadyAsTold, saveMarks, startWatches, watchedFacts } from "@/services/pull-request-watch-marks.service";
 import { loadReviewGroups, lockReviewState, openRecord, type PrState } from "@/services/pull-request-review.service";
 import {
   approvalWithComments, changeRequests, clearedMarks, isFinishedStatus, marksAfter, missingMerge, newsOf, NOTHING_TOLD, otherReviews, readyMarks, readyState,
@@ -190,10 +191,7 @@ interface Plan extends Omit<WatchedIdea, "pullRequests"> {
   silent: { row: Row; mark: Mark; changesReady: boolean }[];
 }
 
-const NAME_LENGTH = 100;
 const LISTED_CHECKS = 10;
-/** A name from the host: its own line, no mention, and not too long. */
-const hostName = (name: string) => [...plain(name)].slice(0, NAME_LENGTH).join("");
 const shortSha = (sha: string | null) => (sha ?? "").slice(0, 7);
 const nameOf = ({ prNumber, repository }: Row) => `${plain(repository.repo)}#${prNumber}`;
 
@@ -270,11 +268,7 @@ async function plan(db: ResearchDb, ideaUuid: string): Promise<Plan | null> {
     const { row, facts, isShared, workFinished, readiness, agents } = pullRequest;
     const { uuid: branchUuid, prNumber, prUrl, repository } = row;
     const details = { pullRequest: { repository: repository.repo, number: prNumber!, url: prUrl } };
-    // The message that a later set keeps waiting for this one went to the same agent or person.
-    const isToldBySet = facts.status === "closed" && row.closedNotifiedAt !== null && agents.every(({ target }) => target.type === "idea");
-    const quietly: Marks = {
-      ...clearedMarks(facts, pullRequest.told), ...readyMarks(readiness, facts.headSha, pullRequest.told, now), ...(isToldBySet && { finishedTold: "closed" }),
-    };
+    const quietly: Marks = { ...clearedMarks(facts, pullRequest.told), ...readyMarks(readiness, facts.headSha, pullRequest.told, now) };
     const told: Told = { ...pullRequest.told, ...quietly };
     const current = { ...pullRequest, told };
 
@@ -316,12 +310,22 @@ async function plan(db: ResearchDb, ideaUuid: string): Promise<Plan | null> {
       }
     }
     // Nothing to say about the end, so the timer doesn't have to come back to it.
-    if (!isDue && isFinishedStatus(facts.status)) quietly.finishedTold = facts.status;
+    if (!isDue && isFinishedStatus(facts.status) && (told.startedAt || !await isAboutToStart(db, row, repository.hostId))) quietly.finishedTold = facts.status;
     if (!isSame(pullRequest.told, quietly) || !row.watches.length) {
       silent.push({ row, mark: (tx) => saveMarks(tx, branchUuid, quietly), changesReady: "readySha" in quietly });
     }
   }
   return { companyUuid, idea, projectName, notices, silent };
+}
+
+/** A message about a later set told `recipient` that this pull request was closed. The watch doesn't tell the same agent or person again. */
+export async function countCloseAsTold(tx: ResearchDb, ideaUuid: string, branchUuid: string, recipient: Recipient): Promise<void> {
+  await lockReviewState(tx, ideaUuid);
+  const loaded = await loadWatchedIdea(tx, ideaUuid);
+  const found = loaded?.pullRequests.find(({ row }) => row.uuid === branchUuid);
+  if (!loaded || found?.facts.status !== "closed") return;
+  const others = found.agents.length ? found.agents.map((agent) => agent.recipient) : [await personOf(tx, loaded.companyUuid, loaded.idea)];
+  if (others.every((other) => other?.type === recipient.type && other.uuid === recipient.uuid)) await saveMarks(tx, branchUuid, { finishedTold: "closed" });
 }
 
 // ===== One pass =====
@@ -380,7 +384,10 @@ export async function refreshPullRequestWatch(ideaUuid: string): Promise<void> {
 const toWatch = (): Prisma.IdeaBranchWhereInput => ({
   prNumber: { not: null },
   OR: [
-    openRecord,
+    // `openRecord` also has one that the host closed and that was reported as open before.
+    { AND: [openRecord, { OR: [
+      { hostStatus: null }, { hostStatus: { not: "closed" } }, { hostError: { not: null } }, { watches: { none: { finishedTold: "closed" } } },
+    ] }] },
     { watches: { none: {} } },
     { watches: { some: { OR: [{ finishedTold: null }, { readySha: { not: null } }] } } },
     { hostStatus: "merged", watches: { some: { finishedTold: "closed" } } },

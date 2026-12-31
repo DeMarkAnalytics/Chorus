@@ -169,7 +169,7 @@ export async function recordBranch(
     if (pullRequest) {
       existing = rows.find((row) => row.prNumber === pullRequest.prNumber) ?? sameBranch.find((row) => row.prNumber === null);
       // The host's own branch name wins over a reported one.
-      change = { ...pullRequest, ...report, ...(!existing?.hostReadAt && { branch }) };
+      change = { ...pullRequest, ...report, ...(!existing?.hostReadAt && { branch }), ...(existing?.prNumber === null && { prRecordedAt: new Date() }) };
       if (existing && !existing.hostReadAt && existing.branch !== branch) await assertRecordNotInUse(tx, auth, idea.uuid, existing.uuid);
     } else if (report) {
       existing = sameBranch[0];
@@ -227,6 +227,8 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
   if (branch === undefined && pullRequestUrl === undefined && status === undefined) throw unprocessable("Give branch, pullRequestUrl or status");
   const { companyUuid } = auth;
   const idea = await editableIdea(auth, ideaUuid);
+  // As in recordBranch: before the record gets another pull request.
+  if (pullRequestUrl) for (const hostId of await connectedGitHosts(companyUuid)) await noteWatchStart(companyUuid, hostId);
 
   const { row, publish } = await prisma.$transaction(async (tx) => {
     await lockIdea(tx, companyUuid, idea);
@@ -252,14 +254,14 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
     if (taken && prNumber === null) throw conflict("This branch already has a record", { reason: "branch_taken" });
     if (taken) throw conflict("This pull request already has a record", { reason: "pull_request_taken" });
 
+    // A message about the earlier pull request may be on its way, and would mark this one as told. Before the record's own lock.
+    if (isOther) await lockReviewState(tx, idea.uuid);
     const row = await tx.ideaBranch.update({
       where: { uuid: branchUuid },
-      data: { branch: name, ...pullRequest, ...(isOther && NO_FACTS), ...(status && reportOf(auth, status)) },
+      data: { branch: name, ...pullRequest, ...(isOther && { ...NO_FACTS, prRecordedAt: prNumber === null ? null : new Date() }), ...(status && reportOf(auth, status)) },
       include: { repository: true },
     });
     if (isOther) {
-      // A message about the earlier pull request may be on its way, and would mark this one as told.
-      await lockReviewState(tx, idea.uuid);
       await tx.pullRequestReviewState.deleteMany({ where: { branchUuid } });
       await tx.pullRequestWatch.deleteMany({ where: { branchUuid } });
     }

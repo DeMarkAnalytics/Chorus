@@ -7,6 +7,7 @@ ADD COLUMN     "checksReadAt" TIMESTAMP(3),
 ADD COLUMN     "checksSha" TEXT,
 ADD COLUMN     "checksState" TEXT,
 ADD COLUMN     "hasConflict" BOOLEAN,
+ADD COLUMN     "prRecordedAt" TIMESTAMP(3),
 ADD COLUMN     "reviews" JSONB;
 
 -- AlterTable

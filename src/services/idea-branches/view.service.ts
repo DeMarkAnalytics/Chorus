@@ -7,6 +7,7 @@ import { getGitHost } from "@/services/git-hosts/registry";
 import { getTaskDelivery } from "@/services/task-delivery.service";
 import { recordedBranchNameWarning } from "./branch-name";
 import { directIdeasOfTasks } from "./direct-idea";
+import { hostName } from "./host-name";
 import { isFinished, shownStatus, type ShownStatus } from "./shown-status";
 
 export interface BranchView {
@@ -78,9 +79,9 @@ export async function branchViews(companyUuid: string, rows: (IdeaBranch & { rep
         changedFiles: row.changedFiles, mergedAt: row.mergedAt?.toISOString() ?? null, canMerge: row.canMerge,
         hasConflict: row.hasConflict, changesRequested: row.changesRequested, approvedSha: row.approvedSha,
         reviews: ((row.reviews ?? []) as PullRequestFactsView["reviews"]).slice(0, SHOWN_REVIEWS)
-          .map(({ author, state, url, submittedAt, hasComments }) => ({ author, state, url, submittedAt, hasComments })),
+          .map(({ author, state, url, submittedAt, hasComments }) => ({ author: author && hostName(author), state, url, submittedAt, hasComments })),
         checks: row.checksState !== null && row.checksSha === row.headSha
-          ? { state: row.checksState, failed: (row.checksFailed ?? []) as { name: string; url: string | null }[] } : null,
+          ? { state: row.checksState, failed: ((row.checksFailed ?? []) as { name: string; url: string | null }[]).map(({ name, url }) => ({ name: hostName(name), url })) } : null,
       },
       status: { ...status, by: by && { ...by, name: actors.get(`${by.type}:${by.uuid}`)?.name ?? null } },
       finished: isFinished(status),

@@ -666,6 +666,18 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       expect(await messages()).toHaveLength(2);
     });
 
+    it("a close that an agent heard of because it created the idea is told to the idea's person as well", async () => {
+      await connect();
+      await db.agent.update({ where: { uuid: homer.actorUuid }, data: { ownerUuid: w.person.actorUuid } });
+      await db.idea.update({ where: { uuid: ideaUuid }, data: { assigneeType: null, assigneeUuid: null, createdByUuid: homer.actorUuid } });
+      await forgeRecord(2);
+      host.answers.set(2, { status: "closed" });
+      for (let pass = 0; pass < 2; pass++) await refresh.runPullRequestRefresh();
+      expect((await notices()).map(({ recipientUuid, message }) => [recipientUuid, message])).toEqual([
+        [homer.actorUuid, CLOSED(PR(2), 2, "App")], [w.person.actorUuid, expect.stringContaining("- Closed without a merge")],
+      ]);
+    });
+
     it("a check that fails after an agent reported the merge keeps the set waiting until a check succeeds", async () => {
       await connect();
       await finishFirst();
