@@ -796,7 +796,11 @@ sends one.
 
 - **Turn it off:** start the daemon with `CHORUS_CAPABILITY_REPORT=0` (or `false`).
   Nothing is collected or sent then. This is a variable of the daemon process, for
-  all its agents; it cannot be set in an agent's own `env`.
+  all its agents; it cannot be set in an agent's own `env`. A daemon installed as a
+  service does not read your shell setup. On Linux run
+  `systemctl --user edit chorus-daemon`, add `Environment=CHORUS_CAPABILITY_REPORT=0`
+  under `[Service]`, then run `chorus daemon restart`; a later `chorus daemon install`
+  keeps this. On macOS add the variable to `EnvironmentVariables` in the plist.
 - **What is sent:** the version of Claude Code or Codex, and names with their sources.
   For Claude Code these are skills, workflows, plugins, MCP servers, subagents, hook
   events, settings keys and tools. For Codex they are skills, plugins, MCP servers and
@@ -804,8 +808,8 @@ sends one.
 - **What is never sent:** values of settings, hook commands, contents of files, and
   prompts.
 - **Who sees it:** the owner of the agent, workspace admins, and the people listed in
-  `CHORUS_AGENT_DASHBOARD_ADMINS` on the server. A suggestion for a task also names the
-  skills or tools that match the task's text.
+  `CHORUS_AGENT_DASHBOARD_ADMINS` on the server. A suggestion for a task also names
+  the items of the list that match the task's text, to agents of the same owner.
 - **Remove an earlier list:** turning the report off keeps the last one on the
   server. Turn it off, then replace the list with an empty one, as that agent:
 

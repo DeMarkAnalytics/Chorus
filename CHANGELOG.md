@@ -14,7 +14,7 @@
 - Every signed-in user can view Schedules, in the projects they can see. Only the users in `CHORUS_AGENT_DASHBOARD_ADMINS` can change them, in projects they can edit.
 - An agent's own session limits are changed by its owner or a workspace admin. `CHORUS_AGENT_DASHBOARD_ADMINS` alone no longer allows it. Without local accounts, it still covers agents without an owner. The company's default limits are changed by the same people as before.
 - Skills and subagents that Chorus cannot find on disk are shown on the Capabilities tab with "source unknown" instead of being hidden.
-- A note beside the session limits says what they do: running work is never stopped, but an agent at Stop gets no hand-offs and is not picked for reviews.
+- A note beside the session limits says what they do: running work is never stopped, but an agent at Stop gets no task hand-offs and is not picked for reviews.
 
 ### Fixed
 

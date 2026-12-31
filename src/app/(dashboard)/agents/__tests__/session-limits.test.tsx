@@ -50,7 +50,7 @@ it("offers only the company default to someone who may not change the agent's li
 });
 
 it.each([
-  ["en", "An agent at Stop gets no hand-offs and is not picked for reviews."],
+  ["en", "An agent at Stop gets no task hand-offs and is not picked for reviews."],
   ["ja", "「停止」のエージェントは課題を引き継げず、レビュー担当にも選ばれません。"],
   ["ko", "“중지” 상태의 에이전트는 작업을 인계받을 수 없으며 검토 담당으로도 선택되지 않습니다."],
   ["zh", "处于“停止”状态的智能体不能接收移交的任务，也不会被选为审查者。"],
