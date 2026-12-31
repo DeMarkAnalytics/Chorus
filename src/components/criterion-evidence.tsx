@@ -20,7 +20,7 @@ export function CriterionEvidence({ label, content, className }: CriterionEviden
         guardOutside
         className={cn(
           "mt-0.5 break-words text-[11px] text-foreground [overflow-wrap:anywhere]",
-          "[&_h4]:text-[13px] [&_h5]:text-[13px] [&_h6]:text-[13px]",
+          "[&_:is(h4,h5,h6)]:text-[13px] [&_:is(h4,h5,h6)]:mt-1.5 [&_:is(h4,h5,h6)]:mb-0.5",
           "[&_[data-streamdown=inline-code]]:text-[11px]",
           "[&_[data-streamdown=code-block-body]]:text-[11px] [&_pre>code>span]:before:text-[11px]",
           "[&_th]:text-[11px] [&_td]:text-[11px]",

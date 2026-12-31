@@ -107,7 +107,7 @@ export function filterPendingItems(items: PendingItem[], projectUuid: string | n
 function entityHref(item: PendingItem): string {
   // Elaboration items deep-link into the idea panel's Elaboration tab.
   if (item.type === "elaboration_pending") return `${item.entity.href}?tab=elaboration`;
-  // A task panel opens on the last tab used, so the link names the tab the request is on.
+  // The link names the tab the request is on, as the notification about it does.
   if (item.type === "approval_requested" && item.entity.type === "task") return withTaskTab(item.entity.href, item.type);
   return item.entity.href;
 }

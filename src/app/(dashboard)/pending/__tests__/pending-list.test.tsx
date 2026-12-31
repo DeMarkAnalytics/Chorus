@@ -486,7 +486,7 @@ describe("PendingList approval requests", () => {
     expect(r.getByText("Pull request").closest("a")?.getAttribute("href")).toBe("https://example.com/pr/190");
     expect(r.getByText("From Marvin")).toBeTruthy();
     expect(r.getByText("Task:")).toBeTruthy();
-    // A task panel opens on the last tab used, so the links name the tab the request is on.
+    // The links name the tab the request is on.
     expect(r.getByText("Ship the screens").closest("a")?.getAttribute("href")).toBe("/projects/pa/tasks/t9?tab=overview");
 
     const buttons = r.getAllByTestId("approval-answer-button");

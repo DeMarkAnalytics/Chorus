@@ -1,3 +1,4 @@
+import { withTaskTab } from "@/lib/task-panel-tab";
 import type { ExternalChannelProvider, ProviderText } from "./provider";
 
 const PATHS: Record<string, string> = { task: "tasks", idea: "dashboard", proposal: "proposals", document: "documents" };
@@ -20,6 +21,12 @@ interface MessageTarget { type: string; uuid: string; projectUuid: string; title
 
 function entityUrl({ type, uuid, projectUuid }: MessageTarget): string | undefined {
   return chorusUrl(type === "schedule" ? "/schedules" : PATHS[type] && "/projects/" + projectUuid + "/" + PATHS[type] + "/" + uuid);
+}
+
+/** A comment on a task is on its Activity tab. */
+function commentUrl(target: MessageTarget): string | undefined {
+  const url = entityUrl(target);
+  return url && target.type === "task" ? withTaskTab(url, "mentioned") : url;
 }
 
 function clip(text: string, length: number): string {
@@ -72,12 +79,12 @@ export function relayMessage(platform: Platform, { agentName, target, content, i
   return fit(platform, [content, oneLine(target?.title ?? ""), agentName], ([content, title, agentName], shortened) => {
     // An open code block would swallow the lines after it.
     const closed = shortened && content.split("```").length % 2 === 0 ? content + "\n```" : content;
-    const rest = shortened && target && link(text, entityUrl(target), "Read the full comment in Chorus");
+    const rest = shortened && target && link(text, commentUrl(target), "Read the full comment in Chorus");
     const body = [text.body(closed), rest, note].filter(Boolean).join("\n\n");
     if (!target || inThread) return withAuthor(platform, agentName, body);
     const name = text.literal(agentName);
     const where = capabilities.directMessageThreads ? "in this thread" : "to this message";
-    return text.bold(name) + " on " + target.type + " " + link(text, entityUrl(target), text.literal(title)) + ":\n\n"
+    return text.bold(name) + " on " + target.type + " " + link(text, commentUrl(target), text.literal(title)) + ":\n\n"
       + body + "\n\n" + text.italic("Reply " + where + " to answer " + name + ".");
   });
 }
