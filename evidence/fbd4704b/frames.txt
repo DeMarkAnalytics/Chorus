@@ -1,0 +1,157 @@
+agents: 26 of 70 top frames have layers that follow a changed setting
+   Agents / Agent page - Viewer, no Session limits tab — Light: 158 of 325 layers, 0 copies of kit parts
+   Agents / Agent page - Viewer, no Session limits tab — Dark: 157 of 324 layers, 0 copies of kit parts
+   Agents / Agent page - Session limits, company default only — Light: 149 of 309 layers, 0 copies of kit parts
+   Agents / Agent page - Session limits, company default only — Dark: 148 of 308 layers, 0 copies of kit parts
+   Agents / Permissions — role menu and Design row by owner role — Light: 120 of 411 layers, 0 copies of kit parts
+   Agents / Permissions — role menu and Design row by owner role — Dark: 120 of 411 layers, 0 copies of kit parts
+   Archive / Agent detail - Capabilities — Light: 54 of 94 layers, 0 copies of kit parts
+   Archive / Agent detail - Capabilities — Dark: 54 of 94 layers, 0 copies of kit parts
+   Agents / Settings - Create API Key, role menu open (owner can only view designs) — Light: 52 of 178 layers, 0 copies of kit parts
+   Agents / Settings - Create API Key, role menu open (owner can only view designs) — Dark: 52 of 178 layers, 0 copies of kit parts
+   Archive / Agent detail - Session limits — Light: 52 of 83 layers, 0 copies of kit parts
+   Archive / Agent detail - Session limits — Dark: 52 of 83 layers, 0 copies of kit parts
+   Agents / Agent capability inventory — Light: 51 of 62 layers, 0 copies of kit parts
+   Agents / Agent capability inventory — Dark: 51 of 62 layers, 0 copies of kit parts
+   Agents / Permissions at 390px (owner can only view designs) — Light: 45 of 158 layers, 0 copies of kit parts
+   Agents / Permissions at 390px (owner can only view designs) — Dark: 45 of 158 layers, 0 copies of kit parts
+   Agents / Settings - Create API Key (owner can only view designs) — Light: 42 of 150 layers, 0 copies of kit parts
+   Agents / Settings - Create API Key (owner can only view designs) — Dark: 42 of 150 layers, 0 copies of kit parts
+   Agents / NOTE Permission help texts: owner's design access (task 1cb14a9f): 34 of 62 layers, 0 copies of kit parts
+   Agents / Settings - Edit Agent, Designer role (owner can only view designs) — Light: 34 of 134 layers, 0 copies of kit parts
+   Agents / Settings - Edit Agent, Designer role (owner can only view designs) — Dark: 34 of 134 layers, 0 copies of kit parts
+   Agents / Chorus - Ad-hoc Send (pick path, live): 8 of 84 layers, 4 copies of kit parts
+   Agents / Chorus - Presence Popover (cwd drill-down): 7 of 166 layers, 4 copies of kit parts
+   Agents / Chorus - @mention cwd Picker: 6 of 86 layers, 3 copies of kit parts
+   Agents / Chorus - Assign Task (pin cwd): 6 of 83 layers, 3 copies of kit parts
+   Agents / Chorus - Daemon Conversations (Modal): 3 of 267 layers, 1 copies of kit parts
+   picture agents-1.png: Agent page - Viewer, no Session limits tab — Light and Agent page - Viewer, no Session limits tab — Dark
+ideas: 4 of 31 top frames have layers that follow a changed setting
+   Ideas / Idea panel — Feature branch (Default / On / Off, theme, work started, view only) — Light: 129 of 489 layers, 0 copies of kit parts
+   Ideas / Idea panel — Feature branch (Default / On / Off, theme, work started, view only) — Dark: 129 of 489 layers, 0 copies of kit parts
+   Ideas / Idea panel — Includes UI (Not set / Yes / No, read-only) — Light: 98 of 295 layers, 0 copies of kit parts
+   Ideas / Idea panel — Includes UI (Not set / Yes / No, read-only) — Dark: 98 of 295 layers, 0 copies of kit parts
+   picture ideas-1.png: Idea panel — Feature branch (Default / On / Off, theme, work started, view only) — Light and Idea panel — Feature branch (Default / On / Off, theme, work started, view only) — Dark
+notifications-and-questions: 10 of 34 top frames have layers that follow a changed setting
+   Notifications and Questions / Dialog — Confirm an approval request answer (states) — Light: 111 of 235 layers, 0 copies of kit parts
+   Notifications and Questions / Dialog — Confirm an approval request answer (states) — Dark: 109 of 235 layers, 0 copies of kit parts
+   Notifications and Questions / Pending — Approval requests — Light: 95 of 235 layers, 0 copies of kit parts
+   Notifications and Questions / Pending — Approval requests — Dark: 95 of 235 layers, 0 copies of kit parts
+   Notifications and Questions / Item pages — Approval requests section (states) — Light: 82 of 247 layers, 0 copies of kit parts
+   Notifications and Questions / Item pages — Approval requests section (states) — Dark: 82 of 247 layers, 0 copies of kit parts
+   Notifications and Questions / Notification - Slack Inbound Health: 38 of 52 layers, 0 copies of kit parts
+   Notifications and Questions / Notification - Slack Inbound Health — Dark: 38 of 52 layers, 0 copies of kit parts
+   Notifications and Questions / Notification rows — Task handed off, Task released — Light: 11 of 37 layers, 0 copies of kit parts
+   Notifications and Questions / Notification rows — Task handed off, Task released — Dark: 11 of 37 layers, 0 copies of kit parts
+   picture notifications-and-questions-1.png: Dialog — Confirm an approval request answer (states) — Light and Dialog — Confirm an approval request answer (states) — Dark
+pixel-view: 30 of 54 top frames have layers that follow a changed setting
+   Pixel View / Dialog - Pixel Workspace automatic fallback notice (canvas) — Light: 46 of 158 layers, 0 copies of kit parts
+   Pixel View / Dialog - Pixel Workspace automatic fallback notice (canvas) — Dark: 46 of 158 layers, 0 copies of kit parts
+   Pixel View / Dialog - Pixel Workspace Flat 2D view (setting on) — Light: 43 of 151 layers, 0 copies of kit parts
+   Pixel View / Dialog - Pixel Workspace Flat 2D view (setting on) — Dark: 43 of 151 layers, 0 copies of kit parts
+   Pixel View / Pixel Workspace out of tokens - Full size · Out of tokens · Details panel · Light: 28 of 53 layers, 0 copies of kit parts
+   Pixel View / Pixel Workspace out of tokens - Full size · Out of tokens · Details panel · Dark: 28 of 53 layers, 0 copies of kit parts
+   Pixel View / Settings - Pixel View card (Flat 2D toggle) — Light: 25 of 65 layers, 0 copies of kit parts
+   Pixel View / Settings - Pixel View card (Flat 2D toggle) — Dark: 25 of 65 layers, 0 copies of kit parts
+   Pixel View / Pixel Workspace out of tokens - Phone upright · Out of tokens · Details panel · Light: 25 of 49 layers, 0 copies of kit parts
+   Pixel View / Pixel Workspace out of tokens - Phone upright · Out of tokens · Details panel · Dark: 25 of 49 layers, 0 copies of kit parts
+   Pixel View / Pixel Workspace out of tokens - Normal size · Out of tokens · Details below the scene · Light: 21 of 47 layers, 0 copies of kit parts
+   Pixel View / Pixel Workspace out of tokens - Normal size · Out of tokens · Details below the scene · Dark: 21 of 47 layers, 0 copies of kit parts
+   Pixel View / Pixel Workspace out of tokens - Normal size · Near its token limit · Details below the scene · Light: 21 of 47 layers, 0 copies of kit parts
+   Pixel View / Pixel Workspace out of tokens - Normal size · Near its token limit · Details below the scene · Dark: 21 of 47 layers, 0 copies of kit parts
+   Pixel View / Dialog - Pixel Workspace scope picker open (only projects with an agent at work) — Light: 19 of 43 layers, 0 copies of kit parts
+   Pixel View / Dialog - Pixel Workspace scope picker open (only projects with an agent at work) — Dark: 19 of 43 layers, 0 copies of kit parts
+   Pixel View / Dialog - Pixel Workspace full size, details panel over the scene — Light: 18 of 42 layers, 0 copies of kit parts
+   Pixel View / Dialog - Pixel Workspace full size, details panel over the scene — Dark: 18 of 42 layers, 0 copies of kit parts
+   Pixel View / Dialog - Pixel Workspace normal size, agent details below the scene (content; the window scrolls) — Light: 16 of 34 layers, 0 copies of kit parts
+   Pixel View / Mobile - Pixel Workspace (390 × 844), details panel along the bottom — Light: 16 of 37 layers, 0 copies of kit parts
+   Pixel View / Mobile - Pixel Workspace landscape (844 × 390), details panel on the right — Light: 16 of 37 layers, 0 copies of kit parts
+   Pixel View / Dialog - Pixel Workspace normal size, agent details below the scene (content; the window scrolls) — Dark: 16 of 34 layers, 0 copies of kit parts
+   Pixel View / Mobile - Pixel Workspace (390 × 844), details panel along the bottom — Dark: 16 of 37 layers, 0 copies of kit parts
+   Pixel View / Mobile - Pixel Workspace landscape (844 × 390), details panel on the right — Dark: 16 of 37 layers, 0 copies of kit parts
+   Pixel View / Fallback notice — reason variants — Light: 9 of 23 layers, 0 copies of kit parts
+   Pixel View / Fallback notice — reason variants — Dark: 9 of 23 layers, 0 copies of kit parts
+   Pixel View / Dialog - Pixel Workspace normal size (window in a 1440 × 900 browser) — Light: 9 of 22 layers, 0 copies of kit parts
+   Pixel View / Dialog - Pixel Workspace full size (1440 × 900 browser) — Light: 9 of 22 layers, 0 copies of kit parts
+   Pixel View / Dialog - Pixel Workspace normal size (window in a 1440 × 900 browser) — Dark: 9 of 22 layers, 0 copies of kit parts
+   Pixel View / Dialog - Pixel Workspace full size (1440 × 900 browser) — Dark: 9 of 22 layers, 0 copies of kit parts
+   picture pixel-view-1.png: Dialog - Pixel Workspace automatic fallback notice (canvas) — Light and Dialog - Pixel Workspace automatic fallback notice (canvas) — Dark
+projects: 6 of 33 top frames have layers that follow a changed setting
+   Projects / Project settings — Design section (Require a design for UI ideas) — Dark: 188 of 463 layers, 0 copies of kit parts
+   Projects / Project settings — Design section (Require a design for UI ideas) — Light: 185 of 463 layers, 0 copies of kit parts
+   Projects / Project settings — Branches section (One feature branch per idea) — Dark: 121 of 356 layers, 0 copies of kit parts
+   Projects / Project settings — Branches section (One feature branch per idea) — Light: 118 of 356 layers, 0 copies of kit parts
+   Projects / Chorus - Project Graph View: 24 of 222 layers, 6 copies of kit parts
+   Projects / Chorus - Project Graph View (Node Selected): 24 of 323 layers, 6 copies of kit parts
+   picture projects-1.png: Project settings — Design section (Require a design for UI ideas) — Light and Project settings — Design section (Require a design for UI ideas) — Dark
+proposals-and-documents: 30 of 50 top frames have layers that follow a changed setting
+   Proposals and Documents / Proposal page — Designs section (collapsible, main column) — Light: 236 of 815 layers, 0 copies of kit parts
+   Proposals and Documents / Proposal page — Designs section (collapsible, main column) — Dark: 236 of 815 layers, 0 copies of kit parts
+   Proposals and Documents / Proposal page — design check and “No design needed” waiver — Light: 226 of 830 layers, 0 copies of kit parts
+   Proposals and Documents / Proposal page — design check and “No design needed” waiver — Dark: 226 of 830 layers, 0 copies of kit parts
+   Proposals and Documents / Designs panel — proposal & document sidebar states — Light: 222 of 835 layers, 0 copies of kit parts
+   Proposals and Documents / Designs panel — proposal & document sidebar states — Dark: 222 of 835 layers, 0 copies of kit parts
+   Proposals and Documents / Add frames dialog — Light: 115 of 242 layers, 0 copies of kit parts
+   Proposals and Documents / Add frames dialog — Dark: 115 of 242 layers, 0 copies of kit parts
+   Proposals and Documents / Documents page · Filter All · Light: 89 of 245 layers, 0 copies of kit parts
+   Proposals and Documents / Documents page · Filter All · Dark: 89 of 245 layers, 0 copies of kit parts
+   Proposals and Documents / Documents page · Filter Design · Light: 73 of 251 layers, 0 copies of kit parts
+   Proposals and Documents / Documents page · Filter Design · Dark: 73 of 251 layers, 0 copies of kit parts
+   Proposals and Documents / Documents page · Filter All · Narrowest phone (320): 70 of 205 layers, 0 copies of kit parts
+   Proposals and Documents / Documents page · Filter All · Mobile (390): 69 of 204 layers, 0 copies of kit parts
+   Proposals and Documents / Filter All · Designs can't be read: 57 of 162 layers, 0 copies of kit parts
+   Proposals and Documents / Documents page · Filter Design · Narrowest phone (320): 54 of 205 layers, 0 copies of kit parts
+   Proposals and Documents / Documents page · Filter Design · Mobile (390): 53 of 204 layers, 0 copies of kit parts
+   Proposals and Documents / Filter Design · More than 500 designs: 40 of 140 layers, 0 copies of kit parts
+   Proposals and Documents / Filter All · More than 500 designs: 33 of 83 layers, 0 copies of kit parts
+   Proposals and Documents / Link design dialog — Light: 32 of 75 layers, 0 copies of kit parts
+   Proposals and Documents / Link design dialog — Dark: 32 of 75 layers, 0 copies of kit parts
+   Proposals and Documents / Filter Design · Designs can't be read: 28 of 59 layers, 0 copies of kit parts
+   Proposals and Documents / Design card · Normal: 23 of 57 layers, 0 copies of kit parts
+   Proposals and Documents / Design card · Long title: 15 of 37 layers, 0 copies of kit parts
+   Proposals and Documents / Design · Pinned: 15 of 71 layers, 0 copies of kit parts
+   Proposals and Documents / Design · On a proposal and a document: 15 of 45 layers, 0 copies of kit parts
+   Proposals and Documents / Design · No preview yet: 14 of 31 layers, 0 copies of kit parts
+   Proposals and Documents / Design · Last snapshot failed: 14 of 43 layers, 0 copies of kit parts
+   Proposals and Documents / Design · Without "Open in editor": 9 of 51 layers, 0 copies of kit parts
+   Proposals and Documents / Design card · Keyboard focus: 8 of 20 layers, 0 copies of kit parts
+   picture proposals-and-documents-1.png: Proposal page — Designs section (collapsible, main column) — Light and Proposal page — Designs section (collapsible, main column) — Dark
+schedules: 21 of 41 top frames have layers that follow a changed setting
+   Schedules / Schedule builder states — Dark: 751 of 942 layers, 7 copies of kit parts
+   Schedules / Schedule form - Advanced cron — Light: 215 of 283 layers, 2 copies of kit parts
+   Schedules / Schedule form - Advanced cron — Dark: 215 of 283 layers, 2 copies of kit parts
+   Schedules / Schedules - Grid, view only — Light: 213 of 245 layers, 0 copies of kit parts
+   Schedules / Schedules - Grid, view only — Dark: 212 of 244 layers, 0 copies of kit parts
+   Schedules / Schedules - Folded table at 768 px, view only — Light: 188 of 214 layers, 0 copies of kit parts
+   Schedules / Schedules - Folded table at 768 px, view only — Dark: 187 of 213 layers, 0 copies of kit parts
+   Schedules / Schedules - List, view only — Light: 168 of 194 layers, 0 copies of kit parts
+   Schedules / Schedules - List, view only — Dark: 167 of 193 layers, 0 copies of kit parts
+   Schedules / Schedules - Phone list, view only — Light: 146 of 162 layers, 0 copies of kit parts
+   Schedules / Schedules - Phone list, view only — Dark: 146 of 162 layers, 0 copies of kit parts
+   Schedules / Modal - Edit Schedule (Cron schedule tab) — Light: 104 of 160 layers, 1 copies of kit parts
+   Schedules / Modal - Edit Schedule (Cron schedule tab) — Dark: 104 of 160 layers, 1 copies of kit parts
+   Schedules / Schedules - At jobs, view only — Light: 91 of 109 layers, 0 copies of kit parts
+   Schedules / Schedules - At jobs, view only — Dark: 90 of 108 layers, 0 copies of kit parts
+   Schedules / Modal - Create Schedule (Overview tab) — Light: 69 of 99 layers, 0 copies of kit parts
+   Schedules / Modal - Create Schedule (Overview tab) — Dark: 69 of 99 layers, 0 copies of kit parts
+   Schedules / Modal - Edit Schedule (Overview tab, scrolled to the end) — Light: 67 of 95 layers, 0 copies of kit parts
+   Schedules / Modal - Edit Schedule (Overview tab, scrolled to the end) — Dark: 67 of 95 layers, 0 copies of kit parts
+   Schedules / Schedules - At jobs on a phone, view only — Light: 62 of 73 layers, 0 copies of kit parts
+   Schedules / Schedules - At jobs on a phone, view only — Dark: 62 of 73 layers, 0 copies of kit parts
+   picture schedules-1.png: Schedule form - Advanced cron — Light and Schedule form - Advanced cron — Dark
+settings-and-admin: 8 of 28 top frames have layers that follow a changed setting
+   Settings and Admin / Settings - Integrations (env override, write-only token, validation error) — Light: 146 of 265 layers, 0 copies of kit parts
+   Settings and Admin / Settings - Integrations (env override, write-only token, validation error) — Dark: 146 of 265 layers, 0 copies of kit parts
+   Settings and Admin / Settings - Integrations (missing CHORUS_SECRETS_KEY) — Light: 138 of 243 layers, 0 copies of kit parts
+   Settings and Admin / Settings - Integrations (missing CHORUS_SECRETS_KEY) — Dark: 138 of 243 layers, 0 copies of kit parts
+   Settings and Admin / Settings - Integrations: remove a stored token (states) — Light: 110 of 210 layers, 0 copies of kit parts
+   Settings and Admin / Settings - Integrations: remove a stored token (states) — Dark: 106 of 210 layers, 0 copies of kit parts
+   Settings and Admin / Onboarding - Create Your AI Agent (owner can only view designs) — Light: 42 of 145 layers, 0 copies of kit parts
+   Settings and Admin / Onboarding - Create Your AI Agent (owner can only view designs) — Dark: 42 of 145 layers, 0 copies of kit parts
+   picture settings-and-admin-1.png: Settings - Integrations (env override, write-only token, validation error) — Light and Settings - Integrations (env override, write-only token, validation error) — Dark
+tasks: 4 of 45 top frames have layers that follow a changed setting
+   Tasks / Dialog — Hand off task (states) — Light: 140 of 317 layers, 0 copies of kit parts
+   Tasks / Dialog — Hand off task (states) — Dark: 140 of 317 layers, 0 copies of kit parts
+   Tasks / Task Detail Panel — Activity rows for hand-off and release — Light: 10 of 51 layers, 0 copies of kit parts
+   Tasks / Task Detail Panel — Activity rows for hand-off and release — Dark: 10 of 51 layers, 0 copies of kit parts
+   picture tasks-1.png: Dialog — Hand off task (states) — Light and Dialog — Hand off task (states) — Dark
