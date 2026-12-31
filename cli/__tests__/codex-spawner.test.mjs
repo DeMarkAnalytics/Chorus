@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
@@ -26,7 +26,7 @@ const threadStarted = (id) => ({
 });
 const silent = { info() {}, warn() {}, error() {} };
 const methods = (child) => child.requests.map((r) => r.method).filter(Boolean);
-// Longer than a test may run, so a slow machine can't reach them. A test of a limit sets its own.
+// Longer than a test may run, so a slow machine can't reach them. A test of a limit sets its own or moves a fake clock.
 const UNREACHED_LIMITS = { cleanupTimeoutMs: 60_000, stdioGraceMs: 60_000 };
 function makeSpawner(child = appServerChild(), opts = {}) {
   return new CodexSpawner({
@@ -626,6 +626,8 @@ describe("App Server lifecycle", () => {
   });
 
   it.each(["error", "nonzero", "timeout", "success"])("requires bounded Windows taskkill settlement: %s", async mode => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    onTestFinished(() => { vi.useRealTimers(); });
     const child = appServerChild();
     child.pid = 456789;
     const tk = new EventEmitter();
@@ -634,7 +636,7 @@ describe("App Server lifecycle", () => {
     const descendant = { pid: 456790, parentPid: child.pid, startedAt: "2026-09-28T10:00:01Z" };
     const logger = { ...silent, warn: vi.fn(), error: vi.fn() };
     const spawner = makeSpawner(child, {
-      platform: "win32", logger, ...(mode === "timeout" ? { cleanupTimeoutMs: 40 } : {}), killOptions: {
+      platform: "win32", logger, killOptions: {
         windowsSnapshotImpl: async () => [
           ...(child.exitCode === null ? [root] : []),
           ...(descendantsRemain ? [descendant] : []),
@@ -645,6 +647,7 @@ describe("App Server lifecycle", () => {
         queueMicrotask(() => {
           if (mode === "error") tk.emit("error", new Error("PRIVATE-TASKKILL-SECRET"));
           if (mode === "nonzero") tk.emit("exit", 1);
+          if (mode === "timeout") vi.advanceTimersByTime(UNREACHED_LIMITS.cleanupTimeoutMs);
           if (mode === "success") { descendantsRemain = false; tk.emit("exit", 0); }
         });
         return tk;
