@@ -7,6 +7,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../../../../generated/prisma/client";
 import en from "../../../../../messages/en.json";
+import ja from "../../../../../messages/ja.json";
+import ko from "../../../../../messages/ko.json";
+import zh from "../../../../../messages/zh.json";
 import AgentPage from "../[uuid]/page";
 import { SessionLimits } from "../[uuid]/session-limits";
 import { sessionLimits } from "../[uuid]/actions";
@@ -22,13 +25,17 @@ vi.stubGlobal("ResizeObserver", class {
 });
 
 afterEach(cleanup);
+const messages = { en, ja, ko, zh };
 const builtin = {
   unit: "percent", source: "builtin", fiveHourSlowPercent: 70, fiveHourStopPercent: 90,
   weeklySlowPercent: 70, weeklyStopPercent: 90,
 } as const;
 
-function mount({ effective = builtin, company = null }: Partial<ComponentProps<typeof SessionLimits>["initial"]> = {}) {
-  render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+function mount(
+  { effective = builtin, company = null }: Partial<ComponentProps<typeof SessionLimits>["initial"]> = {},
+  locale: keyof typeof messages = "en",
+) {
+  render(<NextIntlClientProvider locale={locale} messages={messages[locale]} timeZone="UTC">
     <SessionLimits uuid="test" initial={{ name: "Test", effective, company }} />
   </NextIntlClientProvider>);
 }
@@ -40,6 +47,16 @@ it("offers only the company default to someone who may not change the agent's li
   fireEvent.change(screen.getByLabelText("Weekly slow (%)"), { target: { value: "0" } });
   fireEvent.click(screen.getByText("Save"));
   expect(screen.getByRole("status")).toHaveTextContent("Enter whole percentages");
+});
+
+it.each([
+  ["en", "An agent at Stop gets no hand-offs and is not picked for reviews."],
+  ["ja", "「停止」のエージェントは課題を引き継げず、レビュー担当にも選ばれません。"],
+  ["ko", "“중지” 상태의 에이전트는 작업을 인계받을 수 없으며 검토 담당으로도 선택되지 않습니다."],
+  ["zh", "处于“停止”状态的智能体不能接收移交的任务，也不会被选为审查者。"],
+] as const)("says in %s what the limits do", (locale, text) => {
+  mount({}, locale);
+  expect(screen.getByText(text, { exact: false })).toBeInTheDocument();
 });
 
 it.each(["", "0", "1.5", "90", "101"])("rejects slow value %s before submitting", value => {

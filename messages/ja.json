@@ -776,6 +776,7 @@
     "staleValue": "古いデータ",
     "effectiveState": "状態（最悪のウィンドウ）",
     "worstCredential": "バーは最悪の最新認証情報を表示",
+    "limitsNote": "Chorus が実行中の作業を止めることはありません。「停止」のエージェントは課題を引き継げず、レビュー担当にも選ばれません。",
     "markerSlow": "{percent}% で低速",
     "markerStop": "{percent}% で停止",
     "markerTooltip": "{label} · 設定元: {source}",
