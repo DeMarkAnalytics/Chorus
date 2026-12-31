@@ -707,12 +707,27 @@ describe.each(backends)("shared pull requests on $name", { timeout: 30_000 }, ({
     it("the tool records it, and answers a refusal with its code", async () => {
       const tools = mcpTools((server) => registerPmTools(server, homer));
       const input = { ideaUuid, kind: "full", result: "pass", commentUuid: await verdict(), pullRequests: [{ branchUuid: web, headSha: A }] };
-      const { isError, text } = await tools.call("chorus_record_final_review", input);
+      // Some clients send a list as a JSON string.
+      const { isError, text } = await tools.call("chorus_record_final_review", { ...input, pullRequests: JSON.stringify(input.pullRequests) });
       expect(isError).toBe(false);
       expect(JSON.parse(text)).toMatchObject({ branch, kind: "full", result: "pass" });
       const refusal = await tools.call("chorus_record_final_review", { ...input, result: "fail" });
       expect(refusal.isError).toBe(true);
       expect(JSON.parse(refusal.text).error.code).toBe("REVIEW_COMMENT_USED");
+    });
+
+    it.each<[string, () => string, RegExp]>([
+      ["broken JSON", () => "[{", /expected array/],
+      ["JSON that is not a list", () => "{}", /expected array/],
+      ["a short commit ID", () => JSON.stringify([{ branchUuid: web, headSha: "abc1234" }]), /full commit ID/],
+      ["an empty list", () => "[]", /VALIDATION_ERROR.*pullRequests/],
+    ])("the tool refuses %s sent as a string", async (_name, pullRequests, reason) => {
+      const tools = mcpTools((server) => registerPmTools(server, homer));
+      const input = { ideaUuid, kind: "full", result: "pass", commentUuid: await verdict(), pullRequests: pullRequests() };
+      const answer = await tools.call("chorus_record_final_review", input).catch((error: Error) => ({ isError: true, text: error.message }));
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toMatch(reason);
+      expect(await db.ideaFinalReview.count({ where: { ideaUuid } })).toBe(0);
     });
   });
 

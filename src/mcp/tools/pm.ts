@@ -1508,7 +1508,10 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     "chorus_record_final_review",
     {
       description: "Record the result of the final review of the pull requests that an Idea's tasks share, or that an update from main needed none. Only for the Idea's assigned agent, or an agent of the assigned person; then read `canLeaveDraft` and `missing` in `reviewGroups[]` of chorus_get_idea.",
-      inputSchema: finalReviewSchema.extend({ ideaUuid: z.string().describe("Idea UUID") }),
+      inputSchema: finalReviewSchema.extend({
+        ideaUuid: z.string().describe("Idea UUID"),
+        pullRequests: zArray(finalReviewSchema.shape.pullRequests.element, 100).describe(finalReviewSchema.shape.pullRequests.description!),
+      }),
     },
     async ({ ideaUuid, ...input }) => {
       try {
