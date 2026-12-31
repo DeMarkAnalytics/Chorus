@@ -2,12 +2,24 @@
 
 ## [Unreleased]
 
+### Added
+
+- `CHORUS_CAPABILITY_REPORT=0` stops the Claude Code and Codex daemons from sending the list of skills, plugins, MCP servers and settings names. See "Capability report" in `docs/DAEMON.md`.
+- The estimated costs cover Fable 5.2, Opus 5.6, Sonnet 5.6 and more GPT-6 models. The short names `opus`, `sonnet` and `fable` mean the current models.
+
 ### Changed
 
 - The production Docker image runs Chorus and its embedded database as the `node` user (UID 1000) by default. At startup it transfers ownership of `/app/data` and its contents to UID and GID 1000, including files on host bind mounts under that path.
 - Every signed-in user can open Agents and sees the agents they own there. Workspace admins and the users in `CHORUS_AGENT_DASHBOARD_ADMINS` see all agents.
 - Every signed-in user can view Schedules, in the projects they can see. Only the users in `CHORUS_AGENT_DASHBOARD_ADMINS` can change them, in projects they can edit.
 - An agent's own session limits are changed by its owner or a workspace admin. `CHORUS_AGENT_DASHBOARD_ADMINS` alone no longer allows it. Without local accounts, it still covers agents without an owner. The company's default limits are changed by the same people as before.
+- Skills and subagents that Chorus cannot find on disk are shown on the Capabilities tab with "source unknown" instead of being hidden.
+- A note beside the session limits says what they do: running work is never stopped, but an agent at Stop gets no hand-offs and is not picked for reviews.
+
+### Fixed
+
+- The busy time of an agent no longer counts the hours or days in which a session was idle. Reading a session no longer counts as activity.
+- A company can be deleted when several of its agents have reported their capabilities.
 
 ## [0.25.0] - 2026-12-18
 
