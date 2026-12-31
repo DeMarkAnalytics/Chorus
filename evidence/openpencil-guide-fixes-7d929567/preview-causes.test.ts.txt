@@ -1,0 +1,122 @@
+// Throwaway check for task 7d929567 (not committed): which message each cause gives.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/logger", () => ({ default: { child: () => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() }) } }));
+vi.mock("@/lib/prisma", async () => ({ prisma: (await import("./memory-prisma")).memoryPrisma }));
+vi.mock("@/services/project-access.service", async () => (await import("./design-test-kit")).accessMock);
+vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn() }));
+
+import { readFileSync } from "node:fs";
+import { updateProviderConfig } from "../config.service";
+import { setOwnCredential } from "../credential.service";
+import { readPreview } from "../embed.service";
+import { getDesignProvider } from "../registry";
+import { openSession } from "../session.service";
+import { resetWorld, seedLink, user } from "./design-test-kit";
+
+const messages = JSON.parse(readFileSync("messages/en.json", "utf8")).designLinks.embedReasons as Record<string, string>;
+const writer = { ...user, workspaceAdmin: true };
+const reader = { ...user, actorUuid: "reader-1", designer: false };
+const baseUrl = "https://pencil.example";
+const workspaceId = "8f59cdc2-f077-4dfa-90df-efb686f9164c";
+const doc = "b68eb237-f651-40a7-92e3-4ec3eac8d24d";
+const shareId = "5753187b-182b-4a0f-a028-06c87ab779cb";
+const secret = "b".repeat(48);
+const out: string[] = [];
+const say = (cause: string, r: { embedUrl?: string | null; embedReason?: string | null }) => {
+  const text = r.embedUrl ? "(live preview shown)" : messages[r.embedReason ?? ""] ?? String(r.embedReason);
+  out.push(`${cause} -> ${r.embedUrl ? "ok" : r.embedReason}: ${text}`);
+  return r;
+};
+
+type Route = (url: string, init?: RequestInit) => Response | Promise<Response> | undefined;
+let routes: Route[] = [];
+const summary = () => Response.json({ document: { id: doc, name: "D", currentRevisionId: "0d9bb4a5-6a0c-4d57-8e0f-3b8b7b9c6a11" } });
+const created = (init?: RequestInit) => Response.json({
+  share: { id: shareId, documentId: doc, permission: "view", expiresAt: JSON.parse(String(init?.body)).expiresAt }, secret,
+}, { status: 201 });
+const resolved = () => Response.json({ resolution: { documentId: doc, permission: "view", linkPermission: "view" } });
+const healthy: Route = (url, init) => {
+  if (url.endsWith("/summary")) return summary();
+  if (url.endsWith("/shares") && init?.method === "POST") return created(init);
+  if (url.endsWith("/resolve")) return resolved();
+  return new Response("", { status: 500 });
+};
+
+async function setup() {
+  vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
+  const provider = getDesignProvider("openpencil")!;
+  await updateProviderConfig(writer, provider.id, { enabled: true, config: { baseUrl, workspaceId } });
+  await setOwnCredential(writer, provider.id, { token: "design-token", scope: "write", expectedBaseUrl: baseUrl });
+  vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    for (const route of routes) { const r = await route(String(url), init); if (r) return r; }
+    return healthy(String(url), init)!;
+  }));
+  return seedLink({ providerId: provider.id, externalId: doc, url: baseUrl + "/documents/" + doc, createdByUuid: writer.actorUuid });
+}
+
+beforeEach(() => { resetWorld(); routes = []; });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+describe("causes of the preview messages (OpenPencil file link)", () => {
+  it("first preview by a person with a Write token", async () => {
+    let row = await setup();
+    expect(say("healthy server", await openSession(writer, row.uuid)).embedUrl).toBeTruthy();
+
+    resetWorld(); row = await setup();
+    routes = [() => { throw new TypeError("fetch failed", { cause: Object.assign(new Error("self-signed"), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" }) }); }];
+    say("OpenPencil not reachable or its certificate not trusted (fetch fails)", await openSession(writer, row.uuid));
+
+    resetWorld(); row = await setup();
+    vi.stubEnv("DESIGN_CREDENTIALS_KEY", "");
+    say("DESIGN_CREDENTIALS_KEY not set", await openSession(writer, row.uuid));
+
+    resetWorld(); row = await setup();
+    routes = [url => url.endsWith("/summary") ? new Response("", { status: 404 }) : undefined];
+    say("document no longer exists in OpenPencil (404)", await openSession(writer, row.uuid));
+
+    resetWorld(); row = await setup();
+    routes = [(url, init) => url.endsWith("/shares") && init?.method === "POST" ? Response.json({ error: { code: "forbidden" } }, { status: 403 }) : undefined];
+    say("OpenPencil refuses to create the share link (403, as with share links off)", await openSession(writer, row.uuid));
+  });
+
+  it("a preview that worked before", async () => {
+    const row = await setup();
+    expect((await openSession(writer, row.uuid)).embedUrl).toBeTruthy();
+    expect(say("reader, share link fine", await readPreview(reader, row.uuid)).embedUrl).toBeTruthy();
+
+    routes = [url => url.endsWith("/resolve") ? Response.json({ error: { code: "not_found" } }, { status: 404 }) : undefined];
+    say("guest check refused (guest view off, or share link revoked): reader", await readPreview(reader, row.uuid));
+    say("guest check refused (guest view off, or share link revoked): the Write-token holder who linked it", await openSession(writer, row.uuid, { automatic: true }));
+
+    routes = [url => url.endsWith("/resolve") ? Response.json({ resolution: { documentId: doc, permission: "view", linkPermission: "edit" } }) : undefined];
+    say("share link changed to edit in OpenPencil: reader", await readPreview(reader, row.uuid));
+
+    routes = [url => { if (url.endsWith("/resolve")) throw new TypeError("fetch failed"); return undefined; }];
+    say("OpenPencil not reachable for the guest check: reader", await readPreview(reader, row.uuid));
+
+    // Unlink and link again: a new link row has no stored share link.
+    routes = [];
+    const again = seedLink({ providerId: "openpencil", externalId: doc, url: baseUrl + "/documents/" + doc, createdByUuid: writer.actorUuid });
+    expect(say("after unlink and link again (new link row)", await openSession(writer, again.uuid)).embedUrl).toBeTruthy();
+  });
+
+  it("settings changed after the share link was stored", async () => {
+    let row = await setup();
+    expect((await openSession(writer, row.uuid)).embedUrl).toBeTruthy();
+    vi.stubEnv("DESIGN_CREDENTIALS_KEY", Buffer.alloc(32, 9).toString("base64"));
+    say("DESIGN_CREDENTIALS_KEY changed: reader", await readPreview(reader, row.uuid));
+
+    resetWorld(); row = await setup();
+    expect((await openSession(writer, row.uuid)).embedUrl).toBeTruthy();
+    const moved = "https://pencil2.example";
+    await updateProviderConfig(writer, "openpencil", { enabled: true, config: { baseUrl: moved, workspaceId } });
+    await setOwnCredential(writer, "openpencil", { token: "design-token", scope: "write", expectedBaseUrl: moved });
+    say("baseUrl changed: reader", await readPreview(reader, row.uuid));
+    say("baseUrl changed: Write-token holder", await openSession(writer, row.uuid));
+    const again = seedLink({ providerId: "openpencil", externalId: doc, url: moved + "/documents/" + doc, createdByUuid: writer.actorUuid });
+    expect(say("baseUrl changed, then unlink and link again", await openSession(writer, again.uuid)).embedUrl).toBeTruthy();
+  });
+
+  it("prints the results", () => { console.log("\n" + out.join("\n") + "\n"); });
+});

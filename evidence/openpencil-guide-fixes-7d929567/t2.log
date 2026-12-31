@@ -1,0 +1,12 @@
+== Claude Code 2.1.358 (Claude Code), NODE_EXTRA_CA_CERTS = OpenPencil CA only
+  chorus-ca3: https://127.0.0.1:PORT/mcp (HTTP) - ✘ Failed to connect — UNABLE_TO_VERIFY_LEAF_SIGNATURE: unable to verify the first certificate
+  chorus-selfsigned: https://127.0.0.1:PORT/mcp (HTTP) - ✘ Failed to connect — DEPTH_ZERO_SELF_SIGNED_CERT: self signed certificate
+  openpencil-ca2: https://127.0.0.1:PORT/mcp (HTTP) - ✔ Connected
+== Claude Code, NODE_EXTRA_CA_CERTS = both-cas.pem
+  chorus-ca3: https://127.0.0.1:PORT/mcp (HTTP) - ✔ Connected
+  chorus-selfsigned: https://127.0.0.1:PORT/mcp (HTTP) - ✘ Failed to connect — DEPTH_ZERO_SELF_SIGNED_CERT: self signed certificate
+  openpencil-ca2: https://127.0.0.1:PORT/mcp (HTTP) - ✔ Connected
+== Claude Code, NODE_EXTRA_CA_CERTS = selfsigned-and-ca.pem
+  chorus-ca3: https://127.0.0.1:PORT/mcp (HTTP) - ✘ Failed to connect — UNABLE_TO_VERIFY_LEAF_SIGNATURE: unable to verify the first certificate
+  chorus-selfsigned: https://127.0.0.1:PORT/mcp (HTTP) - ✔ Connected
+  openpencil-ca2: https://127.0.0.1:PORT/mcp (HTTP) - ✔ Connected

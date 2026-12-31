@@ -1,0 +1,9 @@
+== Chrome 156.0.8078.47, --ca-file = OpenPencil CA only (1 certificate(s) in the file, 1 in Chrome's store)
+  chorus-ca3: NOT reached ()
+  openpencil-ca2: reached
+== Chrome 156.0.8078.47, --ca-file = combined file, Chorus CA first (2 certificate(s) in the file, 1 in Chrome's store)
+  chorus-ca3: reached
+  openpencil-ca2: NOT reached ()
+== Chrome 156.0.8078.47, --ca-file = combined file, OpenPencil CA first (2 certificate(s) in the file, 1 in Chrome's store)
+  chorus-ca3: NOT reached ()
+  openpencil-ca2: reached

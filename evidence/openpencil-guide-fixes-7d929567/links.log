@@ -1,0 +1,30 @@
+OK   SELF_HOST.md#installer-shortcut-choose-pull-or-build
+OK   SELF_HOST.md#optional-self-signed-lan-https-trial
+OK   WORKSPACE_LOCAL_USERS.md
+OK   #3-create-and-save-access-tokens
+OK  200 https://openpencil.dev/cloud/self-hosting/
+OK  200 https://openpencil.dev/cloud/self-hosting/features
+OK  200 https://openpencil.dev/cloud/self-hosting/storage-and-email
+OK   ../scripts/verification/openpencil-e2e/compose.yml
+OK   #5-trust-a-private-certificate
+OK   #5-trust-a-private-certificate
+OK   #5-trust-a-private-certificate
+OK  200 https://openpencil.dev/cloud/account#make-an-access-token
+OK   #5-trust-a-private-certificate
+OK   ../README.md#connect-an-agent
+OK   #5-trust-a-private-certificate
+OK  200 https://developers.openai.com/codex/config-reference/
+OK   ../README.md#quick-start
+OK   ../plugins/chorus/skills/develop/SKILL.md#live-editing-in-openpencil-cloud
+OK   #6-test-the-connection
+OK   #5-trust-a-private-certificate
+OK   #start-the-editor-tab
+OK   #start-the-editor-tab
+OK   ../plugins/chorus/skills/develop/SKILL.md#live-editing-in-openpencil-cloud
+OK   ../packages/openpencil-render/package.json
+OK  200 https://github.com/DeMarkAnalytics/Chorus/pull/213
+OK   ../scripts/verification/openpencil-e2e/README.md
+OK   SELF_HOST.md
+OK  200 https://openpencil.dev/cloud/self-hosting/operations
+
+21 relative links (16 with an anchor), 7 external links, 0 broken

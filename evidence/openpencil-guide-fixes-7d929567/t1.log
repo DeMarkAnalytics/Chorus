@@ -1,0 +1,20 @@
+certificates in both-cas.pem: 2
+== Node v22.23.4, NODE_EXTRA_CA_CERTS = OpenPencil CA only (the guide before this change)
+  FAIL https://127.0.0.1:PORT/ -> UNABLE_TO_VERIFY_LEAF_SIGNATURE
+  FAIL https://127.0.0.1:PORT/ -> DEPTH_ZERO_SELF_SIGNED_CERT
+  OK   https://127.0.0.1:PORT/ -> reached openpencil-ca2
+== Node, NODE_EXTRA_CA_CERTS = both-cas.pem (two private CAs)
+  OK   https://127.0.0.1:PORT/ -> reached chorus-ca3
+  OK   https://127.0.0.1:PORT/ -> reached openpencil-ca2
+== Node, NODE_EXTRA_CA_CERTS = selfsigned-and-ca.pem (self-signed Chorus certificate + OpenPencil CA)
+  OK   https://127.0.0.1:PORT/ -> reached chorus-self-signed
+  OK   https://127.0.0.1:PORT/ -> reached openpencil-ca2
+== Node, public roots still trusted with the extra file
+  OK   example.com 200
+== curl 8.5.0, --cacert
+  ca2.pem -> FAIL: how to fix it, please visit the web page mentioned above.
+  ca2.pem -> reached openpencil-ca2
+  both-cas.pem -> reached chorus-ca3
+  both-cas.pem -> reached openpencil-ca2
+  selfsigned-and-ca.pem -> reached chorus-self-signed
+  selfsigned-and-ca.pem -> reached openpencil-ca2

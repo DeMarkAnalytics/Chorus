@@ -1,0 +1,15 @@
+== Codex codex-cli 0.174.0, CODEX_CA_CERTIFICATE = ca2-only
+  chorus_ca3: NOT reached
+  chorus_selfsigned: NOT reached
+  openpencil_ca2: reached (initialize arrived at the server)
+  model request to the ca2 server: reached
+== Codex codex-cli 0.174.0, CODEX_CA_CERTIFICATE = both-cas
+  chorus_ca3: reached (initialize arrived at the server)
+  chorus_selfsigned: NOT reached
+  openpencil_ca2: reached (initialize arrived at the server)
+  model request to the ca2 server: reached
+== Codex codex-cli 0.174.0, CODEX_CA_CERTIFICATE = selfsigned-and-ca
+  chorus_ca3: NOT reached
+  chorus_selfsigned: reached (initialize arrived at the server)
+  openpencil_ca2: reached (initialize arrived at the server)
+  model request to the ca2 server: reached

@@ -1,0 +1,16 @@
+healthy server -> ok: (live preview shown)
+OpenPencil not reachable or its certificate not trusted (fetch fails) -> failed: Live preview is unavailable. Try again later.
+DESIGN_CREDENTIALS_KEY not set -> failed: Live preview is unavailable. Try again later.
+document no longer exists in OpenPencil (404) -> failed: Live preview is unavailable. Try again later.
+OpenPencil refuses to create the share link (403, as with share links off) -> no_credential: A token with write access is needed to start a live preview.
+reader, share link fine -> ok: (live preview shown)
+guest check refused (guest view off, or share link revoked): reader -> failed: Live preview is unavailable. Try again later.
+guest check refused (guest view off, or share link revoked): the Write-token holder who linked it -> failed: Live preview is unavailable. Try again later.
+share link changed to edit in OpenPencil: reader -> failed: Live preview is unavailable. Try again later.
+OpenPencil not reachable for the guest check: reader -> failed: Live preview is unavailable. Try again later.
+after unlink and link again (new link row) -> ok: (live preview shown)
+DESIGN_CREDENTIALS_KEY changed: reader -> failed: Live preview is unavailable. Try again later.
+baseUrl changed: reader -> failed: Live preview is unavailable. Try again later.
+baseUrl changed: Write-token holder -> undefined: undefined
+baseUrl changed, then unlink and link again -> ok: (live preview shown)
+      Tests  4 passed (4)
