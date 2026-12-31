@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { mockPrisma } = vi.hoisted(() => ({
   mockPrisma: {
+    ideaRepository: { findMany: vi.fn(async () => []) },
     idea: {
       findMany: vi.fn(),
       findFirst: vi.fn(),

@@ -228,9 +228,11 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
       data: { branch: name, ...pullRequest, ...(isOther && NO_FACTS), ...(status && reportOf(auth, status)) },
       include: { repository: true },
     });
-    // A message about the earlier pull request may be on its way, and would mark this one as told.
-    if (isOther) await lockReviewState(tx, idea.uuid);
-    if (isOther) await tx.pullRequestReviewState.deleteMany({ where: { branchUuid } });
+    if (isOther) {
+      // A message about the earlier pull request may be on its way, and would mark this one as told.
+      await lockReviewState(tx, idea.uuid);
+      await tx.pullRequestReviewState.deleteMany({ where: { branchUuid } });
+    }
     await fixFeatureBranchName(tx, idea.uuid, row.branch);
     const publish = await noteChange(tx, auth, idea, "branch_record_changed", {
       repo: repository.repo, branch: row.branch, pullRequest: row.prNumber, status: status ?? null,

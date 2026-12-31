@@ -4,7 +4,7 @@ import type { IdeaBranch, Prisma } from "@/generated/prisma/client";
 import { ApiError } from "@/lib/api-handler";
 import { prisma } from "@/lib/prisma";
 import { parseVerdict } from "@/lib/review-verdict";
-import { batchResolveActorIdentities, resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
+import { batchResolveActorIdentities, isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import type { AuthContext } from "@/types/auth";
 import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import type { PullRequestStatus } from "@/services/git-hosts/provider";
@@ -199,11 +199,12 @@ async function recordsOfIdeas(db: ResearchDb, companyUuid: string, ideaUuids: st
   for (const row of rows) {
     const { ideaUuid, hostId, repo } = row.repository;
     const facts = reviewFacts(row, { connected: connected.has(hostId) });
+    const review = row.reviewStates[0];
     result.set(ideaUuid, [...(result.get(ideaUuid) ?? []), {
       uuid: row.uuid, repositoryUuid: row.repositoryUuid, repository: repo, branch: row.branch, url: row.prUrl,
       taskUuids: row.tasks.map(({ taskUuid }) => taskUuid), facts,
-      reviewedSha: row.reviewStates[0]?.reviewedSha ?? null, reviewedAt: row.reviewStates[0]?.reviewedAt ?? null,
-      reviewedBy: recorders.get(recorderKey(row.uuid, row.reviewStates[0]?.reviewedAt)) ?? null,
+      reviewedSha: review?.reviewedSha ?? null, reviewedAt: review?.reviewedAt ?? null,
+      reviewedBy: recorders.get(recorderKey(row.uuid, review?.reviewedAt)) ?? null,
       pullRequest: { number: row.prNumber, status: row.prNumber === null ? null : facts.status },
     }]);
   }
@@ -352,7 +353,12 @@ export const pullRequestsMerged = (groups: ReviewGroup[]): boolean | null =>
 
 /** Those of these ideas with a pull request on a shared branch that still has to be merged. The number of queries is fixed. */
 export async function ideasAwaitingMerge(db: ResearchDb, companyUuid: string, ideaUuids: string[]): Promise<Set<string>> {
-  const loaded = await loadGroups(db, companyUuid, ideaUuids);
+  // Most done ideas were merged long ago, so only those with something else are loaded.
+  const candidates = await db.ideaRepository.findMany({
+    where: { companyUuid, ideaUuid: { in: ideaUuids }, branches: { some: { OR: [{ hostStatus: null }, { hostStatus: { not: "merged" } }] } } },
+    select: { ideaUuid: true }, distinct: ["ideaUuid"],
+  });
+  const loaded = await loadGroups(db, companyUuid, candidates.map(({ ideaUuid }) => ideaUuid));
   return new Set([...loaded].flatMap(([ideaUuid, groups]) => (pullRequestsMerged(groups.map(({ group }) => group)) === false ? ideaUuid : [])));
 }
 
@@ -364,6 +370,7 @@ export interface ReviewScope {
 
 /** Where a reviewer finds the commits of a task that shares a branch. null when nothing on a shared branch is recorded for the task. */
 export async function getReviewScope(db: ResearchDb, companyUuid: string, taskUuid: string): Promise<ReviewScope | null> {
+  if (!await db.ideaBranchTask.findFirst({ where: { taskUuid, branch: { companyUuid } }, select: { taskUuid: true } })) return null;
   const task = await db.task.findFirst({ where: { uuid: taskUuid, companyUuid }, select: { uuid: true, projectUuid: true, ideaUuid: true, proposalUuid: true } });
   const ideaUuid = task && (await directIdeasOfTasks(db, companyUuid, [task])).get(task.uuid);
   if (!ideaUuid) return null;
@@ -431,10 +438,7 @@ export async function lockReviewState(tx: ResearchDb, ideaUuid: string): Promise
 async function assertMayRecord(tx: ResearchDb, auth: AuthContext, ideaUuid: string) {
   const { companyUuid } = auth;
   const idea = await tx.idea.findFirst({ where: { uuid: ideaUuid, companyUuid }, select: { assigneeType: true, assigneeUuid: true } });
-  if (auth.type === "agent" && idea?.assigneeUuid) {
-    const { assigneeType, assigneeUuid } = idea;
-    if (assigneeType === "user" ? auth.ownerUuid === assigneeUuid : await resolveAssigneeAgentUuid(companyUuid, assigneeType, assigneeUuid, tx) === auth.actorUuid) return;
-  }
+  if (auth.type === "agent" && idea && await isAssignmentOwnedByActor(auth, idea.assigneeType, idea.assigneeUuid, tx)) return;
   throw new ApiError("FORBIDDEN", "Only the agent that the idea is assigned to, or an agent of the assigned person, can record a final review", 403);
 }
 

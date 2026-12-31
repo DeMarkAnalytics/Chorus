@@ -42,6 +42,8 @@ const reviewOf = (groups: LoadedGroup[], branchUuid: string) => {
   return group && pullRequest ? { group, pullRequest } : null;
 };
 
+const stateView = ({ branchUuid, state, source, at, by }: ReviewedPullRequest): PullRequestStateView => ({ branchUuid, state, source, at, by });
+
 /** The review state for an idea's page. null: the idea has no shared branch with a record, so its page needs nothing of this. The caller has checked access. */
 export async function viewIdeaReview(companyUuid: string, ideaUuid: string, repositories: IdeaRepositoryView[]): Promise<IdeaReviewView | null> {
   const groups = await loadReviewGroups(prisma, companyUuid, ideaUuid);
@@ -82,9 +84,9 @@ export async function viewIdeaReview(companyUuid: string, ideaUuid: string, repo
     pullRequests: records.flatMap(({ uuid }) => {
       const found = reviewOf(groups, uuid);
       if (!found) return [];
-      const { branchUuid, state, source, at, by, reviewedSha, reviewedAt, reviewedBy, size } = found.pullRequest;
+      const { reviewedSha, reviewedAt, reviewedBy, size } = found.pullRequest;
       const { tasks: counted, canLeaveDraft, missing, missingPullRequests } = found.group;
-      return [{ branchUuid, state, source, at, by, reviewedSha, reviewedAt, reviewedBy, size, group: { tasks: counted, canLeaveDraft, missing, missingPullRequests } }];
+      return [{ ...stateView(found.pullRequest), reviewedSha, reviewedAt, reviewedBy, size, group: { tasks: counted, canLeaveDraft, missing, missingPullRequests } }];
     }),
     needsAssignee: !idea?.assigneeUuid && groups.some(({ group: { pullRequests, missing } }) =>
       pullRequests.some(isUnmerged) && (missing.includes("final_review") || missing.includes("new_commits"))),
@@ -99,7 +101,7 @@ export async function viewTaskReview(companyUuid: string, ideaUuid: string, bran
   return {
     pullRequests: branchUuids.flatMap((uuid) => {
       const found = reviewOf(groups, uuid)?.pullRequest;
-      return found ? [{ branchUuid: uuid, state: found.state, source: found.source, at: found.at, by: found.by }] : [];
+      return found ? [stateView(found)] : [];
     }),
   };
 }
