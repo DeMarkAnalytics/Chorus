@@ -33,8 +33,17 @@ describe("relayMessage", () => {
   it("names the entity and links it on an HTTP Chorus URL", () => {
     vi.stubEnv("NEXTAUTH_URL", "http://chorus.test:8637");
     expect(relayMessage("Bob", target, "body")).toBe(
-      "*Bob* on task <http://chorus.test:8637/projects/p1/tasks/t1|Fix &lt;b&gt; &amp; | c>:\n\nbody\n\n_Reply in this thread to answer Bob._",
+      "*Bob* on task <http://chorus.test:8637/projects/p1/tasks/t1?tab=activity|Fix &lt;b&gt; &amp; | c>:\n\nbody\n\n_Reply in this thread to answer Bob._",
     );
+  });
+
+  it("opens the comment's tab from the pointer to the full comment on a task", () => {
+    vi.stubEnv("NEXTAUTH_URL", "https://chorus.test");
+    const url = "https://chorus.test/projects/p1/tasks/t1?tab=activity";
+    const long = "Text ".repeat(slackPlatform.capabilities.maxTextLength);
+    expect(relayMessage("Bob", target, long).split("<" + url + "|")).toHaveLength(3);
+    expect(messages.relayMessage(slackPlatform, { agentName: "Bob", target, content: long, inThread: true }))
+      .toContain("<" + url + "|Read the full comment in Chorus>");
   });
 
   it.each([
@@ -55,6 +64,11 @@ describe("relayMessage", () => {
 
 describe("user notices", () => {
   const target = { type: "task", uuid: "t1", projectUuid: "p1", title: "<b>\n c" };
+
+  it("links a request's task without a tab, because the request is on Overview", () => {
+    vi.stubEnv("NEXTAUTH_URL", "https://chorus.test");
+    expect(approvalRequestMessage("Bob", target, "Go?")).toContain("<https://chorus.test/projects/p1/tasks/t1|");
+  });
 
   it("keeps the text usable without a Chorus URL", () => {
     vi.stubEnv("NEXTAUTH_URL", undefined);
