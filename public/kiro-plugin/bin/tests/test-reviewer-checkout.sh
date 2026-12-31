@@ -19,10 +19,7 @@ mkdir "$sandbox/bin"
 cat > "$sandbox/bin/npm" <<'NPM'
 #!/usr/bin/env bash
 set -euo pipefail
-[ "$*" = 'ci --ignore-scripts --git=git' ]
-[ "$CI" = true ]
-[ -z "${CHORUS_API_KEY:-}${GITHUB_TOKEN:-}" ]
-[ "$HTTPS_PROXY" = http://proxy.example.test ]
+[ "$*" = 'ci --ignore-scripts' ]
 printf '%s\n' "$PWD" > npm-install-fixture
 NPM
 chmod +x "$sandbox/bin/npm"
@@ -45,19 +42,7 @@ if "$helper" install "$sandbox/repo"; then exit 1; fi
 if "$helper" cleanup "$sandbox/repo"; then exit 1; fi
 git clone -q "$sandbox/origin" "$sandbox/foreign"
 if (cd "$sandbox/foreign" && "$helper" cleanup "$owned"); then exit 1; fi
-# An install could empty the folder behind a link, so a link out of the checkout stops it.
-mkdir "$sandbox/outside"
-for link in node_modules "$(printf 'line\nbreak')"; do
-  ln -s "$sandbox/outside" "$owned/$link"
-  if "$helper" install "$owned" 2> "$sandbox/refusal"; then exit 1; fi
-  grep -q 'links point outside the checkout' "$sandbox/refusal"
-  rm "$owned/$link"
-done
-[ ! -e "$owned/npm-install-fixture" ]
-mkdir "$owned/inside"
-ln -s inside "$owned/link-inside"
-ln -s missing "$owned/link-to-nothing"
-CHORUS_API_KEY=secret GITHUB_TOKEN=secret HTTPS_PROXY=http://proxy.example.test "$helper" install "$owned"
+"$helper" install "$owned"
 [ "$(cat "$owned/npm-install-fixture")" = "$(cd "$owned" && pwd -P)" ]
 [ ! -e npm-install-fixture ]
 rm "$owned/package-lock.json"
@@ -67,5 +52,69 @@ if "$helper" install "$owned"; then exit 1; fi
 "$helper" cleanup "$owned"
 [ ! -e "$owned" ]
 owned=""
+
+# A change installs only while its package files, settings and links are those of the default branch.
+commit() {
+  git add -Af .
+  git -c user.email=fixture@example.test -c user.name=fixture commit -qm "$1"
+}
+installs() {
+  owned=$("$helper" checkout "$(git rev-parse HEAD)")
+  local result=0
+  (cd "$sandbox/repo" && PATH="./tools::$PATH" "$helper" install "$owned") 2> "$sandbox/refusal" || result=$?
+  "$helper" cleanup "$owned"
+  owned=""
+  return "$result"
+}
+mkdir -p src tools
+printf 'code\n' > src/package.ts.txt
+printf '#!/bin/sh\ntouch %s/ran\n' "$sandbox" > tools/npm
+chmod +x tools/npm
+commit code
+installs
+[ ! -e "$sandbox/ran" ]
+start=$(git rev-parse HEAD)
+for file in package.json packages/a/package.json package.json5 package.yaml package-lock.json packages/a/Package.JSON npm-shrinkwrap.json \
+  pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs bun.lock bunfig.toml .npmrc packages/a/.npmrc .env .corepack.env \
+  .tool-versions .nvmrc .node-version mise.toml .mise.local.toml .config/mise/config.toml patches/a fixes/a.patch node_modules/.bin/npm "$(printf 'line\nbreak')/.npmrc"; do
+  mkdir -p "$(dirname "$file")"
+  printf '{ }\n' > "$file"
+  commit "$file"
+  if installs; then echo "installed with a changed $file"; exit 1; fi
+  grep -q 'touches package files' "$sandbox/refusal"
+  git reset -q --hard "$start"
+done
+for link in node_modules src/link "$(printf 'line\nbreak')"; do
+  ln -s "$sandbox/foreign" "$link"
+  commit link
+  if installs; then echo "installed with the link $link"; exit 1; fi
+  grep -q 'touches package files' "$sandbox/refusal"
+  git reset -q --hard "$start"
+done
+git update-index --add --cacheinfo "160000,$sha,module"
+git -c user.email=fixture@example.test -c user.name=fixture commit -qm submodule
+if installs; then exit 1; fi
+grep -q 'touches package files' "$sandbox/refusal"
+git reset -q --hard "$start"
+
+# The default branch moves on: a change behind it installs, and one that starts inside a merged branch does not.
+git checkout -qb merged "$sha"
+printf 'cache=../other\n' > .npmrc
+commit settings
+inside=$(git rev-parse HEAD)
+git rm -q .npmrc
+commit reverted
+git checkout -qb next "$sha"
+git -c user.email=fixture@example.test -c user.name=fixture merge -q --no-ff -m merge merged
+printf '{ "a": 1 }\n' > package.json
+commit packages
+git push -q origin "next:$(git ls-remote --symref origin HEAD | sed -n 's|^ref: \(.*\)[[:space:]]HEAD$|\1|p')"
+"$helper" fetch
+git reset -q --hard "$start"
+installs
+git reset -q --hard "$inside"
+if installs; then exit 1; fi
+grep -q 'never the newest of the default branch' "$sandbox/refusal"
+git reset -q --hard "$sha"
 [ "$(git rev-parse HEAD)" = "$sha" ]
 echo 'Reviewer checkout tests passed'

@@ -4,18 +4,6 @@
 set -euo pipefail
 
 fail() { printf '%s\n' "Reviewer checkout: $*" >&2; exit 1; }
-# A folder of the reviewed change that looks like a bare repository can't bring its own Git settings.
-git() { command git -c safe.bareRepository=explicit "$@"; }
-# The reviewed change can name programs in its settings, so an install gets no credentials.
-clean() {
-  local name
-  local -a kept
-  kept=(HOME="$HOME" PATH="$PATH" CI=true npm_config_manage_package_manager_versions=false)
-  for name in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy NODE_EXTRA_CA_CERTS SSL_CERT_FILE; do
-    [ -z "${!name:-}" ] || kept+=("$name=${!name}")
-  done
-  env -i "${kept[@]}" "$@"
-}
 
 operation="${1:-}"
 case "$operation:$#" in
@@ -65,24 +53,39 @@ case "$operation" in
       exit 0
     fi
 
+    # These files can make an install run programs or change other folders, also with scripts
+    # switched off. So they must be the same as on the default branch, which was reviewed.
+    default=$(git ls-remote --symref origin HEAD | sed -n 's|^ref: refs/heads/\(.*\)[[:space:]]HEAD$|\1|p')
+    [ -n "$default" ] || fail "could not read the default branch"
+    head=$(git -C "$worktree" rev-parse HEAD)
+    base=$(git merge-base "refs/remotes/origin/$default" "$head") || fail "no common commit with the default branch"
+    git rev-list --first-parent "refs/remotes/origin/$default" | grep -x "$base" >/dev/null ||
+      fail "the change starts from a commit that was never the newest of the default branch. Use exact-head check evidence"
+    changed=$(git diff-tree -r --no-renames --name-only "$base" "$head" -- \
+      ':(top,icase,glob)**/package.json' ':(top,icase,glob)**/package.json5' ':(top,icase,glob)**/package.yaml' ':(top,icase,glob)**/package-lock.json' ':(top,icase,glob)**/npm-shrinkwrap.json' \
+      ':(top,icase,glob)**/pnpm-*' ':(top,icase,glob)**/.pnpm*' ':(top,icase,glob)**/bun.lock*' ':(top,icase,glob)**/bunfig.toml' \
+      ':(top,icase,glob)**/.npmrc' ':(top,icase,glob)**/.env*' ':(top,icase,glob)**/.corepack.env' ':(top,icase,glob)**/*.patch' \
+      ':(top,icase,glob)**/patches/**' ':(top,icase,glob)**/node_modules/**' \
+      ':(top,icase,glob)**/.tool-versions' ':(top,icase,glob)**/.nvmrc' ':(top,icase,glob)**/.node-version' \
+      ':(top,icase,glob)**/mise*.toml' ':(top,icase,glob)**/.mise*' ':(top,icase,glob)**/.mise*/**' ':(top,icase,glob)**/mise/**') || fail "could not compare the package files"
+    links=$(git diff-tree -r --no-renames "$base" "$head" | awk '$2 == "120000" || $2 == "160000"') || fail "could not compare the links"
+    [ -z "$changed$links" ] || fail "the change touches package files, package manager settings or links. Use exact-head check evidence"
+
+    # Without relative entries, so that no file of the checkout stands in for a program.
+    path=""
+    while IFS= read -r -d : entry; do
+      case "$entry" in /*) path="${path:+$path:}$entry" ;; esac
+    done <<< "$PATH:"
+    export PATH="$path" CI=true
     cd -P -- "$worktree"
-    # An install empties node_modules, also when it is a link to a folder somewhere else.
-    outside=$(find . -type l -exec bash -c '
-      root=$1; shift
-      for link; do
-        [ -d "$link" ] || continue
-        target=$(cd -P -- "$link" && pwd -P) || target=unreadable
-        case "$target/" in "$root"/*) ;; *) printf "%q " "$link" ;; esac
-      done' check-links "$(pwd -P)" {} +) || fail "could not check the links in the checkout"
-    [ -z "$outside" ] || fail "links point outside the checkout: ${outside% }. Use exact-head check evidence"
     if [ -f pnpm-lock.yaml ]; then
-      clean pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile
+      pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile
     elif [ -f yarn.lock ]; then
       fail "Yarn configuration may load project plugins. Use exact-head check evidence"
     elif [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then
-      clean npm ci --ignore-scripts --git=git
+      npm ci --ignore-scripts
     elif [ -f bun.lock ] || [ -f bun.lockb ]; then
-      clean bun install --frozen-lockfile --ignore-scripts
+      bun install --frozen-lockfile --ignore-scripts
     else
       fail "no supported lockfile, so dependencies could not be checked"
     fi
