@@ -209,12 +209,15 @@ Use a protected editor or password manager to retrieve the generated bootstrap p
 | `CHORUS_LOCAL_HTTPS`, `CHORUS_HTTPS_HOST` | Installer-only opt-in: `true`/`false` and a DNS hostname or IPv4 address (not a URL). Setting only the host enables HTTPS. Interactive setup asks, defaulting to no; `--https-host` enables, `--no-https` disables. |
 | `CHORUS_HTTPS_PORT`, `CHORUS_HTTPS_IMAGE` | Optional proxy host port (default `18638`, distinct from HTTP) and image (template pins a tested Nginx digest). The installer saves the port; image overrides for redeployment belong in the private env. |
 | `CHORUS_TLS_CERT_FILE`, `CHORUS_TLS_KEY_FILE` | Required only with the HTTPS add-on: absolute paths to certificate/key outside the checkout. The installer generates and saves these when HTTPS is selected. |
-| `CHORUS_PUBLIC_URL` | Tunnel mode only: required actual external `https://` origin, without a trailing slash/path. Sets `NEXTAUTH_URL`. |
+| `CHORUS_PUBLIC_URL` | Tunnel mode only: required actual external `https://` origin, without a trailing slash/path. Sets `NEXTAUTH_URL`; a `NEXTAUTH_URL` in this file is ignored in this mode. |
 | `CLOUDFLARED_IMAGE` | Tunnel mode only: required pinned version/digest supporting token files, version **2025.4.0 or newer**. |
 | `CLOUDFLARED_TOKEN_FILE` | Tunnel mode only: required absolute private host file path, not the token value. |
 | `DESIGN_CREDENTIALS_KEY`, `DESIGN_PLUGIN_OPENPENCIL_ENABLED`, `DESIGN_PLUGIN_OPENPENCIL_BASE_URL`, `OPENPENCIL_RENDER_CONCURRENCY`, `OPENPENCIL_RENDER_STORAGE_ORIGINS`, `NODE_EXTRA_CA_CERTS` | Optional OpenPencil design plugin. See [Connect OpenPencil](CONNECT_OPENPENCIL.md) for environment settings, token storage, and the certificate override. |
 | `CHORUS_SECRETS_KEY` | Optional: encrypts the tokens that workspace admins save in **Settings → Integrations**. Create it with `openssl rand -base64 32`. Without it, no token can be saved there. Keep it with your backups, because saved tokens can't be read without it. If you passed it to the container with `env_file` until now, move it to this env file: the Compose file's own entry wins. |
 | `GIT_HOST_COMPANY_UUID`, `GIT_HOST_GITHUB_TOKEN` | Optional read-only GitHub token for one workspace, see [Connect GitHub](CONNECT_GITHUB.md). |
+| `EXTERNAL_COMMS_SLACK_ENABLED`, `SLACK_APP_TOKEN`, `SLACK_BOT_TOKEN`, `EXTERNAL_COMMS_SLACK_ADMIN_USER_ID`, `EXTERNAL_COMMS_SLACK_COMPANY_UUID`, `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`, `EXTERNAL_COMMS_SLACK_OPS_ENTITY`, `EXTERNAL_COMMS_SLACK_DM_HISTORY_AFTER`, `EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS` | Optional Slack connection for one workspace, see [Connect Slack](CONNECT_SLACK.md). Set them in this env file and not in an `env_file`: the Compose file's own entry wins. |
+| `NEXTAUTH_URL` | Optional in local mode: the address people use to open Chorus, with `http://` or `https://` and without a path. The default is `http://localhost:<port>`. Slack messages link to it. As with the Slack settings, an `env_file` has no effect. Tunnel mode uses `CHORUS_PUBLIC_URL` instead. |
+| `PENDING_DIGEST_HOUR` | Optional hour of the daily summary of waiting items, 0 to 23, in UTC. The default is 9. As with the Slack settings, an `env_file` has no effect. |
 
 Services are `app`, `db`, and optionally `cloudflared`; named volumes are `app-data` and `db-data`, namespaced by project. All services use `restart: unless-stopped`. `REDIS_URL` is deliberately empty: in-memory realtime delivery is single-instance only.
 
@@ -238,7 +241,7 @@ dc up -d --wait
 dc ps
 ```
 
-Open `http://localhost:8637` on the host or `http://<host-LAN-IP>:8637` from another LAN device (use `18637` for the installer default, or your chosen `CHORUS_PORT`). The listener binds `0.0.0.0`; use the host's actual LAN IP in the browser, not `0.0.0.0`. This override sets `NEXTAUTH_URL=http://localhost:${CHORUS_PORT:-8637}` and `COOKIE_SECURE=false`, allowing password-login cookies over LAN HTTP. For OIDC, configure the actual origin and matching provider callback URLs as described in [Authentication](AUTH.md). HTTP does not encrypt credentials or sessions: restrict access to trusted networks and use HTTPS for untrusted networks. Do not expose this HTTP listener publicly.
+Open `http://localhost:8637` on the host or `http://<host-LAN-IP>:8637` from another LAN device (use `18637` for the installer default, or your chosen `CHORUS_PORT`). The listener binds `0.0.0.0`; use the host's actual LAN IP in the browser, not `0.0.0.0`. This override sets `NEXTAUTH_URL` to `http://localhost:<CHORUS_PORT>`, unless you set another address in the env file, and `COOKIE_SECURE=false`, allowing password-login cookies over LAN HTTP. For OIDC, configure the actual origin and matching provider callback URLs as described in [Authentication](AUTH.md). HTTP does not encrypt credentials or sessions: restrict access to trusted networks and use HTTPS for untrusted networks. Do not expose this HTTP listener publicly.
 
 Existing installs pick up the new binding when rerunning their saved deployment wrapper; accounts and volumes are retained. If a private `https.yml` override sets `COOKIE_SECURE=true`, LAN HTTP login needs that setting changed to `false`. This also removes the Secure flag from cookies issued through the HTTPS endpoint; prefer HTTPS-only access if that trade-off is unacceptable.
 
@@ -436,9 +439,10 @@ RESTORE_ENV="$PRIVATE_DIR/restore.env"
 test ! -e "$RESTORE_ENV"
 umask 077
 sed 's/^CHORUS_PORT=.*/CHORUS_PORT=18637/' "$BACKUP_DIR/env" > "$RESTORE_ENV"
+printf '\nEXTERNAL_COMMS_SLACK_ENABLED=false\n' >> "$RESTORE_ENV"
 chmod 600 "$RESTORE_ENV"
 restore_dc() {
-  docker compose --project-name "$RESTORE_PROJECT" --env-file "$RESTORE_ENV" \
+  EXTERNAL_COMMS_SLACK_ENABLED=false docker compose --project-name "$RESTORE_PROJECT" --env-file "$RESTORE_ENV" \
     -f "$REPO/deploy/self-host/compose.yml" \
     -f "$REPO/deploy/self-host/compose.local.yml" "$@"
 }
@@ -451,7 +455,7 @@ restore_dc run --rm --no-deps -T --entrypoint tar app \
 restore_dc up -d --wait app
 ```
 
-Keep the restore isolated: do not start cloudflared, attach live daemons, or point public DNS at it. If production uses the OIDC-only override, append it to `restore_dc` too; restored IdP redirects may need a separately approved local callback. Otherwise the copied strong bootstrap credential enables a local check. Set a different env-file path/project name for every rehearsal; never reuse an old restore database with these import commands.
+Keep the restore isolated: do not start cloudflared, attach live daemons, or point public DNS at it. Slack stays off through the line added to `restore.env`: with it on, the copy would take messages away from the live server. If the copy replaces the live server later, stop the old one first. Then remove that line and the `EXTERNAL_COMMS_SLACK_ENABLED=false` in `restore_dc`. If production uses the OIDC-only override, append it to `restore_dc` too; restored IdP redirects may need a separately approved local callback. Otherwise the copied strong bootstrap credential enables a local check. Set a different env-file path/project name for every rehearsal; never reuse an old restore database with these import commands.
 
 Check `http://localhost:18637/api/health`, login, known disposable records/counts, and the app-secret checksum **without exposing its contents**; verify consistency with the original backup. Restored sessions use the preserved signing key, but provider expiry/revocation still applies. Use a separate browser profile or clear localhost cookies because cookies are not isolated by port. Stop the rehearsal with `restore_dc down`; keep or deliberately remove only its own disposable volumes after checking the exact project, never production volumes.
 

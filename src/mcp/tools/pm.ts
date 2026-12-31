@@ -36,7 +36,7 @@ import {
   isAssignmentOwnedByActor,
   resolveAssigneeAgentUuid,
 } from "@/lib/uuid-resolver";
-import { questionItemSchema, zArray } from "./schema-utils";
+import { acceptJsonList, questionItemSchema, zArray } from "./schema-utils";
 import { registerPermissionedTool, setRefusal } from "./register-helpers";
 import { hasPermission } from "@/lib/auth";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
@@ -1508,7 +1508,10 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     "chorus_record_final_review",
     {
       description: "Record the result of the final review of the pull requests that an Idea's tasks share, or that an update from main needed none. Only for the Idea's assigned agent, or an agent of the assigned person; then read `canLeaveDraft` and `missing` in `reviewGroups[]` of chorus_get_idea.",
-      inputSchema: finalReviewSchema.extend({ ideaUuid: z.string().describe("Idea UUID") }),
+      inputSchema: finalReviewSchema.extend({
+        ideaUuid: z.string().describe("Idea UUID"),
+        pullRequests: acceptJsonList(finalReviewSchema.shape.pullRequests),
+      }),
     },
     async ({ ideaUuid, ...input }) => {
       try {

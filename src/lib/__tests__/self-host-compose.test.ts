@@ -131,6 +131,19 @@ describe.skipIf(!composeAvailable)("portable self-host Compose contract", () => 
     expect(config.services.app.environment.NEXTAUTH_URL).toBe("http://localhost:8637");
   });
 
+  it("uses NEXTAUTH_URL in place of the default address when it is set", () => {
+    const address = { NEXTAUTH_URL: "https://chorus.lan.example.invalid" };
+    expect(render().services.app.environment.NEXTAUTH_URL).toBe("http://localhost:8637");
+    expect(render(undefined, address).services.app.environment.NEXTAUTH_URL).toBe(address.NEXTAUTH_URL);
+    expect(render("local", address).services.app.environment.NEXTAUTH_URL).toBe(address.NEXTAUTH_URL);
+    expect(render("local", { NEXTAUTH_URL: "" }).services.app.environment.NEXTAUTH_URL).toBe("http://localhost:18637");
+  });
+
+  it("keeps the public address in tunnel mode, also when NEXTAUTH_URL is set", () => {
+    expect(render("tunnel", { NEXTAUTH_URL: "https://chorus.lan.example.invalid" }).services.app.environment.NEXTAUTH_URL)
+      .toBe(values.CHORUS_PUBLIC_URL);
+  });
+
   it("allows an explicit tested PostgreSQL image override", () => {
     expect(render("local", { POSTGRES_IMAGE: "postgres:17.6-alpine" }).services.db.image).toBe("postgres:17.6-alpine");
   });

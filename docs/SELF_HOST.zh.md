@@ -180,12 +180,15 @@ unset POSTGRES_PASSWORD DEFAULT_PASSWORD
 | `CHORUS_LOCAL_HTTPS`、`CHORUS_HTTPS_HOST` | 安装脚本的可选 HTTPS 开关（`true`/`false`）与 DNS 主机名或 IPv4 地址（不是 URL）。仅设置 host 也会开启 HTTPS；交互默认不启用，`--https-host` 启用，`--no-https` 禁用。 |
 | `CHORUS_HTTPS_PORT`、`CHORUS_HTTPS_IMAGE` | 可选代理端口（默认 `18638`，不能与 HTTP 相同）及镜像（模板固定已验证的 Nginx digest）。安装脚本保存端口；重新部署的镜像覆盖应写入私有 env。 |
 | `CHORUS_TLS_CERT_FILE`、`CHORUS_TLS_KEY_FILE` | 仅 HTTPS 附加配置必填：源码目录外证书/私钥的绝对路径。选中 HTTPS 后由安装脚本生成并保存。 |
-| `CHORUS_PUBLIC_URL` | 仅 Tunnel 模式必填，实际外部 `https://` origin，不带末尾斜杠/路径；用于设置 `NEXTAUTH_URL`。 |
+| `CHORUS_PUBLIC_URL` | 仅 Tunnel 模式必填，实际外部 `https://` origin，不带末尾斜杠/路径；用于设置 `NEXTAUTH_URL`，该模式忽略此文件中的 `NEXTAUTH_URL`。 |
 | `CLOUDFLARED_IMAGE` | 仅 Tunnel 模式必填，支持 token-file 的固定版本/digest，版本须为 **2025.4.0 或更新**。 |
 | `CLOUDFLARED_TOKEN_FILE` | 仅 Tunnel 模式必填，主机私有文件的绝对路径，不是 token 内容。 |
 | `DESIGN_CREDENTIALS_KEY`、`DESIGN_PLUGIN_OPENPENCIL_ENABLED`、`DESIGN_PLUGIN_OPENPENCIL_BASE_URL`、`OPENPENCIL_RENDER_CONCURRENCY`、`OPENPENCIL_RENDER_STORAGE_ORIGINS`、`NODE_EXTRA_CA_CERTS` | 可选的 OpenPencil 设计插件，各项说明见根目录 `.env.example`。不用的项请不要写入：空的 `DESIGN_PLUGIN_OPENPENCIL_BASE_URL` 会拒绝所有服务器，空的 `OPENPENCIL_RENDER_STORAGE_ORIGINS` 只允许 OpenPencil 自身的 origin。请将 `DESIGN_CREDENTIALS_KEY` 与备份一起保存，缺少它就无法读取已存的设计 token。`NODE_EXTRA_CA_CERTS` 是 `app` 容器内的路径，还需用私有 override 文件把证书挂载进去；已保存的 wrapper 不会自动加载该文件，每次重新部署都要自行传入。请确保 UID 1000 能读取挂载的证书。参阅[连接 OpenPencil](CONNECT_OPENPENCIL.md)（英文）。 |
 | `CHORUS_SECRETS_KEY` | 可选：用于加密工作区管理员在 **设置 → 集成** 中保存的令牌。使用 `openssl rand -base64 32` 生成。未设置时无法在该处保存令牌。请与备份一同保管，否则无法读取已保存的令牌。如果此前通过 `env_file` 将其传入容器，请移到此环境文件中：Compose 文件自身的条目优先。 |
 | `GIT_HOST_COMPANY_UUID`、`GIT_HOST_GITHUB_TOKEN` | 可选：供一个工作区使用的只读 GitHub 令牌，参见 [Connect GitHub](CONNECT_GITHUB.md)。 |
+| `EXTERNAL_COMMS_SLACK_ENABLED`、`SLACK_APP_TOKEN`、`SLACK_BOT_TOKEN`、`EXTERNAL_COMMS_SLACK_ADMIN_USER_ID`、`EXTERNAL_COMMS_SLACK_COMPANY_UUID`、`EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`、`EXTERNAL_COMMS_SLACK_OPS_ENTITY`、`EXTERNAL_COMMS_SLACK_DM_HISTORY_AFTER`、`EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS` | 可选：供一个工作区使用的 Slack 连接，参见 [Connect Slack](CONNECT_SLACK.md)（英文）。请写入此环境文件，不要放在 `env_file` 中：Compose 文件自身的条目优先。 |
+| `NEXTAUTH_URL` | 本地模式可选：用户打开 Chorus 的地址，以 `http://` 或 `https://` 开头，不带路径。默认为 `http://localhost:<端口>`。Slack 消息中的链接使用此地址。与 Slack 设置相同，写在 `env_file` 中无效。Tunnel 模式改用 `CHORUS_PUBLIC_URL`。 |
+| `PENDING_DIGEST_HOUR` | 可选：每日待处理汇总的发送时刻（小时），0 到 23，按 UTC 计算，默认 9。与 Slack 设置相同，写在 `env_file` 中无效。 |
 
 服务名为 `app`、`db`，以及可选的 `cloudflared`；卷名为 `app-data`、`db-data`，由项目名隔离。所有服务使用 `restart: unless-stopped`。`REDIS_URL` 特意留空，内存实时事件分发仅支持单实例。
 
@@ -209,7 +212,7 @@ dc up -d --wait
 dc ps
 ```
 
-在主机上打开 `http://localhost:8637`，或在其他局域网设备上打开 `http://<主机局域网IP>:8637`（安装脚本默认端口为 `18637`，自定义时按 `CHORUS_PORT` 调整）。监听地址为 `0.0.0.0`，浏览器应使用主机实际局域网 IP，而不是 `0.0.0.0`。该模式设置 `NEXTAUTH_URL=http://localhost:${CHORUS_PORT:-8637}`、`COOKIE_SECURE=false`，支持局域网 HTTP 密码登录 Cookie。使用 OIDC 时，应按[认证指南](AUTH.md)配置实际访问地址和对应的提供商回调地址。HTTP 不加密凭据或会话，仅限可信网络；不可信网络应使用 HTTPS，不要把 HTTP 端口暴露到公网。
+在主机上打开 `http://localhost:8637`，或在其他局域网设备上打开 `http://<主机局域网IP>:8637`（安装脚本默认端口为 `18637`，自定义时按 `CHORUS_PORT` 调整）。监听地址为 `0.0.0.0`，浏览器应使用主机实际局域网 IP，而不是 `0.0.0.0`。该模式将 `NEXTAUTH_URL` 设为 `http://localhost:<CHORUS_PORT>`（除非在环境文件中另设地址），并设置 `COOKIE_SECURE=false`，支持局域网 HTTP 密码登录 Cookie。使用 OIDC 时，应按[认证指南](AUTH.md)配置实际访问地址和对应的提供商回调地址。HTTP 不加密凭据或会话，仅限可信网络；不可信网络应使用 HTTPS，不要把 HTTP 端口暴露到公网。
 
 已有安装重新运行保存的部署脚本后会应用新绑定，账号和数据卷不变。如果私有 `https.yml` 覆盖配置设置了 `COOKIE_SECURE=true`，局域网 HTTP 登录需改为 `false`；这也会去掉 HTTPS 入口所签发 Cookie 的 Secure 标记。如果不能接受这一取舍，应仅使用 HTTPS 入口。
 
@@ -407,9 +410,10 @@ RESTORE_ENV="$PRIVATE_DIR/restore.env"
 test ! -e "$RESTORE_ENV"
 umask 077
 sed 's/^CHORUS_PORT=.*/CHORUS_PORT=18637/' "$BACKUP_DIR/env" > "$RESTORE_ENV"
+printf '\nEXTERNAL_COMMS_SLACK_ENABLED=false\n' >> "$RESTORE_ENV"
 chmod 600 "$RESTORE_ENV"
 restore_dc() {
-  docker compose --project-name "$RESTORE_PROJECT" --env-file "$RESTORE_ENV" \
+  EXTERNAL_COMMS_SLACK_ENABLED=false docker compose --project-name "$RESTORE_PROJECT" --env-file "$RESTORE_ENV" \
     -f "$REPO/deploy/self-host/compose.yml" \
     -f "$REPO/deploy/self-host/compose.local.yml" "$@"
 }
@@ -422,7 +426,7 @@ restore_dc run --rm --no-deps -T --entrypoint tar app \
 restore_dc up -d --wait app
 ```
 
-保持恢复实例隔离：不启动 cloudflared，不连接正式 daemon，不切换公网 DNS。如果正式实例使用 OIDC-only 覆盖，也要追加到 `restore_dc`；恢复后的 IdP 跳转可能需要另行批准本地 callback。否则可以用复制的强随机初始化凭据做本地检查。每次演练换用新的 env 文件路径/项目名，不要在已有恢复库上重复运行导入命令。
+保持恢复实例隔离：不启动 cloudflared，不连接正式 daemon，不切换公网 DNS。写入 `restore.env` 的那一行会关闭 Slack：否则副本会截走正式服务器的消息。若之后用副本替换正式服务器，请先停止旧服务器，再删除该行以及 `restore_dc` 中的 `EXTERNAL_COMMS_SLACK_ENABLED=false`。如果正式实例使用 OIDC-only 覆盖，也要追加到 `restore_dc`；恢复后的 IdP 跳转可能需要另行批准本地 callback。否则可以用复制的强随机初始化凭据做本地检查。每次演练换用新的 env 文件路径/项目名，不要在已有恢复库上重复运行导入命令。
 
 检查 `http://localhost:18637/api/health`、登录、已知临时记录/数量和签名密钥校验和（**不暴露内容**），对照原备份确认一致性。保留签名密钥可用于恢复会话，但身份提供方过期/吊销规则仍生效。使用独立浏览器 profile 或清除 localhost cookie，因为 cookie 不按端口隔离。用 `restore_dc down` 停止演练实例；保留或在确认准确项目后仅删除自己的临时卷，绝不删除正式卷。
 
