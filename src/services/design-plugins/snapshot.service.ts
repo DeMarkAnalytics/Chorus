@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api-handler";
 import logger from "@/lib/logger";
-import { prisma } from "@/lib/prisma";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { createActivity } from "@/services/activity.service";
 import { requireProjectAccess } from "@/services/project-access.service";
@@ -137,21 +137,26 @@ function prepareArtifacts(artifacts: SnapshotArtifacts): Prepared {
 
 const LINK_REMOVED = "The design link was removed";
 
+/** What the proposal must still look like when the picture is stored, or it is not pinned. False for a capture by hand. */
+type Pin = false | Prisma.ProposalWhereInput;
+
 // Inserts under the link's row lock; null when an unlink won the race (the snapshot would be an orphan).
 // `title` is the design's current name when the provider reports one; the link follows it.
-async function insertSnapshot<S extends Prisma.DesignSnapshotSelect>(link: LinkRow, data: Omit<Prisma.DesignSnapshotUncheckedCreateInput, "linkUuid">, select: S, title?: string | null) {
+async function insertSnapshot<S extends Prisma.DesignSnapshotSelect>(link: LinkRow, { pin, ...data }: Omit<Prisma.DesignSnapshotUncheckedCreateInput, "linkUuid" | "pinned"> & { pin: Pin }, select: S, title?: string | null) {
   return prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<unknown[]>`SELECT "uuid" FROM "DesignLink" WHERE "uuid" = ${link.uuid} FOR UPDATE`;
     if (!locked.length) return null;
+    // Read under the link lock that unpinForProposalInTx takes too: a capture that ends after a revoke is stored unpinned.
+    const pinned = pin && await tx.proposal.count({ where: { ...pin, companyUuid: link.companyUuid } }) > 0;
     if (title && title !== link.title) await tx.designLink.update({ where: { uuid: link.uuid }, data: { title }, select: { uuid: true } });
-    return tx.designSnapshot.create({ data: { linkUuid: link.uuid, ...data }, select });
+    return tx.designSnapshot.create({ data: { linkUuid: link.uuid, ...data, pinned }, select });
   });
 }
 
 // A failed bookkeeping write must not hide the provider failure it records.
-async function writeErrorRow(link: LinkRow, createdBy: CredentialActor, trigger: SnapshotTrigger, pinned: boolean, code: DesignProviderErrorCode, message: string) {
+async function writeErrorRow(link: LinkRow, createdBy: CredentialActor, trigger: SnapshotTrigger, pin: Pin, code: DesignProviderErrorCode, message: string) {
   try {
-    await insertSnapshot(link, { trigger, pinned, error: `${code}: ${message}`, createdByUuid: createdBy.actorUuid }, { uuid: true });
+    await insertSnapshot(link, { trigger, pin, error: `${code}: ${message}`, createdByUuid: createdBy.actorUuid }, { uuid: true });
   } catch (err) {
     log.error({ err, linkUuid: link.uuid }, "Design snapshot error row could not be saved");
   }
@@ -165,21 +170,21 @@ async function saveCapture(
   fetched: Capture,
   createdBy: CredentialActor,
   trigger: SnapshotTrigger,
-  pinned: boolean,
+  pin: Pin,
 ): Promise<DesignResult<{ snapshot: DesignSnapshotDto }>> {
   if (!fetched.ok) {
-    await writeErrorRow(link, createdBy, trigger, pinned, fetched.code, fetched.message);
+    await writeErrorRow(link, createdBy, trigger, pin, fetched.code, fetched.message);
     return fetched;
   }
   const prepared = prepareArtifacts(fetched.artifacts);
   if (!prepared.ok) {
-    await writeErrorRow(link, createdBy, trigger, pinned, "upstream", prepared.message);
+    await writeErrorRow(link, createdBy, trigger, pin, "upstream", prepared.message);
     return { ok: false, code: "upstream", message: prepared.message };
   }
   const source = fetched.artifacts?.source;
   const savedAt = source?.savedAt;
   const row = await insertSnapshot(link, {
-    trigger, pinned, createdByUuid: createdBy.actorUuid, ...prepared.data,
+    trigger, pin, createdByUuid: createdBy.actorUuid, ...prepared.data,
     sourceRevision: source?.revision ?? null,
     sourceSavedAt: savedAt instanceof Date && Number.isFinite(savedAt.getTime()) ? savedAt : null,
   }, META_SELECT, cleanTitle(fetched.artifacts?.title));
@@ -297,7 +302,7 @@ export async function pinForProposal(
 ): Promise<{ pinned: number; failed: number }> {
   const proposal = await prisma.proposal.findFirst({
     where: { uuid: proposalUuid },
-    select: { uuid: true, companyUuid: true, projectUuid: true, createdByUuid: true, createdByType: true },
+    select: { uuid: true, companyUuid: true, projectUuid: true, createdByUuid: true, createdByType: true, reviewedAt: true },
   });
   if (!proposal) return { pinned: 0, failed: 0 };
   const candidates = await prisma.designLink.findMany({
@@ -310,6 +315,8 @@ export async function pinForProposal(
   if (!links.length) return { pinned: 0, failed: 0 };
 
   const by: CredentialActor = actor ?? { actorType: proposal.createdByType === "user" ? "user" : "agent", actorUuid: proposal.createdByUuid };
+  // Approving and revoking both set reviewedAt, so it tells this approval from a later one.
+  const pin: Pin = { uuid: proposalUuid, ...(trigger === "proposal_approve" ? { status: "approved", reviewedAt: proposal.reviewedAt } : { status: { not: "draft" } }) };
   const failures: PinFailure[] = [];
   let removed = 0;
   await forEachLimited(pinGroups(links), PIN_CONCURRENCY, async group => {
@@ -325,7 +332,7 @@ export async function pinForProposal(
         let failure: DesignFailure | null = null;
         try {
           const capture = fetched.ok ? await fetched.batch.read(index) : fetched;
-          const result = await saveCapture(link, capture, by, trigger, true);
+          const result = await saveCapture(link, capture, by, trigger, pin);
           if (!result.ok && result.message === LINK_REMOVED) removed++;
           else if (!result.ok) failure = result;
         } catch (err) {
@@ -353,6 +360,12 @@ export async function pinForProposal(
     }
   }
   return { pinned: links.length - failures.length - removed, failed: failures.length };
+}
+
+/** For a revoke: the proposal's designs have no approved picture any more. The pictures themselves are kept. */
+export async function unpinForProposalInTx(tx: Pick<ExtendedTransactionClient, "$queryRaw" | "designSnapshot">, companyUuid: string, proposalUuid: string): Promise<void> {
+  await tx.$queryRaw`SELECT "uuid" FROM "DesignLink" WHERE "companyUuid" = ${companyUuid} AND "proposalUuid" = ${proposalUuid} ORDER BY "uuid" FOR UPDATE`;
+  await tx.designSnapshot.updateMany({ where: { pinned: true, link: { companyUuid, proposalUuid } }, data: { pinned: false } });
 }
 
 // Fire-and-forget for the proposal flow: runs after the commit and never throws or rejects, so a design-tool outage

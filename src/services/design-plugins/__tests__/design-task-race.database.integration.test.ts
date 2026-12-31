@@ -16,7 +16,8 @@ import { approveProposal, closeProposal, deleteProposal, rejectProposal, revokeP
 import { moveIdea } from "@/services/idea.service";
 import { createDocument } from "@/services/document.service";
 import { createTaskBatch, createTask, createTaskInTx } from "@/services/task.service";
-import { countLockWaits, createWorld, mcpTools, overlapOnLock, type World } from "./design-database-kit";
+import { pinForProposal } from "../snapshot.service";
+import { countLockWaits, createWorld, isOperation, lockOf, mcpTools, overlapCalls, overlapOnLock, type World } from "./design-database-kit";
 
 const url = process.env.RESEARCH_DATABASE_URL;
 // Per process, so lock waits of a parallel run are not counted.
@@ -35,7 +36,7 @@ describe.skipIf(!url)("concurrent proposal changes", () => {
   });
   afterAll(async () => {
     const where = { companyUuid: { in: companies } };
-    for (const table of ["activity", "task", "document", "proposal", "idea", "projectMember", "project", "designPluginConfig", "agent", "user"] as const) {
+    for (const table of ["activity", "designLink", "task", "document", "proposal", "idea", "projectMember", "project", "designPluginConfig", "agent", "user"] as const) {
       await (db[table] as typeof db.task).deleteMany({ where });
     }
     await db.company.deleteMany({ where: { uuid: { in: companies } } });
@@ -151,6 +152,21 @@ describe.skipIf(!url)("concurrent proposal changes", () => {
     expect(await approving).toMatchObject({ code: "CONFLICT", status: 409 });
     expect((await db.proposal.findUniqueOrThrow({ where: { uuid: proposalUuid } })).status).toBe("closed");
     expect(await db.task.count({ where: { proposalUuid } })).toBe(0);
+  });
+
+  it.each([
+    ["starts while a capture is being stored", { after: isOperation("DesignSnapshot", "create") }],
+    ["commits just before a capture is stored", { before: lockOf("DesignLink") }],
+  ] as const)("leaves no approved picture when a revoke %s", async (_when, at) => {
+    const w = await createWorld(db);
+    companies.push(w.companyUuid);
+    const proposalUuid = await w.newProposal([], { status: "approved" });
+    const linkUuid = await w.newLink("frame", { proposalUuid });
+    const [pin, revoke] = await overlapCalls(db, APP, (client) => { state.db = client; },
+      () => pinForProposal(proposalUuid, "proposal_approve"), at, () => revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid));
+    expect(pin).toEqual({ value: { pinned: 1, failed: 0 } });
+    expect(revoke).toHaveProperty("value.proposalUuid", proposalUuid);
+    expect(await db.designSnapshot.findMany({ where: { linkUuid }, select: { pinned: true, error: true } })).toEqual([{ pinned: false, error: null }]);
   });
 
   const whileWaiting = <T, U>(paused: Promise<void>, resume: () => void, first: Promise<T>, startSecond: () => Promise<U>) =>

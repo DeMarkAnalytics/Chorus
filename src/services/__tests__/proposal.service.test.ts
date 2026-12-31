@@ -1654,6 +1654,7 @@ describe("revokeProposal", () => {
       task: { updateMany: vi.fn() },
       document: { findMany: vi.fn().mockResolvedValue([{ uuid: "doc-uuid-1", title: "PRD" }]), deleteMany: vi.fn() },
       designLink: { deleteMany: vi.fn() },
+      designSnapshot: { updateMany: vi.fn() },
       taskSet: mockPrisma.taskSet,
       proposal: { update: vi.fn().mockResolvedValue(proposal) },
     };
@@ -1677,7 +1678,8 @@ describe("revokeProposal", () => {
     expect(txMock.sessionTaskCheckin.deleteMany).toHaveBeenCalled();
     const scope = { companyUuid: COMPANY_UUID, proposalUuid: proposal.uuid, uuid: { in: ["task-uuid-1", "task-uuid-2"] } };
     expect(txMock.$queryRaw).toHaveBeenCalledWith(expect.any(Array), COMPANY_UUID, proposal.uuid);
-    expect(txMock.$queryRaw.mock.invocationCallOrder.at(-1)).toBeLessThan(txMock.task.updateMany.mock.invocationCallOrder[0]);
+    const taskLock = txMock.$queryRaw.mock.calls.findIndex(([sql]) => /FROM "Task"[\s\S]*FOR UPDATE/.test(sql.join("")));
+    expect(txMock.$queryRaw.mock.invocationCallOrder[taskLock]).toBeLessThan(txMock.task.updateMany.mock.invocationCallOrder[0]);
     expect(txMock.task.updateMany.mock.calls).toEqual([
       [{
         where: { ...scope, status: { in: ["done", "closed"] } },
@@ -1741,6 +1743,7 @@ describe("revokeProposal", () => {
       task: { updateMany: vi.fn() },
       document: { findMany: vi.fn().mockResolvedValue([{ uuid: "doc-a", title: "Alpha Doc" }, { uuid: "doc-b", title: "Beta Doc" }]), deleteMany: vi.fn() },
       designLink: { deleteMany: vi.fn() },
+      designSnapshot: { updateMany: vi.fn() },
       taskSet: mockPrisma.taskSet,
       proposal: { update: vi.fn().mockResolvedValue(proposal) },
     };
@@ -1769,6 +1772,7 @@ describe("revokeProposal", () => {
       task: { updateMany: vi.fn() },
       document: { findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn() },
       designLink: { deleteMany: vi.fn() },
+      designSnapshot: { updateMany: vi.fn() },
       taskSet: mockPrisma.taskSet,
       proposal: { update: vi.fn().mockResolvedValue(proposal) },
     };
@@ -2682,6 +2686,7 @@ describe("design pinning on submit and approve", () => {
   beforeEach(() => {
     mockPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma));
     mockPrisma.designLink.findMany.mockResolvedValue([LINK]);
+    mockPrisma.proposal.count.mockResolvedValue(1); // The approval still holds when its pin is stored.
     mockPrisma.$queryRaw.mockResolvedValue([{ uuid: LINK.uuid }]);
     mockPrisma.designPluginConfig.findUnique.mockResolvedValue({ enabled: true, config: {}, updatedAt: new Date() });
     mockPrisma.designCredential.findUnique.mockResolvedValue(null);
@@ -2699,7 +2704,7 @@ describe("design pinning on submit and approve", () => {
   function arrangeApprove() {
     const proposal = dbProposal({ uuid: "proposal-uuid", status: "pending", documentDrafts: null, taskDrafts: null, inputType: "manual", inputUuids: ["source-1"], createdByType: "agent" });
     mockPrisma.proposal.findFirst.mockResolvedValue(proposal);
-    const txMock = { ...mockPrisma, proposal: { update: vi.fn().mockResolvedValue(dbProposal({ ...proposal, status: "approved" })) } };
+    const txMock = { ...mockPrisma, proposal: { ...mockPrisma.proposal, update: vi.fn().mockResolvedValue(dbProposal({ ...proposal, status: "approved" })) } };
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
     return proposal;
   }
