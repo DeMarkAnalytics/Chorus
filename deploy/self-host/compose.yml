@@ -6,7 +6,7 @@ services:
       DATABASE_URL: postgresql://chorus:${POSTGRES_PASSWORD:?Set a private URL-safe POSTGRES_PASSWORD}@db:5432/chorus?sslmode=disable
       REDIS_URL: ""
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-}
-      NEXTAUTH_URL: http://localhost:8637
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:8637}
       COOKIE_SECURE: "true"
       DEFAULT_USER: ${DEFAULT_USER:?Set a bootstrap login email}
       DEFAULT_PASSWORD: ${DEFAULT_PASSWORD:?Set a private bootstrap password}
@@ -25,6 +25,18 @@ services:
       # Read-only GitHub token (optional), see docs/CONNECT_GITHUB.md.
       GIT_HOST_COMPANY_UUID:
       GIT_HOST_GITHUB_TOKEN:
+      # Slack (optional), see docs/CONNECT_SLACK.md.
+      EXTERNAL_COMMS_SLACK_ENABLED:
+      SLACK_APP_TOKEN:
+      SLACK_BOT_TOKEN:
+      EXTERNAL_COMMS_SLACK_ADMIN_USER_ID:
+      EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY:
+      EXTERNAL_COMMS_SLACK_OPS_ENTITY:
+      EXTERNAL_COMMS_SLACK_COMPANY_UUID:
+      EXTERNAL_COMMS_SLACK_DM_HISTORY_AFTER:
+      EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS:
+      # Hour of the daily summary (optional).
+      PENDING_DIGEST_HOUR:
     volumes:
       - app-data:/app/data
     depends_on:

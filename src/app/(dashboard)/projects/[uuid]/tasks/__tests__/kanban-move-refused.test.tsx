@@ -3,6 +3,8 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import "@testing-library/jest-dom/vitest";
 import type { BeforeCapture, DropResult } from "@hello-pangea/dnd";
 
 const mocks = vi.hoisted(() => ({
@@ -114,10 +116,48 @@ describe("KanbanBoard — refused move", () => {
       expect(evidence.getByRole("listitem").querySelector("[data-streamdown=strong]")?.textContent).toBe("Order lines");
       expect(evidence.getByRole("listitem").querySelector("code")?.textContent).toBe("receipt");
       expect(evidence.getByRole("table").textContent).toContain("1042");
+      const fullscreen = evidence.getByTitle("View fullscreen");
+      expect(fullscreen.matches('[data-streamdown="table-wrapper"] button[title="View fullscreen"]')).toBe(true);
+      expect(fullscreen.closest("[class*='View_fullscreen']")).toHaveClass(
+        "[&_[data-streamdown=table-wrapper]_button[title='View_fullscreen']]:hidden",
+      );
       expect(evidence.getByTestId("outside-host").textContent).toContain("shots.example");
       expect(evidence.getByRole("button", { name: "imageNotLoaded" }).dataset.streamdown).toBe("link");
       expect(dialog.querySelector("[src], [srcset]")).toBeNull();
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    ["visible link", "[Receipt](https://example.com/receipt)"],
+    ["clipped link", `${"Evidence paragraph.\n\n".repeat(8)}[Receipt](https://example.com/receipt)`],
+    ["Show more", "Evidence paragraph.\n\n".repeat(8)],
+  ])("focuses Dismiss before the %s and closes on Enter", async (_case, evidence) => {
+    const user = userEvent.setup();
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(160);
+    try {
+      mocks.move.mockResolvedValue({
+        success: false,
+        gateBlocked: true,
+        unresolvedCriteria: [{ uuid: "criterion-1", description: "Check the receipt", required: true, status: "failed", evidence }],
+      });
+      await drag("to_verify");
+
+      const dialog = screen.getByRole("dialog");
+      const dismiss = within(dialog).getByRole("button", { name: "acceptanceCriteria.dismiss" });
+      const list = within(dialog).getByText("Check the receipt").closest(".overflow-y-auto");
+      expect(list).toHaveClass("min-h-0", "flex-1");
+      expect(list!.scrollTop).toBe(0);
+      expect(list).not.toContainElement(within(dialog).getByRole("heading"));
+      expect(list).not.toContainElement(dismiss);
+      expect(document.activeElement).toBe(dismiss);
+
+      await user.keyboard("{Enter}");
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      height.mockRestore();
       vi.unstubAllGlobals();
     }
   });

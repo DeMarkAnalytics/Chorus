@@ -269,7 +269,7 @@ Clicking a result navigates to the entity's detail page:
 | `src/mcp/tools/public.ts` | `chorus_search` MCP tool |
 | `packages/openclaw-plugin/src/tools/common-tools.ts` | OpenClaw proxy tool |
 | `messages/en.json` / `messages/zh.json` | i18n keys under `search.*` |
-| `docs/design.pen` | UI mockup (frame: "Chorus - Global Search") |
+| `docs/design/projects.fig` | UI mockup (frame: "Chorus - Global Search"); a copy of the Projects design document, see `docs/design/README.md` |
 
 ## 10. Multi-tenancy
 

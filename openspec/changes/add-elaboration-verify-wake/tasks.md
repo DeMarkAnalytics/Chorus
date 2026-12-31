@@ -26,5 +26,5 @@
 - [ ] 5.1 E2E: answer rounds → verify → idea elaborated → agent woken with write-proposal prompt (online) / queued (offline)
 
 ## 6. Docs & design
-- [ ] 6.1 Update `docs/design.pen` idea-detail panel mock(s)
+- [ ] 6.1 Update the idea-detail panel design through a design task for a designer agent, as `docs/design/README.md` describes (`docs/design.pen` is a read-only archive)
 - [ ] 6.2 One-line skill-doc note (public/skill + chorus-plugin) on verify→write-proposal wake

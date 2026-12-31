@@ -25,5 +25,5 @@ Source idea: "CLI 启动的 agent 会话同步到 Chorus，支持在 Chorus 中�
 
 - CLI: `cli/agent-launcher.mjs`, new `cli/cli-session-sync.mjs` + per-backend transcript sources, reuse of `cli/claude-spawner.mjs` transcript parsing, `cli/kiro-transcript.mjs`, `cli/session-map.mjs`, `cli/kiro-spawner.mjs` + `cli/spawner-select.mjs` (Kiro ownership verification).
 - Server: `prisma/schema.prisma` (`DaemonSession` CLI-lease fields, nullable origin binding), `src/services/daemon-session.service.ts`, `daemon-instruction.service.ts`, new `src/app/api/daemon-sessions/cli/*` routes, delivery gating in the pending-turns / wake path.
-- UI: daemon conversation surface ("Running in CLI" state, queued hint), i18n en/zh, both themes; `docs/design.pen`.
+- UI: daemon conversation surface ("Running in CLI" state, queued hint), i18n en/zh, both themes; the design, as `docs/design/README.md` describes (`docs/design.pen` is a read-only archive).
 - Docs: `docs/MCP_TOOLS.md` unaffected (no MCP tool); CLI help + `chorus-cli` skill docs in `public/skill/` and `public/chorus-plugin/skills/`.
