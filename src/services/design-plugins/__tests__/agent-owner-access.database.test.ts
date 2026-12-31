@@ -239,7 +239,7 @@ describe("an agent's design access follows its owner's", () => {
     const { uuid, key } = await w.storedAgent(actorUuid, ["designer_agent"]);
     const before = await db.agent.findUniqueOrThrow({ where: { uuid } });
     const setOwner = (role: Role) => db.user.update({ where: { uuid: actorUuid }, data: role });
-    const candidates = async () => (await listDesignerCandidates(w.companyUuid)).map((agent) => agent.uuid);
+    const candidates = async () => (await listDesignerCandidates(w.companyUuid, w.projectUuid)).map((agent) => agent.uuid);
     const valid = (auth: AgentAuthContext) => validateStreamCredential(auth, streamCredential(auth)!);
 
     expect(await candidates()).toEqual([]);
