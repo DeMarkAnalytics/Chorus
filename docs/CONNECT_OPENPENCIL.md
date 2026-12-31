@@ -189,7 +189,7 @@ cat /absolute/path/openpencil-ca.pem /absolute/path/chorus-cert.pem > /absolute/
 
 Set `CA_BUNDLE` to the local absolute path of that file, or of the single certificate if only one of the two servers uses a private one. Start Claude Code with `NODE_EXTRA_CA_CERTS="$CA_BUNDLE"` and Codex with `CODEX_CA_CERTIFICATE="$CA_BUNDLE"`. For `curl`, as in [section 3](#3-create-and-save-access-tokens), add `--cacert "$CA_BUNDLE"`. Build the file again when one of the certificates is replaced. The installer's self-signed certificate is valid for 30 days.
 
-For the headless Chrome tab, set `CA` to the local absolute path of the OpenPencil CA certificate on its own, and add `--ca-file "$CA"` to the command in [Start the editor tab](#start-the-editor-tab). Chrome trusts only the first certificate in that file, so do not pass the combined file. On Linux, install `certutil` from `libnss3-tools`.
+The headless Chrome tab opens only OpenPencil. If OpenPencil's certificate comes from a private CA, set `CA` to the local absolute path of that CA certificate on its own, and add `--ca-file "$CA"` to the command in [Start the editor tab](#start-the-editor-tab). Chrome trusts only the first certificate in that file, so do not pass the combined file. On Linux, install `certutil` from `libnss3-tools`. Leave `--ca-file` out when OpenPencil uses a public certificate.
 
 **Browsers and storage.** The browsers viewing the preview must also trust the OpenPencil CA. The object storage endpoint needs a trusted certificate too. A storage certificate failure has a specific code in the renderer log and a general render error in the snapshot.
 
