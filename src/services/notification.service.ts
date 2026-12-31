@@ -6,6 +6,7 @@ import { AGENT_OWNER_ACCESS, computeAgentPermissions } from "@/lib/authz/permiss
 import { RESOURCES } from "@/lib/authz/types";
 import type { Notification, Prisma } from "@/generated/prisma/client";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
+import type { NotificationDetails } from "@/types/notification-details";
 import { createTurnAndResolveTarget, triggerForAction } from "@/services/notification-turn";
 import { createWakeContext } from "@/services/daemon-wake-context";
 import { notificationDeliveries, type IdeaBranchDelivery } from "@/services/task-delivery.service";
@@ -52,6 +53,8 @@ export interface NotificationCreateParams {
   // The approval request this notification is about. On `approval_requested` its state drives
   // `stillPending`; on the `mentioned` wake that carries the answer it marks the wake as an answer.
   approvalRequestUuid?: string;
+  /** What the text for a person names, such as a pull request. */
+  details?: NotificationDetails;
   // Pinned target daemon instance carried by a `mentioned` wake (cwd-addressable
   // instances). The mention markup encodes the owner-chosen `(host, cwd)` and
   // mention.service threads it here so the autonomous wake (notification-turn.ts)
@@ -123,6 +126,8 @@ export interface NotificationResponse {
   // (`approval_requested`) or the answer that wakes the asking agent (`mentioned`). The daemon
   // keeps every answer visible when it merges queued mentions, so it must not be dropped here.
   approvalRequestUuid?: string;
+  /** What the text for a person names. Present only on notifications about a pull request. */
+  details?: NotificationDetails;
   // Derived, not stored. Present ONLY on `list` results for an agent, on a wake for a task it has, or for an idea it has on
   // `start_development` and `yolo_requested`, when that work goes to the idea's branch. A review request has none.
   // The value is read when the list is built, so it can be newer than the one in the stored wake context.
@@ -198,6 +203,7 @@ type RawNotification = {
   createdAt: Date;
   instructionText?: string | null;
   approvalRequestUuid?: string | null;
+  details?: Prisma.JsonValue;
 };
 
 function notificationResourceKey(n: RawNotification): string | null {
@@ -359,6 +365,7 @@ function formatNotification(
     // Denormalized human_instruction body (子1) — null for every non-instruction action.
     instructionText: n.instructionText ?? null,
     ...(n.approvalRequestUuid ? { approvalRequestUuid: n.approvalRequestUuid } : {}),
+    ...(n.details ? { details: n.details as unknown as NotificationDetails } : {}),
     orchestrator,
     // Derived waker-session anchor (T1) — sibling of `orchestrator`, null unless the waking
     // agent has a live, online-origin session for this resource's idea.
@@ -526,6 +533,7 @@ function notificationData(params: NotificationCreateParams) {
     instructionText: params.instructionText ?? null,
     isReviewRequest: !!params.sessionAnchorHint && parseSessionAnchor(params.sessionAnchorHint).kind === "review",
     ...(params.approvalRequestUuid ? { approvalRequestUuid: params.approvalRequestUuid } : {}),
+    ...(params.details ? { details: params.details as unknown as Prisma.InputJsonObject } : {}),
   };
 }
 
@@ -588,7 +596,7 @@ export async function create(
   return notification;
 }
 
-type StoredNotification = { notification: Notification; created: boolean };
+export type StoredNotification = { notification: Notification; created: boolean };
 export type AssignmentDeliveryState = { notificationUuid: string | null; mayWake: boolean };
 const NEW_DELIVERY: AssignmentDeliveryState = { notificationUuid: null, mayWake: true };
 /** Runs `write` in the caller's transaction. Without a `state`, the notification is new and may wake. */

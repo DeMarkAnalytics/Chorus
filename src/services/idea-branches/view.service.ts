@@ -24,12 +24,23 @@ export interface BranchView {
     mergedAt: string | null;
     /** Would the Git host allow the merge now; null = not known. */
     canMerge: boolean | null;
+    hasConflict: boolean | null;
+    changesRequested: boolean | null;
+    /** The newest commit that a reviewer approved. */
+    approvedSha: string | null;
+    /** The newest ones first, without their text. */
+    reviews: { author: string | null; state: string; url: string; submittedAt: string; hasComments: boolean }[];
+    /** Of the newest commit; null = not read yet. */
+    checks: { state: string; failed: { name: string; url: string | null }[] } | null;
   } | null;
   status: Omit<ShownStatus, "by"> & { by: { type: string; uuid: string; name: string | null } | null };
   /** Merged or closed. New work on the branch gets a new record. */
   finished: boolean;
   createdAt: string;
 }
+
+type PullRequestFactsView = NonNullable<BranchView["pullRequest"]>;
+const SHOWN_REVIEWS = 5;
 
 export interface RepositoryRef {
   uuid: string;
@@ -65,6 +76,11 @@ export async function branchViews(companyUuid: string, rows: (IdeaBranch & { rep
       pullRequest: row.prNumber === null ? null : {
         number: row.prNumber, url: row.prUrl, headSha: row.headSha, additions: row.additions, deletions: row.deletions,
         changedFiles: row.changedFiles, mergedAt: row.mergedAt?.toISOString() ?? null, canMerge: row.canMerge,
+        hasConflict: row.hasConflict, changesRequested: row.changesRequested, approvedSha: row.approvedSha,
+        reviews: ((row.reviews ?? []) as PullRequestFactsView["reviews"]).slice(0, SHOWN_REVIEWS)
+          .map(({ author, state, url, submittedAt, hasComments }) => ({ author, state, url, submittedAt, hasComments })),
+        checks: row.checksState !== null && row.checksSha === row.headSha
+          ? { state: row.checksState, failed: (row.checksFailed ?? []) as { name: string; url: string | null }[] } : null,
       },
       status: { ...status, by: by && { ...by, name: actors.get(`${by.type}:${by.uuid}`)?.name ?? null } },
       finished: isFinished(status),

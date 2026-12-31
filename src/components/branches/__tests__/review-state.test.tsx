@@ -31,6 +31,7 @@ const record = (number: number | null, over: Partial<RecordView> = {}): RecordVi
   status: { status: number === null ? null : "open", source: number === null ? null : "host", at: ago(2), by: null, problem: null },
   pullRequest: number === null ? null : {
     number, url: `https://github.com/acme/web/pull/${number}`, headSha: null, additions: null, deletions: null, changedFiles: null, mergedAt: null, canMerge: null,
+    hasConflict: null, changesRequested: null, approvedSha: null, reviews: [], checks: null,
   }, ...over,
 });
 const repository = (repo: string, branches: RecordView[]) => ({ uuid: `repo-${repo}`, hostId: "github", repo, url: `https://github.com/${repo}`, branches });

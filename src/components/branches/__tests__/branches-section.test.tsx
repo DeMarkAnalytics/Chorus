@@ -31,6 +31,7 @@ const record = (branch: string, number: number | null, status: Status, over: Par
   uuid: `r-${branch}-${number}`, branch, branchUrl: null, status, finished: status.status === "merged" || status.status === "closed", createdAt: "2026-12-20T10:00:00.000Z",
   pullRequest: number === null ? null : {
     number, url: `https://github.com/acme/web/pull/${number}`, headSha: null, additions: null, deletions: null, changedFiles: null, mergedAt: null, canMerge: null,
+    hasConflict: null, changesRequested: null, approvedSha: null, reviews: [], checks: null,
   },
   tasks: [], ...over,
 });

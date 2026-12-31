@@ -1,11 +1,12 @@
-// Sends a message from "Chorus" about an idea exactly once. What is due, and what says that it was sent, belongs to the caller.
+// Sends a message from "Chorus" about an idea or a task exactly once. What is due, and what says that it was sent, belongs to the caller.
 import logger from "@/lib/logger";
 import { neutralizeMentions } from "@/lib/mention-format";
 import { oneLine } from "@/lib/one-line";
-import { prisma } from "@/lib/prisma";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { SYSTEM_ACTOR } from "@/lib/system-actor";
 import { createSystemCommentInTx } from "./comment.service";
-import { createNotificationInCommit, type CommitNotification } from "./notification.service";
+import type { NotificationDetails } from "@/types/notification-details";
+import { createNotificationInCommit, type CommitNotification, type StoredNotification } from "./notification.service";
 import type { ResearchDb } from "./research-eligibility.service";
 import { resolveLiveAssignee } from "./task.service";
 
@@ -30,71 +31,121 @@ export async function ideaOwner(
   return owner && { type: owner.type, uuid: owner.uuid };
 }
 
-/** `stopped`: not due any more, or the recipient can't see the project. `changed`: due with another text or recipient, so plan again. */
+type AssignedIdea = { uuid: string; assigneeType: string | null; assigneeUuid: string | null; createdByUuid: string };
+
+/** The person of each idea: its assignee, the owner of the assigned agent, or whoever created it. An idea without one is left out. */
+export async function personsOf(db: ResearchDb, companyUuid: string, ideas: AssignedIdea[]): Promise<Map<string, string>> {
+  const named = (type: string) => ideas.flatMap(({ assigneeType, assigneeUuid }) => (assigneeType === type && assigneeUuid) || []);
+  const creators = ideas.map(({ createdByUuid }) => createdByUuid);
+  const instances = named("agent_instance").length
+    ? await db.agentInstance.findMany({ where: { companyUuid, uuid: { in: named("agent_instance") } }, select: { uuid: true, agentUuid: true } }) : [];
+  const [users, agents] = await Promise.all([
+    db.user.findMany({ where: { companyUuid, uuid: { in: [...named("user"), ...creators] } }, select: { uuid: true } }),
+    db.agent.findMany({
+      where: { companyUuid, uuid: { in: [...named("agent"), ...instances.map(({ agentUuid }) => agentUuid), ...creators] } }, select: { uuid: true, ownerUuid: true },
+    }),
+  ]);
+  const isUser = new Set(users.map(({ uuid }) => uuid));
+  const agentOf = new Map(instances.map(({ uuid, agentUuid }) => [uuid, agentUuid]));
+  const ownerOf = new Map(agents.map(({ uuid, ownerUuid }) => [uuid, ownerUuid]));
+  const personFor = (type: string | null, uuid: string | null) => {
+    if (!uuid) return null;
+    if (type === "user") return isUser.has(uuid) ? uuid : null;
+    return ownerOf.get(type === "agent_instance" ? agentOf.get(uuid) ?? "" : uuid) ?? null;
+  };
+  return new Map(ideas.flatMap(({ uuid, assigneeType, assigneeUuid, createdByUuid }) => {
+    // The creator has no type of its own: a person or an agent created the idea.
+    const person = personFor(assigneeType, assigneeUuid) ?? personFor("user", createdByUuid) ?? personFor("agent", createdByUuid);
+    return person ? [[uuid, person] as const] : [];
+  }));
+}
+
+export async function personOf(db: ResearchDb, companyUuid: string, idea: AssignedIdea): Promise<Recipient | null> {
+  const uuid = (await personsOf(db, companyUuid, [idea])).get(idea.uuid);
+  return uuid ? { type: "user", uuid } : null;
+}
+
+/** `stopped`: not due any more, or no recipient can see the project. `changed`: due with another text or recipient, so plan again. */
 export type NoticeOutcome = "sent" | "stopped" | "changed";
 
-export interface IdeaNotice {
+/** What the message is about for one recipient: the notification opens it, and the comment is saved there. */
+export interface NoticeTarget { type: "idea" | "task"; uuid: string; title: string }
+
+export interface SystemNotice {
   companyUuid: string;
-  idea: { uuid: string; title: string; projectUuid: string };
+  projectUuid: string;
   projectName: string;
-  recipient: Recipient;
+  /** A recipient who can't see the project is skipped. */
+  to: { recipient: Recipient; target: NoticeTarget }[];
   /** What a person's notification is called. An agent gets `mentioned`, which every installed daemon wakes on and shows the text of. */
   action: string;
   text: string;
-  /** Also saves the text as a comment on the idea: a busy agent gets its waiting events together and is shown only the newest mention. */
+  /** Also saves the text as a comment on each target: a busy agent gets its waiting events together and is shown only the newest mention. */
   asComment: boolean;
+  details?: NotificationDetails;
 }
 
 /**
- * The notification, the agent's wake, the field that says it was sent and the comment are saved in one transaction, so a second
+ * The notifications, the agents' wakes, the field that says they were sent and the comments are saved in one transaction, so a second
  * run and a restart find either all of them or none. `claim` takes the caller's lock and says whether the message is still due.
  * Both callbacks must use only the `tx` they get: PGlite has one connection and would hang.
  */
 export async function sendOnce(
-  { companyUuid, idea, projectName, recipient, action, text, asComment }: IdeaNotice,
+  { companyUuid, projectUuid, projectName, to, action, text, asComment, details }: SystemNotice,
   claim: (tx: ResearchDb) => Promise<"due" | Exclude<NoticeOutcome, "sent">>,
   mark: (tx: ResearchDb, sentAt: Date) => Promise<unknown>,
 ): Promise<NoticeOutcome> {
-  // In an object: the callback below changes it, which the compiler doesn't follow for a plain variable.
-  const result: { outcome: NoticeOutcome; publish?: () => void } = { outcome: "stopped" };
-  const save: CommitNotification = (write) => prisma.$transaction(async (tx) => {
-    const claimed = await claim(tx);
-    if (claimed !== "due") {
-      result.outcome = claimed;
-      return null;
-    }
-    // null: the recipient can't see the project. Nothing is saved, and the next pass tries again.
-    const stored = await write(tx);
-    if (!stored) return null;
-    await mark(tx, new Date());
-    if (asComment) {
-      const comment = await createSystemCommentInTx(tx, { companyUuid, targetType: "idea", targetUuid: idea.uuid, content: text }, idea.projectUuid);
-      result.publish = comment.publish;
-    }
-    return stored;
-  });
-  // Sent only once the transaction is committed: a commit can still fail after the last write.
-  const commit: CommitNotification = async (write) => {
-    const stored = await save(write);
-    if (stored) result.outcome = "sent";
-    return stored;
+  // In an object: the callbacks below change it, which the compiler doesn't follow for a plain variable.
+  const result: { outcome: NoticeOutcome; publish: (() => void)[] } = { outcome: "stopped", publish: [] };
+  type Store = (tx: ExtendedTransactionClient) => Promise<boolean>;
+
+  const save = async (stores: Store[]) => {
+    const outcome = await prisma.$transaction(async (tx): Promise<NoticeOutcome> => {
+      const claimed = await claim(tx);
+      if (claimed !== "due") return claimed;
+      const reached: NoticeTarget[] = [];
+      for (const [index, store] of stores.entries()) if (await store(tx)) reached.push(to[index].target);
+      // Nobody can see the project. Nothing is saved, and the next pass tries again.
+      if (!reached.length) return "stopped";
+      await mark(tx, new Date());
+      if (asComment) {
+        for (const { type, uuid } of new Map(reached.map((target) => [target.uuid, target])).values()) {
+          result.publish.push((await createSystemCommentInTx(tx, { companyUuid, targetType: type, targetUuid: uuid, content: text }, projectUuid)).publish);
+        }
+      }
+      return "sent";
+    });
+    // Sent only once the transaction is committed: a commit can still fail after the last write.
+    result.outcome = outcome;
   };
 
-  try {
-    await createNotificationInCommit({
-      companyUuid, projectUuid: idea.projectUuid, projectName,
-      recipientType: recipient.type, recipientUuid: recipient.uuid,
-      entityType: "idea", entityUuid: idea.uuid, entityTitle: plain(idea.title),
-      // The sender is Chorus, also when the recipient caused the change: a message from an agent to itself is dropped.
-      actorType: SYSTEM_ACTOR.type, actorUuid: SYSTEM_ACTOR.uuid, actorName: SYSTEM_ACTOR.name,
-      message: text,
-      ...(recipient.type === "agent" ? { action: "mentioned", resumeOwnSession: true } : { action }),
-    }, commit);
-  } catch (err) {
-    // Delivery can also fail after the commit; the message is saved by then.
-    if (result.outcome !== "sent") throw err;
-    log.error({ err, ideaUuid: idea.uuid, action }, "Message about an idea saved, but its live delivery failed");
-  }
-  if (result.outcome === "sent") result.publish?.();
+  /** What wakes an agent is worked out before its `commit` runs. So each recipient's commit starts the next one, and the last opens the transaction. */
+  const deliver = async (index: number, stores: Store[]): Promise<void> => {
+    if (index === to.length) return save(stores);
+    const { recipient, target } = to[index];
+    const commit: CommitNotification = async <T extends StoredNotification>(write: (tx: ExtendedTransactionClient) => Promise<T | null>) => {
+      let stored: T | null = null;
+      await deliver(index + 1, [...stores, async (tx) => (stored = await write(tx)) !== null]);
+      return result.outcome === "sent" ? stored : null;
+    };
+    try {
+      await createNotificationInCommit({
+        companyUuid, projectUuid, projectName,
+        recipientType: recipient.type, recipientUuid: recipient.uuid,
+        entityType: target.type, entityUuid: target.uuid, entityTitle: plain(target.title),
+        // The sender is Chorus, also when the recipient caused the change: a message from an agent to itself is dropped.
+        actorType: SYSTEM_ACTOR.type, actorUuid: SYSTEM_ACTOR.uuid, actorName: SYSTEM_ACTOR.name,
+        message: text, details,
+        ...(recipient.type === "agent" ? { action: "mentioned", resumeOwnSession: true } : { action }),
+      }, commit);
+    } catch (err) {
+      // Delivery can also fail after the commit; the message is saved by then, and the other recipients still get theirs.
+      if (result.outcome !== "sent") throw err;
+      log.error({ err, entityUuid: target.uuid, action }, "Message saved, but its live delivery failed");
+    }
+  };
+
+  if (to.length) await deliver(0, []);
+  if (result.outcome === "sent") for (const publish of result.publish) publish();
   return result.outcome;
 }

@@ -115,6 +115,8 @@ const ORCHESTRATOR_GIT = GIT.finalReviewer;
 const ASK = (branch: string) =>
   `Every task on branch \`${branch}\` is finished. Next: merge main in, run the tests, have the final review done, record it, and take the PRs out of draft.`;
 const UNREVIEWED = (link: string) => `${link} has commits that no review covers. If they only bring in main, record that. Otherwise have them reviewed.`;
+const CLOSED = (repo: string, number: number) =>
+  `PR ${repo}#${number} changed:\n- Closed without a merge\nNext: if it is still needed, open a new PR and record it. Otherwise say on this page why not.`;
 const LEAVE = (branch: string, ...links: string[]) => `The final review of branch \`${branch}\` covers the newest commits. Take these PRs out of draft: ${links.join(", ")}`;
 
 it("every Git command that this test runs stands in the skill of the agent that runs it", () => {
@@ -493,6 +495,9 @@ describe.each(backends)("shared pull requests from the first commit to the merge
     await flow.look([CLI, 1]);
     expect(await flow.states()).toEqual({ [P1]: "draft", [`${CLI}#1`]: "closed" });
     expect((await flow.group()).missing).toEqual(["tasks_open", "pull_request", "final_review"]);
+    // Its work isn't finished, so Lisa hears about it. Without a connection Chorus doesn't watch it.
+    const closed = connected ? [CLOSED(CLI, 1)] : [];
+    expect(await flow.told()).toEqual({ lead: closed, person: [] });
     await flow.openDraft(read, CLI);
     const docsCommits = { [PARSER]: [deliver(docs, PARSER, branch, "docs.md", "The parser\n")], [CLI]: [deliver(docs, CLI, branch, "docs.md", "The tool\n")] };
     for (const [repo, number] of both) await flow.openDraft(docs, repo, branch, number);
@@ -514,7 +519,7 @@ describe.each(backends)("shared pull requests from the first commit to the merge
     await flow.look(...both);
     expect(await flow.states()).toEqual({ [P1]: "draft", [C2]: "draft" });
     expect(await flow.group()).toMatchObject({ tasks: { finished: 2, total: 3 }, canLeaveDraft: false, missing: ["tasks_open", "final_review"] });
-    expect(await flow.told()).toEqual({ lead: [], person: [] });
+    expect(await flow.told()).toEqual({ lead: closed, person: [] });
 
     // ----- The fix is a new commit of the same task. With the last task done, Lisa is asked for the final review, once.
     readCommits.push(deliver(read, CLI, branch, "tool.ts", "read(file)\n"));
@@ -523,7 +528,7 @@ describe.each(backends)("shared pull requests from the first commit to the merge
     expect(await flow.reviewTask(read, 2, "PASS")).toEqual({ [CLI]: readCommits });
     await flow.verify(read);
     await flow.look(...both);
-    expect(await flow.told()).toEqual({ lead: [ASK(branch)], person: [] });
+    expect(await flow.told()).toEqual({ lead: [...closed, ASK(branch)], person: [] });
     expect(await flow.group()).toMatchObject({ canLeaveDraft: false, missing: ["final_review"] });
     expect(await flow.awaitsMerge()).toBe(true);
 
@@ -540,7 +545,7 @@ describe.each(backends)("shared pull requests from the first commit to the merge
     await flow.wait(16);
     await flow.look(...both);
     await flow.look(...both);
-    const messages = [ASK(branch), LEAVE(branch, PR(PARSER, 1), PR(CLI, 2))];
+    const messages = [...closed, ASK(branch), LEAVE(branch, PR(PARSER, 1), PR(CLI, 2))];
     expect(await flow.told()).toEqual({ lead: messages, person: [] });
 
     // ----- Out of draft. GitHub has not worked out yet whether they merge, and then the second one needs an approval.

@@ -1,0 +1,106 @@
+// What is remembered of each watched pull request, and the quiet start for those from before the workspace was connected.
+import type { IdeaBranch } from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
+import { enqueuePullRequestNotice } from "@/services/external-comms/user-notices-enqueue";
+import type { PullRequestReview } from "@/services/git-hosts/provider";
+import type { Recipient } from "@/services/idea-notice.service";
+import { isUnmerged, loadReviewGroups, lockReviewState, reviewFacts } from "@/services/pull-request-review.service";
+import { NOTHING_TOLD, quietMarks, readyMarks, type Marks, type WatchedFacts } from "@/services/pull-request-rules";
+import type { ResearchDb } from "@/services/research-eligibility.service";
+
+export function watchedFacts(row: IdeaBranch, options: { connected: boolean }): WatchedFacts {
+  const { status, source, headSha, canMerge } = reviewFacts(row, options);
+  const reviews = (row.reviews ?? []) as unknown as (Omit<PullRequestReview, "submittedAt"> & { submittedAt: string })[];
+  // Next to a report, what the host said earlier about reviews and checks is out of date.
+  if (source !== "host") {
+    return {
+      status, fromHost: false, headSha, canMerge, hasConflict: null, changesRequested: false, approvedSha: null, reviews: [],
+      checksState: null, checksSha: null, checksFailed: [],
+    };
+  }
+  return {
+    status, fromHost: true, headSha, canMerge, hasConflict: row.hasConflict, changesRequested: row.changesRequested ?? false, approvedSha: row.approvedSha,
+    reviews: reviews.map((review) => ({ ...review, submittedAt: new Date(review.submittedAt) })),
+    checksState: row.checksState, checksSha: row.checksSha, checksFailed: (row.checksFailed ?? []) as unknown as WatchedFacts["checksFailed"],
+  };
+}
+
+export const saveMarks = (db: ResearchDb, branchUuid: string, marks: Marks) =>
+  db.pullRequestWatch.upsert({ where: { branchUuid }, create: { branchUuid, ...marks }, update: marks });
+
+/**
+ * Saves that the person was told that a pull request can be merged, for one of its own and for a shared one: it can become the other
+ * kind later. `person`: also gets it in the connected messenger. null when the messages are turned off.
+ */
+export async function markReadyAsTold(
+  tx: ResearchDb, { companyUuid, branchUuid, sha }: { companyUuid: string; branchUuid: string; sha: string }, person: Recipient | null, toldAt: Date,
+): Promise<void> {
+  const told = await tx.pullRequestWatch.findUnique({ where: { branchUuid } }) ?? NOTHING_TOLD;
+  await saveMarks(tx, branchUuid, { ...readyMarks({ ready: true, missing: [] }, sha, told, toldAt), readyToldSha: sha });
+  await tx.pullRequestReviewState.upsert({ where: { branchUuid }, create: { branchUuid, readyToldAt: toldAt }, update: { readyToldAt: toldAt } });
+  if (person) await enqueuePullRequestNotice(tx, { companyUuid, branchUuid, sha }, person.uuid);
+}
+
+/** Everything that the messages about shared pull requests would say now about these ones. The final review of a group stays due. */
+async function countSharedAsTold(tx: ResearchDb, companyUuid: string, ideaUuid: string, branchUuids: string[], now: Date): Promise<void> {
+  for (const { group, records } of await loadReviewGroups(tx, companyUuid, ideaUuid)) {
+    const quiet = group.pullRequests.filter(({ branchUuid }) => branchUuids.includes(branchUuid));
+    for (const { branchUuid, state, headSha, reviewedSha, size } of quiet) {
+      const isMergeUnknown = records.find(({ uuid }) => uuid === branchUuid)?.facts.canMerge === null;
+      const isUncovered = headSha !== reviewedSha && group.pullRequests.some((other) => other.reviewedSha);
+      const marks = {
+        // The host often says only at the second question whether it allows the merge.
+        ...((state === "ready" || (state === "in_review" && isMergeUnknown)) && { readyToldAt: now }),
+        ...(size?.tooLarge && { sizeToldAt: now }),
+        ...(isUncovered && { unreviewedSince: now, unreviewedToldAt: now }),
+      };
+      if (Object.keys(marks).length) await tx.pullRequestReviewState.upsert({ where: { branchUuid }, create: { branchUuid, ...marks }, update: marks });
+    }
+    if (group.canLeaveDraft && quiet.some((pullRequest) => isUnmerged(pullRequest) && pullRequest.state === "draft")) {
+      const marks = { canLeaveSince: now, leaveDraftToldAt: now };
+      await tx.ideaReviewGroup.upsert({
+        where: { ideaUuid_branch: { ideaUuid, branch: group.branch } }, create: { ideaUuid, branch: group.branch, ...marks }, update: marks,
+      });
+    }
+  }
+}
+
+/** `none`: the host wasn't read since the workspace is watched, so nothing is told yet. `quiet`: the record is older than that. */
+const startOf = ({ createdAt, hostReadAt }: { createdAt: Date; hostReadAt: Date | null }, watchedSince: Date | undefined): "none" | "quiet" | "loud" => {
+  if (!watchedSince || !hostReadAt || hostReadAt < watchedSince) return "none";
+  return createdAt < watchedSince ? "quiet" : "loud";
+};
+
+/**
+ * Starts the watch of each pull request that the host was read for since the workspace is watched. For a record from before that,
+ * everything known now counts as told. Call it before anything that tells people or agents about the pull requests of an idea.
+ */
+export async function startWatches(ideaUuid: string): Promise<void> {
+  const unstarted = (db: ResearchDb) => db.ideaBranch.findMany({
+    where: { repository: { ideaUuid }, prNumber: { not: null }, hostReadAt: { not: null }, watches: { none: { startedAt: { not: null } } } },
+    include: { repository: { select: { hostId: true } } },
+  });
+  const found = await unstarted(prisma);
+  const [first] = found;
+  if (!first) return;
+  const { companyUuid } = first;
+  const watchedSince = new Map((await prisma.gitHostWatchStart.findMany({ where: { companyUuid } })).map((start) => [start.hostId, start.watchedSince]));
+  // A pull request that was finished before is never read again, so its watch never starts.
+  if (found.every((row) => startOf(row, watchedSince.get(row.repository.hostId)) === "none")) return;
+  await prisma.$transaction(async (tx) => {
+    await lockReviewState(tx, ideaUuid);
+    const now = new Date();
+    const quiet: string[] = [];
+    for (const { repository, ...row } of await unstarted(tx)) {
+      const start = startOf(row, watchedSince.get(repository.hostId));
+      if (start === "none") continue;
+      if (start === "quiet") quiet.push(row.uuid);
+      // `connected`: what counts here is what the host said.
+      await saveMarks(tx, row.uuid, { startedAt: now, ...(start === "quiet" && quietMarks(watchedFacts({ ...row, hostError: null }, { connected: true }))) });
+    }
+    if (!quiet.length) return;
+    await countSharedAsTold(tx, companyUuid, ideaUuid, quiet, now);
+    // A set that waits for one of them says so on its page.
+    await tx.ideaBranch.updateMany({ where: { uuid: { in: quiet }, hostStatus: "closed", closedNotifiedAt: null }, data: { closedNotifiedAt: now } });
+  });
+}

@@ -124,6 +124,13 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       ...(prNumber !== null && { reportedStatus: "open", reportedAt: minutes(-60), reportedByType: "user", reportedByUuid: world.person.actorUuid }), ...over,
     } })).uuid;
   }
+  /** A stored record whose only task is done. Closed, it isn't read again: nobody needs it any more. */
+  async function seedDone(prNumber: number, over: Stored) {
+    const uuid = await seed(prNumber, over);
+    const task = await db.task.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, title: "Done", status: "done", ideaUuid, createdByUuid: w.person.actorUuid } });
+    await db.ideaBranchTask.create({ data: { branchUuid: uuid, taskUuid: task.uuid } });
+    return uuid;
+  }
   const row = (uuid: string) => db.ideaBranch.findUniqueOrThrow({ where: { uuid } });
   const shown = async () => Object.fromEntries((await views.listIdeaBranches(w.companyUuid, ideaUuid)).flatMap(({ branches }) =>
     branches.map(({ pullRequest, status: { status, source, problem } }) => [pullRequest?.number ?? 0, [status, source, problem]])));
@@ -206,25 +213,27 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       expect(host.asked).toEqual([[1]]);
     });
 
-    it("a tick goes by the host's status: a reported merge is checked, a merge or close on the host is not", async () => {
+    it("a tick goes by the host's status: a reported merge is checked, a merge on the host is not, and a close only while its work isn't finished", async () => {
       await connect();
       await seed(1, { reportedStatus: "merged" });
       await seed(2, { reportedStatus: "closed" });
       await seed(3, { reportedStatus: "open", hostStatus: "merged" });
-      await seed(4, { reportedStatus: "open", hostStatus: "closed" });
+      await seedDone(4, { reportedStatus: "open", hostStatus: "closed" });
       await seed(5, { reportedStatus: "merged", hostStatus: "draft" });
+      await seed(6, { reportedStatus: "open", hostStatus: "closed" });
+      host.answers.set(6, { status: "closed" });
       await refresh.runPullRequestRefresh();
-      expect(host.asked).toEqual([[1, 2, 5]]);
+      expect(host.asked).toEqual([[1, 2, 5, 6]]);
       expect(await shown()).toMatchObject({ 1: ["open", "host", null], 2: ["open", "host", null], 5: ["open", "host", null] });
     });
 
     it("a tick reads a closed pull request that someone reported after the last read, until one read succeeds", async () => {
       await connect();
       const closed = { hostStatus: "closed", hostReadAt: minutes(-60) };
-      await seed(1, { ...closed, reportedStatus: "open", reportedAt: minutes(-5) });
-      await seed(2, { ...closed, reportedStatus: "open", reportedAt: minutes(-90) });
-      await seed(3, { ...closed, hostStatus: "merged", reportedStatus: "open", reportedAt: minutes(-5) });
-      await seed(4, { ...closed, reportedStatus: "open", reportedAt: minutes(-5) });
+      await seedDone(1, { ...closed, reportedStatus: "open", reportedAt: minutes(-5) });
+      await seedDone(2, { ...closed, reportedStatus: "open", reportedAt: minutes(-90) });
+      await seedDone(3, { ...closed, hostStatus: "merged", reportedStatus: "open", reportedAt: minutes(-5) });
+      await seedDone(4, { ...closed, reportedStatus: "open", reportedAt: minutes(-5) });
       expect(await shown()).toMatchObject({ 1: ["closed", "host", null], 4: ["closed", "host", null] });
       host.answers.set(1, { status: "closed" });
       await refresh.runPullRequestRefresh();
@@ -420,9 +429,9 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
     it("a pull request that was closed before a failed check is read again by the timer", async () => {
       await connect();
       const reopened = { hostStatus: "closed", hostReadAt: minutes(-60), reportedStatus: "open", reportedAt: minutes(-5) };
-      await seed(1, { ...reopened, hostError: "rate_limited" });
-      await seed(2, { ...reopened, hostError: "rate_limited", reportedAt: minutes(-90) });
-      await seed(3, { ...reopened, reportedAt: minutes(-90) });
+      await seedDone(1, { ...reopened, hostError: "rate_limited" });
+      await seedDone(2, { ...reopened, hostError: "rate_limited", reportedAt: minutes(-90) });
+      await seedDone(3, { ...reopened, reportedAt: minutes(-90) });
       expect(await shown()).toMatchObject({ 1: ["open", "report", "rate_limited"] });
       host.answers.set(1, { status: "merged" });
       await refresh.runPullRequestRefresh();
@@ -751,9 +760,11 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       expect(await approved({ approvedSha: undefined, headSha: "def" })).toBeNull();
     });
 
-    it("writes an activity only when a pull request becomes merged or closed, and notifies nobody", async () => {
+    it("writes an activity only when a pull request becomes merged or closed, and the activity notifies nobody", async () => {
       await connect();
       await db.idea.update({ where: { uuid: ideaUuid }, data: { assigneeType: "user", assigneeUuid: w.person.actorUuid } });
+      // What the watch tells has its own tests. Finished work has no news about its end.
+      await db.task.update({ where: { uuid: taskUuid }, data: { status: "done" } });
       const uuid = await seed(1);
       await db.ideaBranchTask.create({ data: { branchUuid: uuid, taskUuid } });
       const read = async (status: PullRequestFacts["status"]) => {

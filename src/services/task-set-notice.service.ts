@@ -103,7 +103,10 @@ async function forget(proposalUuid: string): Promise<void> {
 
 /** Sends one message. Under the lock it is worked out again, so two runs at the same moment send it once. */
 const send = (proposalUuid: string, { companyUuid, idea, projectName }: Plan, recipient: Recipient, { kind, uuid, text }: Notice): Promise<NoticeOutcome> => sendOnce(
-  { companyUuid, idea, projectName, recipient, action: SET_NOTICE_ACTIONS[kind], text, asComment: true },
+  {
+    companyUuid, projectUuid: idea.projectUuid, projectName, to: [{ recipient, target: { type: "idea", uuid: idea.uuid, title: idea.title } }],
+    action: SET_NOTICE_ACTIONS[kind], text, asComment: true,
+  },
   async (tx) => {
     await lockSets(tx, proposalUuid);
     const now = await plan(tx, proposalUuid);

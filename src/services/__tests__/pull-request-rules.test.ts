@@ -1,0 +1,171 @@
+import { describe, expect, it } from "vitest";
+import type { PullRequestReview } from "@/services/git-hosts/provider";
+import {
+  approvalWithComments, changeRequests, clearedMarks, marksAfter, newsOf, NOTHING_TOLD, otherReviews, quietMarks, readyMarks, readyState,
+  type PullRequestNews, type Told, type WatchedFacts,
+} from "../pull-request-rules";
+
+const [A, B] = ["a", "b"].map((digit) => digit.repeat(40));
+const at = (minute: number) => new Date(Date.UTC(2026, 11, 31, 12, minute));
+const review = (minute: number, state: PullRequestReview["state"], over: Partial<PullRequestReview> = {}): PullRequestReview => ({
+  id: `${minute}`, author: "dana-r", state, hasComments: state !== "approved", submittedAt: at(minute), url: `https://forge.test/r/${minute}`, ...over,
+});
+const facts = (over: Partial<WatchedFacts> = {}): WatchedFacts => ({
+  status: "open", fromHost: true, headSha: A, canMerge: true, hasConflict: false, changesRequested: false, approvedSha: null, reviews: [],
+  checksState: null, checksSha: null, checksFailed: [], ...over,
+});
+const told = (over: Partial<Told> = {}): Told => ({ ...NOTHING_TOLD, startedAt: at(0), ...over });
+const news = (of: Partial<WatchedFacts>, before: Partial<Told> = {}, finished = false, to: "agent" | "person" = "agent") => newsOf(facts(of), told(before), finished, to);
+
+const REQUESTED = { changesRequested: true, reviews: [review(1, "changes_requested")] };
+const FAILED = { checksState: "failed", checksSha: A, checksFailed: [{ name: "build", url: null }] };
+/** One line for each row of the table in the tech design. */
+const ROWS: [PullRequestNews, Partial<WatchedFacts>, Partial<Told>][] = [
+  ["changes_requested", REQUESTED, { changesToldSha: A, reviewToldAt: at(1) }],
+  ["review", { reviews: [review(1, "commented")] }, { reviewToldAt: at(1) }],
+  ["conflict", { hasConflict: true }, { conflictToldSha: A }],
+  ["checks_failed", FAILED, { checksToldSha: A }],
+  ["approved", { approvedSha: A }, { approvedToldSha: A }],
+  ["merged", { status: "merged" }, { finishedTold: "merged" }],
+  ["closed", { status: "closed" }, { finishedTold: "closed" }],
+];
+
+describe("what is new", () => {
+  it.each(ROWS)("%s is told once", (kind, now, after) => {
+    expect(news(now)).toEqual([kind]);
+    const marks = marksAfter(facts(now), told(), [kind]);
+    expect(marks).toMatchObject(after);
+    expect(newsOf(facts(now), { ...told(), ...marks }, false)).toEqual([]);
+  });
+
+  it.each(ROWS)("%s: after the work is finished, only what still needs work is told", (kind, now) => {
+    expect(news(now, {}, true)).toEqual(["approved", "merged", "closed"].includes(kind) ? [] : [kind]);
+  });
+
+  it.each(ROWS)("%s: a person isn't told about an approval or a merge", (kind, now) => {
+    expect(news(now, {}, false, "person")).toEqual(kind === "approved" || kind === "merged" ? [] : [kind]);
+  });
+
+  it("several things at once are one list, the most important first", () => {
+    const now = { ...REQUESTED, ...FAILED, hasConflict: true, reviews: [review(3, "commented"), review(2, "changes_requested")] };
+    expect(news(now)).toEqual(["changes_requested", "review", "conflict", "checks_failed"]);
+  });
+
+  it.each([["merged"], ["closed"]] as const)("%s: never comes with something to fix", (status) => {
+    expect(news({ ...REQUESTED, ...FAILED, hasConflict: true, status })).toEqual([status]);
+  });
+
+  it("a draft gets reviews, conflicts, failed checks and approvals", () => {
+    expect(news({ ...REQUESTED, ...FAILED, hasConflict: true, status: "draft" })).toEqual(["changes_requested", "conflict", "checks_failed"]);
+    expect(news({ status: "draft", approvedSha: A })).toEqual(["approved"]);
+  });
+
+  it("a push while changes are still requested tells nothing until somebody requests changes again", () => {
+    const before = { changesToldSha: A, reviewToldAt: at(1) };
+    expect(news({ ...REQUESTED, headSha: B }, before)).toEqual([]);
+    expect(news({ ...REQUESTED, headSha: B, reviews: [review(5, "changes_requested"), review(1, "changes_requested")] }, before)).toEqual(["changes_requested"]);
+    // A comment is not a request.
+    expect(news({ ...REQUESTED, headSha: B, reviews: [review(5, "commented"), review(1, "changes_requested")] }, before)).toEqual(["review"]);
+  });
+
+  it("a second request for the same commit is told as a review", () => {
+    const reviews = [review(5, "changes_requested", { author: "lee" }), review(1, "changes_requested")];
+    expect(news({ changesRequested: true, reviews }, { changesToldSha: A, reviewToldAt: at(1) })).toEqual(["review"]);
+  });
+
+  it("a review without comments isn't news, and an older commit's checks and approval aren't either", () => {
+    expect(news({ reviews: [review(1, "commented", { hasComments: false })] })).toEqual([]);
+    expect(news({ ...FAILED, checksSha: B })).toEqual([]);
+    expect(news({ approvedSha: B })).toEqual([]);
+  });
+
+  it("an approval is no news while another reviewer requests changes", () => {
+    expect(news({ ...REQUESTED, approvedSha: A }, { changesToldSha: A, reviewToldAt: at(1) })).toEqual([]);
+  });
+
+  it.each<[string, Partial<WatchedFacts>]>([
+    ["a report instead of the host's answer", { fromHost: false }], ["an unknown status", { status: "unknown" }], ["an unknown commit", { headSha: null }],
+  ])("nothing with %s", (_name, over) => {
+    expect(news({ ...REQUESTED, ...FAILED, hasConflict: true, ...over })).toEqual([]);
+  });
+
+  it("a merge after a close that was told is told", () => {
+    expect(news({ status: "merged" }, { finishedTold: "closed" })).toEqual(["merged"]);
+  });
+
+  it("each review is named once: as a request, as an approval with comments, or on its own line", () => {
+    const [request, comment, approval] = [review(1, "changes_requested"), review(2, "commented"), review(3, "approved", { hasComments: true, author: "lee" })];
+    const requested = facts({ changesRequested: true, reviews: [comment, request] });
+    expect(changeRequests(requested, told())).toEqual([request]);
+    expect(otherReviews(requested, told(), ["changes_requested", "review"])).toEqual([comment]);
+    const approved = facts({ approvedSha: A, reviews: [approval, comment] });
+    expect(newsOf(approved, told(), false)).toEqual(["review", "approved"]);
+    expect(approvalWithComments(approved, told())).toEqual(approval);
+    expect(otherReviews(approved, told(), ["review", "approved"])).toEqual([comment]);
+    // Named by the approval alone, so it is no news of its own.
+    expect(newsOf(facts({ approvedSha: A, reviews: [approval] }), told(), false)).toEqual(["approved"]);
+  });
+});
+
+describe("what is cleared", () => {
+  it("a second conflict on the same commit is told", () => {
+    const before = told({ conflictToldSha: A });
+    expect(clearedMarks(facts({ hasConflict: false }), before)).toEqual({ conflictToldSha: null });
+    expect(newsOf(facts({ hasConflict: true }), { ...before, conflictToldSha: null }, false)).toEqual(["conflict"]);
+  });
+  it("an unknown conflict clears nothing, and neither does a report", () => {
+    expect(clearedMarks(facts({ hasConflict: null }), told({ conflictToldSha: A }))).toEqual({});
+    expect(clearedMarks(facts({ hasConflict: false, fromHost: false }), told({ conflictToldSha: A }))).toEqual({});
+  });
+  it("a pull request that is opened again can be closed again", () => {
+    expect(clearedMarks(facts(), told({ finishedTold: "closed" }))).toEqual({ finishedTold: null });
+    expect(clearedMarks(facts({ status: "unknown" }), told({ finishedTold: "closed" }))).toEqual({});
+  });
+});
+
+describe("the quiet start", () => {
+  const quiet = (over: Partial<WatchedFacts>) => ({ ...told(), ...quietMarks(facts(over)) });
+  it.each(ROWS)("%s from before is not told", (_kind, now) => {
+    expect(newsOf(facts(now), quiet(now), false)).toEqual([]);
+  });
+  it.each<[string, Partial<WatchedFacts>]>([["a conflict", { hasConflict: true }], ["failed checks", FAILED]])("%s that the host works out later isn't told for that commit, but for the next one", (_name, later) => {
+    const marks = quiet({ hasConflict: null });
+    expect(newsOf(facts(later), marks, false)).toEqual([]);
+    expect(newsOf(facts({ ...later, headSha: B, ...(later.checksSha && { checksSha: B }) }), marks, false)).toHaveLength(1);
+  });
+  it("readiness counts as told when the merge is allowed or not known yet", () => {
+    expect(quietMarks(facts({ approvedSha: A })).readyToldSha).toBe(A);
+    expect(quietMarks(facts({ approvedSha: A, canMerge: null })).readyToldSha).toBe(A);
+    expect(quietMarks(facts({ approvedSha: A, canMerge: false })).readyToldSha).toBeNull();
+    expect(quietMarks(facts({ approvedSha: B })).readyToldSha).toBeNull();
+  });
+});
+
+describe("whether it can be merged", () => {
+  const missing = (over: Partial<WatchedFacts>) => readyState(facts(over));
+  it("only when the host allows it and the newest commit is approved", () => {
+    expect(missing({ approvedSha: A })).toEqual({ ready: true, missing: [] });
+    expect(missing({ approvedSha: B })).toEqual({ ready: false, missing: ["approval_of_newest_commit"] });
+    expect(missing({})).toEqual({ ready: false, missing: ["approval"] });
+    expect(missing({ approvedSha: A, changesRequested: true })).toEqual({ ready: false, missing: ["changes_requested"] });
+    expect(missing({ approvedSha: A, status: "draft" })).toEqual({ ready: false, missing: ["draft"] });
+    expect(missing({ approvedSha: A, canMerge: false })).toEqual({ ready: false, missing: ["merge_not_allowed"] });
+    expect(missing({ approvedSha: A, canMerge: null })).toEqual({ ready: false, missing: ["merge_unknown"] });
+    expect(missing({ status: "unknown" })).toEqual({ ready: false, missing: ["status_unknown"] });
+    expect(missing({ status: "merged", approvedSha: A })).toEqual({ ready: false, missing: [] });
+  });
+
+  it("remembers since when, keeps it while the host doesn't know, and forgets it otherwise", () => {
+    const ready = readyState(facts({ approvedSha: A }));
+    const since = told({ readySha: A, readySince: at(1) });
+    expect(readyMarks(ready, A, told(), at(1))).toEqual({ readySha: A, readySince: at(1) });
+    expect(readyMarks(ready, A, since, at(9))).toEqual({});
+    expect(readyMarks(ready, B, since, at(9))).toEqual({ readySha: B, readySince: at(9) });
+    expect(readyMarks({ ready: false, missing: ["merge_unknown"] }, A, since, at(9))).toEqual({});
+    const gone = { readySha: null, readySince: null };
+    expect(readyMarks({ ready: false, missing: ["merge_unknown"] }, B, since, at(9))).toEqual(gone);
+    expect(readyMarks({ ready: false, missing: ["draft", "merge_unknown"] }, A, since, at(9))).toEqual(gone);
+    expect(readyMarks({ ready: false, missing: [] }, A, since, at(9))).toEqual(gone);
+    expect(readyMarks({ ready: false, missing: ["approval"] }, A, told(), at(9))).toEqual({});
+  });
+});

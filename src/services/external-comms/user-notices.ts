@@ -13,9 +13,9 @@ import { activeAdmins, linkedUser } from "./delivery";
 import { recordNotice } from "./notice-thread";
 import { externalEntityTypes, type ExternalAudit } from "./outbound";
 import { ReplayRateLimited, findSent, wasRejected, type ExternalChannelProvider, type SendRequest, type SentMessage } from "./provider";
-import { approvalRequestMessage, pendingSummaryMessage } from "./relay-message";
+import { approvalRequestMessage, pendingSummaryMessage, pullRequestReadyMessage } from "./relay-message";
 import { ageLabel, configuredCompany } from "./routing";
-import { waitingRequests, wantsDigest } from "./user-notices-enqueue";
+import { pullRequestNoticeKey, waitingRequests, wantsDigest } from "./user-notices-enqueue";
 
 const log = logger.child({ module: "external-user-notices" });
 const LEASE_MS = 120_000;
@@ -55,6 +55,21 @@ async function composeNotice(
         age: ageLabel(+now - Date.parse(item.waitingSince)),
       })), countPendingItems(items).total - requests.length),
     };
+  }
+
+  if (notice.kind === "pull_request_ready") {
+    const { branchUuid, sha } = pullRequestNoticeKey.read(notice.refKey);
+    const row = await prisma.ideaBranch.findFirst({
+      where: { uuid: branchUuid, companyUuid, prNumber: { not: null }, watches: { some: { readySha: sha, OR: [{ hiddenSha: null }, { hiddenSha: { not: sha } }] } } },
+      select: { prNumber: true, prUrl: true, repository: { select: { repo: true, idea: { select: { uuid: true, title: true, projectUuid: true } } } } },
+    });
+    if (!row) return;
+    const isOff = await prisma.notificationPreference.findFirst({
+      where: { companyUuid, ownerType: "user", ownerUuid: userUuid, pullRequests: false }, select: { uuid: true },
+    });
+    const { repo, idea } = row.repository;
+    if (isOff || !await canActorAccessProject(companyUuid, { type: "user", uuid: userUuid }, idea.projectUuid, "viewer")) return;
+    return { externalUser, text: pullRequestReadyMessage(provider, { repo, number: row.prNumber!, url: row.prUrl }, { type: "idea", ...idea }) };
   }
 
   if (request?.status !== "open") return;

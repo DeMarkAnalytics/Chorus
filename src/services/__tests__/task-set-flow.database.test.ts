@@ -84,6 +84,7 @@ const ASKED = "Every task on branch ";
 const LONG_TEXT = "The parser is published as a package, and the command line tool then reads files with it. ".repeat(3);
 const [BUILD, PUBLISH, USE] = ["Build the parser", "Publish the package", "Read files in the tool"];
 
+const MERGED = (repo: string, number: number) => `PR ${repo}#${number} changed:\n- Merged\nNext: finish what is left of the work.`;
 const CAN_START = [
   'Set 2 "Tool" can start: every task in the earlier sets is finished and the recorded PRs are merged.',
   "Its branch starts from the updated main branch. Find its tasks with chorus_get_unblocked_tasks.",
@@ -419,7 +420,11 @@ describe.each(backends)("sets from the proposal to the second pull request on $n
       { repository: PARSER, target: "idea_branch", pullRequestUrl: null, status: null },
       { repository: CLI, target: "own_pr", pullRequestUrl: PR(CLI, 5), status: "merged" },
     ]);
-    expect(await flow.told()).toEqual(once);
+    // The task of set 2 is still open, so the idea's owner hears about the merge. Without a connection Chorus doesn't watch it.
+    const merged = MERGED(CLI, 5);
+    expect(await flow.told()).toEqual(!connected ? once : {
+      notices: [...once.notices, { recipientUuid: lisa.actorUuid, action: "mentioned", message: merged }], comments: [...once.comments, merged], wakes: 2,
+    });
     // Set 2 has an open task, so its review isn't due, and the one of set 1 was asked for once.
     expect(await flow.askedToReview()).toEqual([branch]);
   }

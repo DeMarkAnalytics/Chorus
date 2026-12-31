@@ -4,15 +4,19 @@ import type { Prisma } from "@/generated/prisma/client";
 import { didUpdate } from "@/lib/conditional-update";
 import logger from "@/lib/logger";
 import { createDedicatedDatabaseClient, prisma, type ExtendedTransactionClient } from "@/lib/prisma";
-import { allConnections, connectedGitHosts, getConnectionContext, noteReadResults, recheckConnection, type GitHostReadError } from "@/services/git-hosts/connection.service";
+import { allConnections, connectedGitHosts, getConnectionContext, noteReadResults, noteWatchStart, recheckConnection, type GitHostReadError } from "@/services/git-hosts/connection.service";
 import { readGitHostPullRequests, type GitHostResult, type PullRequestFacts } from "@/services/git-hosts/provider";
 import { findUnfinishedSets } from "@/services/task-set.service";
 import { refreshOpenReviews, refreshReviewState } from "@/services/pull-request-review-notice.service";
+import { startWatches } from "@/services/pull-request-watch-marks.service";
+import { refreshPullRequestWatch, refreshWatchedPullRequests } from "@/services/pull-request-watch.service";
 import { refreshSets, refreshSetsOfIdea } from "@/services/task-set-notice.service";
 import { inRepository, linkedTasks, lockIdea, noteChange, pageUpdate, updateRecordPages } from "./change";
 import { refreshChecks } from "./checks";
 import { fixFeatureBranchName } from "./feature-branch-name";
+import { workOf } from "./finished-work";
 import { isFinished } from "./shown-status";
+import { workInclude } from "./work-include";
 
 const log = logger.child({ module: "pull-request-refresh" });
 
@@ -32,6 +36,13 @@ const unfinished = (): Prisma.IdeaBranchWhereInput => ({ OR: [
   hostStatusIsNot("merged", "closed"),
   { hostStatus: "closed", OR: [{ hostError: { not: null } }, { reportedAt: { gt: prisma.ideaBranch.fields.hostReadAt } }] },
 ] });
+
+/** The closed pull requests whose work isn't finished: they can be opened again too. */
+async function closedWithOpenWork(companyUuid: string, hostId: string): Promise<string[]> {
+  const rows = await prisma.ideaBranch.findMany({ where: { companyUuid, prNumber: { not: null }, hostStatus: "closed", repository: { hostId } }, include: workInclude });
+  const work = await workOf(prisma, companyUuid, rows);
+  return rows.map(({ uuid }) => uuid).filter((uuid) => !work.get(uuid)!.finished);
+}
 
 type Row = Prisma.IdeaBranchGetPayload<{ include: typeof inRepository }>;
 
@@ -129,16 +140,24 @@ async function readFromHost(companyUuid: string, hostId: string, matching: Prism
     const isChanged = await store(row, readAt, results[index]).catch((err) => log.warn({ err, branchUuid: row.uuid }, "Could not store a pull request status"));
     if (isChanged) changedIdeas?.add(row.repository.idea.uuid);
   }
+  // Before anything tells people or agents what was read here.
+  for (const ideaUuid of new Set(rows.map(({ repository }) => repository.idea.uuid))) {
+    await startWatches(ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not start to watch the pull requests of an idea"));
+  }
   return true;
 }
 
 async function readFromHosts(companyUuid: string, matching: Prisma.IdeaBranchWhereInput, options?: ReadOptions) {
   const changedIdeas = new Set<string>();
-  for (const hostId of await connectedGitHosts(companyUuid)) await readFromHost(companyUuid, hostId, matching, { ...options, changedIdeas });
+  for (const hostId of await connectedGitHosts(companyUuid)) {
+    await noteWatchStart(companyUuid, hostId);
+    await readFromHost(companyUuid, hostId, matching, { ...options, changedIdeas });
+  }
   // A pull request that was merged can let a later set start, and one that was closed keeps it waiting.
   for (const ideaUuid of changedIdeas) {
     await refreshSetsOfIdea(companyUuid, ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell the idea's owner about its sets"));
     await refreshReviewState(ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell what the pull requests of an idea need"));
+    await refreshPullRequestWatch(ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell what is new about the pull requests of an idea"));
   }
 }
 
@@ -150,11 +169,16 @@ export const refreshBranches = (companyUuid: string, branchUuids: string[]): Pro
 export const refreshIdeaBranches = (companyUuid: string, ideaUuid: string): Promise<void> =>
   readFromHosts(companyUuid, { AND: [{ repository: { ideaUuid } }, hostStatusIsNot("merged")] }, { checkedBefore: new Date(Date.now() - RECHECK_AFTER_MS) });
 
+const refreshIdle = (companyUuid: string, branchUuids: string[]): Promise<void> =>
+  readFromHosts(companyUuid, { AND: [{ uuid: { in: branchUuids } }, hostStatusIsNot("merged")] }, { checkedBefore: new Date(Date.now() - RECHECK_AFTER_MS) });
+
 function inBackground(refresh: Promise<void>) {
   refresh.catch((err) => log.error({ err }, "Could not refresh pull requests"));
 }
-/** These two don't wait: no page or tool waits for a Git host. */
+/** These three don't wait: no page or tool waits for a Git host. */
 export const startRefresh = (companyUuid: string, branchUuids: string[]) => inBackground(refreshBranches(companyUuid, branchUuids));
+/** Only those that were not checked a moment ago. */
+export const startIdleRefresh = (companyUuid: string, branchUuids: string[]) => inBackground(refreshIdle(companyUuid, branchUuids));
 export const startIdeaRefresh = (companyUuid: string, ideaUuid: string) => inBackground(refreshIdeaBranches(companyUuid, ideaUuid));
 
 // ===== Timer =====
@@ -214,7 +238,8 @@ let running = false;
 
 /**
  * Reads every pull request that is not finished on its host, for all companies with a connection, then looks at the sets that
- * wait and at the open shared pull requests, for all companies, and reads the checks. Returns false when another tick is still running.
+ * wait and at the open shared pull requests, for all companies, reads the checks, and tells what is new about each pull request.
+ * Returns false when another tick is still running.
  */
 export async function runPullRequestRefresh(): Promise<boolean> {
   if (running) return false;
@@ -225,17 +250,21 @@ export async function runPullRequestRefresh(): Promise<boolean> {
       const connections = await allConnections();
       for (const { companyUuid, hostId } of connections) {
         if (signal.aborted) return;
-        await readFromHost(companyUuid, hostId, unfinished(), { signal })
+        await noteWatchStart(companyUuid, hostId)
+          .then(() => closedWithOpenWork(companyUuid, hostId))
+          .then((closed) => readFromHost(companyUuid, hostId, { OR: [unfinished(), { uuid: { in: closed } }] }, { signal }))
           .then((hadWork) => recheckConnection(companyUuid, hostId, signal, { hadWork }))
           .catch((err) => log.error({ err, companyUuid, hostId }, "Could not refresh the pull requests of a company"));
       }
       await refreshWaitingSets(signal, tickStart);
       await refreshOpenReviews(signal);
-      // Last, because it can take long and nothing above needs it.
+      // After the above, because it can take long and nothing there needs it.
       for (const { companyUuid, hostId } of connections) {
         if (signal.aborted) return;
         await refreshChecks(companyUuid, hostId, signal).catch((err) => log.error({ err, companyUuid, hostId }, "Could not refresh the checks of a company"));
       }
+      // Last, so that one message has everything that this tick read.
+      await refreshWatchedPullRequests(signal);
     });
   } finally {
     running = false;

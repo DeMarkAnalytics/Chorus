@@ -900,7 +900,11 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
   });
 
   describe("the timer of the pull request check", () => {
-    const connect = () => connections.setGitHostConnection({ ...w.person, workspaceAdmin: true } as AuthContext, "forge", { token: "secret-token" }, new AbortController().signal);
+    /** Connects the workspace, which watches its pull requests from now on: records from before that start without a message. */
+    const connect = async () => {
+      await connections.setGitHostConnection({ ...w.person, workspaceAdmin: true } as AuthContext, "forge", { token: "secret-token" }, new AbortController().signal);
+      await connections.noteWatchStart(w.companyUuid, "forge");
+    };
     const onForge = (over: Stored = {}) => seed(1, { reportedStatus: null, reportedAt: null, hostStatus: "draft", hostReadAt: minutes(-10), headSha: A, ...over }, { hostId: "forge" });
 
     it("tells what it has just read", async () => {
