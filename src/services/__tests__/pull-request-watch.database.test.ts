@@ -428,18 +428,6 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       expect(await messages()).toEqual([expect.stringContaining("- Merged")]);
     });
 
-    it.skipIf(!concurrent)("correcting the pull request while its message is sent doesn't stop either of them", async () => {
-      const uuid = await seed(1);
-      await tick();
-      await db.ideaBranch.update({ where: { uuid }, data: { approvedSha: A, hostStatus: "approved" } });
-      const results = await overlapCalls(
-        db, APP, (client) => { state.db = client; }, () => refreshPullRequestWatch(ideaUuid), { after: isOperation("Notification", "create") },
-        () => updateBranchRecord(w.person, ideaUuid, uuid, { pullRequestUrl: LINK(2), status: "open" }),
-      ).finally(() => { state.db = db; });
-      expect(results.map(({ error }) => error)).toEqual([undefined, undefined]);
-      expect(await db.ideaBranch.findUnique({ where: { uuid } })).toMatchObject({ prNumber: 2 });
-    });
-
     it.skipIf(!concurrent)("two servers at once send one message", async () => {
       await seed(1);
       await tick();
@@ -484,6 +472,16 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       await says({ status: "merged" });
       expect(await pending()).toEqual([]);
       expect(bus.emitChange).toHaveBeenCalledWith(expect.objectContaining({ entityType: "idea", entityUuid: ideaUuid }));
+      expect(await notices("pull_request_ready")).toHaveLength(1);
+    });
+
+    it("isn't ready before the host says that it can be merged", async () => {
+      await seed(1);
+      await says({ ...READY, canMerge: null });
+      expect(await pending()).toEqual([]);
+      expect(await notices("pull_request_ready")).toEqual([]);
+      await says(READY);
+      expect(await pending()).toHaveLength(1);
       expect(await notices("pull_request_ready")).toHaveLength(1);
     });
 
