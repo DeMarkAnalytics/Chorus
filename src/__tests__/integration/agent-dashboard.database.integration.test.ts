@@ -15,7 +15,7 @@ const url = process.env.AGENT_DASHBOARD_DATABASE_URL;
 describe.skipIf(!url)("agent dashboard busy time through the real session write path", () => {
   const companyUuid = randomUUID();
   const agentUuid = randomUUID();
-  const auth = { type: "user" as const, companyUuid, actorUuid: randomUUID() };
+  const auth = { type: "user" as const, companyUuid, actorUuid: randomUUID(), workspaceAdmin: true };
   const H = 60 * 60 * 1000;
   const t0 = new Date("2026-11-20T08:00:00.000Z");
   const at = (offsetMs: number) => new Date(t0.getTime() + offsetMs);

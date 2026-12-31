@@ -1,20 +1,10 @@
 // src/app/api/session/route.ts
-// User session probe + logout.
-//
-// Lives OUTSIDE /api/auth deliberately: the middleware matcher excludes api/auth
-// (to protect cookie-WRITING routes from racing their own Set-Cookie), which meant
-// the old /api/auth/session probe could never trigger the middleware's token
-// refresh — forcing every caller into a "prime a covered path first, then probe"
-// dance, duplicated at four call sites. At /api/session the probe request itself
-// is matcher-covered: the middleware refreshes an expiring/expired access cookie
-// (OIDC or default-auth) and rewrites request.cookies before this handler runs,
-// so a single probe both renews and answers.
+// Session probe and logout. Outside /api/auth because the middleware matcher skips that path,
+// and the probe needs the middleware to refresh an expiring access cookie first.
 
 import { NextRequest, NextResponse } from "next/server";
 import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
-import { canViewAgentDashboard } from "@/lib/agent-dashboard-access";
-import { AGENT_DASHBOARD_ACCESS_HEADER } from "@/types/auth";
 import { clearUserSessionCookies } from "@/lib/user-session";
 import { getUserByUuid } from "@/services/user.service";
 import { httpOrigin } from "@/lib/chorus-link";
@@ -53,9 +43,6 @@ export async function GET(request: NextRequest) {
     publicOrigin: httpOrigin(process.env.NEXTAUTH_URL),
   });
   response.headers.set("Cache-Control", "private, no-store");
-  if (await canViewAgentDashboard(auth)) {
-    response.headers.set(AGENT_DASHBOARD_ACCESS_HEADER, "true");
-  }
   return response;
 }
 

@@ -96,6 +96,9 @@ const accessCases = [
   ["POST /preview", preview, "POST", "/preview"],
 ] as const;
 
+/** What a user who may not change schedules can still call. */
+const VIEW_CASES: string[] = ["GET /", "GET /[uuid]"];
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -119,16 +122,21 @@ afterEach(() => {
 });
 
 describe("At jobs REST access", () => {
-  it.each(accessCases)("%s requires an allow-listed user", async (_label, handler, method, path) => {
+  const servicesCalled = () => Object.entries(mocks).filter(([name, mock]) => name !== "getAuthContext" && mock.mock.calls.length);
+
+  it.each(accessCases)("%s is open to a user who isn't allow-listed only if it is a view", async (label, handler, method, path) => {
     mocks.getAuthContext.mockResolvedValue({ ...user, actorUuid: "someone-else" });
-    expect((await handler(request(method, path), params)).status).toBe(403);
+    const isView = VIEW_CASES.includes(label);
+    expect((await handler(request(method, path), params)).status).toBe(isView ? 200 : 403);
+    expect(servicesCalled()).toHaveLength(isView ? 1 : 0);
+  });
+
+  it.each(accessCases)("%s rejects agents and anonymous callers", async (_label, handler, method, path) => {
     mocks.getAuthContext.mockResolvedValue({ ...user, type: "agent", ownerUuid: "admin" });
     expect((await handler(request(method, path), params)).status).toBe(403);
     mocks.getAuthContext.mockResolvedValue(null);
     expect((await handler(request(method, path), params)).status).toBe(401);
-    for (const [name, service] of Object.entries(mocks)) {
-      if (name !== "getAuthContext") expect(service).not.toHaveBeenCalled();
-    }
+    expect(servicesCalled()).toEqual([]);
   });
 
   it.each(["https://other.example", null])("requires a trusted Origin before running an at job (%s)", async (origin) => {
