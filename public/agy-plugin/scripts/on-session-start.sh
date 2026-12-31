@@ -35,19 +35,39 @@ record_launch_conversation "$CONV" "$(json_str rootConversationId)" || true
 if [ -n "$CONV" ] && [ "$CONV" != "$ROOT" ]; then
   chorus_configured || { emit_json '{}'; exit 0; }
   DIR=$(sub_dir "$CONV")
-  # PostToolUse(invoke_subagent) normally runs first and records the name; give
-  # it a moment so the session is named after the spawn's TypeName/Role.
+  # PostToolUse(invoke_subagent) normally names the subagent first. After 3 s the
+  # recorded spawns decide; only if they leave the type open, wait up to 10 s.
   i=0
-  while [ ! -d "$DIR" ] && [ "$i" -lt 6 ]; do
+  LATE=""
+  while [ ! -f "$DIR/name" ] && [ "$i" -lt 20 ]; do
+    if [ "$i" -ge 6 ] && LATE=$(late_sub_name "$ROOT"); then break; fi
     sleep 0.5 2>/dev/null || sleep 1
     i=$((i + 1))
   done
-  NAME="agy-subagent-$(printf '%s' "$CONV" | cut -c1-8)"
-  [ -f "$DIR/name" ] && NAME=$(cat "$DIR/name")
+  if [ -f "$DIR/name" ]; then
+    NAME=$(cat "$DIR/name")
+  elif [ -n "$LATE" ]; then
+    NAME=$(sub_session_name "$LATE" "$CONV")
+  else
+    # Could be a reviewer: no session and no workflow until PreInvocation finds the name.
+    mkdir -p "$DIR" 2>/dev/null && : > "$DIR/workflow-pending"
+    emit_json '{}'
+    exit 0
+  fi
+  # The mark goes once the session is decided. Until then, also if this hook is
+  # killed or another one is still opening the session, PreInvocation follows up.
+  mkdir -p "$DIR" 2>/dev/null && : > "$DIR/workflow-pending"
   SESSION_UUID=$(open_sub_session "$CONV" "$NAME" "$ROOT")
   [ -f "$DIR/name" ] && NAME=$(cat "$DIR/name")
-  STATUS=""
-  [ -f "$DIR/status" ] && STATUS=$(cat "$DIR/status")
+  STATUS=$(cat "$DIR/status" 2>/dev/null)
+  # Closed: the worker has ended. If it is woken, PreInvocation reopens the session first, or
+  # it has already given the worker another one.
+  if [ -z "$STATUS" ] || [ "$STATUS" = "closed" ] || [ -f "$DIR/stopped" ] ||
+    [ "$SESSION_UUID" != "$(cat "$DIR/session" 2>/dev/null)" ]; then
+    emit_json '{}'
+    exit 0
+  fi
+  [ -n "${CHORUS_KEEP_WORKFLOW_MARK:-}" ] || rm -f "$DIR/workflow-pending"
   if [ "$STATUS" = "skipped" ]; then
     emit_json '{}'
     exit 0
