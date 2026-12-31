@@ -1337,10 +1337,10 @@ run_one "codereview-ordering"   "codereview-ordering"   "codex"  "must-precede" 
 
 # ===== Kiro: Branch C (its only branch) on the existing gateway fixtures =====
 run_one "codereview-positive"   "codereview-positive"   "kiro" "must-contain" "spawn the read-only"
-for variant in claude kiro; do
-  for configured in 0 2 5; do
+for variant in claude codex kiro; do
+  for configured in 0 1 2 5; do
     expected=3
-    if [ "$configured" = 2 ]; then expected=2; fi
+    case "$configured" in 1|2) expected=$configured ;; esac
     CODE_REVIEW_ROUNDS_FOR_TEST="$configured" run_one "codereview-limit-$configured" \
       "codereview-positive" "$variant" "must-contain" "If the round exceeds $expected, stop"
   done
@@ -1370,10 +1370,10 @@ for v in claude codex kiro; do
   run_one "shared-already-reviewed" "shared-already-reviewed" "$v" "must-not-contain" "" "ode-Review Gateway"
 done
 
-for v in claude kiro; do
-  for configured in 0 2 5; do
+for v in claude codex kiro; do
+  for configured in 0 1 2 5; do
     expected=3
-    if [ "$configured" = 2 ]; then expected=2; fi
+    case "$configured" in 1|2) expected=$configured ;; esac
     CODE_REVIEW_ROUNDS_FOR_TEST="$configured" run_one "shared-limit-$configured" \
       "shared-early-group" "$v" "must-contain" "stop after round $expected\."
   done

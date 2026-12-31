@@ -20,7 +20,7 @@ import { requireEntityAccess } from "@/services/project-access.service";
 import type { ResearchDb } from "@/services/research-eligibility.service";
 import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
 import { startReviewRefresh } from "@/services/pull-request-review-notice.service";
-import { unsettled } from "@/services/task-set.service";
+import { unsettled, withoutReplaced } from "@/services/task-set.service";
 
 /** GitHub shows at most 20,000 changed lines and 300 files of a pull request. The warning comes at half of that. */
 export const LARGE_PULL_REQUEST_LINES = 10_000;
@@ -242,11 +242,9 @@ function loadGroup(
   const finished = groupTasks.filter(({ status }) => FINISHED_TASK_STATUSES.includes(status)).length;
   const everyTaskFinished = finished === groupTasks.length;
 
-  const newest = new Map<string, number>();
-  for (const { repositoryUuid, pullRequest } of own) newest.set(repositoryUuid, Math.max(newest.get(repositoryUuid) ?? 0, pullRequest.number ?? 0));
   const named = (actor: { type: string; uuid: string } | null) => actor && { ...actor, name: actors.get(`${actor.type}:${actor.uuid}`)?.name ?? null };
-  const pullRequests = own
-    .filter(({ repositoryUuid, pullRequest: { number, status } }) => number !== null && (status !== "closed" || number === newest.get(repositoryUuid)))
+  const pullRequests = withoutReplaced(own)
+    .filter(({ pullRequest }) => pullRequest.number !== null)
     .map(({ uuid, repository, branch, url, facts, reviewedSha, reviewedAt, reviewedBy, pullRequest }): ReviewedPullRequest => ({
       branchUuid: uuid, repository, ...namedBranch(branch), number: pullRequest.number!, url,
       state: stateOf(facts, reviewedSha, everyTaskFinished),

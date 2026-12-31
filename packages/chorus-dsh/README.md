@@ -26,4 +26,6 @@ chorus agents add --agents dsh --dsh-profile <name>
 
 The `chorus-dsh-lifecycle` row accepts optional `url` and `apiKey` values. Non-empty explicit values win independently; omitted values fall back to `CHORUS_URL` and `CHORUS_API_KEY`. Credentials must not be committed to profile patches.
 
+Set `CHORUS_MAX_CODE_REVIEW_ROUNDS` to `1` or `2` to lower the limit of three code-review rounds that the reminders name.
+
 The bundle contains the lifecycle runtime, `cordis.patch.yml`, and the complete package-local `skills/` tree. It does not install a named agent preset or copy files into dsh-owned directories.

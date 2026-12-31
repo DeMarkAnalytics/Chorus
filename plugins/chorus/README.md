@@ -87,6 +87,8 @@ CHORUS_API_KEY=cho_your_key_here
 CHORUS_AGENT_PROFILE=<your-agent-uuid>
 ```
 
+Set `CHORUS_MAX_CODE_REVIEW_ROUNDS` to `1` or `2` in the same file to lower the limit of three code-review rounds that the hooks name.
+
 Then register the marketplace and install:
 
 ```bash

@@ -91,18 +91,22 @@ interface SetRecord {
   closedNotifiedAt: Date | null;
 }
 
-/**
- * The records of one shared branch that still need a merge; for a set, they hold back the next one. In each repository: every branch without a pull request, every pull request
- * that is neither merged nor closed, and the newest pull request when it is closed. A newer merged one takes the place of a closed one.
- */
-export function unsettled<T extends { repositoryUuid: string; pullRequest: { number: number | null; status: CountedStatus | null } }>(records: T[]): T[] {
+type BranchRecord = { repositoryUuid: string; pullRequest: { number: number | null; status: CountedStatus | null } };
+
+/** The records of one shared branch without the closed pull requests that a newer one in the same repository replaced. */
+export function withoutReplaced<T extends BranchRecord>(records: T[]): T[] {
   const newest = new Map<string, number>();
   for (const { repositoryUuid, pullRequest } of records) {
     newest.set(repositoryUuid, Math.max(newest.get(repositoryUuid) ?? 0, pullRequest.number ?? 0));
   }
-  return records.filter(({ repositoryUuid, pullRequest: { number, status } }) =>
-    status !== "merged" && (status !== "closed" || number === newest.get(repositoryUuid)));
+  return records.filter(({ repositoryUuid, pullRequest: { number, status } }) => status !== "closed" || number === newest.get(repositoryUuid));
 }
+
+/**
+ * The records of one shared branch that still need a merge; for a set, they hold back the next one. In each repository: every branch without a pull request, every pull request
+ * that is neither merged nor closed, and the newest pull request when it is closed. A newer merged one takes the place of a closed one.
+ */
+export const unsettled = <T extends BranchRecord>(records: T[]): T[] => withoutReplaced(records).filter(({ pullRequest }) => pullRequest.status !== "merged");
 
 async function recordsOfIdeas(db: ResearchDb, companyUuid: string, projectOfIdea: Map<string, string>): Promise<Map<string, SetRecord[]>> {
   const result = new Map<string, SetRecord[]>();
