@@ -78,7 +78,7 @@ export function CapabilityDetail({ snapshot }: { snapshot: Snapshot }) {
   const t = useTranslations("agentCapabilities");
   const format = useFormatter();
   const locale = useLocale();
-  const { items, reportedAt } = snapshot;
+  const { items, reportedAt, status } = snapshot;
   const [query, setQuery] = useState("");
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
   const groups = useMemo(() => groupCapabilities(items, locale, t), [items, locale, t]);
@@ -168,7 +168,7 @@ export function CapabilityDetail({ snapshot }: { snapshot: Snapshot }) {
           {groups.map(renderGroup)}
         </>
       ) : (
-        <p>{t(items ? "empty" : reportedAt ? "unavailable" : "missing")}</p>
+        <p>{t(items ? "empty" : status === "unavailable" ? "unavailable" : "missing")}</p>
       )}
     </section>
   );

@@ -1,9 +1,10 @@
 import { insertActivities } from "@/lib/activity-write";
 import { z } from "zod";
 import type { AgentSessionLimit } from "@/generated/prisma/client";
-import { canViewAgentDashboard } from "@/lib/agent-dashboard-access";
+import { isAgentDashboardAdmin } from "@/lib/agent-dashboard-access";
 import { isUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { canManageAgent } from "@/services/agent.service";
 import type { AuthContext } from "@/types/auth";
 
 const percent = z.number().int().min(1).max(100);
@@ -87,30 +88,29 @@ type Change = { kind: "default"; input: unknown } |
   { kind: "set"; agentUuid: string; input: unknown } |
   { kind: "clear"; agentUuid: string };
 
-/** Who may set the company default and any agent's override, and read the audit entries. */
-export async function isSessionLimitAdmin(auth: AuthContext) {
-  return isUser(auth) && (auth.workspaceAdmin || await canViewAgentDashboard(auth));
+/** Who may set the company default and read the audit entries. It gives no right to an agent's own limits. */
+export function isSessionLimitAdmin(auth: AuthContext): boolean {
+  return isUser(auth) && (auth.workspaceAdmin === true || isAgentDashboardAdmin(auth));
 }
 
 async function changeLimit(auth: AuthContext, change: Change) {
   if (!isUser(auth)) throw new SessionLimitError(403, "Human session required");
-  const admin = await isSessionLimitAdmin(auth);
   const { companyUuid, actorUuid } = auth;
   const agentUuid = change.kind === "default" ? null : change.agentUuid;
   return prisma.$transaction(async tx => {
     // Lock the parent even on first insert, so concurrent changes audit the previous committed value.
     if (change.kind === "default") {
-      if (!admin) throw new SessionLimitError(403, "Admin required");
+      if (!isSessionLimitAdmin(auth)) throw new SessionLimitError(403, "Admin required");
       const companies = await tx.$queryRaw<{ uuid: string }[]>`
         SELECT uuid FROM "Company" WHERE uuid = ${companyUuid} FOR UPDATE`;
       if (!companies.length) throw new SessionLimitError(404, "Company not found");
     } else {
       if (!agentUuid) throw new SessionLimitError(400, "Agent UUID required");
-      const [agent] = await tx.$queryRaw<{ ownerUuid: string | null }[]>`
-        SELECT "ownerUuid" FROM "Agent"
+      const [agent] = await tx.$queryRaw<{ uuid: string }[]>`
+        SELECT uuid FROM "Agent"
         WHERE uuid = ${agentUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
       if (!agent) throw new SessionLimitError(404, "Agent not found");
-      if (!admin && agent.ownerUuid !== actorUuid) throw new SessionLimitError(403, "Owner or admin required");
+      if (!await canManageAgent(auth, agentUuid, tx)) throw new SessionLimitError(403, "Owner or admin required");
     }
 
     const parsed = change.kind === "clear" ? null : thresholds.safeParse(change.input);

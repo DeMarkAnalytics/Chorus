@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, type MouseEvent, type ReactNode, type Ref } from "react";
-import { Ellipsis, Pause, Play, Zap } from "lucide-react";
+import { Ellipsis, Eye, History, Pause, Play, Zap } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -19,8 +19,8 @@ import type { ScheduleDto } from "./schedule-types";
  * so permissions, pending state and dialog focus restore live in one place.
  */
 export interface ScheduleRowActions {
-  /** Registers the menu trigger as the focus-restore target for dialogs opened from the menu. */
-  menuTriggerRef: Ref<HTMLButtonElement>;
+  /** Registers the button that gets focus back after a dialog: the menu trigger, or without a menu the one that opens History. */
+  returnFocusRef: Ref<HTMLButtonElement>;
   openHistory: () => void;
   run: () => void;
   togglePaused: () => void;
@@ -57,16 +57,21 @@ export function ScheduleStatusBadge({ enabled }: { enabled: boolean }) {
   return <Badge variant={enabled ? "secondary" : "outline"}>{enabled ? t("enabled") : t("paused")}</Badge>;
 }
 
+/** Stands in place of the Create button for someone who may not change any schedule. */
+export function ViewOnlyBadge() {
+  const t = useTranslations("schedules");
+  return <Badge variant="outline"><Eye aria-hidden="true" /> {t("viewOnly")}</Badge>;
+}
+
 /**
  * The ellipsis menu for one schedule. The table and stacked list put every action in it; the card shows Run now
- * and Pause/Resume as buttons, so its menu holds only History, Edit and Delete.
+ * and Pause/Resume as buttons, so its menu holds only History, Edit and Delete. Only for schedules the viewer may change.
  */
 export function ScheduleActionsMenu({
-  schedule, actions, canEdit, pending, includeRunActions,
+  schedule, actions, pending, includeRunActions,
 }: {
   schedule: ScheduleDto;
   actions: ScheduleRowActions;
-  canEdit: boolean;
   pending: boolean;
   includeRunActions: boolean;
 }) {
@@ -74,29 +79,34 @@ export function ScheduleActionsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button ref={actions.menuTriggerRef} variant="ghost" size="icon" aria-label={t("rowActions", { name: schedule.name })} disabled={pending}>
+        <Button ref={actions.returnFocusRef} variant="ghost" size="icon" aria-label={t("rowActions", { name: schedule.name })} disabled={pending}>
           <Ellipsis aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={actions.openHistory}>{t("history.title")}</DropdownMenuItem>
         {includeRunActions && <>
-          <DropdownMenuItem disabled={!canEdit} onSelect={actions.run}>{t("runNow")}</DropdownMenuItem>
-          <DropdownMenuItem disabled={!canEdit} onSelect={actions.togglePaused}>
+          <DropdownMenuItem onSelect={actions.run}>{t("runNow")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={actions.togglePaused}>
             {schedule.enabled ? t("pause") : t("resume")}
           </DropdownMenuItem>
         </>}
-        <DropdownMenuItem disabled={!canEdit} onSelect={actions.edit}>{t("edit")}</DropdownMenuItem>
-        <DropdownMenuItem disabled={!canEdit} variant="destructive" onSelect={actions.remove}>{t("delete")}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={actions.edit}>{t("edit")}</DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onSelect={actions.remove}>{t("delete")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
 /** The schedule name as a wrapping link that opens History; the table and the stacked list share it. */
-export function ScheduleNameButton({ name, onClick }: { name: string; onClick: (event: MouseEvent<HTMLButtonElement>) => void }) {
+export function ScheduleNameButton({ name, onClick, ref }: {
+  name: string;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
+  ref?: Ref<HTMLButtonElement>;
+}) {
   return (
     <Button
+      ref={ref}
       variant="link"
       className="h-auto shrink justify-start p-0 text-left font-medium whitespace-normal wrap-anywhere"
       onClick={onClick}
@@ -138,15 +148,15 @@ export function ScheduleStackedItem({
     <li className="space-y-3 p-4 text-sm">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 space-y-1.5">
-          <ScheduleNameButton name={schedule.name} onClick={onNameClick} />
+          <ScheduleNameButton name={schedule.name} onClick={onNameClick} ref={canEdit ? undefined : actions.returnFocusRef} />
           <div className="flex flex-wrap gap-1">
             <ScheduleStatusBadge enabled={schedule.enabled} />
             {schedule.isDeploy && <DeploymentBadge compact />}
           </div>
         </div>
-        <div className="-mt-2 -mr-2 shrink-0">
-          <ScheduleActionsMenu schedule={schedule} actions={actions} canEdit={canEdit} pending={pending} includeRunActions />
-        </div>
+        {canEdit && <div className="-mt-2 -mr-2 shrink-0">
+          <ScheduleActionsMenu schedule={schedule} actions={actions} pending={pending} includeRunActions />
+        </div>}
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
         <ScheduleField label={t("columns.cron")} className="col-span-2">
@@ -199,17 +209,23 @@ export function ScheduleCard({
         </dl>
       </CardContent>
       <CardFooter className="gap-2 border-t px-4 [.border-t]:pt-4">
-        <Button variant="outline" size="sm" aria-describedby={titleId} disabled={!canEdit || pending} onClick={actions.run}>
-          <Zap aria-hidden="true" /> {t("runNow")}
-        </Button>
-        <Button variant="outline" size="sm" aria-describedby={titleId} disabled={!canEdit || pending} onClick={actions.togglePaused}>
-          {schedule.enabled
-            ? <><Pause aria-hidden="true" /> {t("pause")}</>
-            : <><Play aria-hidden="true" /> {t("resume")}</>}
-        </Button>
-        <div className="ml-auto">
-          <ScheduleActionsMenu schedule={schedule} actions={actions} canEdit={canEdit} pending={pending} includeRunActions={false} />
-        </div>
+        {canEdit ? <>
+          <Button variant="outline" size="sm" aria-describedby={titleId} disabled={pending} onClick={actions.run}>
+            <Zap aria-hidden="true" /> {t("runNow")}
+          </Button>
+          <Button variant="outline" size="sm" aria-describedby={titleId} disabled={pending} onClick={actions.togglePaused}>
+            {schedule.enabled
+              ? <><Pause aria-hidden="true" /> {t("pause")}</>
+              : <><Play aria-hidden="true" /> {t("resume")}</>}
+          </Button>
+          <div className="ml-auto">
+            <ScheduleActionsMenu schedule={schedule} actions={actions} pending={pending} includeRunActions={false} />
+          </div>
+        </> : (
+          <Button ref={actions.returnFocusRef} variant="outline" size="sm" aria-describedby={titleId} onClick={actions.openHistory}>
+            <History aria-hidden="true" /> {t("history.title")}
+          </Button>
+        )}
       </CardFooter>
     </Card>
   );

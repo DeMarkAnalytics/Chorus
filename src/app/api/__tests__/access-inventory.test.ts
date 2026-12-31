@@ -30,7 +30,7 @@ const rel = (file: string) => relative(ROOT, file).split(sep).join("/");
 // Any of these in a route file counts as an access check.
 const ROUTE_ACCESS = /\b(requireProjectAccess|requireEntityAccess|requireProjectOperation|getProjectAccess)\b|project-member\.service|project-group(-preview)?\.service/;
 
-// Schedule and at-job handlers gate dashboard access, then delegate project authorization to their services.
+// Schedule and at-job handlers check the level each route names, then delegate project authorization to their services.
 const SCHEDULE_ROUTE = /^src\/app\/api\/(?:schedules|at-jobs)\//;
 const SCHEDULE_ACCESS = /withScheduleAccess\b/;
 const SCHEDULE_SERVICE = /@\/services\/(?:schedule|at-job)(?:-runner)?\.service/;
@@ -83,10 +83,10 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/design/credentials/[providerId]/route.ts": "caller's own design token (company and actor scoped); listing all needs a workspace admin; revoking another's needs one or the agent's owner",
   "src/app/api/design/providers/route.ts": "provider list with the caller's own token status; company scoped, no project data",
   "src/app/api/agents/[uuid]/route.ts": "agent management (owner or workspace admin)",
-  "src/app/api/agents/[uuid]/capabilities/route.ts": "company agent inventory (dashboard allow-listed users only)",
-  "src/app/api/agents/[uuid]/queue/route.ts": "agent work queue (dashboard allow-listed users only); titles filtered by accessibleProjectUuids in agent-queue.service",
+  "src/app/api/agents/[uuid]/capabilities/route.ts": "agent inventory (own agents; all for workspace admins and the allow-list), no project data",
+  "src/app/api/agents/[uuid]/queue/route.ts": "agent work queue (own agents; all for workspace admins and the allow-list); titles filtered by accessibleProjectUuids in agent-queue.service",
   "src/app/api/agents/[uuid]/sessions/route.ts": "agent sessions (owner or workspace admin)",
-  "src/app/api/agents/dashboard/route.ts": "company agent list with presence, busy time and limits (env allow-listed user UUIDs; no project data)",
+  "src/app/api/agents/dashboard/route.ts": "agent list with presence, busy time and limits (own agents; all for workspace admins and the allow-list), no project data",
   "src/app/api/agents/route.ts": "company agent list; create for the caller",
   "src/app/api/session-limits/activity/route.ts": "company-level session limit audit entries (no project); workspace admin or allow-listed user only",
   "src/app/api/api-keys/[uuid]/route.ts": "API key revocation (agent owner or workspace admin)",
@@ -186,7 +186,23 @@ describe("API route access inventory", () => {
       .map((r) => r.path)).toEqual([]);
   });
 
-  it("every schedule and at-job route gates dashboard access and calls its service", () => {
+  it("lists every schedule and at-job route that people who may not change schedules can call", () => {
+    const open = routes.filter((r) => SCHEDULE_ROUTE.test(r.path)).flatMap((r) => {
+      const source = readFileSync(r.file, "utf8");
+      const handlers = [...source.matchAll(/^export (?:const|async function|function) (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b/gm)];
+      return handlers.flatMap(({ 1: method, index }) => {
+        const level = /^export const \w+ = withScheduleAccess(?:<[^>]*>)?\(\s*"manage"/.test(source.slice(index));
+        return level ? [] : [`${method} ${r.path.replace(/^src\/app\/api\/|\/route\.ts$/g, "")}`];
+      });
+    });
+    expect(open.sort()).toEqual([
+      "GET at-jobs", "GET at-jobs/[uuid]",
+      "GET schedules", "GET schedules/[uuid]", "GET schedules/[uuid]/runs",
+      "GET schedules/options", // only without a project
+    ]);
+  });
+
+  it("every schedule and at-job route checks its level and calls its service", () => {
     expect(routes.filter((r) => SCHEDULE_ROUTE.test(r.path))
       .filter((r) => {
         const source = readFileSync(r.file, "utf8");
@@ -253,7 +269,7 @@ const NON_PROJECT_ACTIONS: Record<string, string> = {
 
 // Whole files of server actions that are not project-scoped.
 const NON_PROJECT_ACTION_FILES: Record<string, string> = {
-  "src/app/(dashboard)/agents/[uuid]/actions.ts": "company-scoped agent limits for human sessions, owner/admin writes only, no project data",
+  "src/app/(dashboard)/agents/[uuid]/actions.ts": "agent limits for human sessions, on agents the user may see, no project data; an agent's limits by its managers, the company default by workspace admins and the allow-list",
   "src/app/(dashboard)/settings/actions.ts": "user/agent settings (agents, keys and sessions by owner or workspace admin) — no project data",
 };
 

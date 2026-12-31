@@ -5,7 +5,6 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
-import { AGENT_DASHBOARD_ACCESS_HEADER } from "@/types/auth";
 
 const getAuthContext = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth", async (importOriginal) => {
@@ -58,15 +57,10 @@ describe("GET /api/session", () => {
     expect(json.data.company.uuid).toBe("c1");
   });
 
-  it.each([true, false])("publishes agent dashboard capability for the authenticated UUID (allowed=%s)", async (allowed) => {
-    vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", "admin");
-    const uuid = allowed ? "admin" : "member";
-    getAuthContext.mockResolvedValue({ type: "user", companyUuid: "c1", actorUuid: uuid });
-    getUserByUuid.mockResolvedValue({ uuid, company: { uuid: "c1", name: "Co" } });
-
-    const res = await GET(makeRequest());
-    expect(res.headers.get(AGENT_DASHBOARD_ACCESS_HEADER)).toBe(allowed ? "true" : null);
-    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  it("is not cached", async () => {
+    getAuthContext.mockResolvedValue({ type: "user", companyUuid: "c1", actorUuid: "u1" });
+    getUserByUuid.mockResolvedValue({ uuid: "u1", company: { uuid: "c1", name: "Co" } });
+    expect((await GET(makeRequest())).headers.get("Cache-Control")).toBe("private, no-store");
   });
 
   it.each([

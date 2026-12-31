@@ -66,22 +66,20 @@ function SummaryMetrics({ summary }: { summary: AgentSummary }) {
   );
 }
 
-export function AgentDetail({ name, summary, backLink, capabilities, queue, blockers, children }: {
+export function AgentDetail({ name, summary, backLink, capabilities, queue, blockers, limits }: {
   name: string;
   summary: AgentSummary | null;
   backLink: ReturnType<typeof getAgentBackLink>;
   capabilities: ReactNode;
-  /** Empty when the viewer may not see the queue. */
   queue: ReactNode;
   blockers?: ReactNode;
-  children: ReactNode;
+  limits: ReactNode;
 }) {
   const t = useTranslations("agentPage");
   const dashboard = useTranslations("agentsDashboard");
   const searchParams = useSearchParams();
   const requestedTab = getAgentTab({ tab: searchParams?.get("tab") ?? undefined });
-  const unavailable = (requestedTab === "sessions" && !summary) || (requestedTab === "queue" && !queue);
-  const activeTab = unavailable ? "capabilities" : requestedTab;
+  const activeTab = requestedTab === "sessions" && !summary ? "capabilities" : requestedTab;
   const tabList = useRef<HTMLDivElement>(null);
   const generatedAt = summary && new Date(summary.generatedAt);
 
@@ -131,33 +129,29 @@ export function AgentDetail({ name, summary, backLink, capabilities, queue, bloc
           </Card>
         </>
       )}
-      {capabilities ? (
-        <Tabs value={activeTab} onValueChange={updateTab} className="gap-4">
-          <TabsList ref={tabList} aria-label={t("tabsLabel")} className="max-w-full justify-start overflow-x-auto [scrollbar-width:none]">
-            <TabsTrigger value="capabilities">{t("capabilities")}</TabsTrigger>
-            {queue && <TabsTrigger value="queue">{t("queue")}</TabsTrigger>}
-            {summary && <TabsTrigger value="sessions">{t("sessions")}</TabsTrigger>}
-            <TabsTrigger value="limits">{t("limits")}</TabsTrigger>
-          </TabsList>
-          <TabsContent value="capabilities">{capabilities}</TabsContent>
-          {queue && (
-            <TabsContent value="queue" className="min-w-0 space-y-4">
-              {blockers}
-              <Card className="py-4">
-                <CardContent className="px-4">{queue}</CardContent>
-              </Card>
-            </TabsContent>
-          )}
-          {summary && (
-            <TabsContent value="sessions">
-              <Card className="py-4">
-                <CardContent className="px-4"><SessionList sessions={summary.activeSessions} /></CardContent>
-              </Card>
-            </TabsContent>
-          )}
-          <TabsContent value="limits" forceMount className="data-[state=inactive]:hidden">{children}</TabsContent>
-        </Tabs>
-      ) : children}
+      <Tabs value={activeTab} onValueChange={updateTab} className="gap-4">
+        <TabsList ref={tabList} aria-label={t("tabsLabel")} className="max-w-full justify-start overflow-x-auto [scrollbar-width:none]">
+          <TabsTrigger value="capabilities">{t("capabilities")}</TabsTrigger>
+          <TabsTrigger value="queue">{t("queue")}</TabsTrigger>
+          {summary && <TabsTrigger value="sessions">{t("sessions")}</TabsTrigger>}
+          <TabsTrigger value="limits">{t("limits")}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="capabilities">{capabilities}</TabsContent>
+        <TabsContent value="queue" className="min-w-0 space-y-4">
+          {blockers}
+          <Card className="py-4">
+            <CardContent className="px-4">{queue}</CardContent>
+          </Card>
+        </TabsContent>
+        {summary && (
+          <TabsContent value="sessions">
+            <Card className="py-4">
+              <CardContent className="px-4"><SessionList sessions={summary.activeSessions} /></CardContent>
+            </Card>
+          </TabsContent>
+        )}
+        <TabsContent value="limits" forceMount className="data-[state=inactive]:hidden">{limits}</TabsContent>
+      </Tabs>
     </section>
   );
 }

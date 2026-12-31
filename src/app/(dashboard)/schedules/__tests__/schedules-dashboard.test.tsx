@@ -64,12 +64,22 @@ function success(data: unknown) {
   return Response.json({ success: true, data });
 }
 
-function renderLocalized(children = <SchedulesDashboard canViewSchedules checkingAccess={false} />) {
+function renderLocalized(children = <SchedulesDashboard checkingAccess={false} />) {
   return render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
       {children}
     </NextIntlClientProvider>,
   );
+}
+
+/** The options of someone who may change every, some or none of the schedules. */
+function mockEditRights(...editable: { uuid: string }[]) {
+  const request = mockSchedules();
+  const base = request.getMockImplementation()!;
+  const projects = [project, otherProject].map((item) => ({ ...item, canEdit: editable.some(({ uuid }) => uuid === item.uuid) }));
+  return request.mockImplementation(async (path, init) => path === "/api/schedules/options"
+    ? success({ projects, assignees: [agent, otherAgent] })
+    : base(path, init));
 }
 
 function mockSchedules(auditSchedule = audit) {
@@ -216,7 +226,7 @@ describe("Schedules dashboard", () => {
   it("localizes known failure messages in run history", async () => {
     mockSchedules();
     render(<NextIntlClientProvider locale="zh" messages={zh} timeZone="UTC">
-      <SchedulesDashboard canViewSchedules checkingAccess={false} />
+      <SchedulesDashboard checkingAccess={false} />
     </NextIntlClientProvider>);
     fireEvent.click(await screen.findByRole("button", { name: report.name }));
     expect(await screen.findByText(zh.schedules.history.failure.create)).toBeVisible();
@@ -404,13 +414,14 @@ describe("Schedules dashboard", () => {
     expect(screen.getByRole("row", { name: /Daily audit/ })).toBeVisible();
   });
 
-  it("blocks direct navigation when the session lacks agent dashboard access", async () => {
-    vi.mocked(authFetch).mockResolvedValueOnce(success({ user: { uuid: "member" }, company: { uuid: "company" } }));
+  it("shows the denial when the server answers 403", async () => {
+    vi.mocked(authFetch).mockImplementation(async (path) => path === "/api/session"
+      ? success({ user: { uuid: "member" }, company: { uuid: "company" } })
+      : new Response(null, { status: 403 }));
     renderLocalized(<AuthProvider><SchedulesPage /></AuthProvider>);
 
     expect(await screen.findByText(en.schedules.forbidden)).toBeVisible();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(authFetch).toHaveBeenCalledExactlyOnceWith("/api/session", expect.any(Object));
   });
 });
 
@@ -539,28 +550,31 @@ describe("Schedules grid view", () => {
     expect(screen.queryByTestId("schedule-card")).not.toBeInTheDocument();
   });
 
-  it("disables every card action but History without edit access", async () => {
+  it("shows only Run history on the card of a schedule the viewer may not change", async () => {
     localStorage.setItem(SCHEDULES_VIEW_MODE_KEY, "grid");
-    const request = mockSchedules();
-    const base = request.getMockImplementation()!;
-    request.mockImplementation(async (path, init) => path === "/api/schedules/options"
-      ? success({ projects: [project, { ...otherProject, canEdit: false }], assignees: [agent, otherAgent] })
-      : base(path, init));
+    mockEditRights(project);
     renderLocalized();
 
     const auditCard = within(await card(audit.name));
-    expect(auditCard.getByRole("button", { name: en.schedules.runNow })).toBeDisabled();
-    expect(auditCard.getByRole("button", { name: en.schedules.resume })).toBeDisabled();
-    const menu = within(await openMenu(auditCard.getByRole("button", { name: actionsLabel(audit.name) })));
-    expect(menu.getByRole("menuitem", { name: en.schedules.history.title })).not.toHaveAttribute("aria-disabled");
-    expect(menu.getByRole("menuitem", { name: en.schedules.edit })).toHaveAttribute("aria-disabled", "true");
-    expect(menu.getByRole("menuitem", { name: en.schedules.delete })).toHaveAttribute("aria-disabled", "true");
-    expect(menu.queryByRole("menuitem", { name: en.schedules.runNow })).not.toBeInTheDocument();
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-
+    expect(auditCard.getAllByRole("button").map((button) => button.textContent?.trim())).toEqual([en.schedules.history.title]);
     const reportCard = within(await card(report.name));
     expect(reportCard.getByRole("button", { name: en.schedules.runNow })).toBeEnabled();
     expect(reportCard.getByRole("button", { name: en.schedules.pause })).toBeEnabled();
+    expect(reportCard.getByRole("button", { name: actionsLabel(report.name) })).toBeEnabled();
+    expect(reportCard.queryByRole("button", { name: en.schedules.history.title })).not.toBeInTheDocument();
+  });
+
+  it("opens the history from a card without a menu and returns the focus to its button", async () => {
+    localStorage.setItem(SCHEDULES_VIEW_MODE_KEY, "grid");
+    mockEditRights();
+    renderLocalized();
+    const button = within(await card(report.name)).getByRole("button", { name: en.schedules.history.title });
+    expect(button).toHaveAccessibleDescription(report.name);
+    button.focus();
+    fireEvent.click(button);
+    const history = await screen.findByRole("dialog", { name: en.schedules.history.title });
+    fireEvent.click(within(history).getByRole("button", { name: en.schedules.close }));
+    await waitFor(() => expect(button).toHaveFocus());
   });
 
   it("runs and pauses from a card through the dashboard and disables actions while pending", async () => {
@@ -640,7 +654,7 @@ describe("Schedules grid view", () => {
     mockSchedules();
     const tree = (
       <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-        <SchedulesDashboard canViewSchedules checkingAccess={false} />
+        <SchedulesDashboard checkingAccess={false} />
       </NextIntlClientProvider>
     );
     // A real server has no storage, so render before the preference exists.
@@ -823,34 +837,27 @@ describe("Schedules list at narrow widths", () => {
   });
 
   it.each([
+    ["table", () => mockListWidth(1012)],
     ["folded table", () => mockListWidth(500)],
     ["stacked list", () => mockViewport({ mobile: true })],
-  ])("keeps permissions and focus return in the %s", async (_, arrange) => {
+  ])("shows a menu only for schedules the viewer may change, and returns the focus, in the %s", async (_, arrange) => {
     arrange();
-    const request = mockSchedules();
-    const base = request.getMockImplementation()!;
-    request.mockImplementation(async (path, init) => path === "/api/schedules/options"
-      ? success({ projects: [project, { ...otherProject, canEdit: false }], assignees: [agent, otherAgent] })
-      : base(path, init));
+    mockEditRights(project);
     renderLocalized();
 
-    const readOnlyTrigger = await screen.findByRole("button", { name: actionsLabel(audit.name) });
-    fireEvent.keyDown(readOnlyTrigger, { key: "ArrowDown" });
-    const readOnlyMenu = within(await screen.findByRole("menu"));
-    expect(readOnlyMenu.getByRole("menuitem", { name: en.schedules.history.title })).not.toHaveAttribute("aria-disabled");
-    for (const name of [en.schedules.runNow, en.schedules.resume, en.schedules.edit, en.schedules.delete]) {
-      expect(readOnlyMenu.getByRole("menuitem", { name })).toHaveAttribute("aria-disabled", "true");
+    const trigger = await screen.findByRole("button", { name: actionsLabel(report.name) });
+    expect(screen.queryByRole("button", { name: actionsLabel(audit.name) })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: en.schedules.create })).toBeEnabled();
+    expect(screen.queryByText(en.schedules.viewOnly)).not.toBeInTheDocument();
+
+    for (const name of [report.name, audit.name]) {
+      const nameButton = screen.getByRole("button", { name });
+      fireEvent.click(nameButton);
+      const history = await screen.findByRole("dialog", { name: en.schedules.history.title });
+      fireEvent.click(within(history).getByRole("button", { name: en.schedules.close }));
+      await waitFor(() => expect(nameButton).toHaveFocus());
     }
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
 
-    const nameButton = screen.getByRole("button", { name: report.name });
-    fireEvent.click(nameButton);
-    const history = await screen.findByRole("dialog", { name: en.schedules.history.title });
-    fireEvent.click(within(history).getByRole("button", { name: en.schedules.close }));
-    await waitFor(() => expect(nameButton).toHaveFocus());
-
-    const trigger = screen.getByRole("button", { name: actionsLabel(report.name) });
     for (const [item, role, title, close] of [
       [en.schedules.edit, "dialog", en.schedules.editor.editTitle, en.common.cancel],
       [en.schedules.delete, "alertdialog", en.schedules.deleteTitle, en.schedules.cancel],
@@ -861,5 +868,68 @@ describe("Schedules list at narrow widths", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: close }));
       await waitFor(() => expect(trigger).toHaveFocus());
     }
+  });
+
+  it.each([
+    ["table", () => mockListWidth(1012), allHeaders.slice(0, -1)],
+    ["folded table", () => mockListWidth(500), foldedHeaders.slice(0, -1)],
+    ["stacked list", () => mockViewport({ mobile: true }), []],
+  ])("replaces Create with View only and drops every menu for a viewer in the %s", async (_, arrange, expectedHeaders) => {
+    arrange();
+    mockEditRights();
+    renderLocalized();
+
+    expect(await screen.findByRole("button", { name: report.name })).toBeVisible();
+    expect(screen.getByText(en.schedules.viewOnly)).toBeVisible();
+    expect(screen.queryByRole("button", { name: en.schedules.create })).not.toBeInTheDocument();
+    for (const { name } of [report, audit]) {
+      expect(screen.queryByRole("button", { name: actionsLabel(name) })).not.toBeInTheDocument();
+    }
+    expect(screen.queryAllByRole("columnheader").map((header) => header.textContent)).toEqual(expectedHeaders);
+  });
+
+  it("returns the focus to the schedule's name when the layout changes under a viewer's open history", async () => {
+    mockListWidth(1012);
+    let setMobile: ((event: { matches: boolean }) => void) | undefined;
+    vi.stubGlobal("matchMedia", vi.fn(() => ({
+      matches: false,
+      addEventListener: (_: string, listener: typeof setMobile) => { setMobile = listener; },
+      removeEventListener: vi.fn(),
+    })));
+    mockEditRights();
+    renderLocalized();
+    const inTable = await screen.findByRole("button", { name: report.name });
+    fireEvent.click(inTable);
+    const history = await screen.findByRole("dialog", { name: en.schedules.history.title });
+    act(() => setMobile!({ matches: true }));
+    expect(inTable).not.toBeInTheDocument();
+    fireEvent.click(within(history).getByRole("button", { name: en.schedules.close }));
+    await waitFor(() => expect(screen.getByRole("button", { name: report.name })).toHaveFocus());
+  });
+
+  it("spans the empty message over a viewer's columns", async () => {
+    mockListWidth(500);
+    const request = mockEditRights();
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (path, init) => path === "/api/schedules" ? success([]) : base(path, init));
+    renderLocalized();
+    await waitFor(() => expect(screen.getByRole("cell", { name: en.schedules.empty }))
+      .toHaveAttribute("colspan", String(foldedHeaders.length - 1)));
+  });
+});
+
+describe("Create and View only while the options load", () => {
+  it.each(["load", "fail"])("keeps a disabled Create button while the options %s", async (state) => {
+    const request = mockSchedules();
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (path, init) => {
+      if (path !== "/api/schedules/options") return base(path, init);
+      return state === "load" ? new Promise<Response>(() => {}) : new Response(null, { status: 500 });
+    });
+    renderLocalized();
+    if (state === "fail") expect(await screen.findByRole("alert")).toBeVisible();
+    else expect(screen.getByText(en.schedules.loading)).toBeVisible();
+    expect(screen.getByRole("button", { name: en.schedules.create })).toBeDisabled();
+    expect(screen.queryByText(en.schedules.viewOnly)).not.toBeInTheDocument();
   });
 });
