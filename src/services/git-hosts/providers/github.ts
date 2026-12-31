@@ -144,6 +144,8 @@ async function checkConnection(ctx: GitHostContext): Promise<GitHostResult<GitHo
   return viewer.success ? { ok: true, account: viewer.data.login, tokenExpiresAt: tokenExpiry(answer.headers) } : upstream();
 }
 
+/** How many pull requests or commits are asked about at once over REST. GitHub limits parallel requests. */
+const PARALLEL_READS = 5;
 const MAX_REMEMBERED = 1_000;
 /** The last answer per token and address, for `If-None-Match`: GitHub doesn't count an unchanged answer to a request with a token. */
 const remembered = new Map<string, { etag: string; data: unknown }>();
@@ -151,21 +153,42 @@ const remembered = new Map<string, { etag: string; data: unknown }>();
 /** The commit of each approval that was asked for. It never changes. */
 const approvedCommits = new Map<string, string>();
 
+/** The current name of each renamed or moved repository. GraphQL still answers under the old name, REST only redirects.
+ *  readPullRequests fills it, and the timer calls that before readChecks. */
+const currentNames = new Map<string, string>();
+
+/** The last rate limit of each token over REST, until its `retryAt`. GraphQL has a limit of its own. */
+const restLimits = new Map<string, GitHostFailure>();
+
 function remember<T>(map: Map<string, T>, key: string, value: T) {
   map.delete(key);
   map.set(key, value);
   if (map.size > MAX_REMEMBERED) map.delete(map.keys().next().value!);
 }
 
+function noteCurrentName(asked: string, nameWithOwner: string): string {
+  const current = parseRepository(nameWithOwner)?.repo ?? asked;
+  if (current.toLowerCase() === asked.toLowerCase()) currentNames.delete(asked.toLowerCase());
+  else remember(currentNames, asked.toLowerCase(), current);
+  return current;
+}
+
 type Refused = { ok: false; code: "no_permission" };
 
 async function rest<T extends object>(ctx: GitHostContext, path: string, schema: z.ZodType<T>): Promise<{ ok: true; data: T } | GitHostFailure | Refused> {
-  const key = `${createHash("sha256").update(ctx.token).digest("hex")} ${path}`;
+  const tokenKey = createHash("sha256").update(ctx.token).digest("hex");
+  const limit = restLimits.get(tokenKey);
+  if (limit?.retryAt && limit.retryAt > new Date()) return limit;
+  restLimits.delete(tokenKey);
+  const key = `${tokenKey} ${path}`;
   const known = remembered.get(key);
   const reply = await request(ctx, path, {
     headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(known && { "If-None-Match": known.etag }) },
   });
-  if (!reply.ok) return reply;
+  if (!reply.ok) {
+    if (reply.code === "rate_limited") remember(restLimits, tokenKey, reply);
+    return reply;
+  }
   if (reply.status === 304 && known) {
     remember(remembered, key, known);
     return { ok: true, data: known.data as T };
@@ -202,6 +225,7 @@ const pullRequestSchema = z.object({
   headRefName: z.string(),
   mergeStateStatus: z.string(),
   mergeable: z.string(),
+  repository: z.object({ nameWithOwner: z.string() }),
   author: loginSchema,
   reviewDecision: z.string().nullable(),
   latestOpinionatedReviews: z.object({ nodes: z.array(z.object({ state: z.string(), submittedAt: time.nullable(), fullDatabaseId: z.string().nullable() }).nullable()).nullable() }).nullable(),
@@ -212,6 +236,7 @@ type PullRequest = z.infer<typeof pullRequestSchema>;
 // The author's own reviews are left out only after the answer: each reply of theirs in a thread counts as one, so more than MAX_REVIEWS are read.
 const FIELDS = `fragment PullRequestFields on PullRequest {
   state isDraft mergedAt additions deletions changedFiles headRefOid headRefName mergeStateStatus mergeable reviewDecision
+  repository { nameWithOwner }
   author { login }
   latestOpinionatedReviews(first: 50, writersOnly: true) { nodes { state submittedAt fullDatabaseId } }
   reviews(last: 50, states: [APPROVED, CHANGES_REQUESTED, COMMENTED]) { nodes { id state submittedAt url body author { login } comments { totalCount } } }
@@ -252,15 +277,15 @@ type CommitLookup = (reviewId: string) => Promise<string | null | undefined>;
  * GraphQL gives the commit of a review only to a token that can read the code. REST gives it to one that can read pull requests.
  * A failure is not remembered, so the next read asks again.
  */
-function commitLookup(ctx: GitHostContext, limits: { reached: boolean }, { repo, number }: PullRequestRef): CommitLookup {
+function commitLookup(ctx: GitHostContext, token: { refused: boolean }, { repo, number }: PullRequestRef): CommitLookup {
   return async reviewId => {
     const path = `/repos/${repo}/pulls/${number}/reviews/${reviewId}`;
     const known = approvedCommits.get(path);
     if (known) return known;
-    if (limits.reached || !/^\d+$/.test(reviewId)) return undefined;
+    if (token.refused || !/^\d+$/.test(reviewId)) return undefined;
     const review = await rest(ctx, path, approvalSchema);
     if (!review.ok) {
-      limits.reached ||= review.code === "auth" || review.code === "rate_limited";
+      token.refused ||= review.code === "auth";
       return undefined;
     }
     const { commit_id: sha } = review.data;
@@ -274,8 +299,8 @@ async function approvedSha(pr: PullRequest, commitOf: CommitLookup): Promise<str
   if (pr.state !== "OPEN" || pr.reviewDecision === "REVIEW_REQUIRED") return null;
   const commits: (string | null | undefined)[] = [];
   for (const { state, fullDatabaseId } of submitted(opinions(pr))) {
-    if (state !== "APPROVED" || !fullDatabaseId) continue;
-    const sha = await commitOf(fullDatabaseId);
+    if (state !== "APPROVED") continue;
+    const sha = fullDatabaseId ? await commitOf(fullDatabaseId) : undefined;
     if (sha === pr.headRefOid) return sha;
     commits.push(sha);
   }
@@ -314,12 +339,12 @@ async function facts(pr: PullRequest, commitOf: CommitLookup): Promise<GitHostRe
 
 const isNoAccess = ({ type }: GraphqlError) => type === "NOT_FOUND" || type === "FORBIDDEN";
 
-async function resultFor(alias: string, { data, errors }: Answer, commitOf: CommitLookup): Promise<GitHostResult<PullRequestFacts>> {
+async function resultFor(alias: string, { data, errors }: Answer, commitsIn: (nameWithOwner: string) => CommitLookup): Promise<GitHostResult<PullRequestFacts>> {
   // An error on one nested field leaves the others filled in. Such an answer can give a wrong status, so it counts as failed.
   const own = errors.filter(({ path }) => path?.[0] === alias);
   if (own.length) return own.some(isNoAccess) ? noAccess() : upstream();
   const pr = pullRequestSchema.safeParse((data[alias] as { pullRequest?: unknown } | null | undefined)?.pullRequest);
-  if (pr.success) return facts(pr.data, commitOf);
+  if (pr.success) return facts(pr.data, commitsIn(pr.data.repository.nameWithOwner));
   return errors.some(error => !error.path && isNoAccess(error)) ? noAccess() : upstream();
 }
 
@@ -330,7 +355,7 @@ function lookup({ repo, number }: PullRequestRef): Lookup | null {
   return owner && Number.isInteger(number) && number > 0 && number <= MAX_GRAPHQL_INT ? { owner, name, number } : null;
 }
 
-async function readBatch(ctx: GitHostContext, limits: { reached: boolean }, lookups: (Lookup | null)[]): Promise<{ results: GitHostResult<PullRequestFacts>[]; failed?: GitHostFailure }> {
+async function readBatch(ctx: GitHostContext, token: { refused: boolean }, lookups: (Lookup | null)[]): Promise<{ results: GitHostResult<PullRequestFacts>[]; failed?: GitHostFailure }> {
   const variables: Record<string, string | number> = {};
   const declarations: string[] = [];
   const selections: string[] = [];
@@ -343,15 +368,20 @@ async function readBatch(ctx: GitHostContext, limits: { reached: boolean }, look
   if (!selections.length) return { results: lookups.map(noAccess) };
   const answer = await graphql(ctx, `query(${declarations.join(", ")}) {\n${selections.join("\n")}\n}\n${FIELDS}`, variables);
   if (!answer.ok) return { results: lookups.map(item => item ? answer : noAccess()), failed: answer };
-  return { results: await Promise.all(lookups.map((item, index) =>
-    item ? resultFor(`r${index}`, answer, commitLookup(ctx, limits, { repo: `${item.owner}/${item.name}`, number: item.number })) : noAccess())) };
+  const results: GitHostResult<PullRequestFacts>[] = [];
+  while (results.length < lookups.length) {
+    results.push(...await Promise.all(lookups.slice(results.length, results.length + PARALLEL_READS).map((item, index) => item
+      ? resultFor(`r${results.length + index}`, answer, name => commitLookup(ctx, token, { repo: noteCurrentName(`${item.owner}/${item.name}`, name), number: item.number }))
+      : noAccess())));
+  }
+  return { results };
 }
 
 async function readPullRequests(ctx: GitHostContext, refs: PullRequestRef[]): Promise<GitHostResult<PullRequestFacts>[]> {
   const results: GitHostResult<PullRequestFacts>[] = [];
-  const limits = { reached: false };
+  const token = { refused: false };
   while (results.length < refs.length) {
-    const batch = await readBatch(ctx, limits, refs.slice(results.length, results.length + GITHUB_BATCH_SIZE).map(lookup));
+    const batch = await readBatch(ctx, token, refs.slice(results.length, results.length + GITHUB_BATCH_SIZE).map(lookup));
     results.push(...batch.results);
     // The next requests would fail the same way, and more requests make a rate limit worse.
     if (batch.failed?.code === "auth" || batch.failed?.code === "rate_limited") {
@@ -364,8 +394,6 @@ async function readPullRequests(ctx: GitHostContext, refs: PullRequestRef[]): Pr
 
 // ===== Checks =====
 
-/** How many commits are asked about at once. GitHub limits parallel requests. */
-const PARALLEL_COMMITS = 5;
 const runsSchema = z.object({ workflow_runs: z.array(z.object({
   workflow_id: z.number(), event: z.string(), run_number: z.number(), name: z.string().nullish(), status: z.string().nullable(), conclusion: z.string().nullable(), html_url: z.string(),
 })) });
@@ -404,10 +432,11 @@ function combine(checks: Check[]): Pick<CommitChecks, "state" | "failed"> {
 async function readCommit(ctx: GitHostContext, { repo, sha }: CommitRef): Promise<CommitChecksResult> {
   const found = parseRepository(repo);
   if (!found || !/^[0-9a-f]{40,64}$/i.test(sha)) return noAccess();
+  const name = currentNames.get(found.repo.toLowerCase()) ?? found.repo;
   // Fine-grained tokens can't use the Checks API, so these two calls replace it.
   const [runs, statuses] = await Promise.all([
-    rest(ctx, `/repos/${found.repo}/actions/runs?head_sha=${sha}&per_page=100&exclude_pull_requests=true`, runsSchema),
-    rest(ctx, `/repos/${found.repo}/commits/${sha}/status?per_page=100`, statusesSchema),
+    rest(ctx, `/repos/${name}/actions/runs?head_sha=${sha}&per_page=100&exclude_pull_requests=true`, runsSchema),
+    rest(ctx, `/repos/${name}/commits/${sha}/status?per_page=100`, statusesSchema),
   ]);
   const missingPermissions: string[] = [];
   const checks: Check[] = [];
@@ -424,7 +453,7 @@ async function readCommit(ctx: GitHostContext, { repo, sha }: CommitRef): Promis
 async function readChecks(ctx: GitHostContext, refs: CommitRef[]): Promise<CommitChecksResult[]> {
   const results: CommitChecksResult[] = [];
   while (results.length < refs.length) {
-    const answers = await Promise.all(refs.slice(results.length, results.length + PARALLEL_COMMITS).map(ref => readCommit(ctx, ref)));
+    const answers = await Promise.all(refs.slice(results.length, results.length + PARALLEL_READS).map(ref => readCommit(ctx, ref)));
     results.push(...answers);
     // The next requests would fail the same way, and more requests make a rate limit worse.
     const stop = answers.find(answer => !answer.ok && (answer.code === "auth" || answer.code === "rate_limited"));

@@ -18,7 +18,7 @@ const refs = (count: number): PullRequestRef[] => Array.from({ length: count }, 
 
 const pr = (over: Record<string, unknown> = {}) => ({
   state: "OPEN", isDraft: false, mergedAt: null, additions: 10, deletions: 2, changedFiles: 3, headRefOid: "abc123", headRefName: "feat/x",
-  mergeStateStatus: "BLOCKED", mergeable: "MERGEABLE", author: { login: "author" }, reviewDecision: "REVIEW_REQUIRED",
+  mergeStateStatus: "BLOCKED", mergeable: "MERGEABLE", repository: { nameWithOwner: "acme/app" }, author: { login: "author" }, reviewDecision: "REVIEW_REQUIRED",
   latestOpinionatedReviews: { nodes: [] }, reviews: { nodes: [] }, ...over,
 });
 const reviews = (...states: string[]) => ({ nodes: states.map(state => ({ state, submittedAt: "2026-12-24T10:00:00Z", fullDatabaseId: null })) });
@@ -272,6 +272,8 @@ describe("reviews and conflicts", () => {
     answerReviews(reply);
     expect(await readOne({ reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes } })).toMatchObject({ ok: true, status: "approved", approvedSha: undefined });
     expect(fetchMock).toHaveBeenCalledTimes(1 + questions);
+    // After the longest wait of these answers.
+    vi.setSystemTime(NOW.getTime() + 61_000);
     answerReviews();
     expect((await readOne({ reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes } })).approvedSha).toBe("abc123");
   });
@@ -285,6 +287,46 @@ describe("reviews and conflicts", () => {
     expect((await readOne({ ...over, headRefOid: "old" })).approvedSha).toBe("old");
     answerReviews();
     expect((await readOne(over)).approvedSha).toBe("abc123");
+  });
+
+  it("gives an approval without an ID as unknown, unless another one covers the newest commit", async () => {
+    answerReviews();
+    const unknown = { ...opinion("APPROVED", null), fullDatabaseId: null };
+    const read = (...nodes: unknown[]) => readOne({ reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes } });
+    expect((await read(unknown)).approvedSha).toBeUndefined();
+    expect((await read(unknown, opinion("APPROVED", "old"))).approvedSha).toBeUndefined();
+    expect((await read(unknown, opinion("APPROVED", "abc123"))).approvedSha).toBe("abc123");
+  });
+
+  it("asks for the commit of an approval under the current name of a renamed repository", async () => {
+    const approval = opinion("APPROVED", "abc123");
+    fetchMock.mockImplementation(async (url: string) => (url.includes("/repos/acme-two/app-two/") ? json({ commit_id: "abc123" }) : new Response(null, { status: 301 })));
+    expect((await readOne({ repository: { nameWithOwner: "acme-two/app-two" }, reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes: [approval] } })).approvedSha).toBe("abc123");
+    expect(fetchMock.mock.calls.slice(1).map(([url]) => url)).toEqual([`https://api.github.com/repos/acme-two/app-two/pulls/1/reviews/${approval.fullDatabaseId}`]);
+  });
+
+  it("at a rate limit, sends few questions and no more until the time that GitHub gives", async () => {
+    const own = { ...ctx(), token: "github_pat_limited" };
+    const approved = () => found(...refs(25).map(() => pr({ reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes: [opinion("APPROVED", "abc123")] } })));
+    const isLimited = { value: true };
+    let questions = 0;
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith("/graphql")) return approved();
+      questions += 1;
+      return isLimited.value ? json({}, 429, { "retry-after": "900" }) : json({ commit_id: "abc123", workflow_runs: [], statuses: [] });
+    });
+    const read = async (token = own) => (await github.readPullRequests(token, refs(25))).map(result => result.ok && result.approvedSha);
+    expect(await read()).toEqual(Array(25).fill(undefined));
+    expect(questions).toBe(5);
+    isLimited.value = false;
+    vi.setSystemTime(NOW.getTime() + 899_000);
+    expect(await read()).toEqual(Array(25).fill(undefined));
+    expect(await github.readChecks!(own, [{ repo: "acme/app", sha: "a".repeat(40) }])).toMatchObject([{ code: "rate_limited", retryAt: new Date(NOW.getTime() + 900_000) }]);
+    expect(questions).toBe(5);
+    // Another token has a limit of its own.
+    expect(await read({ ...own, token: "github_pat_free" })).toEqual(Array(25).fill("abc123"));
+    vi.setSystemTime(NOW.getTime() + 901_000);
+    expect(await read()).toEqual(Array(25).fill("abc123"));
   });
 
   it("leaves out the author's own reviews and gives the others newest first", async () => {
@@ -341,6 +383,23 @@ describe("checks", () => {
     for (const [, init] of fetchMock.mock.calls) expect(init).toMatchObject({ redirect: "manual", headers: { Authorization: `Bearer ${TOKEN}` } });
   });
 
+  it("asks under the current name of a renamed repository, until the old name belongs to another one", async () => {
+    const ref = { ...commit(), repo: "Acme/Old" };
+    const readPullRequest = async (nameWithOwner: string) => {
+      fetchMock.mockResolvedValueOnce(found(pr({ repository: { nameWithOwner } })));
+      await github.readPullRequests(ctx(), [{ repo: "acme/old", number: 1 }]);
+    };
+    const askedFor = async () => {
+      fetchMock.mockReset().mockImplementation(async (url: string) => (url.includes("/actions/runs?") ? json({ workflow_runs: [run()] }) : noStatuses()));
+      expect(await github.readChecks!(ctx(), [ref])).toMatchObject([{ ok: true, state: "passed" }]);
+      return fetchMock.mock.calls.map(([url]) => url.split("/").slice(4, 6).join("/"));
+    };
+    await readPullRequest("acme/new");
+    expect(await askedFor()).toEqual(["acme/new", "acme/new"]);
+    await readPullRequest("acme/old");
+    expect(await askedFor()).toEqual(["Acme/Old", "Acme/Old"]);
+  });
+
   it.each([{ repo: "acme/app/x", sha: "a".repeat(40) }, { repo: "acme/app", sha: "main" }, { repo: "acme/app", sha: `${"a".repeat(40)}?x` }])("sends nothing for %j", async ref => {
     expect(await github.readChecks!(ctx(), [ref])).toMatchObject([{ ok: false, code: "no_access" }]);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -394,7 +453,8 @@ describe("checks", () => {
     ["auth", () => json({ message: "Bad credentials" }, 401)],
   ])("stops after %s and gives that result to every commit that is left", async (code, reply) => {
     answer(reply, noStatuses);
-    const results = await github.readChecks!(ctx(), Array.from({ length: 30 }, commit));
+    // A token of its own, because a rate limit is remembered.
+    const results = await github.readChecks!({ ...ctx(), token: `github_pat_${code}` }, Array.from({ length: 30 }, commit));
     expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(10);
     expect(results).toHaveLength(30);
     expect(results.every(result => !result.ok && result.code === code)).toBe(true);

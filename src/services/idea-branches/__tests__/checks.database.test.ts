@@ -138,6 +138,19 @@ describe.each(backends)("reading checks on $name", { timeout: 60_000 }, ({ start
     expect(host.asked.map((shas) => shas.sort())).toEqual([[sha(1), sha(2), sha(3)]]);
   });
 
+  it("reads only the pull requests of its own company", async () => {
+    await connect();
+    await seed(1);
+    const other = await createWorld(db);
+    const { uuid: repositoryUuid } = await db.ideaRepository.create({ data: {
+      companyUuid: other.companyUuid, ideaUuid: await other.newIdea(), hostId: "forge", repoKey: "other/web", repo: "other/web", url: "u", addedByType: "user", addedByUuid: "x",
+    } });
+    const { uuid } = await db.ideaBranch.create({ data: { companyUuid: other.companyUuid, repositoryUuid, branch: "feat/a", prNumber: 2, hostStatus: "open", headSha: sha(2) } });
+    await pass();
+    expect(host.asked).toEqual([[sha(1)]]);
+    expect(await row(uuid)).toMatchObject({ checksState: null, checksReadAt: null });
+  });
+
   it("reads a finished result again after 30 minutes or for a new commit, and any other result in each pass", async () => {
     await connect();
     const records = [
@@ -260,12 +273,13 @@ describe.each(backends)("reading checks on $name", { timeout: 60_000 }, ({ start
   });
 
   // The number of requests does not depend on the database.
-  it.runIf(embedded)("with 200 approved pull requests whose checks never finish, an hour takes fewer than 2,500 REST requests", async () => {
+  it.runIf(embedded)("with 200 approved pull requests of a renamed repository whose checks never finish, an hour takes fewer than 2,500 REST requests", async () => {
     vi.useFakeTimers({ now: new Date(), toFake: ["Date"] });
     const requests = { rest: 0, graphql: 0 };
     vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
       if (!url.endsWith("/graphql")) {
         requests.rest += 1;
+        if (!url.includes("/repos/acme/renamed/")) return new Response(null, { status: 301 });
         const [, approved] = /\/pulls\/(\d+)\/reviews\/9$/.exec(url) ?? [];
         if (approved) return Response.json({ commit_id: sha(Number(approved)) });
         // Never a tag and never finished: the most requests that can be needed.
@@ -278,7 +292,7 @@ describe.each(backends)("reading checks on $name", { timeout: 60_000 }, ({ start
       requests.graphql += 1;
       return Response.json({ data: Object.fromEntries(Object.entries(variables).filter(([name]) => name.startsWith("p")).map(([name, number]) => [`r${name.slice(1)}`, { pullRequest: {
         state: "OPEN", isDraft: false, mergedAt: null, additions: 1, deletions: 1, changedFiles: 1, headRefOid: sha(number), headRefName: "feat/a", mergeStateStatus: "CLEAN",
-        mergeable: "MERGEABLE", author: { login: "author" }, reviewDecision: "APPROVED",
+        mergeable: "MERGEABLE", repository: { nameWithOwner: "acme/renamed" }, author: { login: "author" }, reviewDecision: "APPROVED",
         latestOpinionatedReviews: { nodes: [{ state: "APPROVED", submittedAt: "2026-12-24T10:00:00Z", fullDatabaseId: "9" }] }, reviews: { nodes: [] },
       } }])) });
     }));
