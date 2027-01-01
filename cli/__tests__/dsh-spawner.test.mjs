@@ -143,8 +143,9 @@ function makeSpawner(overrides = {}) {
     platform: "linux",
     creds: CREDS,
     uuidFn: () => UUID,
-    timeoutMs: 100,
-    shutdownTimeoutMs: 100,
+    // Longer than a test may run, so a slow machine can't reach them.
+    timeoutMs: 60_000,
+    shutdownTimeoutMs: 60_000,
     logger,
     spawnImpl: (command, argv, opts) => {
       Object.assign(calls, { command, argv, opts });
