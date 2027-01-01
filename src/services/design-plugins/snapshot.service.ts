@@ -293,8 +293,8 @@ async function capturePinGroup(links: LinkRow[]): Promise<DesignResult<{ batch: 
   });
 }
 
-// Pins every link on the proposal with its creator's credential only; `actor` is attribution. Never throws on a
-// provider or row failure.
+// Captures every link on the proposal with its creator's credential only; `actor` is attribution. Pins only while the
+// submission or approval still holds. Never throws on a provider or row failure.
 export async function pinForProposal(
   proposalUuid: string,
   trigger: Exclude<SnapshotTrigger, "manual">,
