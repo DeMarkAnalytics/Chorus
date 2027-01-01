@@ -4218,8 +4218,19 @@
         "UPSTREAM": "{name} could not check the token. Try again."
       },
       "github": {
-        "tokenHelp": "On GitHub, create a fine-grained personal access token. Choose the repositories, and give it one permission: Pull requests, read-only. An organization may have to approve the token first.",
-        "tokenFormat": "Use a fine-grained token, which starts with github_pat_. A classic token that can read private repositories can also write to them."
+        "tokenHelp": "On GitHub, create a fine-grained personal access token. Choose the repositories, and give it three permissions, all read-only: Pull requests, Actions and Commit statuses. An organization may have to approve the token first.",
+        "tokenFormat": "Use a fine-grained token, which starts with github_pat_. A classic token that can read private repositories can also write to them.",
+        "permissions": {
+          "actions": "<b>Actions</b>: read. For the workflow runs of a commit.",
+          "commit_statuses": "<b>Commit statuses</b>: read. For the statuses that other services set on a commit."
+        }
+      },
+      "checksUnreadable": "Checks can't be read",
+      "missing": {
+        "title": "Chorus can't read the checks",
+        "text": "The token lacks {count, plural, one {one permission} =2 {two permissions} other {# permissions}}. Everything else works: Chorus still reads the status, the reviews and the conflicts of each PR.",
+        "next": "Add {count, plural, one {it} other {them}} to the token on {name}. Chorus reads the checks about 3 minutes later.",
+        "help": "How to add a permission"
       }
     },
     "teams": {

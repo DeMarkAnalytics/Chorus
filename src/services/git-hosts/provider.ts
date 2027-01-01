@@ -81,6 +81,8 @@ export interface GitHostProvider {
   domain: string;
   /** The environment variable that can hold a token for it, see environment.ts. */
   tokenEnvVar: string;
+  /** A page that says how to give the token another permission. */
+  permissionsHelpUrl?: string;
   // "Owner/Name" or a link to the repository. null for anything that is not on this host.
   parseRepository(input: string): { repo: string; url: string } | null;
   parsePullRequestUrl(url: string): { repo: string; number: number; url: string } | null;

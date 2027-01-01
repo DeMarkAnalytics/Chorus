@@ -4218,8 +4218,19 @@
         "UPSTREAM": "{name} 无法检查该令牌。请重试。"
       },
       "github": {
-        "tokenHelp": "在 GitHub 上创建细粒度个人访问令牌（fine-grained token）。选择仓库，并只授予一项权限：Pull requests，只读。组织可能需要先批准该令牌。",
-        "tokenFormat": "请使用以 github_pat_ 开头的细粒度令牌。能够读取私有仓库的经典令牌同时也能写入这些仓库。"
+        "tokenHelp": "在 GitHub 上创建细粒度个人访问令牌（fine-grained token）。选择仓库，并授予三项权限，均为只读：Pull requests、Actions 和 Commit statuses。组织可能需要先批准该令牌。",
+        "tokenFormat": "请使用以 github_pat_ 开头的细粒度令牌。能够读取私有仓库的经典令牌同时也能写入这些仓库。",
+        "permissions": {
+          "actions": "<b>Actions</b>：读取。用于提交的工作流运行。",
+          "commit_statuses": "<b>Commit statuses</b>：读取。用于其他服务为提交设置的状态。"
+        }
+      },
+      "checksUnreadable": "无法读取检查",
+      "missing": {
+        "title": "Chorus 无法读取检查",
+        "text": "令牌缺少 {count, plural, other {# 项权限}}。其他功能正常：Chorus 仍会读取每个 PR 的状态、审查和冲突。",
+        "next": "请在 {name} 上为令牌添加{count, plural, other {这些权限}}。大约 3 分钟后，Chorus 会读取检查。",
+        "help": "如何添加权限"
       }
     },
     "teams": {

@@ -31,6 +31,7 @@ export interface GitHostConnectionView {
   envVar: string | null;
   /** IDs of the permissions that the token lacks to read checks. The plugin has a text for each. */
   missingPermissions: string[];
+  permissionsHelpUrl: string | null;
 }
 
 // error.code of a refused PUT. Settings translates it.
@@ -98,6 +99,7 @@ async function view(companyUuid: string, provider: GitHostProvider): Promise<Git
     problem: row && row.token === null ? "token_unreadable" : lastError,
     envVar: row?.envVar ?? null,
     missingPermissions: row?.missingPermissions ?? [],
+    permissionsHelpUrl: provider.permissionsHelpUrl ?? null,
   };
 }
 

@@ -2,6 +2,10 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import en from "../../../../messages/en.json";
+import ja from "../../../../messages/ja.json";
+import ko from "../../../../messages/ko.json";
+import zh from "../../../../messages/zh.json";
 import { listGitHosts } from "../registry";
 
 const SERVICES = "src/services";
@@ -22,6 +26,14 @@ describe("names of Git hosts", () => {
 
   it.each(core)("%s names none", (path) => {
     const text = readFileSync(path, "utf8").toLowerCase();
+    expect(names.filter((name) => text.includes(name))).toEqual([]);
+  });
+
+  // Only a plugin's own part of the texts names its host. Everything else gets the name as a value.
+  it.each(Object.entries({ en, zh, ja, ko }))("the texts about pull requests in %s name none", (_locale, messages) => {
+    const { branches, tasks: { block }, notifications: { pullRequest, preferences }, integrations: { gitHosts }, pending } = messages;
+    const texts = { label: branches.label, lines: branches.lines, watch: branches.watch, block, pullRequest, preferences, missing: gitHosts.missing, unreadable: gitHosts.checksUnreadable, pending };
+    const text = JSON.stringify(texts).toLowerCase();
     expect(names.filter((name) => text.includes(name))).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { SOURCE_DOCS_URL } from "@/lib/fork-release";
 import {
   MAX_FAILED_CHECKS, MAX_REVIEWS, type CommitChecks, type CommitChecksResult, type CommitRef, type GitHostAccount, type GitHostContext, type GitHostFailure,
   type GitHostProvider, type GitHostResult, type PullRequestFacts, type PullRequestRef, type PullRequestReview, type PullRequestStatus,
@@ -468,6 +469,7 @@ export const githubProvider: GitHostProvider = {
   displayName: "GitHub",
   domain: "github.com",
   tokenEnvVar: "GIT_HOST_GITHUB_TOKEN",
+  permissionsHelpUrl: `${SOURCE_DOCS_URL}/CONNECT_GITHUB.md`,
   parseRepository,
   parsePullRequestUrl,
   branchUrl: (repo, branch) => `${WEB_ORIGIN}/${repo}/tree/${branch.split("/").map(encodeURIComponent).join("/")}`,

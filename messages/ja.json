@@ -4218,8 +4218,19 @@
         "UPSTREAM": "{name} でトークンを確認できませんでした。もう一度お試しください。"
       },
       "github": {
-        "tokenHelp": "GitHub で fine-grained personal access token を作成します。リポジトリを選び、権限は Pull requests の読み取り専用だけを付与してください。組織による承認が先に必要な場合があります。",
-        "tokenFormat": "github_pat_ で始まる fine-grained トークンを使用してください。非公開リポジトリを読み取れる classic トークンは、書き込みもできてしまいます。"
+        "tokenHelp": "GitHub で fine-grained personal access token を作成します。リポジトリを選び、Pull requests、Actions、Commit statuses の 3 つの権限を、すべて読み取り専用で付与してください。組織による承認が先に必要な場合があります。",
+        "tokenFormat": "github_pat_ で始まる fine-grained トークンを使用してください。非公開リポジトリを読み取れる classic トークンは、書き込みもできてしまいます。",
+        "permissions": {
+          "actions": "<b>Actions</b>: 読み取り。コミットのワークフロー実行に使います。",
+          "commit_statuses": "<b>Commit statuses</b>: 読み取り。他のサービスがコミットに設定するステータスに使います。"
+        }
+      },
+      "checksUnreadable": "チェックを読み取れません",
+      "missing": {
+        "title": "Chorus はチェックを読み取れません",
+        "text": "トークンに権限が {count, plural, other {# つ}}足りません。その他は動作しています。Chorus は各 PR のステータス、レビュー、競合を引き続き読み取ります。",
+        "next": "{name} でトークンに{count, plural, other {権限}}を追加してください。約 3 分後に Chorus がチェックを読み取ります。",
+        "help": "権限を追加する方法"
       }
     },
     "teams": {
