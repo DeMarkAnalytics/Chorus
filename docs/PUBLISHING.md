@@ -7,7 +7,7 @@ Texts cannot, so a command writes the values into them.
 
 | Key | Meaning | Used for |
 |---|---|---|
-| `repository` | Where the source is, as `owner/name` | Source code link in the app, `package.json` files, security policy, image label |
+| `repository` | Where the source is, as `owner/name` | Source code link in the app, `package.json` files, security policy, `gh` commands in the contributor skills, image label |
 | `defaultBranch` | The branch that pull requests go to | Links to the docs, contributor notes |
 | `installSource` | What `npm install -g` gets. `{version}` stands for the version in `package.json` | Every install step |
 | `pluginSource` | Where the apps get the plugin catalogs, and Hermes its plugin | `chorus agents add`, plugin install steps |

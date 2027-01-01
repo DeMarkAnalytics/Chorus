@@ -167,4 +167,4 @@ Kanban 看板随 Agent 工作进度自动更新，任务卡片在 To Do → In P
 
 ## License
 
-AGPL-3.0 — see [LICENSE.txt](LICENSE.txt)
+本程序是 [Chorus](https://github.com/Chorus-AIDLC/Chorus) 的修改版本，自 2026 年 12 月起有所改动。本程序采用 AGPL-3.0 许可证：请参阅 [LICENSE.txt](LICENSE.txt) 和 [NOTICE.md](NOTICE.md)。

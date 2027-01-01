@@ -26,7 +26,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = resolve(root, "..", "..");
 
 const expectedName = "@chorus-aidlc/chorus-pi";
-const expectedFiles = ["extensions", "lib", "skills", "agents", "bin", "README.md"];
+const expectedFiles = ["extensions", "lib", "skills", "agents", "bin", "README.md", "NOTICE.md", "THIRD_PARTY_NOTICES.md"];
 const expectedSkills = [
   "brainstorm",
   "chorus",

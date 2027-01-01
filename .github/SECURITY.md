@@ -14,13 +14,15 @@ Please include:
 - the steps to reproduce the problem, and what an attacker gains
 - whether [upstream Chorus](https://github.com/Chorus-AIDLC/Chorus) has the problem too, if you know
 
+If the original project has the problem too, we inform it after our fix is out.
+
 Test only on a Chorus server that you own or have permission to test. Remove real credentials and personal
 data from the report.
 
 ## Supported versions
 
 Fixes go to `demark/main` and the next [release](https://github.com/DeMarkAnalytics/Chorus/releases) of this
-fork. Older releases do not get separate fixes.
+repository. Older releases do not get separate fixes.
 
 ## If a credential was exposed
 

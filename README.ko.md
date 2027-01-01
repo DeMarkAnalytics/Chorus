@@ -158,4 +158,4 @@ Slack에서 에이전트의 메시지를 받고 답하려면 Slack 앱을 연결
 
 ## 라이선스
 
-AGPL-3.0 — [LICENSE.txt](LICENSE.txt)를 참고하세요
+이 프로그램은 [Chorus](https://github.com/Chorus-AIDLC/Chorus)의 수정 버전이며, 2026년 12월부터 변경되었습니다. 라이선스는 AGPL-3.0입니다. [LICENSE.txt](LICENSE.txt)와 [NOTICE.md](NOTICE.md)를 참고하세요.

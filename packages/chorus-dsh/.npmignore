@@ -1,5 +1,5 @@
 # The published contents are the package.json "files" allowlist
-# (bin, dist, skills, cordis.patch.yml, README.md). This .npmignore is
+# (bin, dist, skills, cordis.patch.yml, README.md, the notices). This .npmignore is
 # defense-in-depth AND, by existing, stops npm from falling back to
 # .gitignore for pack exclusions — that fallback would drop dist/ (which
 # .gitignore ignores for git) from the tarball and ship a broken package.

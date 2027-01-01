@@ -30,7 +30,7 @@ describe("design.pen archive", () => {
     await expect(checkArchive({ pen, record })).resolves.toBeUndefined();
   });
 
-  it("fails on one changed byte, and says where designs live and when the checksum may change", async () => {
+  it("fails on one changed byte, and says where designs live and what to do", async () => {
     const changed = Buffer.from(original);
     changed[changed.length - 2] ^= 1;
     const other = join(root, "changed.pen");
@@ -39,8 +39,7 @@ describe("design.pen archive", () => {
     expect(error.message).toMatch(/has changed: its SHA-256 is [0-9a-f]{64}/);
     expect(error.message).toMatch(/lives in OpenPencil now, and only a designer\s+agent edits it/);
     expect(error.message).toContain("docs/design/README.md says where the documents are and how to ask");
-    expect(error.message).toMatch(/one case only: a merge from upstream Chorus changed design\.pen/);
-    expect(error.message).toContain('follow "Upstream merges" in docs/design/README.md');
+    expect(error.message).toMatch(/Undo the change to design\.pen\.$/);
   });
 
   it("fails when the file or a readable record is missing", async () => {

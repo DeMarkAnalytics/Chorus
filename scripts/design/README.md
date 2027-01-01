@@ -130,7 +130,7 @@ The token file and `NODE_EXTRA_CA_CERTS` are as for the upload; read access is e
 ## Archive check
 
 `docs/design.pen` must stay as it was when the design moved. `__tests__/archive.test.mjs` compares it with
-`docs/design.pen.sha256`; `docs/design/README.md` says when that checksum may change.
+`docs/design.pen.sha256`. That checksum never changes.
 
 ## OpenPencil version
 
