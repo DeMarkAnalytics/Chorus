@@ -1292,6 +1292,7 @@
       "not_watched": "{host}에 연결되어 있지 않아 Chorus가 이 PR을 지켜볼 수 없습니다.",
       "no_access": "{host}에서 이 PR을 찾을 수 없거나 토큰으로 저장소를 읽을 수 없습니다.",
       "unblocksOnMerge": "이 PR이 병합되면 Chorus가 작업 차단을 해제합니다.",
+      "unblocksOnReport": "Chorus가 {host}에서 이 PR을 읽을 수 없습니다. 에이전트나 사람이 병합을 보고하면 작업 차단을 해제합니다.",
       "pullRequestClosed": "이 PR은 병합되지 않고 닫혔습니다.",
       "pullRequestClosedNext": "작업은 계속 차단된 상태입니다. ‘변경’에서 다른 PR을 지정하거나 차단을 해제하세요."
     },

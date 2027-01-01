@@ -1292,6 +1292,7 @@
       "not_watched": "Chorus 无法关注此 PR，因为 {host} 未连接。",
       "no_access": "{host} 找不到此 PR，或者令牌无法读取其仓库。",
       "unblocksOnMerge": "此 PR 合并后，Chorus 会解除任务的阻塞。",
+      "unblocksOnReport": "Chorus 无法在 {host} 上读取此 PR。智能体或用户报告合并后，Chorus 会解除任务的阻塞。",
       "pullRequestClosed": "此 PR 未合并就已关闭。",
       "pullRequestClosedNext": "任务仍处于阻塞状态。请通过“更改”指定另一个 PR，或解除任务的阻塞。"
     },

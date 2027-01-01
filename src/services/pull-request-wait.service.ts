@@ -45,9 +45,16 @@ const factsOf = (result: GitHostResult<PullRequestFacts>, readAt: Date): Partial
 
 interface PullRequestState {
   status: CountedStatus;
-  shown: Pick<TaskBlockPullRequest, "status" | "problem">;
+  shown: Pick<TaskBlockPullRequest, "status" | "problem" | "waitsForReport">;
   /** Whether Chorus can find out about the merge: from the Git host, or from the reports on a record of the same pull request. */
   isWatched: boolean;
+}
+
+/** The host's newest answer about one pull request, whichever row stores it. */
+function newestAnswer(awaited: Awaited, same: PullRequestRecord[]): Omit<HostRead, "hostError"> {
+  const ofRecords = same.map(({ hostStatus, hostReadAt, changesRequested, approvedSha, headSha }) =>
+    ({ hostStatus, hostReadAt, changesRequested, approved: approvedSha !== null && approvedSha === headSha }));
+  return ofRecords.reduce<Omit<HostRead, "hostError">>((newest, one) => (Number(one.hostReadAt) > Number(newest.hostReadAt) ? one : newest), awaited);
 }
 
 function stateOf(awaited: Awaited, records: PullRequestRecord[], connected: boolean): PullRequestState {
@@ -55,18 +62,20 @@ function stateOf(awaited: Awaited, records: PullRequestRecord[], connected: bool
     prNumber === awaited.number && repository.hostId === awaited.hostId && repository.repoKey === awaited.repoKey);
   const report = same.filter(({ reportedStatus }) => reportedStatus !== null)
     .reduce<PullRequestRecord | null>((newest, record) => (Number(record.reportedAt) > Number(newest?.reportedAt ?? 0) ? record : newest), null);
-  const row = { ...awaited, reportedStatus: report?.reportedStatus ?? null, reportedAt: report?.reportedAt ?? null };
-  // A merge is final for the host. A report of one is outdated once the host gave a later answer, on any row of this pull request.
-  const answeredAt = Math.max(...[awaited, ...same].map(({ hostReadAt }) => Number(hostReadAt)));
-  const isMerged = same.some((record) => record.hostStatus === "merged" || (countedStatus(record, { connected }) === "merged" && Number(record.reportedAt) > answeredAt));
+  const { hostStatus, hostReadAt, changesRequested, approved } = newestAnswer(awaited, same);
+  const row = { hostStatus, hostReadAt, hostError: awaited.hostError, reportedStatus: report?.reportedStatus ?? null, reportedAt: report?.reportedAt ?? null };
+  // A merge is final for the host. A report of one is outdated once the host gave a later answer.
+  const isMerged = same.some((record) =>
+    record.hostStatus === "merged" || (countedStatus(record, { connected }) === "merged" && Number(record.reportedAt) > Number(hostReadAt)));
   const status = isMerged ? "merged" : countedStatus(row, { connected });
   const problem = connected ? awaited.hostError as GitHostReadError | null : "not_connected";
   const label = status === "unknown" ? null
     : countedSource(row, { connected }) === "report" || (status !== "open" && status !== "approved") ? status
-      : awaited.changesRequested ? "changes_requested" : awaited.approved ? "approved" : "open";
+      : changesRequested ? "changes_requested" : approved ? "approved" : "open";
+  const isReadable = canReadHost(awaited.hostError, { connected });
   return {
-    status, shown: { status: label, problem: status === "merged" ? null : problem },
-    isWatched: canReadHost(awaited.hostError, { connected }) || report !== null,
+    status, shown: { status: label, problem: status === "merged" ? null : problem, ...(!isReadable && report && { waitsForReport: true as const }) },
+    isWatched: isReadable || report !== null,
   };
 }
 

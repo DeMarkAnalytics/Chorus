@@ -14,11 +14,12 @@ const isPullRequestRefusal = (reason: TaskBlockRefusal): reason is PullRequestRe
   reason === "not_a_pull_request" || reason === "not_watched" || reason === "no_access" || reason === "already_merged";
 
 /** What happens next with the pull request that the task waits for. */
-function PullRequestOutlook({ pullRequest: { status, problem, host } }: { pullRequest: TaskBlockPullRequest }) {
+function PullRequestOutlook({ pullRequest: { status, problem, host, waitsForReport } }: { pullRequest: TaskBlockPullRequest }) {
   const t = useTranslations("tasks.block");
   const watch = useTranslations("branches.watch.reason");
   // The other problems pass by themselves, and the next read says more.
-  const lasting = problem === "not_connected" || problem === "no_access" ? t(problem === "no_access" ? "no_access" : "not_watched", { host })
+  const lasting = waitsForReport ? t("unblocksOnReport", { host })
+    : problem === "not_connected" || problem === "no_access" ? t(problem === "no_access" ? "no_access" : "not_watched", { host })
     : problem === "auth" || problem === "token_unreadable" ? watch("token_refused", { host }) : null;
   if (status !== "closed") return <p className="mt-2 text-xs leading-[18px] text-muted-foreground">{lasting ?? t("unblocksOnMerge")}</p>;
   return (
@@ -46,8 +47,8 @@ export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
   const [error, setError] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ reason: PullRequestRefusal; host: string } | null>(null);
 
-  // Saving replaces the whole flag, so a form that started from an older one warns first.
-  const blockKey = JSON.stringify(block);
+  // Saving replaces the whole flag, so a form that started from an older one warns first. What a pull request shows changes by itself.
+  const blockKey = JSON.stringify(block && { ...block, pullRequest: block.pullRequest?.url });
   const [formKey, setFormKey] = useState(blockKey);
   // Closing the form or clearing the flag can remove the focused button. The one in its place then takes the focus.
   const actionRef = useRef<HTMLButtonElement>(null);

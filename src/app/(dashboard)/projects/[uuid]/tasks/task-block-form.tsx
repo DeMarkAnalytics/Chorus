@@ -116,6 +116,8 @@ export function TaskBlockForm({ taskUuid, block, saving, refused, onPullRequestC
         spellCheck={false}
         maxLength={TASK_BLOCK_LINK_MAX}
         value={pullRequest}
+        // The first read can take seconds, and its refusal is about this link.
+        readOnly={saving}
         aria-invalid={!!refused}
         aria-describedby={`${refused ? `${id}-pr-error ` : ""}${id}-pr-hint`}
         onChange={(event) => { setPullRequest(event.target.value); onPullRequestChange(); }}

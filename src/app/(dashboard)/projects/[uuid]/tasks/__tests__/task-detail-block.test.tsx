@@ -456,6 +456,38 @@ describe("a task that waits for a pull request", () => {
     expect(field().getAttribute("aria-invalid")).toBe("false");
   });
 
+  it("keeps the link as it was sent until the answer is there", async () => {
+    let answer = (_result: object) => {};
+    mocks.save.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    await fillAndSend();
+    await userEvent.type(field(), "3");
+    expect(field().value.trim()).toBe(LINK);
+    await act(async () => answer({ success: false, reason: "already_merged", host: "GitHub" }));
+    expect(screen.getByText(texts.already_merged)).toBeTruthy();
+    await userEvent.type(field(), "3");
+    expect(field().value).toMatch(/3\s*$/);
+  });
+
+  it("saves without a warning when only the state of the pull request changed meanwhile", async () => {
+    mocks.save.mockResolvedValue({ success: true, data: waitingFor() });
+    render(panel({ block: waitingFor({ status: "draft" }) }));
+    await userEvent.click(button(texts.change)!);
+    mocks.fetch.mockResolvedValue(blockAnswer(waitingFor({ status: "open", problem: "timeout" })));
+    await act(async () => { await mocks.taskEvent!(); });
+    await userEvent.click(button(en.common.save)!);
+    expect(mocks.save).toHaveBeenCalledOnce();
+  });
+
+  it("warns when the link changed meanwhile", async () => {
+    render(panel({ block: waitingFor() }));
+    await userEvent.click(button(texts.change)!);
+    mocks.fetch.mockResolvedValue(blockAnswer(waitingFor({ url: `${LINK}3` })));
+    await act(async () => { await mocks.taskEvent!(); });
+    await userEvent.click(button(en.common.save)!);
+    expect(section().getByRole("alert").textContent).toBe(texts.changedMeanwhile);
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
   it("can be filled and sent with the keyboard only", async () => {
     mocks.save.mockResolvedValue({ success: true, data: waitingFor() });
     render(panel({ block: null }));
@@ -508,8 +540,17 @@ describe("a task that waits for a pull request", () => {
     expect(section().getByRole("link", { name: "acme/web #12" })).toBeTruthy();
   });
 
+  it("says that a report of the merge is enough when the host can't be read", () => {
+    render(panel({ block: waitingFor({ problem: "not_connected", waitsForReport: true }) }));
+    expect(section().getByText("Chorus can't read this PR on GitHub. It unblocks the task once an agent or a person reports the merge.")).toBeTruthy();
+    expect(section().queryByText(/can't watch/)).toBeNull();
+  });
+
   it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("has every text in %s", async (locale, raw) => {
     const messages = raw as typeof en, own = messages.tasks.block;
+    const first = render(panel({ block: waitingFor({ problem: "no_access", waitsForReport: true }) }, messages, locale));
+    expect(section(own.title).getByText(own.unblocksOnReport.replace("{host}", "GitHub"))).toBeTruthy();
+    first.unmount();
     const { unmount } = render(panel({ block: waitingFor({ status: "closed" }) }, messages, locale));
     for (const text of [own.pullRequest, messages.branches.label.closed, own.pullRequestClosed, own.pullRequestClosedNext]) expect(section(own.title).getByText(text)).toBeTruthy();
     unmount();

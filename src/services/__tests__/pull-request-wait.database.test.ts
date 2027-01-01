@@ -205,7 +205,7 @@ describe.each(backends)("waiting for a pull request on $name", { timeout: 30_000
       await expect(wait()).rejects.toMatchObject({ reason: "not_watched" });
       const ideaUuid = await w.newIdea({ title: "Formats" });
       await record(1, "open", ideaUuid);
-      expect(await wait()).toMatchObject({ pullRequest: { status: "open", problem: "not_connected" } });
+      expect(await wait()).toMatchObject({ pullRequest: { status: "open", problem: "not_connected", waitsForReport: true } });
       await record(1, "merged", ideaUuid);
       await vi.waitFor(async () => expect((await row()).blockedAt).toBeNull());
       await expect(wait()).rejects.toMatchObject({ reason: "already_merged" });
@@ -228,6 +228,28 @@ describe.each(backends)("waiting for a pull request on $name", { timeout: 30_000
       await expect(wait()).rejects.toMatchObject({ reason: "already_merged" });
       answers.set(1, {});
       expect(await wait()).toMatchObject({ pullRequest: { status: "open", problem: null } });
+    });
+
+    it.each([
+      ["merged", "the token loses access"], ["merged", "the connection is removed"], ["closed", "the token loses access"], ["closed", "the connection is removed"],
+    ])("an older report \"%s\" doesn't count after the host's answer on the record, also when %s", async (reported, event) => {
+      await connect();
+      answers.set(1, { error: "no_access" });
+      const { uuid } = await record(1, reported);
+      const stored = (expected: object) => vi.waitFor(async () => expect(await db.ideaBranch.findUnique({ where: { uuid } })).toMatchObject(expected));
+      await stored({ hostError: "no_access" });
+      await says({ changesRequested: true });
+      await stored({ hostStatus: "open", hostError: null });
+      if (event === "the token loses access") await says({ error: "no_access" });
+      else await db.gitHostConnection.deleteMany();
+      vi.clearAllMocks();
+      expect(await wait()).toMatchObject({ pullRequest: { status: "changes_requested", waitsForReport: true } });
+      await settleAwaited({});
+      expect(await notices()).toEqual([]);
+      expect(await block()).not.toBeNull();
+      // A report after that answer counts.
+      await record(1, "merged", (await db.ideaBranch.findUniqueOrThrow({ where: { uuid }, include: { repository: true } })).repository.ideaUuid);
+      await vi.waitFor(async () => expect((await row()).blockedAt).toBeNull());
     });
 
     it.each<[string, Answer]>([

@@ -1292,6 +1292,7 @@
       "not_watched": "{host} に接続されていないため、Chorus はこの PR を見守れません。",
       "no_access": "{host} でこの PR が見つからないか、トークンでそのリポジトリを読み取れません。",
       "unblocksOnMerge": "この PR がマージされると、Chorus が課題のブロックを解除します。",
+      "unblocksOnReport": "Chorus は {host} でこの PR を読み取れません。エージェントまたは人がマージを報告すると、課題のブロックを解除します。",
       "pullRequestClosed": "この PR はマージされずにクローズされました。",
       "pullRequestClosedNext": "課題はブロック中のままです。「変更」で別の PR を指定するか、ブロックを解除してください。"
     },

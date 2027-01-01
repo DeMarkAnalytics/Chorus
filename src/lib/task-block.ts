@@ -29,6 +29,8 @@ export interface TaskBlockPullRequest {
   status: "draft" | "open" | "changes_requested" | "approved" | "merged" | "closed" | null;
   /** Why its Git host can't be read now: "not_connected" or the code of the failed read. */
   problem: string | null;
+  /** Chorus can't read it, but it has a record: a report of the merge clears the block. */
+  waitsForReport?: true;
 }
 
 export interface TaskBlock {
