@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
@@ -26,14 +26,15 @@ const threadStarted = (id) => ({
 });
 const silent = { info() {}, warn() {}, error() {} };
 const methods = (child) => child.requests.map((r) => r.method).filter(Boolean);
+// Longer than a test may run, so a slow machine can't reach them. A test of a limit sets its own or moves a fake clock.
+const UNREACHED_LIMITS = { cleanupTimeoutMs: 60_000, stdioGraceMs: 60_000 };
 function makeSpawner(child = appServerChild(), opts = {}) {
   return new CodexSpawner({
     codexPath: "/fake/codex", spawnImpl: vi.fn(() => child),
     logger: silent, env: { PATH: "/bin" }, platform: "linux", permissionMode: "yolo",
     getThreadIdFn: () => null, setThreadIdFn: vi.fn(), getUsageSnapshotFn: () => null,
     setUsageSnapshotFn: vi.fn(), hasChorusMcpServerFn: () => true,
-    cleanupTimeoutMs: 40, stdioGraceMs: 5,
-    rpcLimits: { initializeTimeoutMs: 50, threadSetupTimeoutMs: 50, turnStartTimeoutMs: 50 },
+    ...UNREACHED_LIMITS,
     ...opts,
   });
 }
@@ -625,6 +626,8 @@ describe("App Server lifecycle", () => {
   });
 
   it.each(["error", "nonzero", "timeout", "success"])("requires bounded Windows taskkill settlement: %s", async mode => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    onTestFinished(() => { vi.useRealTimers(); });
     const child = appServerChild();
     child.pid = 456789;
     const tk = new EventEmitter();
@@ -644,6 +647,7 @@ describe("App Server lifecycle", () => {
         queueMicrotask(() => {
           if (mode === "error") tk.emit("error", new Error("PRIVATE-TASKKILL-SECRET"));
           if (mode === "nonzero") tk.emit("exit", 1);
+          if (mode === "timeout") vi.advanceTimersByTime(UNREACHED_LIMITS.cleanupTimeoutMs);
           if (mode === "success") { descendantsRemain = false; tk.emit("exit", 0); }
         });
         return tk;
@@ -1053,7 +1057,7 @@ describe("capability report wiring in the daemon", () => {
     const daemon = buildDaemon({ url: "http://chorus.test", apiKey: "cho_x" }, {
       agentType, env: { PATH: "/bin" }, logger: silent, browseRoots: ["/work"], mcpClient: { callTool }, lineage: {}, sseListener: {},
       spawnerOptions: { codexPath: "/fake/cli", spawnImpl: () => { children.push(start()); return children.at(-1); }, getThreadIdFn: () => null, setThreadIdFn() {}, getUsageSnapshotFn: () => null,
-        setUsageSnapshotFn() {}, hasChorusMcpServerFn: () => true, cleanupTimeoutMs: 40, stdioGraceMs: 5 },
+        setUsageSnapshotFn() {}, hasChorusMcpServerFn: () => true, ...UNREACHED_LIMITS },
     });
     const running = wake(daemon.spawner);
     await until(() => children.length && methods(children[0]).includes("turn/start"));
