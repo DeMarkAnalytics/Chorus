@@ -85,6 +85,7 @@ describe("texts filled from config/publishing.json", () => {
     const { changed, lost } = fill(texts, moved);
     expect(lost).toEqual([]);
     expect(Object.keys(changed).sort()).toEqual([
+      ".claude/skills/pr-workflow/SKILL.md",
       ".claude/skills/release/SKILL.md",
       ".github/CONTRIBUTING.md",
       ".github/SECURITY.md",

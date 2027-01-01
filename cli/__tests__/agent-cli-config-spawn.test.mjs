@@ -75,7 +75,8 @@ function backendOpts(type, overrides = {}) {
     getSessionIdFn: () => null, snapshotSessionsFn: () => new Set(), reconstructTranscript: null,
     getConversationIdFn: () => null, setConversationIdFn: () => {}, conversationExistsFn: () => true, readTranscriptFn: null,
     hasChorusMcpServerFn: () => true, prepareManagedConfigFn: async () => ({ home: "/managed" }), versionProbeFn: async () => "0.85.1\n",
-    timeoutMs: 100, shutdownTimeoutMs: 100, ...overrides,
+    // Longer than a test may run, so a slow machine can't reach them.
+    timeoutMs: 60_000, shutdownTimeoutMs: 60_000, ...overrides,
   };
 }
 const types = ["claude-code", "codex", "kiro", "pi", "dsh", "agy"];

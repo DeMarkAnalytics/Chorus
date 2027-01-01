@@ -6,6 +6,8 @@ packages
 !packages/openpencil-render/
 packages/openpencil-render/node_modules
 *.md
+!NOTICE.md
+!THIRD_PARTY_NOTICES.md
 docs/design/*.fig
 .env
 .env.*

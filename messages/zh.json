@@ -1003,7 +1003,7 @@
       "designer": "设计师",
       "designerPlaceholder": "选择设计师",
       "designerHint": "此项目中 UI 想法的设计任务会分配给这个 Agent。",
-      "noCandidates": "暂时没有可担任设计师的 Agent。设计师需要对设计稿、任务和文档的写入权限。",
+      "noCandidates": "暂时没有可担任设计师的 Agent。设计师需要对设计稿、任务和文档的写入权限，以及此项目的编辑者权限。",
       "noDesigner": "尚未选择设计师，设计任务无法分配。",
       "noPlugin": "此工作区尚未启用设计插件。工作区管理员可以先启用一个。",
       "pluginLink": "设置 → 设计插件",

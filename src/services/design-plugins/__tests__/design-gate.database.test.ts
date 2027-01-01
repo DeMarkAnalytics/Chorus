@@ -560,7 +560,7 @@ describe("design submit check, waiver, project setting and UI mark", () => {
       const other = await createWorld(db);
       const foreign = await other.newAgent("Foreign", ["designer_agent"]);
 
-      expect((await listDesignerCandidates(w.companyUuid)).map((agent) => agent.uuid)).toEqual(able.map((agent) => agent.actorUuid));
+      expect((await listDesignerCandidates(w.companyUuid, w.projectUuid)).map((agent) => agent.uuid)).toEqual(able.map((agent) => agent.actorUuid));
       for (const { actorUuid } of able) expect((await patch(w.person, { designerAgentUuid: actorUuid })).status).toBe(200);
       for (const { actorUuid } of [...unable, foreign]) expect((await patch(w.person, { designerAgentUuid: actorUuid })).status).toBe(422);
       // Not a UUID at all: an empty string must not be stored in place of null.
