@@ -4,7 +4,6 @@ import { NextRequest } from "next/server";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../../../../generated/prisma/client";
-import { POST } from "../route";
 
 const state = vi.hoisted(() => ({ db: null as unknown, companyUuid: "", agentUuid: "" }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
@@ -20,15 +19,22 @@ const url = process.env.RESEARCH_DATABASE_URL;
 describe.skipIf(!url)("concurrent exact wake reports in PostgreSQL", () => {
   let db: PrismaClient;
   let pool: pg.Pool;
+  let post: typeof import("../route").POST;
   const applicationName = `turn-advance-${randomUUID()}`;
 
-  beforeAll(() => {
-    if (!url || new URL(url).port !== "5435") throw new Error("Use the isolated PostgreSQL test database on port 5435");
+  beforeAll(async () => {
+    const database = url && new URL(url);
+    if (!database || !["postgres:", "postgresql:"].includes(database.protocol)
+      || !["localhost", "127.0.0.1"].includes(database.hostname) || database.port !== "5435"
+      || database.searchParams.has("host") || database.searchParams.has("port")) {
+      throw new Error("Use the isolated PostgreSQL test database on loopback port 5435");
+    }
     vi.stubEnv("REDIS_URL", "");
     vi.stubEnv("REDIS_HOST", "");
-    pool = new pg.Pool({ connectionString: url, application_name: applicationName, max: 3 });
+    pool = new pg.Pool({ connectionString: database.href, application_name: applicationName, max: 3 });
     db = new PrismaClient({ adapter: new PrismaPg(pool) });
     state.db = db;
+    ({ POST: post } = await import("../route"));
   });
 
   afterAll(async () => {
@@ -86,7 +92,7 @@ describe.skipIf(!url)("concurrent exact wake reports in PostgreSQL", () => {
       turnUuid: turn.uuid, turnUuids: [turn.uuid], admissionUuid: randomUUID(),
       backendSessionId: randomUUID(), status: "running",
     };
-    const report = () => POST(new NextRequest("http://localhost/api/daemon/turn-advance", {
+    const report = () => post(new NextRequest("http://localhost/api/daemon/turn-advance", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     }), { params: Promise.resolve({}) });
 
