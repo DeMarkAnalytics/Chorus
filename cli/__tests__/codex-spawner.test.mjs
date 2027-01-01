@@ -37,6 +37,10 @@ function makeSpawner(child = appServerChild(), opts = {}) {
   });
 }
 const wake = (spawner, extra = {}) => spawner.wake({ prompt: "private prompt", sessionId: ANCHOR, ...extra });
+function useFakeClock() {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  onTestFinished(() => { vi.useRealTimers(); });
+}
 async function until(fn) { await vi.waitFor(() => expect(fn()).toBeTruthy(), { timeout: 1000, interval: 1 }); }
 
 describe.each([CODEX_FAMILY.codex, CODEX_FAMILY.trae])("$displayName agent session isolation", (profile) => {
@@ -456,8 +460,7 @@ describe("App Server lifecycle", () => {
     });
 
     it("fails (no fallback, mapping kept) once the retry window is exhausted", async () => {
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-      onTestFinished(() => { vi.useRealTimers(); });
+      useFakeClock();
       const child = appServerChild({ handler(req, c) {
         if (req.method === "thread/resume") { conflict(req, c); return true; }
       } });
@@ -628,8 +631,7 @@ describe("App Server lifecycle", () => {
   });
 
   it.each(["error", "nonzero", "timeout", "success"])("requires bounded Windows taskkill settlement: %s", async mode => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    onTestFinished(() => { vi.useRealTimers(); });
+    useFakeClock();
     const child = appServerChild();
     child.pid = 456789;
     const tk = new EventEmitter();
@@ -826,8 +828,7 @@ describe("App Server lifecycle", () => {
 
 describe("bounded stop and cleanup failures", () => {
   it("interrupt acknowledgement without terminal/exit uses only the original deadline", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    onTestFinished(() => { vi.useRealTimers(); });
+    useFakeClock();
     const child = appServerChild({ autoComplete: false, closeOnEnd: false, handler: (req, c) => {
       if (req.method === "turn/interrupt") { c.reply(req, {}); return true; }
     } });
