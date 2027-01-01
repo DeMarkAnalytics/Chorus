@@ -56,7 +56,9 @@ function stateOf(awaited: Awaited, records: PullRequestRecord[], connected: bool
   const report = same.filter(({ reportedStatus }) => reportedStatus !== null)
     .reduce<PullRequestRecord | null>((newest, record) => (Number(record.reportedAt) > Number(newest?.reportedAt ?? 0) ? record : newest), null);
   const row = { ...awaited, reportedStatus: report?.reportedStatus ?? null, reportedAt: report?.reportedAt ?? null };
-  const isMerged = same.some((record) => countedStatus(record, { connected }) === "merged");
+  // A merge is final for the host. A report of one is outdated once the host gave a later answer, on any row of this pull request.
+  const answeredAt = Math.max(...[awaited, ...same].map(({ hostReadAt }) => Number(hostReadAt)));
+  const isMerged = same.some((record) => record.hostStatus === "merged" || (countedStatus(record, { connected }) === "merged" && Number(record.reportedAt) > answeredAt));
   const status = isMerged ? "merged" : countedStatus(row, { connected });
   const problem = connected ? awaited.hostError as GitHostReadError | null : "not_connected";
   const label = status === "unknown" ? null
@@ -91,33 +93,41 @@ export async function blockPullRequests(db: ResearchDb, companyUuid: string, uui
 
 export type WaitRefusal = "already_merged" | "no_access" | "not_watched";
 
+export interface FirstRead { facts: Partial<HostRead>; readAt: Date }
+
 /** Reads the pull request once. Returns what was read, or why a task can't wait for it. */
-export async function checkBeforeWait(companyUuid: string, link: PullRequestLink): Promise<{ read: Partial<HostRead> } | { refusal: WaitRefusal }> {
+export async function checkBeforeWait(companyUuid: string, link: PullRequestLink): Promise<{ read: FirstRead } | { refusal: WaitRefusal }> {
   const { hostId, repo, repoKey, number } = link;
   const context = await getConnectionContext(companyUuid, hostId);
-  let read: Partial<HostRead> = {};
+  const readAt = new Date();
+  let facts: Partial<HostRead> = {};
   if (context?.ok) {
-    const readAt = new Date();
     const results = await readGitHostPullRequests(context.provider, { token: context.token, signal: AbortSignal.timeout(FIRST_READ_LIMIT_MS) }, [{ repo, number }]);
     await noteReadResults(companyUuid, hostId, context.secret, results);
-    read = factsOf(results[0], readAt);
-  } else if (context) read = { hostError: context.code };
+    facts = factsOf(results[0], readAt);
+  } else if (context) facts = { hostError: context.code };
 
   const known = await prisma.awaitedPullRequest.findUnique({ where: { companyUuid_hostId_repoKey_number: { companyUuid, hostId, repoKey, number } } });
-  const [{ status, isWatched }] = await awaitedStates(prisma, companyUuid, [{ ...NEVER_READ, ...known, ...read, hostId, repoKey, number }]);
+  const isNewest = !known?.hostReadAt || known.hostReadAt < readAt;
+  const current: Awaited = { ...NEVER_READ, ...known, ...(isNewest && facts), hostId, repoKey, number };
+  const [{ status, isWatched }] = await awaitedStates(prisma, companyUuid, [current]);
   if (status === "merged") return { refusal: "already_merged" };
   // A host that only fails for a moment is read again by the timer.
-  if (!isWatched) return { refusal: read.hostError === "no_access" ? "no_access" : "not_watched" };
-  return { read };
+  if (!isWatched) return { refusal: current.hostError === "no_access" ? "no_access" : "not_watched" };
+  return { read: { facts, readAt } };
 }
 
+/** A later read can be faster, and what it stored stays. */
+const unlessReadSince = (readAt: Date) => ({ OR: [{ hostReadAt: null }, { hostReadAt: { lt: readAt } }] });
+
 /** Saves the pull request for a task that starts to wait. Keeps its row locked, so that `removeUnused` sees the task. */
-export async function saveAwaited(tx: ResearchDb, companyUuid: string, link: PullRequestLink, read: Partial<HostRead>): Promise<string> {
+export async function saveAwaited(tx: ResearchDb, companyUuid: string, link: PullRequestLink, { facts, readAt }: FirstRead): Promise<string> {
   const { hostId, repoKey, number } = link;
   const { uuid } = await tx.awaitedPullRequest.upsert({
     where: { companyUuid_hostId_repoKey_number: { companyUuid, hostId, repoKey, number } },
-    create: { companyUuid, ...link, ...read }, update: { url: link.url, ...read }, select: { uuid: true },
+    create: { companyUuid, ...link, ...facts }, update: { url: link.url }, select: { uuid: true },
   });
+  await tx.awaitedPullRequest.updateMany({ where: { uuid, ...unlessReadSince(readAt) }, data: facts });
   return uuid;
 }
 
@@ -140,9 +150,8 @@ export async function storeAwaited(
     const result = resultOf(pullRequestKey(row.repo, row.number));
     if (!result) continue;
     const { hostReadAt, ...shown } = factsOf(result, readAt);
-    // Unless a later read was faster.
     const { count } = await prisma.awaitedPullRequest.updateMany({
-      where: { uuid: row.uuid, OR: [{ hostReadAt: null }, { hostReadAt: { lt: readAt } }] }, data: { ...shown, ...(hostReadAt && { hostReadAt }) },
+      where: { uuid: row.uuid, ...unlessReadSince(readAt) }, data: { ...shown, ...(hostReadAt && { hostReadAt }) },
     });
     if (count && Object.entries(shown).some(([key, value]) => row[key as keyof typeof shown] !== value)) updateTaskPages(row);
   }

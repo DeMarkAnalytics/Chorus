@@ -218,6 +218,16 @@ describe.each(backends)("waiting for a pull request on $name", { timeout: 30_000
       expect(await block()).toMatchObject({ pullRequest: { status: "draft", problem: null } });
     });
 
+    it("an older report of a merge doesn't count when the host now says that it is open", async () => {
+      await connect();
+      answers.set(1, { error: "no_access" });
+      const { uuid } = await record(1, "merged");
+      await vi.waitFor(async () => expect(await db.ideaBranch.findUnique({ where: { uuid } })).toMatchObject({ hostError: "no_access" }));
+      await expect(wait()).rejects.toMatchObject({ reason: "already_merged" });
+      answers.set(1, {});
+      expect(await wait()).toMatchObject({ pullRequest: { status: "open", problem: null } });
+    });
+
     it.each<[string, Answer]>([
       ["draft", { status: "draft", changesRequested: true }],
       ["open", {}],
@@ -348,6 +358,28 @@ describe.each(backends)("waiting for a pull request on $name", { timeout: 30_000
       await says({ status: "merged" });
       expect(await row()).toMatchObject({ blockedAt: null, blockedPullRequestToldAt: null });
     });
+
+    it.each<[string, Answer]>([["an answer", {}], ["a failure", { error: "timeout" }]])(
+      "%s of a slow first read for another task doesn't replace a later read, so the close is told once", async (_name, answer) => {
+        await connect();
+        await wait(taskUuid, { auth: scout });
+        const second = await newTask();
+        answers.set(1, answer);
+        const late = await forge.readPullRequests({} as never, [{ repo: REPO, number: 1 }]);
+        let finish = () => {};
+        const host = vi.spyOn(forge, "readPullRequests").mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(late); }));
+        const waiting = wait(second, { auth: scout });
+        await vi.waitFor(() => expect(host).toHaveBeenCalled());
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        await says({ status: "closed" });
+        finish();
+        expect(await waiting).toMatchObject({ pullRequest: { status: "closed", problem: null } });
+        await settleAwaited({});
+        await tick();
+        expect(await notices()).toHaveLength(1);
+        expect(await notices(second)).toHaveLength(1);
+      },
+    );
 
     it("a reported close is not told again after its record was removed and made again", async () => {
       const ideaUuid = await w.newIdea({ title: "Formats" });
