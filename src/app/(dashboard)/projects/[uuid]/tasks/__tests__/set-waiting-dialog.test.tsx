@@ -35,7 +35,7 @@ const taskSet: TaskSetOfTask = {
   },
 };
 const blocker = { uuid: "b1", title: "Other blocker", status: "open", assignee: null, sessionCheckin: null };
-const block = { reason: "Waits for legal", waitingOn: null, until: null, since: "2026-12-24T08:00:00.000Z", setBy: null };
+const block = { reason: "Waits for legal", waitingOn: null, until: null, pullRequest: null, since: "2026-12-24T08:00:00.000Z", setBy: null };
 const start = (over: Partial<BlockedStart> = {}): BlockedStart => ({ taskUuid: "t2", expectedStatus: "assigned", title: "Build App", blockers: [], set: taskSet, ...over });
 const onClose = vi.fn();
 const onForced = vi.fn();

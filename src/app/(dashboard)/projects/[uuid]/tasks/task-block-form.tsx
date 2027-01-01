@@ -18,6 +18,8 @@ export interface TaskBlockInput {
   reason: string;
   waitingOn: { type: "user" | "agent"; uuid: string } | "unchanged" | null;
   until: string | null;
+  /** Saving replaces the whole flag, so the form hands on what it doesn't show. */
+  pullRequest: string | null;
 }
 
 /** The value of a datetime-local field: the reader's own time, to the minute. */
@@ -71,6 +73,7 @@ export function TaskBlockForm({ taskUuid, block, saving, onSave, onCancel }: {
       reason: text,
       waitingOn: waitingOn && waitingOn !== "unchanged" ? { type: waitingOn.type, uuid: waitingOn.uuid } : waitingOn,
       until,
+      pullRequest: block?.pullRequest?.url ?? null,
     });
   };
 

@@ -3,7 +3,7 @@ import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { recordedBranchNameWarning } from "@/services/idea-branches/branch-name";
 import { directIdeasOfTasks } from "@/services/idea-branches/direct-idea";
-import { personOf, plain, sendOnce, type NoticeOutcome, type Recipient } from "@/services/idea-notice.service";
+import { personOf, plain, sendOnce, wantsPullRequests, type NoticeOutcome, type Recipient } from "@/services/idea-notice.service";
 import {
   findIdeasWithOpenReviews, isUnmerged, LARGE_PULL_REQUEST_FILES, LARGE_PULL_REQUEST_LINES, loadReviewGroups, lockReviewState, openRecord,
   type LoadedGroup, type ReviewedPullRequest, type ReviewGroup,
@@ -63,9 +63,6 @@ const markPullRequest = (branchUuid: string, marks: PullRequestMarks): Mark => (
   tx.pullRequestReviewState.upsert({ where: { branchUuid }, create: { branchUuid, ...marks }, update: marks });
 
 const linkOf = ({ url, repository, number }: ReviewedPullRequest) => plain(url ?? `${repository}#${number}`);
-
-const wantsPullRequests = async (db: ResearchDb, { type, uuid }: Recipient) =>
-  (await db.notificationPreference.findUnique({ where: { ownerType_ownerUuid: { ownerType: type, ownerUuid: uuid } }, select: { pullRequests: true } }))?.pullRequests ?? true;
 
 /** The agent puts the name in a shell command. */
 const withWarning = (branch: string, text: string) => [text, recordedBranchNameWarning(branch)].filter(Boolean).join("\n");

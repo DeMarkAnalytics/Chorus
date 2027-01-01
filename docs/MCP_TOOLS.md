@@ -760,7 +760,7 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
   - A blocking task in a project the caller can't see is returned as `{ "kind": "dependency", "task": { "hidden": true } }`, without `clearFirst`. Several of them count as one entry. A chain stops at such a task: `clearFirst` then holds one `{ "hidden": true }`.
   - A queue task in a project the caller can't see has exactly one hidden entry of this kind when unfinished tasks block it, also when those tasks are in visible projects.
   - Blocker titles are shortened to 256 characters, like the other titles.
-- **Kind `manual_block`**: the task is marked as blocked (see `chorus_set_task_block`). A task in any of the three groups can have this entry, and one at most. `block` has the fields that `chorus_get_task` returns: `reason`, `waitingOn`, `since`, `until`, `setBy` and, if the recorded recipient is unavailable, `waitingOnUnavailable: true`. Read the full reason with `chorus_get_task`. A `nextUp` task with this entry is not `ready`. When the flag is cleared or its end time is reached, the entry goes, and the task is `ready` again if nothing else holds it. A task in `now` or `inProgress` keeps its group: work in progress can continue.
+- **Kind `manual_block`**: the task is marked as blocked (see `chorus_set_task_block`). A task in any of the three groups can have this entry, and one at most. `block` has the fields that `chorus_get_task` returns: `reason`, `waitingOn`, `since`, `until`, `pullRequest` (`null` or the pull request it waits for, see `chorus_set_task_block`), `setBy` and, if the recorded recipient is unavailable, `waitingOnUnavailable: true`. Read the full reason with `chorus_get_task`. A `nextUp` task with this entry is not `ready`. When the flag is cleared or its end time is reached, the entry goes, and the task is `ready` again if nothing else holds it. A task in `now` or `inProgress` keeps its group: work in progress can continue.
 
   ```json
   {
@@ -770,6 +770,7 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
       "waitingOn": { "type": "user", "uuid": "...", "name": "..." },
       "since": "2026-03-01T10:00:00.000Z",
       "until": "2026-03-03T09:00:00.000Z",
+      "pullRequest": null,
       "setBy": { "type": "agent", "uuid": "...", "name": "..." }
     }
   }
@@ -2502,8 +2503,17 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 Requires `task:write` and Editor access to the task's project.
 
-- **Set or replace:** `{ taskUuid, block: { reason, waitingOn?, until? } }`. The reason has 1–500 characters. `waitingOn` is a project viewer encoded as `{ type: "user" | "agent", uuid }`. `until` is a future ISO 8601 timestamp with a time zone. Omitted optional fields are cleared. The tool returns the current block.
+- **Set or replace:** `{ taskUuid, block: { reason, waitingOn?, until?, pullRequest? } }`. The reason has 1–500 characters. `waitingOn` is a project viewer encoded as `{ type: "user" | "agent", uuid }`. `until` is a future ISO 8601 timestamp with a time zone. `pullRequest` is the link of a pull request, see below. Omitted optional fields are cleared. The tool returns the current block.
 - **Clear:** `{ taskUuid, block: null }` returns `{ cleared: boolean }`. Clearing a block notifies the assigned person or wakes the assigned agent when the task is Assigned or In Progress, unless the assignee cleared it themselves.
+
+**Wait for a pull request.** With `pullRequest`, Chorus reads that pull request every few minutes and acts on it:
+
+- **Merged:** the block is cleared, and the assigned person or agent is told as above. The task's activity names the pull request.
+- **Closed without a merge:** the block stays. The assigned person or agent and whoever set the block are told once, and again only if the pull request was reopened and closed again.
+
+The link is refused, with the reason in the message (and as `details.reason` in the API), when it is no pull request of a Git host that Chorus knows (`not_a_pull_request`), when the pull request is already merged (`already_merged`), when the workspace's token can't read it (`no_access`), and when the workspace has no working connection to the Git host (`not_watched`). Without a readable pull request, the link is accepted only if an agent reports its status with `chorus_record_branch`. If the Git host doesn't answer for the moment, the block is saved and the pull request is read later.
+
+The returned block has `pullRequest: { url, name, status, problem }` or `null`. `status` is `draft`, `open`, `changes_requested`, `approved`, `merged`, `closed`, or `null` when it isn't known yet. `problem` says why the last read failed, or is `null`.
 
 The block follows the task across assignments and is removed when the task finishes. Agents cannot start a blocked task. `chorus_get_task` returns `block` with the details, and `chorus_list_tasks` includes `blocked: true` in flagged rows. Both discovery tools for starting or claiming work omit manually blocked tasks.
 

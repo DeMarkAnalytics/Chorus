@@ -5,7 +5,7 @@ export const BLOCKED_TEXT = "text-[#B33C00] dark:text-[#F0A050]";
 export const BLOCKED_SURFACE = "bg-[#FFF3E0] dark:bg-[#3a2a12]";
 
 /** Why the server refuses a block, as the key of its text in `tasks.block`. */
-export type TaskBlockRefusal = "finished" | "endTimePast" | "recipientWithoutAccess";
+export type TaskBlockRefusal = "finished" | "endTimePast" | "recipientWithoutAccess" | "not_a_pull_request" | "not_watched" | "no_access" | "already_merged";
 
 export interface TaskBlockActor {
   type: "user" | "agent";
@@ -15,6 +15,17 @@ export interface TaskBlockActor {
   avatarSeed?: string | null;
 }
 
+/** The pull request whose merge clears the block. */
+export interface TaskBlockPullRequest {
+  url: string;
+  /** "Owner/Name#12" */
+  name: string;
+  /** null: not known yet. */
+  status: "draft" | "open" | "changes_requested" | "approved" | "merged" | "closed" | null;
+  /** Why its Git host can't be read now: "not_connected" or the code of the failed read. */
+  problem: string | null;
+}
+
 export interface TaskBlock {
   reason: string;
   waitingOn: TaskBlockActor | null;
@@ -22,5 +33,6 @@ export interface TaskBlock {
   waitingOnUnavailable?: true;
   since: string;
   until: string | null;
+  pullRequest: TaskBlockPullRequest | null;
   setBy: TaskBlockActor | null;
 }

@@ -10,6 +10,8 @@ import { findUnfinishedSets } from "@/services/task-set.service";
 import { refreshOpenReviews, refreshReviewState } from "@/services/pull-request-review-notice.service";
 import { startWatches } from "@/services/pull-request-watch-marks.service";
 import { refreshPullRequestWatch, refreshWatchedPullRequests } from "@/services/pull-request-watch.service";
+import { markAwaitedUnread, pullRequestKey, removeUnused, storeAwaited, unmergedAwaited } from "@/services/pull-request-wait.service";
+import { settleAwaited } from "@/services/pull-request-wait-settle.service";
 import { refreshSets, refreshSetsOfIdea } from "@/services/task-set-notice.service";
 import { inRepository, linkedTasks, lockIdea, noteChange, pageUpdate, updateRecordPages } from "./change";
 import { refreshChecks } from "./checks";
@@ -100,22 +102,27 @@ async function markUnread(uuids: string[], code: GitHostReadError): Promise<Row[
 
 type ReadOptions = {
   signal?: AbortSignal;
+  /** Reads every pull request that a blocked task waits for too, with its records. */
+  withAwaited?: boolean;
   checkedBefore?: Date;
   /** Gets the ideas with a record that changed: what a set waits for and the review state can be different now. */
   changedIdeas?: Set<string>;
 };
 
 /** Reads the matching pull requests of one connection. Returns false when there are none. */
-async function readFromHost(companyUuid: string, hostId: string, matching: Prisma.IdeaBranchWhereInput, { signal, checkedBefore, changedIdeas }: ReadOptions = {}): Promise<boolean> {
+async function readFromHost(companyUuid: string, hostId: string, matching: Prisma.IdeaBranchWhereInput, { signal, withAwaited, checkedBefore, changedIdeas }: ReadOptions = {}): Promise<boolean> {
+  const awaited = withAwaited ? await unmergedAwaited(companyUuid, hostId) : [];
+  const ofAwaited = { AND: [hostStatusIsNot("merged"), { OR: awaited.map(({ repoKey, number }) => ({ prNumber: number, repository: { repoKey } })) }] };
   const found = await prisma.ideaBranch.findMany({
-    where: { AND: [matching, { companyUuid, prNumber: { not: null }, repository: { hostId } }] }, select: { uuid: true },
+    where: { AND: [awaited.length ? { OR: [matching, ofAwaited] } : matching, { companyUuid, prNumber: { not: null }, repository: { hostId } }] }, select: { uuid: true },
   });
-  if (!found.length) return false;
+  if (!found.length && !awaited.length) return false;
   const uuids = found.map(({ uuid }) => uuid);
   const context = await getConnectionContext(companyUuid, hostId);
   if (!context) return true;
   if (!context.ok) {
     for (const row of await markUnread(uuids, context.code)) changedIdeas?.add(row.repository.idea.uuid);
+    if (withAwaited) await markAwaitedUnread(companyUuid, hostId, context.code);
     return true;
   }
 
@@ -127,17 +134,22 @@ async function readFromHost(companyUuid: string, hostId: string, matching: Prism
     if (await didUpdate(prisma.ideaBranch.update({ where, data: { hostCheckedAt: readAt }, select: { uuid: true } }))) mine.push(uuid);
   }
   const rows = await prisma.ideaBranch.findMany({ where: { uuid: { in: mine }, prNumber: { not: null }, hostCheckedAt: readAt }, include: inRepository });
-  if (!rows.length) return true;
+  // Each pull request once, also when several ideas recorded it or several tasks wait for it.
+  const refs = new Map([...awaited, ...rows.map(({ repository, prNumber }) => ({ repo: repository.repo, number: prNumber! }))]
+    .map(({ repo, number }) => [pullRequestKey(repo, number), { repo, number }]));
+  if (!refs.size) return true;
   const limit = AbortSignal.timeout(READ_LIMIT_MS);
   const results = await readGitHostPullRequests(
     context.provider,
     { token: context.token, signal: signal ? AbortSignal.any([signal, limit]) : limit },
-    rows.map((row) => ({ repo: row.repository.repo, number: row.prNumber! })),
+    [...refs.values()],
   );
   await noteReadResults(companyUuid, hostId, context.secret, results);
-  for (const [index, row] of rows.entries()) {
+  const resultOf = new Map([...refs.keys()].map((key, index) => [key, results[index]]));
+  await storeAwaited(companyUuid, hostId, readAt, (key) => resultOf.get(key));
+  for (const row of rows) {
     // For example an idea that was moved or deleted during the read. The next check reads the record again.
-    const isChanged = await store(row, readAt, results[index]).catch((err) => log.warn({ err, branchUuid: row.uuid }, "Could not store a pull request status"));
+    const isChanged = await store(row, readAt, resultOf.get(pullRequestKey(row.repository.repo, row.prNumber!))!).catch((err) => log.warn({ err, branchUuid: row.uuid }, "Could not store a pull request status"));
     if (isChanged) changedIdeas?.add(row.repository.idea.uuid);
   }
   // Before anything tells people or agents what was read here.
@@ -159,6 +171,7 @@ async function readFromHosts(companyUuid: string, matching: Prisma.IdeaBranchWhe
     await refreshReviewState(ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell what the pull requests of an idea need"));
     await refreshPullRequestWatch(ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell what is new about the pull requests of an idea"));
   }
+  await settleAwaited({ companyUuid }).catch((err) => log.error({ err, companyUuid }, "Could not update the tasks that wait for a pull request"));
 }
 
 /** Reads these records now. A merge is final, so a merged pull request is not read again. */
@@ -238,7 +251,8 @@ let running = false;
 
 /**
  * Reads every pull request that is not finished on its host, for all companies with a connection, then looks at the sets that
- * wait and at the open shared pull requests, for all companies, reads the checks, and tells what is new about each pull request.
+ * wait, at the open shared pull requests and at the tasks that wait for one, for all companies, reads the checks, and tells what is
+ * new about each pull request.
  * Returns false when another tick is still running.
  */
 export async function runPullRequestRefresh(): Promise<boolean> {
@@ -252,12 +266,14 @@ export async function runPullRequestRefresh(): Promise<boolean> {
         if (signal.aborted) return;
         await noteWatchStart(companyUuid, hostId)
           .then(() => closedWithOpenWork(companyUuid, hostId))
-          .then((closed) => readFromHost(companyUuid, hostId, { OR: [unfinished(), { uuid: { in: closed } }] }, { signal }))
+          .then((closed) => readFromHost(companyUuid, hostId, { OR: [unfinished(), { uuid: { in: closed } }] }, { signal, withAwaited: true }))
           .then((hadWork) => recheckConnection(companyUuid, hostId, signal, { hadWork }))
           .catch((err) => log.error({ err, companyUuid, hostId }, "Could not refresh the pull requests of a company"));
       }
       await refreshWaitingSets(signal, tickStart);
       await refreshOpenReviews(signal);
+      await settleAwaited({ signal }).catch((err) => log.error({ err }, "Could not update the tasks that wait for a pull request"));
+      await removeUnused().catch((err) => log.error({ err }, "Could not delete the pull requests that no task waits for"));
       // After the above, because it can take long and nothing there needs it.
       for (const { companyUuid, hostId } of connections) {
         if (signal.aborted) return;

@@ -161,7 +161,7 @@ describe("QueueList", () => {
   });
 
   it("distinguishes an unavailable recipient from an external wait", () => {
-    const block = { reason: "Waiting for files", since: "2027-01-01T00:00:00Z", setBy: null, until: null, waitingOn: null };
+    const block = { reason: "Waiting for files", since: "2027-01-01T00:00:00Z", setBy: null, until: null, pullRequest: null, waitingOn: null };
     mount(queueOf({ nextUp: [
       next("1", { ready: false, blockers: [{ kind: "manual_block", block: { ...block, waitingOnUnavailable: true } }] }),
       next("2", { ready: false, blockers: [{ kind: "manual_block", block }] }),
@@ -178,7 +178,7 @@ describe("QueueList", () => {
       const endings = ["", ".", "。", "!", "?", "！", "？", "…", "！”"];
       mount(queueOf({ now: endings.map((ending, i) => active(String(i), {
         blockers: [{ kind: "manual_block", block: {
-          reason: `Waiting${ending}`, since: "2027-01-01T00:00:00Z", setBy: null, until: null, waitingOn: null,
+          reason: `Waiting${ending}`, since: "2027-01-01T00:00:00Z", setBy: null, until: null, pullRequest: null, waitingOn: null,
         } }],
       })) }), locale, messages as unknown as typeof en);
       rows(messages.agentQueue.now).forEach((row, i) => {
@@ -192,7 +192,7 @@ describe("QueueList", () => {
   it("describes task questions, approval requests, mentions and manual blocks across the groups", () => {
     const recipient = person("Mina", "viewer");
     const setter = person("Rowan");
-    const block = { reason: "Sandbox account pending", since: "2027-01-01T00:00:00Z", setBy: setter, until: "2027-01-04T09:00:00Z", waitingOn: null };
+    const block = { reason: "Sandbox account pending", since: "2027-01-01T00:00:00Z", setBy: setter, until: "2027-01-04T09:00:00Z", pullRequest: null, waitingOn: null };
     mount(queueOf({
       now: [active("a", { blockers: [
         humanGate("questions", { questionCount: 2, waitingFor: [recipient, setter] }),

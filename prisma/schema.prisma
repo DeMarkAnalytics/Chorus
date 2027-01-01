@@ -469,6 +469,9 @@ model Task {
   blockedWaitingType      String?
   blockedWaitingUuid      String?
   blockedUntil            DateTime?
+  blockedPullRequestUuid  String? // The pull request whose merge clears the block
+  blockedPullRequest      AwaitedPullRequest?   @relation(fields: [blockedPullRequestUuid], references: [uuid], onDelete: SetNull)
+  blockedPullRequestToldAt DateTime? // Told that it was closed without a merge; null again once it is open
   priority                String                @default("medium") // low | medium | high
   storyPoints             Float? // Effort estimate (unit: Agent hours)
   isDeploy                Boolean               @default(false)
@@ -509,6 +512,7 @@ model Task {
   @@index([projectUuid])
   @@index([projectUuid, status, completedAt])
   @@index([blockedUntil])
+  @@index([blockedPullRequestUuid])
   @@index([proposalUuid])
   @@index([ideaUuid])
   @@index([taskSetUuid])
@@ -1765,6 +1769,25 @@ model PullRequestWatch {
   readySince      DateTime?
   readyToldSha    String?
   hiddenSha       String? // "Not now" was chosen for this commit
+}
+
+// A pull request that blocked tasks wait for. The timer reads it like a recorded one, and deletes it when no task waits any more.
+model AwaitedPullRequest {
+  uuid             String    @id @default(uuid())
+  companyUuid      String
+  hostId           String // A plugin in src/services/git-hosts/registry.ts
+  repo             String // "Owner/Name" as written in the link
+  repoKey          String // repo in lower case
+  number           Int
+  url              String
+  hostStatus       String? // draft | open | approved | merged | closed
+  hostReadAt       DateTime?
+  hostError        String? // as in IdeaBranch
+  changesRequested Boolean?
+  approved         Boolean? // The newest commit is approved
+  tasks            Task[]
+
+  @@unique([companyUuid, hostId, repoKey, number])
 }
 
 // What the assigned agent was told about one shared branch of an idea.

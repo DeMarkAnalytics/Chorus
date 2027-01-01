@@ -196,6 +196,7 @@ export async function deleteCompany(id: number) {
     await tx.designPluginConfig.deleteMany({ where: { companyUuid } });
     await tx.gitHostConnection.deleteMany({ where: { companyUuid } });
     await tx.gitHostWatchStart.deleteMany({ where: { companyUuid } });
+    await tx.awaitedPullRequest.deleteMany({ where: { companyUuid } });
     await tx.apiKeyRotationAudit.deleteMany({ where: { companyUuid } });
     await tx.gitHostEnvironmentState.deleteMany({ where: { companyUuid } });
     await tx.apiKey.deleteMany({ where: { companyUuid } });

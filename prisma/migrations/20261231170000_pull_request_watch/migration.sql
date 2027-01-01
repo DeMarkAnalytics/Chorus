@@ -46,3 +46,31 @@ CREATE TABLE "GitHostWatchStart" (
 
     CONSTRAINT "GitHostWatchStart_pkey" PRIMARY KEY ("companyUuid","hostId")
 );
+
+-- AlterTable
+ALTER TABLE "Task" ADD COLUMN     "blockedPullRequestToldAt" TIMESTAMP(3),
+ADD COLUMN     "blockedPullRequestUuid" TEXT;
+
+-- CreateTable
+CREATE TABLE "AwaitedPullRequest" (
+    "uuid" TEXT NOT NULL,
+    "companyUuid" TEXT NOT NULL,
+    "hostId" TEXT NOT NULL,
+    "repo" TEXT NOT NULL,
+    "repoKey" TEXT NOT NULL,
+    "number" INTEGER NOT NULL,
+    "url" TEXT NOT NULL,
+    "hostStatus" TEXT,
+    "hostReadAt" TIMESTAMP(3),
+    "hostError" TEXT,
+    "changesRequested" BOOLEAN,
+    "approved" BOOLEAN,
+
+    CONSTRAINT "AwaitedPullRequest_pkey" PRIMARY KEY ("uuid")
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AwaitedPullRequest_companyUuid_hostId_repoKey_number_key" ON "AwaitedPullRequest"("companyUuid", "hostId", "repoKey", "number");
+
+-- CreateIndex
+CREATE INDEX "Task_blockedPullRequestUuid_idx" ON "Task"("blockedPullRequestUuid");

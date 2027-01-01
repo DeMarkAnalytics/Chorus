@@ -1722,7 +1722,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
     "task:write",
     "chorus_set_task_block",
     {
-      description: "Set or replace a task's manual block, or clear it with block: null. Requires project Editor access.",
+      description: "Set or replace a task's manual block, or clear it with block: null. With `pullRequest`, Chorus clears the block when that pull request is merged. Requires project Editor access.",
       inputSchema: z.object({ taskUuid: z.string(), block: taskBlockInput.nullable() }),
     },
     async ({ taskUuid, block }) => {
@@ -1863,6 +1863,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
                 `Reason: ${error.block.reason}`,
                 `Waiting on: ${error.block.waitingOn?.name ?? (error.block.waitingOnUnavailable ? "recipient unavailable" : "none")}`,
                 `End time: ${error.block.until ?? "none"}`,
+                ...(error.block.pullRequest ? [`Pull request: ${error.block.pullRequest.url} (${error.block.pullRequest.status ?? "status unknown"})`] : []),
               ] : []),
               ...(blockerLines.length ? ["", "Blockers:", ...blockerLines] : []),
               "",

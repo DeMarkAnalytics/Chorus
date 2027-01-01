@@ -65,6 +65,10 @@ export async function personOf(db: ResearchDb, companyUuid: string, idea: Assign
   return uuid ? { type: "user", uuid } : null;
 }
 
+/** Whether a person has the messages about pull requests turned on. */
+export const wantsPullRequests = async (db: ResearchDb, { type, uuid }: Recipient) =>
+  (await db.notificationPreference.findUnique({ where: { ownerType_ownerUuid: { ownerType: type, ownerUuid: uuid } }, select: { pullRequests: true } }))?.pullRequests ?? true;
+
 /** `stopped`: not due any more, or no recipient can see the project. `changed`: due with another text or recipient, so plan again. */
 export type NoticeOutcome = "sent" | "stopped" | "changed";
 

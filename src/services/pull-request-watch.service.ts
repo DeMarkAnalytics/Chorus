@@ -9,7 +9,7 @@ import { updateRecordPages } from "@/services/idea-branches/change";
 import { workOf } from "@/services/idea-branches/finished-work";
 import { hostName } from "@/services/idea-branches/host-name";
 import { workInclude } from "@/services/idea-branches/work-include";
-import { personOf, plain, sendOnce, type NoticeOutcome, type NoticeTarget, type Recipient, type SystemNotice } from "@/services/idea-notice.service";
+import { personOf, plain, sendOnce, wantsPullRequests, type NoticeOutcome, type NoticeTarget, type Recipient, type SystemNotice } from "@/services/idea-notice.service";
 import { isAboutToStart, markReadyAsTold, saveMarks, startWatches, watchedFacts } from "@/services/pull-request-watch-marks.service";
 import { loadReviewGroups, lockReviewState, openRecord, type PrState } from "@/services/pull-request-review.service";
 import {
@@ -236,9 +236,6 @@ function newsText({ row, facts, told }: WatchedPullRequest, news: PullRequestNew
 
 const readyText = ({ row }: WatchedPullRequest) =>
   `${plain(row.prUrl ?? nameOf(row))} can be merged: its newest commit is approved, and its Git host allows the merge.`;
-
-const wantsPullRequests = async (db: ResearchDb, { type, uuid }: Recipient) =>
-  (await db.notificationPreference.findUnique({ where: { ownerType_ownerUuid: { ownerType: type, ownerUuid: uuid } }, select: { pullRequests: true } }))?.pullRequests ?? true;
 
 const isSame = (told: Told, marks: Marks) => Object.entries(marks).every(([key, value]) => {
   const before = told[key as keyof Told];

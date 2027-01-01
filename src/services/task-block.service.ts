@@ -13,8 +13,13 @@ import { hasPermission, isAgent } from "@/lib/auth";
 import type { AuthContext } from "@/types/auth";
 import { createActivityInTx } from "./activity.service";
 import { createNotificationInCommit, type CommitNotification, type NotificationCreateParams } from "./notification.service";
+import { gitHostNames } from "./idea-branches/repositories";
 import { canActorAccessProject, requireEntityAccess } from "./project-access.service";
-import { CLEAR_TASK_BLOCK, formatTaskBlock, taskBlockActors } from "./task-block-fields";
+import {
+  checkBeforeWait, isSamePullRequest, parsePullRequestLink, pullRequestName, saveAwaited, type PullRequestLink, type WaitRefusal,
+} from "./pull-request-wait.service";
+import { CLEAR_TASK_BLOCK } from "./task-block-fields";
+import { loadTaskBlocks } from "./task-block-view.service";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
 import { liveAssigneeOf } from "./task.service";
 
@@ -22,6 +27,7 @@ export const taskBlockInput = z.object({
   reason: z.string().trim().min(1).max(TASK_BLOCK_REASON_MAX),
   waitingOn: z.object({ type: z.enum(["user", "agent"]), uuid: z.string().uuid() }).nullish(),
   until: z.string().datetime({ offset: true }).nullish(),
+  pullRequest: z.string().trim().min(1).max(500).nullish().describe("Link to the pull request that the task waits for. Chorus reads it and clears the block after the merge"),
 });
 
 type Actor = { type: string; uuid: string };
@@ -31,8 +37,28 @@ class TaskChanged extends Error {}
 
 export class TaskBlockRefused extends ApiError {
   constructor(public reason: TaskBlockRefusal, code: string, message: string, status: number) {
-    super(code, message, status);
+    super(code, message, status, { reason });
   }
+}
+
+const INSTEAD = "Block the task without it, and say in the reason what it waits for.";
+const WAIT_REFUSALS: Record<WaitRefusal, string> = {
+  already_merged: "This pull request is already merged, so the task doesn't have to wait for it.",
+  no_access: `Chorus can't watch this pull request: its Git host can't find it, or the workspace's token can't read it. ${INSTEAD}`,
+  not_watched: `Chorus can't watch this pull request: the workspace has no working connection to its Git host, and no agent reports its status. ${INSTEAD}`,
+};
+
+function parseLink(link: string): PullRequestLink {
+  const found = parsePullRequestLink(link);
+  if (!found) throw new TaskBlockRefused("not_a_pull_request", "BAD_REQUEST", `pullRequest is not a link to a pull request on ${gitHostNames().join(" or ")}.`, 400);
+  return found;
+}
+
+async function readPullRequest(companyUuid: string, link: PullRequestLink) {
+  const checked = await checkBeforeWait(companyUuid, link);
+  if (!("refusal" in checked)) return checked.read;
+  const isMerged = checked.refusal === "already_merged";
+  throw new TaskBlockRefused(checked.refusal, isMerged ? "CONFLICT" : "BAD_REQUEST", WAIT_REFUSALS[checked.refusal], isMerged ? 409 : 400);
 }
 
 function dateValue(date: Date | null) {
@@ -44,7 +70,9 @@ function sameBlock(a: Task, b: Task): boolean {
     && dateValue(a.blockedAt) === dateValue(b.blockedAt)
     && a.blockedWaitingType === b.blockedWaitingType
     && a.blockedWaitingUuid === b.blockedWaitingUuid
-    && dateValue(a.blockedUntil) === dateValue(b.blockedUntil);
+    && dateValue(a.blockedUntil) === dateValue(b.blockedUntil)
+    && a.blockedPullRequestUuid === b.blockedPullRequestUuid
+    && dateValue(a.blockedPullRequestToldAt) === dateValue(b.blockedPullRequestToldAt);
 }
 
 async function retryChange<T>(operation: () => Promise<T>): Promise<T> {
@@ -74,7 +102,7 @@ async function authorize(auth: AuthContext, taskUuid: string) {
   return (await requireEntityAccess(auth, "task", taskUuid, "editor")).projectUuid;
 }
 
-async function lockTask(tx: ExtendedTransactionClient, companyUuid: string, taskUuid: string) {
+export async function lockTask(tx: ExtendedTransactionClient, companyUuid: string, taskUuid: string) {
   const rows = await tx.$queryRaw<Array<{ uuid: string }>>`
     SELECT "uuid" FROM "Task" WHERE "uuid" = ${taskUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE
   `;
@@ -136,8 +164,7 @@ async function commitChange<T>(
 }
 
 async function resolveBlock(task: Task, tx: ExtendedTransactionClient) {
-  const names = await batchResolveActorIdentities(task.companyUuid, taskBlockActors(task), false, tx, true);
-  return formatTaskBlock(task, names);
+  return (await loadTaskBlocks(tx, task.companyUuid, [task]))(task);
 }
 
 export async function setTaskBlock(
@@ -145,13 +172,21 @@ export async function setTaskBlock(
 ): Promise<TaskBlock> {
   const projectUuid = await authorize(auth, taskUuid);
   const parsed = taskBlockInput.safeParse(input);
-  if (!parsed.success) throw new ApiError("BAD_REQUEST", "Provide a reason of 1–500 characters and, if set, a valid recipient and an end time with a time zone.", 400);
+  if (!parsed.success) throw new ApiError("BAD_REQUEST", "Provide a reason of 1–500 characters and, if set, a valid recipient, an end time with a time zone and the link of a pull request.", 400);
   const { reason, waitingOn } = parsed.data;
   const until = parsed.data.until ? new Date(parsed.data.until) : null;
+  const link = parsed.data.pullRequest ? parseLink(parsed.data.pullRequest) : null;
+  let read: Awaited<ReturnType<typeof readPullRequest>> | undefined;
   const actor = { type: auth.type, uuid: auth.actorUuid };
   return retryChange(async () => {
-    const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid: auth.companyUuid, projectUuid } });
-    if (!task) throw taskNotFound();
+    const found = await prisma.task.findFirst({
+      where: { uuid: taskUuid, companyUuid: auth.companyUuid, projectUuid }, include: { blockedPullRequest: true },
+    });
+    if (!found) throw taskNotFound();
+    const { blockedPullRequest: awaited, ...task } = found;
+    const pullRequestChanged = link ? !awaited || !isSamePullRequest(awaited, link) : task.blockedPullRequestUuid !== null;
+    // Not inside the transaction: the Git host can take seconds to answer.
+    if (link && pullRequestChanged) read ??= await readPullRequest(auth.companyUuid, link);
     const waitingType = keepWaitingOn ? task.blockedWaitingType : waitingOn?.type ?? null;
     const waitingUuid = keepWaitingOn ? task.blockedWaitingUuid : waitingOn?.uuid ?? null;
     const recipientChanged = waitingType !== task.blockedWaitingType || waitingUuid !== task.blockedWaitingUuid;
@@ -160,6 +195,7 @@ export async function setTaskBlock(
           `${name} marked "${oneLine(task.title)}" as blocked. This task waits for you.`,
           `Reason: ${oneLine(reason)}`,
           ...(until ? [`End time: ${until.toISOString()}`] : []),
+          ...(link ? [`Pull request: ${link.url}`] : []),
         ].join("\n"))
       : null;
     return commitChange(task, notify, async (tx) => {
@@ -189,7 +225,8 @@ export async function setTaskBlock(
           throw new TaskBlockRefused("recipientWithoutAccess", "BAD_REQUEST", "The recipient must be a person or agent who can view this project.", 400);
         }
       }
-      if (current.blockedAt && current.blockedReason === reason && !recipientChanged && dateValue(current.blockedUntil) === dateValue(until)) {
+      if (current.blockedAt && current.blockedReason === reason && !recipientChanged && !pullRequestChanged
+        && dateValue(current.blockedUntil) === dateValue(until)) {
         return { value: (await resolveBlock(current, tx))! };
       }
       const updated = await tx.task.update({
@@ -202,11 +239,14 @@ export async function setTaskBlock(
           blockedWaitingType: waitingType,
           blockedWaitingUuid: waitingUuid,
           blockedUntil: until,
+          ...(pullRequestChanged && {
+            blockedPullRequestUuid: link && await saveAwaited(tx, auth.companyUuid, link, read!), blockedPullRequestToldAt: null,
+          }),
         },
       });
       const block = (await resolveBlock(updated, tx))!;
       const { publish } = await activity(tx, current, actor, current.blockedAt ? "block_changed" : "blocked", {
-        reason, until: block.until,
+        reason, until: block.until, pullRequest: block.pullRequest?.name ?? null,
         waitingOn: block.waitingOn && { type: block.waitingOn.type, uuid: block.waitingOn.uuid, name: block.waitingOn.name },
       });
       return { value: block, publish };
@@ -224,14 +264,20 @@ function stillWaiting(taskUuid: string, db: Pick<typeof prisma, "taskDependency"
 const SYSTEM_ACTOR = { type: "system", uuid: "" };
 const NOT_CLEARED = { cleared: false };
 
-async function clearBlock(companyUuid: string, taskUuid: string, actor: Actor, options: { dueAt?: Date; projectUuid?: string }): Promise<{ cleared: boolean }> {
-  const { dueAt, projectUuid } = options;
+async function clearBlock(companyUuid: string, taskUuid: string, actor: Actor, options: {
+  dueAt?: Date;
+  /** Only while the task still waits for this pull request. */
+  merged?: { uuid: string; repo: string; number: number };
+  projectUuid?: string;
+}): Promise<{ cleared: boolean }> {
+  const { dueAt, merged, projectUuid } = options;
   const isClearable = (task: Task) => task.blockedAt && !FINISHED_TASK_STATUSES.includes(task.status)
-    && (!dueAt || (task.blockedUntil && task.blockedUntil <= dueAt));
+    && (!dueAt || (task.blockedUntil && task.blockedUntil <= dueAt))
+    && (!merged || task.blockedPullRequestUuid === merged.uuid);
   return retryChange(async () => {
     const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid, projectUuid } });
     if (!task) {
-      if (dueAt) return NOT_CLEARED;
+      if (dueAt || merged) return NOT_CLEARED;
       throw taskNotFound();
     }
     if (!isClearable(task)) return NOT_CLEARED;
@@ -245,7 +291,8 @@ async function clearBlock(companyUuid: string, taskUuid: string, actor: Actor, o
     const notify = recipient
       ? {
           ...await notification(task, recipient, actor, (name) => [
-            dueAt ? `"${oneLine(task.title)}" was unblocked because its end time was reached.`
+            merged ? `"${oneLine(task.title)}" was unblocked because ${pullRequestName(merged)} was merged.`
+              : dueAt ? `"${oneLine(task.title)}" was unblocked because its end time was reached.`
               : `${name} unblocked "${oneLine(task.title)}".`,
             `Previous reason: ${oneLine(task.blockedReason ?? "")}`,
             hasDependencies ? "This task still waits for unfinished tasks." : "You can work on it now.",
@@ -272,7 +319,8 @@ async function clearBlock(companyUuid: string, taskUuid: string, actor: Actor, o
         data: { ...CLEAR_TASK_BLOCK, ...(cancelsAssignment && { assignmentActivityUuid: null }) },
       });
       const { publish } = await activity(tx, current, actor, "unblocked", {
-        reason: dueAt ? "end_time" : "manual", previousReason: current.blockedReason,
+        reason: merged ? "pull_request_merged" : dueAt ? "end_time" : "manual", previousReason: current.blockedReason,
+        ...(merged && { pullRequest: pullRequestName(merged) }),
       });
       return { value: { cleared: true }, publish };
     });
@@ -283,6 +331,10 @@ export async function clearTaskBlock(auth: AuthContext, taskUuid: string): Promi
   const projectUuid = await authorize(auth, taskUuid);
   return clearBlock(auth.companyUuid, taskUuid, { type: auth.type, uuid: auth.actorUuid }, { projectUuid });
 }
+
+/** Clears the block of a task that waits for this pull request, and wakes its agent. */
+export const clearMergedBlock = (companyUuid: string, taskUuid: string, merged: { uuid: string; repo: string; number: number }) =>
+  clearBlock(companyUuid, taskUuid, SYSTEM_ACTOR, { merged });
 
 const EXPIRY_BATCH_SIZE = 100;
 

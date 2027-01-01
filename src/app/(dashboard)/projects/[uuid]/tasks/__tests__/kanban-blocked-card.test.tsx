@@ -33,7 +33,7 @@ vi.mock("../task-detail-panel", () => ({ TaskDetailPanel: () => null }));
 import { KanbanBoard } from "../kanban-board";
 
 const REASON = "Waiting for the photos of the new office\nThey arrive next week";
-const block = { reason: REASON, waitingOn: null, until: null, since: "2030-01-02T08:00:00.000Z", setBy: null };
+const block = { reason: REASON, waitingOn: null, until: null, pullRequest: null, since: "2030-01-02T08:00:00.000Z", setBy: null };
 const dependsOn = [{ uuid: "b1", title: "Pick a photographer", status: "open" }];
 const task = {
   uuid: "both", title: "Office page", description: null, status: "assigned", priority: "medium",

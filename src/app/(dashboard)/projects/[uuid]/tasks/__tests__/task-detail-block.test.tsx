@@ -58,7 +58,7 @@ import { TaskDetailPanel } from "../task-detail-panel";
 
 const block: TaskBlock = {
   reason: "The new logo is missing", since: "2030-01-02T08:00:00.000Z", until: "2099-01-05T08:00:30.000Z",
-  waitingOn: { type: "agent", uuid: "a-1", name: "Marvin" }, setBy: { type: "user", uuid: "u-2", name: "Trillian" },
+  waitingOn: { type: "agent", uuid: "a-1", name: "Marvin" }, pullRequest: null, setBy: { type: "user", uuid: "u-2", name: "Trillian" },
 };
 const baseTask = {
   uuid: "task-1", title: "Home page", description: null, status: "in_progress", priority: "medium", storyPoints: null,
@@ -152,7 +152,7 @@ describe("the flag in the task panel", () => {
     fireEvent.change(form.getByLabelText(new RegExp(texts.endTime)), { target: { value: "2099-01-05T09:30" } });
     await userEvent.click(form.getByRole("button", { name: texts.mark }));
     expect(mocks.save).toHaveBeenCalledExactlyOnceWith("task-1", {
-      reason: "The new logo is missing", waitingOn: { type: "agent", uuid: "a-1" }, until: "2099-01-05T14:30:00.000Z",
+      reason: "The new logo is missing", waitingOn: { type: "agent", uuid: "a-1" }, until: "2099-01-05T14:30:00.000Z", pullRequest: null,
     });
     expect(await screen.findByRole("region", { name: texts.title })).toBeTruthy();
     expect(section().getByText(block.reason)).toBeTruthy();
@@ -196,8 +196,18 @@ describe("the flag in the task panel", () => {
     await userEvent.type(reason, "Need final approval");
     await userEvent.click(button(en.common.save)!);
     expect(mocks.save).toHaveBeenCalledExactlyOnceWith("task-1", {
-      reason: "Need final approval", waitingOn: "unchanged", until: block.until,
+      reason: "Need final approval", waitingOn: "unchanged", until: block.until, pullRequest: null,
     });
+  });
+
+  it("keeps the pull request that the task waits for when something else changes", async () => {
+    const waiting: TaskBlock = { ...block, pullRequest: { url: "https://github.com/acme/web/pull/12", name: "acme/web#12", status: "open", problem: null } };
+    mocks.save.mockResolvedValue({ success: true, data: waiting });
+    render(panel({ block: waiting }));
+    await userEvent.click(button(texts.change)!);
+    await userEvent.type(section().getByRole("textbox", { name: texts.reason }), " today");
+    await userEvent.click(button(en.common.save)!);
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith("task-1", expect.objectContaining({ reason: `${block.reason} today`, pullRequest: waiting.pullRequest!.url }));
   });
 
   it("changes the flag and keeps the saved end time to the second when it is not touched", async () => {
@@ -210,7 +220,7 @@ describe("the flag in the task panel", () => {
     await userEvent.type(reason, "The logo needs a dark version");
     await userEvent.click(button("Remove Marvin")!);
     await userEvent.click(button(en.common.save)!);
-    expect(mocks.save).toHaveBeenCalledExactlyOnceWith("task-1", { reason: "The logo needs a dark version", waitingOn: null, until: block.until });
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith("task-1", { reason: "The logo needs a dark version", waitingOn: null, until: block.until, pullRequest: null });
     expect(await section().findByText("The logo needs a dark version")).toBeTruthy();
     expect(section().queryByText("Marvin")).toBeNull();
     expect(document.activeElement).toBe(button(texts.change));

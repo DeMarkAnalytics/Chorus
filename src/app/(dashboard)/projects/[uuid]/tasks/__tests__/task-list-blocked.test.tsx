@@ -36,7 +36,7 @@ const task = {
 };
 const block = {
   reason: "Waiting for the printer", since: "2030-01-02T08:00:00.000Z",
-  waitingOn: null, until: null, setBy: null,
+  waitingOn: null, until: null, pullRequest: null, setBy: null,
 };
 const unfinished = { uuid: "route", title: "Check the trail route", status: "in_progress" };
 const ignored = [

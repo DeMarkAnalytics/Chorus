@@ -31,7 +31,7 @@ function gate(kind: HumanGate["kind"], uuid: string, waitingFor: HumanGate["wait
     holdsStart: false, questionCount: kind === "questions" ? 2 : null };
 }
 
-const flag = { since, reason: "Vendor reply", until: null, setBy: other, waitingOn: null };
+const flag = { since, reason: "Vendor reply", until: null, pullRequest: null, setBy: other, waitingOn: null };
 
 function entry(uuid: string, blockers: NextUpEntry["blockers"], priority = "medium"): NextUpEntry {
   return { taskUuid: uuid, title: uuid, projectUuid: "visible", projectName: "Project", ideaUuid: null, ideaTitle: null,
