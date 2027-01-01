@@ -1,6 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // ===== Prisma mock =====
+// Swarm executor revocation (add-swarm-cross-agent-delegation §6): recorded, never touches the db.
+const swarmRevocation = vi.hoisted(() => ({ revokeForExecutor: vi.fn(), afterCommit: vi.fn() }));
+vi.mock("@/services/swarm-revocation.service", () => ({
+  revokeForExecutor: async (...args: unknown[]) => {
+    swarmRevocation.revokeForExecutor(...args);
+    return { workerUuids: [], afterCommit: async () => { swarmRevocation.afterCommit(); } };
+  },
+}));
+
 const mockPrisma = vi.hoisted(() => ({
   agent: {
     findMany: vi.fn(),
@@ -20,6 +29,7 @@ const mockPrisma = vi.hoisted(() => ({
   },
   user: {
     findMany: vi.fn(),
+    findFirst: vi.fn(),
   },
   agentPlanLimitSample: { deleteMany: vi.fn() },
   designCredential: { deleteMany: vi.fn() },
@@ -382,6 +392,19 @@ describe("deleteAgent", () => {
       companyUuid, projectUuid: "project", entityType: "document", entityUuid: "doc", action: "updated", actorUuid,
     });
     expect(order).toEqual(["release", "delete", "withdraw", "publish", "change"]);
+    // The agent's running swarm workers are revoked in the same transaction, flushed after commit.
+    expect(swarmRevocation.revokeForExecutor).toHaveBeenCalledWith(mockPrisma, {
+      companyUuid, agentUuid, source: "agent_deleted",
+    });
+    expect(swarmRevocation.afterCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not flush the swarm revocation when the delete fails", async () => {
+    mockPrisma.agent.findFirst.mockResolvedValue({ uuid: agentUuid });
+    mockPrisma.agent.delete.mockRejectedValue(new Error("delete failed"));
+
+    await expect(deleteAgent(auth, agentUuid)).rejects.toThrow("delete failed");
+    expect(swarmRevocation.afterCommit).not.toHaveBeenCalled();
   });
 
   it("returns null without releasing or deleting when the user may not manage the agent", async () => {
@@ -400,6 +423,14 @@ describe("deleteAgent", () => {
 
     await expect(deleteAgent(auth, agentUuid)).rejects.toThrow("delete failed");
     expect(mockPublish).not.toHaveBeenCalled();
+  });
+
+  it("stops no swarm workers when the user may not manage the agent", async () => {
+    mockPrisma.agent.findFirst.mockResolvedValue(null);
+
+    await expect(deleteAgent(auth, agentUuid)).resolves.toBeNull();
+    expect(swarmRevocation.revokeForExecutor).not.toHaveBeenCalled();
+    expect(swarmRevocation.afterCommit).not.toHaveBeenCalled();
   });
 });
 
@@ -547,6 +578,7 @@ describe("getApiKey", () => {
 describe("revokeApiKey", () => {
   it("should set revokedAt timestamp", async () => {
     const revoked = makeApiKey({ revokedAt: now });
+    mockPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(mockPrisma));
     mockPrisma.apiKey.update.mockResolvedValue(revoked);
 
     const result = await revokeApiKey(auth, apiKeyUuid);
@@ -556,6 +588,20 @@ describe("revokeApiKey", () => {
       where: { uuid: apiKeyUuid, agent: managed },
       data: { revokedAt: expect.any(Date) },
     });
+    // Revoking any key of an executor stops its swarm workers (same transaction).
+    expect(swarmRevocation.revokeForExecutor).toHaveBeenCalledWith(mockPrisma, {
+      companyUuid, agentUuid, source: "api_key_revoked",
+    });
+    expect(swarmRevocation.afterCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops no swarm workers when the user may not manage the key's agent", async () => {
+    mockPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(mockPrisma));
+    mockPrisma.apiKey.update.mockRejectedValue(new Error("No record was found for an update"));
+
+    await expect(revokeApiKey(auth, apiKeyUuid)).rejects.toThrow("No record was found");
+    expect(swarmRevocation.revokeForExecutor).not.toHaveBeenCalled();
+    expect(swarmRevocation.afterCommit).not.toHaveBeenCalled();
   });
 });
 

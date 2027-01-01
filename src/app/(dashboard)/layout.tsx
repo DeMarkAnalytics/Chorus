@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
@@ -38,6 +39,8 @@ import { DaemonPresenceEntry } from "@/components/daemon-presence-entry";
 import { SidebarPreferences } from "@/components/sidebar-preferences";
 import { WorkspaceUsersNavigation } from "@/components/workspace-users-navigation";
 import { AgentConnectionsModal } from "@/components/agent-presence";
+import { SwarmModalProvider } from "@/components/swarm/swarm-modal-context";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import { NotificationProvider } from "@/contexts/notification-context";
 import { PendingCountProvider } from "@/contexts/pending-count-context";
 import { PendingNavBadge } from "@/components/pending-nav-badge";
@@ -112,6 +115,12 @@ function ProjectVisitRecorder({
 
   return null;
 }
+
+// The swarm buttons and menu items hide themselves when this provider is missing.
+const SwarmShell = SWARM_ENABLED ? SwarmModalProvider : Fragment;
+// Loaded when rendered, so that pages don't carry both dialogs while swarm is off.
+const SwarmRunModal = dynamic(() => import("@/components/swarm/swarm-run-modal").then((m) => m.SwarmRunModal));
+const SwarmPlanDialog = dynamic(() => import("@/components/swarm/swarm-plan-dialog").then((m) => m.SwarmPlanDialog));
 
 export default function DashboardLayout({
   children,
@@ -638,10 +647,15 @@ export default function DashboardLayout({
     <PixelActivityProvider>
     {/* The user's "Flat 2D view" setting, shared by /settings and the workspace view below. */}
     <PixelViewPreferenceProvider>
+    {/* SwarmShell — open state for the swarm run modal + plan-card dialog
+        (add-swarm-run-single-agent §4); both render next to AgentConnectionsModal. */}
+    <SwarmShell>
     {/* "View all" modal — mounted once in the shell, open-state bound to the
         provider's modalOpen/setModalOpen. The floating entry's "Open chat"
         action opens it via setModalOpen(true); there is no standalone route. */}
     <AgentConnectionsModal />
+    {SWARM_ENABLED && <SwarmRunModal />}
+    {SWARM_ENABLED && <SwarmPlanDialog />}
     {/* Daemon presence entry — the single bottom-right floating affordance
         (online-agent count + roster popover + direct open-chat). Mounted once
         here under AgentPresenceProvider so it is company-wide and appears on
@@ -702,6 +716,7 @@ export default function DashboardLayout({
         <main className="flex-1 flex flex-col overflow-auto pt-14 md:pt-0"><div className={`mx-auto w-full flex-1 flex flex-col ${isFullWidthPage ? "" : "max-w-[1200px]"}`}><PageTransition>{children}</PageTransition></div></main>
       )}
     </div>
+    </SwarmShell>
     </PixelViewPreferenceProvider>
     </PixelActivityProvider>
     </AgentPresenceProvider>

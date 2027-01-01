@@ -4,7 +4,7 @@ import { useRouter } from "@/hooks/use-progress-router";
 import { useId, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { MoreHorizontal, Send, Check, X, Archive, Trash2, Undo2, FileText, ListChecks } from "lucide-react";
+import { MoreHorizontal, Send, Check, X, Archive, Trash2, Undo2, FileText, ListChecks, Network } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -27,6 +27,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { useOpenQuestionRound } from "@/hooks/use-open-question-round";
 import { ApprovalScope } from "@/components/approval-scope";
 import { SummaryWithReviewNotice } from "@/components/review-notice";
+import { useSwarmAction } from "@/components/swarm/use-swarm-button";
 import type { ApprovalScopeData } from "@/lib/approval-scope";
 import { useReviewNotice } from "@/hooks/use-review-notice";
 import { approveProposalAction, rejectProposalAction, closeProposalAction, revokeProposalAction, submitProposalAction, deleteProposalAction } from "./actions";
@@ -77,6 +78,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
     event.preventDefault();
     menuTriggerRef.current?.focus({ preventScroll: true });
   }
+  const swarm = useSwarmAction("proposal", proposalUuid, undefined, status);
 
   const handleSubmit = () => {
     startTransition(async () => {
@@ -231,7 +233,47 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
               {t("proposals.revokeProposal")}
             </DropdownMenuItem>
           )}
-          {(status === "draft" || status === "pending" || status === "approved") && <DropdownMenuSeparator />}
+          {swarm.available && swarm.activeRun && (
+            <>
+              <DropdownMenuItem onSelect={swarm.onSelect} data-testid="proposal-use-swarm">
+                <Network className="h-4 w-4" />
+                {swarm.label}
+              </DropdownMenuItem>
+              {swarm.startAnother && status !== "closed" && (
+                <DropdownMenuItem
+                  disabled={!!swarm.startAnother.disabledReason}
+                  onSelect={swarm.startAnother.onSelect}
+                  data-testid="proposal-swarm-start-another"
+                >
+                  <Network className="h-4 w-4" />
+                  {swarm.startAnother.label}
+                </DropdownMenuItem>
+              )}
+            </>
+          )}
+          {swarm.available && !swarm.activeRun && status !== "closed" && (
+            <TooltipProvider delayDuration={200}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuItem
+                    aria-disabled={!!swarm.disabledReason}
+                    className={swarm.disabledReason ? "cursor-default text-muted-foreground focus:text-muted-foreground" : undefined}
+                    onSelect={(event) => {
+                      if (swarm.disabledReason) event.preventDefault();
+                      else swarm.onSelect();
+                    }}
+                    data-testid="proposal-use-swarm"
+                  >
+                    <Network className="h-4 w-4" />
+                    {swarm.label}
+                    {swarm.disabledReason && <span className="sr-only">{swarm.disabledReason}</span>}
+                  </DropdownMenuItem>
+                </TooltipTrigger>
+                {swarm.disabledReason && <TooltipContent side="left" className="max-w-64">{swarm.disabledReason}</TooltipContent>}
+              </Tooltip>
+            </TooltipProvider>
+          )}
+          {(status === "draft" || status === "pending" || status === "approved" || (swarm.available && status !== "closed")) && <DropdownMenuSeparator />}
           <DropdownMenuItem
             variant="destructive"
             onClick={() => setDeleteDialogOpen(true)}

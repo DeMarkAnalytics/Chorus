@@ -27,7 +27,8 @@ vi.mock("@/services/search.service", () => ({}));
 vi.mock("@/services/agent.service", () => ({ getAgentByUuid: vi.fn() }));
 
 import type { AgentAuthContext } from "@/types/auth";
-import type { Permission } from "@/lib/authz/types";
+import { ALL_PERMISSIONS, type Permission } from "@/lib/authz/types";
+import { createMcpServer } from "@/mcp/server";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { ROLE_PRESETS } from "@/lib/authz/presets";
 import { registerPmTools } from "@/mcp/tools/pm";
@@ -39,6 +40,7 @@ import { registerAtJobTools } from "@/mcp/tools/at-job";
 import { registerSessionTools } from "@/mcp/tools/session";
 import { registerDesignTools } from "@/mcp/tools/design";
 import { registerExternalCommsTools } from "@/mcp/tools/external-comms";
+import { registerSwarmTools } from "@/mcp/tools/swarm";
 import {
   TOOL_PERMISSIONS,
   TOOL_PROJECT_ACCESS_OVERRIDES,
@@ -88,9 +90,18 @@ function registeredTools(): Array<{ name: string; collection: boolean }> {
   registerAtJobTools(server as never, auth);
   registerDesignTools(server as never, auth);
   registerExternalCommsTools(server as never, auth);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  registerSwarmTools(server as any, auth);
+  // The swarm worker tools exist only for a chw_ worker context.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  registerSwarmTools(server as any, { ...auth, swarmWorker: WORKER_DESCRIPTOR });
 
   return tools;
 }
+
+const WORKER_DESCRIPTOR = {
+  runUuid: "r", workerUuid: "w", attempt: 1, workerIndex: 1, credentialUuid: "c", rootIdeaUuid: "i", projectUuid: "p",
+};
 
 function makeAuth(permissions: Permission[]): AgentAuthContext {
   return {
@@ -251,6 +262,13 @@ const OLD_DEVELOPER_TOOLS = [
   "chorus_remove_branch_record",
 ];
 
+// Swarm tools of the main agent: known to the permission map, but not registered while swarm is off.
+const SWARM_TOOLS = [
+  "chorus_swarm_get_run", "chorus_swarm_list_events", "chorus_swarm_get_deliveries",
+  "chorus_swarm_propose_plan", "chorus_swarm_update_plan", "chorus_swarm_launch", "chorus_swarm_cancel", "chorus_swarm_finalize",
+  "chorus_swarm_list_executors",
+];
+
 const OLD_ADMIN_TOOLS = [
   "chorus_admin_create_project",
   "chorus_admin_approve_proposal",
@@ -311,7 +329,7 @@ describe("MCP tool permission wiring", () => {
       const allPerms: Permission[] = [...ROLE_PRESETS.admin_agent];
       const registered = registeredFor(allPerms);
       const mapped = new Set(Object.keys(TOOL_PERMISSIONS));
-      expect(registered).toEqual(mapped);
+      expect(new Set([...registered, ...SWARM_TOOLS])).toEqual(mapped);
     });
   });
 
@@ -433,6 +451,24 @@ describe("MCP tool permission wiring", () => {
     it("adding task:write exposes the developer tools and manual blocking", () => {
       const registered = registeredFor(["task:read", "task:write"]);
       expect(registered).toEqual(new Set([...OLD_DEVELOPER_TOOLS, "chorus_set_task_block"]));
+    });
+  });
+
+  describe("swarm tools", () => {
+    it("knows no agent-side swarm start / confirm tool", () => {
+      const known = registeredTools().map(({ name }) => name);
+      expect(known).toEqual(expect.arrayContaining(SWARM_TOOLS));
+      expect(known.filter((name) => /swarm_(start|confirm)/.test(name))).toEqual([]);
+      expect(TOOL_PERMISSIONS.chorus_swarm_propose_plan).toBe("task:write");
+      expect(TOOL_PERMISSIONS.chorus_swarm_get_run).toBe("task:read");
+    });
+
+    it("gives an agent with every permission all known tools except the swarm ones", () => {
+      const server = createMcpServer({ ...makeAuth([...ALL_PERMISSIONS]), roles: ["admin_agent"] });
+      const offered = Object.keys((server as unknown as { _registeredTools: Record<string, unknown> })._registeredTools);
+      const known = registeredTools().map(({ name }) => name);
+      expect(known.filter((name) => name.startsWith("chorus_swarm_"))).toHaveLength(13);
+      expect(offered.sort()).toEqual(known.filter((name) => !name.startsWith("chorus_swarm_")).sort());
     });
   });
 

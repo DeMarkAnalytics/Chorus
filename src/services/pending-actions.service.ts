@@ -26,6 +26,9 @@
 //   agent_offline       agent has connection history, none effectively online,
 //                       and unfinished assigned work (agent OR agent_instance)
 // A stop that a person dismissed or woke is left out: pending-stop-decisions.ts
+//   swarm_plan_pending  SwarmRun.status = pending_confirmation (an agent-proposed
+//                       plan card; add-swarm-run-single-agent §4). Handlers: the
+//                       root Idea's requesters plus the main agent's owner.
 //
 // Handlers (D2): human-wait items go to the source Idea's requesters (creator
 // when the uuid is a User — Idea has no createdByType — and the assigner when
@@ -37,6 +40,8 @@
 // (plus one memoised access lookup per distinct project for action gating).
 
 import { documentHref, ideaHref, taskHref, proposalHref, itemHrefs } from "@/lib/item-hrefs";
+import { parseSessionAnchor } from "@/lib/session-anchor";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import { prisma } from "@/lib/prisma";
 import { groupBy } from "@/lib/group-by";
 import { Prisma, type PendingStopDecision } from "@/generated/prisma/client";
@@ -65,6 +70,11 @@ import {
 import { addressesUser } from "@/types/question-round";
 import type { ApprovalLink, ApprovalOption, ApprovalRequestView, ApprovalTargetType } from "@/types/approval-request";
 
+/** A `swarm:<workerUuid>:<attempt>` worker attempt session (shared anchor parser). */
+function isSwarmAttemptSession(sessionId: string | null | undefined): boolean {
+  return !!sessionId && parseSessionAnchor(sessionId).kind === "swarm";
+}
+
 // ===== Module Contract (D3) =====
 
 export type PendingItemType =
@@ -76,7 +86,8 @@ export type PendingItemType =
   | "pull_request_ready"
   | "exec_interrupted"
   | "exec_failed_turn"
-  | "agent_offline";
+  | "agent_offline"
+  | "swarm_plan_pending";
 
 export type PendingCategory = "human_wait" | "execution";
 
@@ -91,7 +102,9 @@ export type PendingActionKind =
   | "cancel_wake"
   | "open_session"
   | "open"
-  | "dismiss";
+  | "dismiss"
+  | "confirm_swarm_plan"
+  | "cancel_swarm_plan";
 
 export interface PendingImpact {
   tasks?: number;
@@ -99,6 +112,7 @@ export interface PendingImpact {
   unblockedTasks?: number;
   stalledItems?: number;
   ideaCanProceed?: boolean;
+  workers?: number;
 }
 
 export interface PendingItem {
@@ -122,6 +136,8 @@ export interface PendingItem {
   pullRequest?: { number: number; repository: string; url: string | null };
   /** Set on `exec_interrupted` and `exec_failed_turn` items only. */
   wake?: PendingWake;
+  /** swarm_plan_pending only: the run to confirm / cancel. */
+  swarmRun?: { uuid: string; planVersion: number; mode: string; goal: string };
 }
 
 export interface PendingWake {
@@ -152,10 +168,11 @@ export const PENDING_ITEM_TYPES: readonly PendingItemType[] = [
   "exec_interrupted",
   "exec_failed_turn",
   "agent_offline",
+  ...(SWARM_ENABLED ? ["swarm_plan_pending" as const] : []),
 ];
 
 export const PENDING_TYPE_GROUPS: Record<"approvals" | "elaboration" | "execution", PendingItemType[]> = {
-  approvals: ["proposal_pending", "task_to_verify", "approval_requested", "pull_request_ready"],
+  approvals: ["proposal_pending", "task_to_verify", "approval_requested", "pull_request_ready", ...(SWARM_ENABLED ? ["swarm_plan_pending" as const] : [])],
   elaboration: ["elaboration_pending", "questions_pending"],
   execution: ["exec_interrupted", "exec_failed_turn", "agent_offline"],
 };
@@ -170,6 +187,7 @@ const CATEGORY: Record<PendingItemType, PendingCategory> = {
   exec_interrupted: "execution",
   exec_failed_turn: "execution",
   agent_offline: "execution",
+  swarm_plan_pending: "human_wait",
 };
 
 export function isPendingItemType(value: string): value is PendingItemType {
@@ -231,7 +249,8 @@ function impactWeight(impact: PendingImpact): number {
     + (impact.documents ?? 0)
     + (impact.unblockedTasks ?? 0)
     + (impact.stalledItems ?? 0)
-    + (impact.ideaCanProceed ? 1 : 0);
+    + (impact.ideaCanProceed ? 1 : 0)
+    + (impact.workers ?? 0);
 }
 
 /** Oldest first; ties broken by total impact desc, then key for determinism. */
@@ -415,9 +434,10 @@ async function buildList(
   const projectSet = new Set(projects);
   const inProjects = { in: projects };
   const wantExec = want.has("exec_interrupted") || want.has("exec_failed_turn") || want.has("agent_offline");
+  const wantSwarm = want.has("swarm_plan_pending");
 
   // ---- Phase 1: waiting source rows ----
-  const [proposals, tasks, pendingRounds, ownedAgents, allQuestionRounds, approvalRequests, readyPullRequests] = await Promise.all([
+  const [proposals, tasks, pendingRounds, ownedAgents, allQuestionRounds, approvalRequests, readyPullRequests, swarmRuns] = await Promise.all([
     want.has("proposal_pending")
       ? prisma.proposal.findMany({
           where: { companyUuid, projectUuid: inProjects, status: "pending" },
@@ -445,7 +465,7 @@ async function buildList(
           })
           .then((rows) => rows.map((r) => ({ ideaUuid: r.targetUuid })))
       : Promise.resolve([]),
-    wantExec
+    wantExec || wantSwarm
       ? prisma.agent.findMany({
           where: { companyUuid, ownerUuid: viewer },
           select: { uuid: true, name: true },
@@ -472,6 +492,16 @@ async function buildList(
       : Promise.resolve([]),
     want.has("pull_request_ready")
       ? listReadyPullRequests(companyUuid, viewer, projects)
+      : Promise.resolve([]),
+    wantSwarm
+      ? prisma.swarmRun.findMany({
+          where: { companyUuid, projectUuid: inProjects, status: "pending_confirmation" },
+          select: {
+            uuid: true, projectUuid: true, targetType: true, targetUuid: true, rootIdeaUuid: true,
+            mainAgentUuid: true, mode: true, goal: true, planVersion: true, createdAt: true, updatedAt: true,
+            workers: { select: { uuid: true } },
+          },
+        })
       : Promise.resolve([]),
   ]);
   // The DB filter already matched the viewer; re-check the JSON shape defensively.
@@ -581,7 +611,9 @@ async function buildList(
 
   const latestPendingRounds = latestPendingIdeaRounds(allRounds);
 
+  // Swarm attempts are left out: the sweeper retries them, so nobody waits for them.
   const newestTurns = failedSessions
+    .filter((s) => !isSwarmAttemptSession(s.sessionId))
     .filter((s) => s.turns[0] && s.turns[0].wakeError !== null && s.turns[0].wakeError !== undefined)
     .map((session) => ({ ...session.turns[0], session }));
 
@@ -596,7 +628,7 @@ async function buildList(
     : !isHidden(decisionOn(key, version), false, new Date(now));
 
   // The rules read `updatedAt` as the time of the stop. A wake that never started has changed it.
-  const interruptedRuns = storedRuns.map((run) => ({
+  const interruptedRuns = storedRuns.filter((run) => !isSwarmAttemptSession(run.sessionId)).map((run) => ({
     ...run, version: run.updatedAt,
     updatedAt: runStoppedAt(run, decisionOn(`exec_interrupted:${run.uuid}`, run.updatedAt)),
   }));
@@ -632,6 +664,7 @@ async function buildList(
   const taskProposalDocUuids = taskProposals.filter((p) => p.inputType === "document").flatMap((p) => stringArray(p.inputUuids));
   for (const t of tasks) if (!t.proposalUuid && t.ideaUuid) ideaUuids.add(t.ideaUuid);
   for (const { latest } of latestPendingRounds) ideaUuids.add(latest.ideaUuid);
+  for (const r of swarmRuns) ideaUuids.add(r.rootIdeaUuid);
   const docUuids = [...new Set([...documentInputUuids, ...taskProposalDocUuids, ...execDocumentUuids])];
   const dependencyRoots = [...new Set([...tasks.map((t) => t.uuid), ...execTaskUuids])];
   const proposalTaskUuids = tasks.map((t) => t.uuid);
@@ -752,6 +785,7 @@ async function buildList(
   for (const r of questionRounds) noteActor(r.createdByType, r.createdByUuid);
   for (const { request } of approvalRequests) noteActor("agent", request.createdByUuid);
   for (const { assignee } of readyPullRequests) noteActor(assignee.type, assignee.uuid);
+  for (const r of swarmRuns) actorAgentUuids.add(r.mainAgentUuid);
   for (const a of ownedAgents) actorAgentUuids.delete(a.uuid); // names already known
 
   // Stalled ideas need derived status ≠ done; so do the ideas execution items
@@ -1006,6 +1040,33 @@ async function buildList(
       mutating: [],
       // Not `mutating`: hiding it changes only the person's own list.
       passive: ["open", "dismiss"],
+    });
+  }
+
+  // Agent-proposed swarm plans (pending_confirmation). The item links to the root
+  // Idea, whose drawer lists the run; confirm / cancel run through pending actions.
+  const ownedAgentSet = new Set(ownedAgentUuids);
+  for (const r of swarmRuns) {
+    const idea = ideaByUuid.get(r.rootIdeaUuid);
+    if (!idea || !projectSet.has(idea.projectUuid)) continue;
+    if (!ownedAgentSet.has(r.mainAgentUuid) && !ideaRequesters(idea.uuid).includes(viewer)) continue;
+    const href = ideaHref(idea.projectUuid, idea.uuid);
+    const name = agentName.get(r.mainAgentUuid) ?? "";
+    drafts.push({
+      key: `swarm_plan_pending:${r.uuid}`,
+      type: "swarm_plan_pending",
+      projectUuid: r.projectUuid,
+      entity: { type: "idea", uuid: idea.uuid, title: idea.title, href },
+      reason: "pending.reason.swarmPlanPending",
+      reasonParams: { agentName: name, mode: r.mode, workers: r.workers.length, goal: r.goal },
+      waitingSince: r.createdAt.toISOString(),
+      version: String(r.planVersion),
+      actor: { type: "agent", uuid: r.mainAgentUuid, name },
+      evidence: [{ label: "pending.evidence.swarmPlan", href }],
+      impact: { workers: r.workers.length },
+      mutating: ["confirm_swarm_plan", "cancel_swarm_plan"],
+      passive: ["open"],
+      swarmRun: { uuid: r.uuid, planVersion: r.planVersion, mode: r.mode, goal: r.goal },
     });
   }
 

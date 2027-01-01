@@ -37,6 +37,8 @@ import {
   mayReadConnections,
 } from "@/services/daemon-connection.service";
 import { ACTIVE_EXECUTION_STATUSES } from "@/services/daemon-execution.service";
+import { ACTIVE_ATTEMPT_STATUSES } from "@/services/swarm-run.types";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import {
   resolveProjectAgentCwdTarget,
   type ResolvedProjectAgentCwdTarget,
@@ -675,9 +677,9 @@ export function compareMentionables(a: Mentionable, b: Mentionable): number {
 /**
  * Enrich agent candidates in place with daemon liveness: `online` + `activeCount`.
  *
- * Resolves both in BATCH over the given agent uuids (two queries total, both
- * companyUuid-scoped — never one query per candidate). When there are no agent
- * candidates it issues NO query at all. Users are never passed in / never enriched.
+ * Resolves both in BATCH over the given agent uuids (two queries total, three while
+ * swarm is on, all companyUuid-scoped — never one query per candidate). When there are no
+ * agent candidates it issues NO query at all. Users are never passed in / never enriched.
  *
  * - `online`: an agent is online iff it has at least one effectively-online
  *   `DaemonConnection`, applying the daemon-connection registry's exact rule
@@ -687,13 +689,16 @@ export function compareMentionables(a: Mentionable, b: Mentionable): number {
  *   agent. It is kept COHERENT with `online`: an agent that is not online reports
  *   `0`, so the count never contradicts the dot. (We zero it out for non-online
  *   agents rather than trusting raw rows that may belong to a stale connection.)
+ *   It ALSO adds the agent's live `SwarmAttempt` rows as executor
+ *   (add-swarm-cross-agent-delegation §4): swarm turns are deliberately excluded from
+ *   the DaemonExecution snapshot (`cli/waker.mjs`), so they are counted here.
  *
  * Mutates the `online`/`activeCount` fields of the agent entries in `results`.
  */
 export async function enrichAgentLiveness(
   companyUuid: string,
   results: Mentionable[],
-  client: Pick<typeof prisma, "daemonConnection" | "daemonExecution"> = prisma,
+  client: Pick<typeof prisma, "daemonConnection" | "daemonExecution" | "swarmAttempt"> = prisma,
 ): Promise<void> {
   const agentUuids = results
     .filter((r) => r.type === "agent")
@@ -731,6 +736,19 @@ export async function enrichAgentLiveness(
   const countByAgent = new Map<string, number>();
   for (const g of grouped) {
     countByAgent.set(g.agentUuid, g._count._all);
+  }
+  // 2b. Live swarm attempts the agent runs as executor (dispatched / received / running).
+  const swarmGrouped = !SWARM_ENABLED ? [] : await client.swarmAttempt.groupBy({
+    by: ["executorAgentUuid"],
+    where: {
+      companyUuid,
+      executorAgentUuid: { in: agentUuids },
+      status: { in: [...ACTIVE_ATTEMPT_STATUSES] },
+    },
+    _count: { _all: true },
+  });
+  for (const g of swarmGrouped) {
+    countByAgent.set(g.executorAgentUuid, (countByAgent.get(g.executorAgentUuid) ?? 0) + g._count._all);
   }
 
   // 3. Fold into the agent entries. activeCount is coherent with online: a
