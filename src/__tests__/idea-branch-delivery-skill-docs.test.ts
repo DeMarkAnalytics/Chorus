@@ -245,13 +245,24 @@ describe("the rule against merging or pushing without a person's approval", () =
   it("uses the sentence of the Yolo wake message, for the task at hand", () => {
     expect(SKILL_EXCEPTION).not.toBe(PUSH_RULE_EXCEPTION);
     expect(SKILL_EXCEPTION).toBe(
-      "One exception: when the task's `delivery` sends its work to the idea's branch, turning that option on is the approval " +
-      "to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.",
+      "One exception: when the task's `delivery` sends its work to the idea's branch, that option being on is the approval " +
+      "to push to that branch and to the task's temporary branch, and to open the draft PR, also when the project started with the option on. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.",
     );
     expect(PUSH_RULE_EXCEPTION).toBe(
-      "One exception: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval " +
-      "to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.",
+      "One exception: when a task's `delivery` sends its work to the idea's branch, that option being on is the approval " +
+      "to push to that branch and to the task's temporary branch, and to open the draft PR, also when the project started with the option on. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.",
     );
+  });
+
+  it("no text ties the approval to somebody turning the option on, because new projects start with it on", () => {
+    const texts = [
+      ...["public", "plugins", "packages"].flatMap(filesUnder).filter((file) => /\.(md|ya?ml|sh|mjs|ts|py)$/.test(file) && !/node_modules|\/dist\//.test(file)),
+      "cli/prompts.mjs", "docs/DAEMON.md", "docs/MCP_TOOLS.md", "docs/PERMISSIONS.md",
+      ...["daemon-wake-coalescing", "openclaw-event-bridge", "stage-advance-wake"].map((name) => `openspec/specs/${name}/spec.md`),
+    ];
+    const old = /turning\W+(?:that|this|the)\W+option\W+on\W+is\W+the\W+(?:approval|permission)/i;
+    expect(old.test("turning that\n          option on is the approval")).toBe(true);
+    expect(texts.filter((file) => old.test(raw(file)))).toEqual([]);
   });
 
   it("finds a rule that lacks the exception, also in a wrapped paragraph and in a list", () => {
