@@ -53,8 +53,8 @@ export async function readList(path) {
 export const writeList = (path, list, write = writeFile) => write(path, `${JSON.stringify(list, null, 2)}\n`);
 
 /**
- * Copies every listed document whose design is not the one already copied. `download` turns what the server says about
- * a document into the bytes of its .fig, `sameDesign` compares two of those, and `write` puts them in a file.
+ * Copies every listed document whose design is not the one already copied. `download` gives the bytes of its .fig,
+ * `clean` takes the server's address out of them, and `check` throws when a copy to be written still holds it.
  * `onChanged` saves the list, after each new copy too, so a run that stops halfway has recorded what it wrote.
  * `progress` counts the copies written and the ones recorded, for `leftBehind` when the run stops.
  *
@@ -65,12 +65,12 @@ export async function exportDocuments(
   cloud,
   list,
   folder,
-  { download, sameDesign, write, onChanged, progress = { written: 0, recorded: 0 }, today = new Date().toISOString().slice(0, 10) },
+  { onChanged, progress = { written: 0, recorded: 0 }, today = new Date().toISOString().slice(0, 10), ...steps },
 ) {
   const results = [];
   for (const entry of list.documents) {
     const path = join(folder, entry.file);
-    const { revisionId, ...result } = await copy(cloud, entry, path, { download, sameDesign, write, onChanged }).catch((error) => {
+    const { revisionId, ...result } = await copy(cloud, entry, path, { ...steps, onChanged }).catch((error) => {
       throw new Error(`${entry.title} was not copied`, { cause: error });
     });
     if (result.outcome === "copied") {
@@ -107,12 +107,12 @@ export function leftBehind({ written, recorded }) {
 }
 
 /** Brings the copy in `path` up to date, and says how, with the revision whose design is now there. */
-async function copy(cloud, entry, path, { download, sameDesign, write, onChanged }) {
+async function copy(cloud, entry, path, { download, clean, sameDesign, check, write, onChanged }) {
   const saved = await cloud.getDocument(entry.documentId);
   const { revisionId } = saved;
   const exists = existsSync(path);
   if (revisionId === entry.revisionId && exists) return { outcome: "same version", revisionId };
-  const bytes = await download(saved);
+  const bytes = await clean(await download(saved));
   let notCompared;
   // Without a recorded revision the file may be from a run that stopped, so its date can't be trusted.
   if (exists && entry.revisionId !== null && entry.copiedAt !== null) {
@@ -122,6 +122,7 @@ async function copy(cloud, entry, path, { download, sameDesign, write, onChanged
       notCompared = error;
     }
   }
+  await check(bytes);
   // Until the new copy is recorded the list names no revision, so a run that stops here copies again.
   if (entry.revisionId !== null) {
     entry.revisionId = null;

@@ -5,12 +5,10 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { reasons } from "../lib/report.mjs";
-import { skipWithoutOpenPencil } from "./helpers.mjs";
+import { discovery, skipWithoutOpenPencil } from "./helpers.mjs";
 
 const kit = { title: "Kit", kit: true };
 const area = { title: "Tasks", kit: false };
-/** What a 0.19.0-beta.2 server answers, without its address. */
-const discovery = {"protocolVersion": "1", "deployment": "self-hosted", "authURL": "http://127.0.0.1:8788/api/auth", "localEditor": true, "authentication": {"emailPassword": {"signIn": true, "signUp": true, "listed": true, "minimumPasswordLength": 8}, "socialProviders": [], "enterpriseSSO": false, "enrollmentMode": "open", "mfa": {"deploymentAdminRequired": false, "totp": true, "passkeys": true, "recoveryCodes": true}}, "capabilities": {"documents": true, "workspaces": true, "collaboration": true, "embedding": false, "apps": false, "agents": false}};
 
 describe.skipIf(skipWithoutOpenPencil)("upload", () => {
   let cloud;

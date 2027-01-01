@@ -106,6 +106,9 @@ At each Chorus release, the release steps copy every document whose design chang
 as the last release. The first ones were made on 2026-12-28, when the move from Pencil was signed off. Nobody edits
 them, and nothing reads them back into OpenPencil.
 
+The editor stores the server's address in documents that use the UI Kit. The export takes it out, and writes no copy
+that still holds the server's host name (`scripts/design/README.md`, "Export").
+
 `documents.json` is the list the export reads. It names no server: whoever runs the export gives the address with
 `--server`. Each document has an entry:
 

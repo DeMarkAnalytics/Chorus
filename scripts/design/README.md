@@ -103,6 +103,15 @@ whose token to use (`.claude/skills/release/SKILL.md`, step 4.1).
   differences don't count: the order of a layer's plugin data, which the editor changes by itself, the preview
   picture, `meta.json`, which holds the preview's size and the document's name, and the version of the file format.
   Anything else does.
+- The editor stores the server's address in a document that uses a library: the `location` of each entry in the library
+  record (`enabledLibraries`, in the plugin data of the document's root layer). The export takes `location` out before it
+  compares or writes anything, and changes nothing else. So the entry is in no copy, and it never counts as a change. If
+  it can't be taken out without another change, the export stops.
+- Before a copy is written, everything in it is unpacked and searched for the host name in `--server`. If the name is
+  still there, in a layer's text for example, the export stops and does not write that copy. The error names the document
+  and the place, such as `layer 12:34, textData.characters`, but not the address. Have a designer take it out of the
+  document, then run the export again. Copies written before the stop stay, and each of them passed the same search.
+  Text inside a picture is not searched, and neither is any other name the server has.
 - When the two can't be compared, the document is copied, and its line in the output says why.
 - Each new copy is recorded in the list, with its revision and the day (UTC), as soon as it is written. A run that
   stops halfway can be run again.
