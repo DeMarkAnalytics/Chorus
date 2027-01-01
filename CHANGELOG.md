@@ -5,6 +5,7 @@
 ### Changed
 
 - The production Docker image runs Chorus and its embedded database as the `node` user (UID 1000) by default. At startup it transfers ownership of `/app/data` and its contents to UID and GID 1000, including files on host bind mounts under that path.
+- The sidebar shows Projects, Pending, Agents and Schedules on every page. Inside a project, its name and options follow below them, and the pinned and recent projects show only outside a project.
 - Every signed-in user can open Agents and sees the agents they own there. Workspace admins and the users in `CHORUS_AGENT_DASHBOARD_ADMINS` see all agents.
 - Every signed-in user can view Schedules, in the projects they can see. Only the users in `CHORUS_AGENT_DASHBOARD_ADMINS` can change them, in projects they can edit.
 - An agent's own session limits are changed by its owner or a workspace admin. `CHORUS_AGENT_DASHBOARD_ADMINS` alone no longer allows it. Without local accounts, it still covers agents without an owner. The company's default limits are changed by the same people as before.

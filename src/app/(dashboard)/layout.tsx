@@ -568,12 +568,7 @@ export default function DashboardLayout({
     <AuthProvider>
     {/* Knows which comment and chat boxes hold unsent text, so Chorus links can ask before leaving. */}
     <UnsentTextProvider>
-    {/* ProjectQuickAccessProvider — single source of truth for the sidebar's
-        pinned + recently-visited projects. Mounted ONCE here wrapping the whole
-        shell (sidebar + main) so BOTH the persistent sidebar region AND the
-        /projects page cards read/write the SAME { pinned, recent } aggregate; a
-        pin or a visit from either surface updates the shared state and every
-        consumer re-renders with no reload. */}
+    {/* One state for the pinned and recent projects, shared by the sidebar and the /projects cards. */}
     <ProjectQuickAccessProvider>
     {/* Records a visit once per distinct project entered so it floats to the top
         of the sidebar recent list (best-effort, ref-guarded). Under the provider

@@ -146,6 +146,21 @@ describe("inside a project", () => {
     expect(options).not.toHaveAttribute("aria-labelledby");
   });
 
+  it("keeps the space empty and the options in place when the project can't be loaded", async () => {
+    replies[`/api/projects/${PROJECT_A}`] = project(PROJECT_A, "Website relaunch");
+    const { goTo } = await open(`/projects/${PROJECT_A}/dashboard`);
+    await screen.findByText("Website relaunch");
+    const answered = vi.fn(async () => Response.json({ success: false }, { status: 500 }));
+    mocks.authFetch.mockImplementation(answered);
+
+    goTo(`/projects/${PROJECT_B}/dashboard`);
+    await vi.waitFor(() => expect(answered).toHaveBeenCalledWith(`/api/projects/${PROJECT_B}`));
+    await answered.mock.results[0].value;
+
+    expect(screen.getByTestId("project-name-row")).toBeEmptyDOMElement();
+    expect(links(screen.getByRole("group"))).toEqual(projectOptions(PROJECT_B));
+  });
+
   it("drops the old project name at once when another project opens", async () => {
     replies[`/api/projects/${PROJECT_A}`] = project(PROJECT_A, "Website relaunch");
     const { goTo } = await open(`/projects/${PROJECT_A}/dashboard`);

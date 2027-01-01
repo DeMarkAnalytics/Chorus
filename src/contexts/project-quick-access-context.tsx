@@ -1,23 +1,7 @@
 "use client";
 
-// Shared project quick-access state — the SINGLE SOURCE OF TRUTH for the
-// sidebar's recently-visited + pinned projects.
-//
-// This provider is mounted ONCE at the dashboard shell level
-// (src/app/(dashboard)/layout.tsx), wrapping the whole shell, so every consumer
-// reads and writes the SAME { pinned, recent } aggregate:
-//   - the persistent sidebar region (sidebar-project-quick-access.tsx),
-//   - the visit-recording effect in the layout,
-//   - the pin control on the /projects page cards (a later task).
-//
-// Why a provider and not per-component fetches: the sidebar lives in the
-// persistent layout and would otherwise only re-fetch on mount + SSE
-// project/project_group events. But a visit POST or a card pin PUT/DELETE emits
-// no such SSE event, so on /projects (where the expanded region sits right next
-// to the cards) a card pin or a visit would not appear in the sidebar until a
-// full reload. Routing every mutation through one shared aggregate closes that
-// gap — pin/unpin/recordVisit all replace this state and every consumer
-// re-renders immediately, no reload.
+// Pinned and recently visited projects: one shared state for the sidebar (outside projects), the
+// /projects cards and the visit recorder, because visits and pins send no event that would refresh them.
 
 import {
   createContext,
