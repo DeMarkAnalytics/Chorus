@@ -803,7 +803,7 @@ describe("App Server lifecycle", () => {
   });
 
   it("real ChildProcess drains inherited pipes and requests bounded descendant cleanup", async () => {
-    // The descendant ends only when the wake lets go of its pipes, so a wake that waits for it never ends.
+    // The descendant holds the pipes until the wake lets go of them, so a wake that waits for it outlasts the test.
     const program = `
       const {spawn}=require('node:child_process');
       require('node:readline').createInterface({input:process.stdin}).on('line', line=>{
@@ -818,10 +818,12 @@ describe("App Server lifecycle", () => {
         }
       });`;
     const killImpl = vi.fn();
-    const spawner = makeSpawner(undefined, { killOptions: { killImpl }, stdioGraceMs: 15,
+    const logger = { ...silent, warn: vi.fn() };
+    const spawner = makeSpawner(undefined, { logger, killOptions: { killImpl }, stdioGraceMs: 15,
       spawnImpl: (_command, _args, opts) => spawn(process.execPath, ["-e", program], opts),
     });
     expect((await wake(spawner, { cwd: process.cwd() })).exitCode).toBe(0);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("stdio stayed open for 15ms"));
     expect(killImpl).toHaveBeenCalledWith(expect.any(Number), "SIGKILL");
   }, 30_000);
 });
