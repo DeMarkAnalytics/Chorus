@@ -482,17 +482,8 @@ export default function DashboardLayout({
       {/* Pinned and recent projects */}
       <SidebarProjectQuickAccess mobile={mobile} />
 
-      {/* Bottom-pinned rail footer: Settings + appearance/language utility row
-          above the user-profile block. Grouped into ONE flex child so the rail's
-          justify-between pins the whole footer to the bottom-left. The former
-          agent-presence pill was removed here — daemon presence now lives in the
-          single bottom-right floating DaemonPresenceEntry (mounted at the shell);
-          Settings moved INTO this footer (from the global nav) so it is reachable
-          from every page without backing out to the projects list first. */}
+      {/* Footer. One flex child, so that the sidebar's justify-between pins all of it to the bottom. */}
       <div className="mt-auto flex flex-col gap-1 px-4 pb-4">
-        {/* Settings — resident footer entry, present on EVERY dashboard page
-            (project + global), so a user deep in a project can reach it without
-            navigating back out. Active-state styling mirrors the nav items. */}
         <Link href="/settings">
           <Button
             variant="ghost"
