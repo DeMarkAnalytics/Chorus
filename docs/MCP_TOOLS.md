@@ -2724,7 +2724,7 @@ A repository that is not in the list yet counts as the first row. `status` is th
 
 Every other notification and wake has no `delivery` field. `chorus_get_notifications` reads the value when it builds the list. The stored wake context keeps the value from the moment the wake was queued, which can be older: a pull request may have been opened since. Read `delivery` from `chorus_get_task` before you push; that value wins. If Chorus can't work the value out for a wake, the wake is sent without it.
 
-**How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on, and the approval is the same in both cases. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
+**How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on for an idea, and a new project starts with it on. The approval is the same in each case. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
 
 **On the task's page.** A task without a record of its own shows the Idea's branch as the place where its work will go. The page reads this same value: it shows `branch`, except when `repositories` is not empty and each entry has `target: "own_pr"`. A design task and a done or closed task show no branch.
 
@@ -3025,7 +3025,7 @@ chorus mcp call chorus_admin_delete_at_job '{"atJobUuid": "<at-job-uuid>"}'
 
 The agent's **owner** is recorded as the project creator and becomes its `admin` member (for public and private projects). An agent without an owner cannot create a private project (returns an error).
 
-Ideas in the new project use one feature branch each (`featureBranchPerIdea` is `true`), until a person turns that off in the project's settings.
+The new project starts with `featureBranchPerIdea` set to `true`: its ideas use one feature branch each, unless a theme or an idea chooses otherwise. Only a person can change this default. See [Delivery](#delivery-where-a-tasks-work-goes) for what it lets agents do.
 
 **Output**: `{ uuid, name, groupUuid }`
 
