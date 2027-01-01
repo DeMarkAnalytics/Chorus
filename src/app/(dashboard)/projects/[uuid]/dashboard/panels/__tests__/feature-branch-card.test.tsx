@@ -140,7 +140,7 @@ describe("FeatureBranchCard", () => {
     ];
     for (const [featureBranch, over, expected] of cases) {
       const { onError } = renderCard(featureBranch, over, all, locale);
-      for (const value of [...expected, all.featureBranch.notFollowedYet]) expect(card()).toHaveTextContent(value);
+      for (const value of expected) expect(card()).toHaveTextContent(value);
       expect(onError).not.toHaveBeenCalled();
       cleanup();
     }

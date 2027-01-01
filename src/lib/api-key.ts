@@ -50,6 +50,21 @@ export function extractApiKey(authHeader: string | null): string | null {
   return null;
 }
 
+/** The owner's account, or null when it is not an active member of the company with an enabled sign-in method. */
+async function eligibleOwner(companyUuid: string, ownerUuid: string) {
+  const account = await getUserAccountState(companyUuid, ownerUuid);
+  if (!account || account.companyUuid !== companyUuid || account.deletedAt || account.status !== "active" ||
+      (account.authType === "local" && (!account.company.localAuthEnabled || account.company.oidcEnabled))) {
+    return null;
+  }
+  return account;
+}
+
+/** Whether the agent has no owner or an eligible one. Shared with the swarm workers' `chw_` keys. */
+export async function isAgentOwnerEligible(agent: { companyUuid: string; ownerUuid: string | null }): Promise<boolean> {
+  return !agent.ownerUuid || !!(await eligibleOwner(agent.companyUuid, agent.ownerUuid));
+}
+
 // Validate API Key (UUID-based)
 export async function validateApiKey(
   key: string,
@@ -92,11 +107,8 @@ export async function validateApiKey(
 
     let owner: AgentOwnerAccess | null = null;
     if (apiKey.agent.ownerUuid) {
-      const account = await getUserAccountState(apiKey.agent.companyUuid, apiKey.agent.ownerUuid);
-      if (!account || account.companyUuid !== apiKey.agent.companyUuid || account.deletedAt || account.status !== "active" ||
-          (account.authType === "local" && (!account.company.localAuthEnabled || account.company.oidcEnabled))) {
-        return { valid: false, error: "Agent owner is not eligible" };
-      }
+      const account = await eligibleOwner(apiKey.agent.companyUuid, apiKey.agent.ownerUuid);
+      if (!account) return { valid: false, error: "Agent owner is not eligible" };
       owner = { authType: account.authType, workspaceAdmin: account.workspaceAdmin, designer: account.designer };
     }
 

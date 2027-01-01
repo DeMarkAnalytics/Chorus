@@ -37,7 +37,6 @@ interface FeatureBranchCardProps {
 
 export function FeatureBranchCard({ featureBranch, branchName, hasSets, canEdit, saving, onChange, onSaveName }: FeatureBranchCardProps) {
   const t = useTranslations("ideaTracker.featureBranch");
-  const tShared = useTranslations("featureBranch");
   const { childDefault, source, theme, setByType } = featureBranch;
   const isTheme = childDefault !== null;
   const fixed = featureBranch.fixed && !isTheme;
@@ -97,7 +96,6 @@ export function FeatureBranchCard({ featureBranch, branchName, hasSets, canEdit,
       </p>
       {branchName && !isTheme && <FeatureBranchName branch={branchName} workStarted={featureBranch.fixed} canEdit={canEdit} onSave={onSaveName} />}
       <p id="feature-branch-description" className={TEXT}>{t(isTheme ? "themeDescription" : hasSets ? "descriptionWithSets" : "description")}</p>
-      <p className={TEXT}>{tShared("notFollowedYet")}</p>
     </div>
   );
 }

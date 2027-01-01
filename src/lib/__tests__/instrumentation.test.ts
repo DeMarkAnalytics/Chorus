@@ -16,6 +16,7 @@ const startExternalCommsConfigSync = vi.fn().mockResolvedValue(undefined);
 const startDesignPlugins = vi.fn();
 const startPullRequestRefresh = vi.fn();
 const reportEnvironmentTokens = vi.fn().mockResolvedValue(undefined);
+const startSwarmSweeper = vi.fn();
 
 vi.mock("@/lib/secret-check", () => ({
   warnOnInsecureNextAuthSecret,
@@ -38,6 +39,10 @@ vi.mock("@/services/idea-branches/refresh", () => ({ startPullRequestRefresh }))
 vi.mock("@/services/git-hosts/environment", () => ({ reportEnvironmentTokens }));
 
 const originalSlackFlag = process.env.EXTERNAL_COMMS_SLACK_ENABLED;
+vi.mock("@/services/swarm-dispatch.service", () => ({
+  startSwarmSweeper,
+}));
+
 const originalRuntime = process.env.NEXT_RUNTIME;
 
 function restoreRuntime() {
@@ -73,6 +78,7 @@ describe("instrumentation.register", () => {
     startTaskAssignmentRecovery.mockImplementation(() => order.push("assignment recovery"));
     startScheduler.mockImplementation(() => order.push("scheduler"));
     startPendingDigestScheduler.mockImplementation(() => order.push("digest"));
+    startSwarmSweeper.mockImplementation(() => order.push("swarm"));
 
     const { register } = await import("@/instrumentation");
     await register();
@@ -84,6 +90,7 @@ describe("instrumentation.register", () => {
     expect(startPendingDigestScheduler).toHaveBeenCalledTimes(1);
     expect(startPullRequestRefresh).toHaveBeenCalledTimes(1);
     expect(reportEnvironmentTokens).toHaveBeenCalledTimes(1);
+    expect(startSwarmSweeper).not.toHaveBeenCalled(); // swarm is off
     expect(order).toEqual(["warn", "address", "listener", "assignment recovery", "scheduler", "digest"]);
   });
 
@@ -126,6 +133,7 @@ describe("instrumentation.register", () => {
     expect(startScheduler).not.toHaveBeenCalled();
     expect(startPendingDigestScheduler).not.toHaveBeenCalled();
     expect(startPullRequestRefresh).not.toHaveBeenCalled();
+    expect(startSwarmSweeper).not.toHaveBeenCalled();
   });
 
   it("does nothing when NEXT_RUNTIME is unset", async () => {
@@ -141,5 +149,6 @@ describe("instrumentation.register", () => {
     expect(startTaskAssignmentRecovery).not.toHaveBeenCalled();
     expect(startScheduler).not.toHaveBeenCalled();
     expect(startPendingDigestScheduler).not.toHaveBeenCalled();
+    expect(startSwarmSweeper).not.toHaveBeenCalled();
   });
 });

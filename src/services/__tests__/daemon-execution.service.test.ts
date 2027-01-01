@@ -47,6 +47,7 @@ const mockLogger = vi.hoisted(() => ({
   warn: vi.fn(),
   info: vi.fn(),
   debug: vi.fn(),
+  child: vi.fn(() => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() })),
 }));
 vi.mock("@/lib/logger", () => ({ default: mockLogger }));
 

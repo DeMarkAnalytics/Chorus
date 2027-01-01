@@ -15,10 +15,13 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitPresence: vi.fn(), on: vi.fn(), off: vi.fn() }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus, controlEventName: (id: string) => `control:${id}` }));
 
+import { createProject as createProjectAction } from "@/actions/project";
 import { updateIdeaAction } from "@/app/(dashboard)/projects/[uuid]/ideas/actions";
 import { GET as getIdeaRoute, PATCH as patchIdeaRoute } from "@/app/api/ideas/[uuid]/route";
 import { POST as postIdeaRoute } from "@/app/api/projects/[uuid]/ideas/route";
 import { GET as getProjectRoute, PATCH as patchProjectRoute } from "@/app/api/projects/[uuid]/route";
+import { POST as postProjectRoute } from "@/app/api/projects/route";
+import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerPmTools } from "@/mcp/tools/pm";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { deleteAgent } from "@/services/agent.service";
@@ -599,6 +602,36 @@ describe.each(backends)("feature branch choice on $name", { timeout: 30_000 }, (
       expect(await patch({ featureBranchPerIdea: false })).toMatchObject({ status: 403 });
       expect(await read()).toBe(true);
       expect(JSON.parse((await tools().call("chorus_get_project", { projectUuid: w.projectUuid })).text)).toMatchObject({ featureBranchPerIdea: true });
+    });
+
+    describe("a new project", () => {
+      const post = async () => (await callRoute(postProjectRoute, {}, { name: "New" })).body.data.uuid as string;
+      const ways: [string, () => AuthContext, () => Promise<string>][] = [
+        ["the New project dialog, which posts to the REST API as a person", () => w.person, post],
+        ["the REST API, as an agent", () => agent, post],
+        ["the server action", () => w.person, async () => {
+          const result = await createProjectAction("New");
+          return result.success ? result.data.uuid : "";
+        }],
+        ["the MCP tool", () => agent, async () =>
+          JSON.parse((await mcpTools((server) => registerAdminTools(server, agent)).call("chorus_admin_create_project", { name: "New" })).text).uuid],
+      ];
+
+      it.each(ways)("starts with the option on through %s, and its ideas follow it until a person turns it off", async (_way, actor, create) => {
+        const existing = await idea();
+        as(actor());
+        const projectUuid = await create();
+        const value = async (uuid: string) => (await db.project.findUniqueOrThrow({ where: { uuid } })).featureBranchPerIdea;
+        expect(await value(projectUuid)).toBe(true);
+        const uuid = await idea({ projectUuid });
+        expect(await branchOf(uuid)).toMatchObject({ enabled: true, source: "project" });
+
+        as(w.person);
+        expect(await callRoute(patchProjectRoute, { uuid: projectUuid }, { featureBranchPerIdea: false }, "PATCH")).toMatchObject({ status: 200 });
+        expect(await branchOf(uuid)).toMatchObject({ enabled: false, source: "project" });
+        expect(await value(w.projectUuid)).toBe(false);
+        expect(await branchOf(existing)).toMatchObject({ enabled: false, source: "project" });
+      });
     });
 
     it("saves the default from the settings form", async () => {

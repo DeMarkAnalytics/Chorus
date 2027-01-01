@@ -26,5 +26,13 @@ export async function register() {
     // Always run: stored settings (Settings → Integrations) can enable a provider without the env flag.
     const { startExternalCommsConfigSync } = await import("./services/external-comms/config/sync");
     void startExternalCommsConfigSync().catch(() => {});
+    // Swarm sweeper (add-swarm-run-single-agent §3.2): 15 s in-process tick,
+    // advisory-locked so one instance sweeps per tick; drives attempt timeouts,
+    // retries, dispatch and the completion outbox with no client open.
+    const { SWARM_ENABLED } = await import("./lib/swarm-enabled");
+    if (SWARM_ENABLED) {
+      const { startSwarmSweeper } = await import("./services/swarm-dispatch.service");
+      startSwarmSweeper();
+    }
   }
 }

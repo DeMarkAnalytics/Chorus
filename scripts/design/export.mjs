@@ -27,6 +27,7 @@ async function main() {
   if (!server) throw new Error("--server is the address of OpenPencil, such as https://design.example, with no user name or password in it");
   // Loaded here, so the two cases above need no OpenPencil packages.
   const { connect } = await import("./lib/cloud.mjs");
+  const { refuseServer, withoutLibraryLocations } = await import("./lib/clean.mjs");
   const { sameDesign } = await import("./lib/compare.mjs");
   const { downloadCloudDocument } = await import("@open-pencil/cloud/client");
   const { writeFileAtomic } = await import("@open-pencil/core/node/fs");
@@ -35,7 +36,9 @@ async function main() {
   const cloud = await connect(server, values["token-file"]);
   const results = await exportDocuments(cloud, list, folder, {
     download: (saved) => downloadCloudDocument(saved, fetch),
+    clean: withoutLibraryLocations,
     sameDesign,
+    check: (bytes) => refuseServer(bytes, server),
     write: writeFileAtomic,
     onChanged: () => writeList(values.list, list, writeFileAtomic),
     progress,
