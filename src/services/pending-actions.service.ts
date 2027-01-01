@@ -41,6 +41,7 @@ import { documentHref, ideaHref, taskHref, proposalHref, itemHrefs } from "@/lib
 import { parseSessionAnchor } from "@/lib/session-anchor";
 import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import { prisma } from "@/lib/prisma";
+import { groupBy } from "@/lib/group-by";
 import { Prisma, type PendingStopDecision } from "@/generated/prisma/client";
 import type { AuthContext } from "@/types/auth";
 import {
@@ -585,7 +586,7 @@ async function buildList(
   ]);
 
   const offlineAgents = new Map<string, Date>();
-  for (const [agentUuid, agentConnections] of Map.groupBy(connections, (connection) => connection.agentUuid)) {
+  for (const [agentUuid, agentConnections] of groupBy(connections, (connection) => connection.agentUuid)) {
     const { offlineSince } = connectionAvailability(agentConnections, now);
     if (offlineSince) offlineAgents.set(agentUuid, offlineSince);
   }

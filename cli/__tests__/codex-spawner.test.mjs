@@ -1019,6 +1019,18 @@ describe("capability report", () => {
     expect(JSON.stringify(Object.values(logger).map((l) => l.mock.calls))).not.toContain("PRIVATE");
   });
 
+  it.each(["0", "false"])("lists and sends nothing with CHORUS_CAPABILITY_REPORT=%s", async (value) => {
+    const child = codex();
+    const { callTool, spawnImpl, running } = setup(child, { env: { CHORUS_CAPABILITY_REPORT: value } });
+    await until(() => methods(child).includes("turn/start"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    child.terminal();
+    expect((await running).exitCode).toBe(0);
+    expect(listed(child)).toEqual([]);
+    expect(spawnImpl).toHaveBeenCalledTimes(1);
+    expect(callTool).not.toHaveBeenCalled();
+  });
+
   it("logs one fixed warning when sending fails", async () => {
     const child = codex();
     const callTool = vi.fn().mockRejectedValue(new Error("PRIVATE"));

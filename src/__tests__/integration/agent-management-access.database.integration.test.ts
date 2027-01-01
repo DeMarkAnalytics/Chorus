@@ -213,8 +213,27 @@ describe.skipIf(!url)("agent management access — real PostgreSQL", () => {
     }
   });
 
+  // One query checks the owner and reads, so a change just before it is seen.
+  it.each(paths.filter(([name]) => /read session/.test(name)))("%s refuses a new owner's session and writes nothing", async (_name, run) => {
+    state.auth = users.owner;
+    const newOwner = users.member.actorUuid;
+    const before = await rows();
+    expect(await run(owned)).toMatchObject({ ok: true });
+    expect(await rows()).toEqual(before);
+    state.db = db.$extends({ query: { agentSession: { findFirst: async ({ args, query }) => {
+      await db.agent.updateMany({ where: { uuid: owned.agent }, data: { ownerUuid: newOwner } });
+      return query(args);
+    } } } });
+    try {
+      expect(await run(owned)).toMatchObject({ ok: false });
+    } finally {
+      state.db = db;
+    }
+    expect((await rows()).slice(1)).toEqual(before.slice(1));
+  });
+
   // Deletion holds a lock on the agent instead, so its check cannot go stale.
-  const writes = paths.filter(([name]) => /create|revoke|edit|read session|close|reopen/.test(name));
+  const writes = paths.filter(([name]) => /create|revoke|edit|close|reopen/.test(name));
   it.each(writes)("%s writes nothing when the owner changes after the check", async (_name, run) => {
     state.auth = users.owner;
     const newOwner = users.member.actorUuid;

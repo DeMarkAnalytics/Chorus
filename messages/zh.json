@@ -611,6 +611,7 @@
   },
   "agentCapabilities": {
     "searchDetail": "按名称或来源搜索能力",
+    "sourceUnknown": "来源未知",
     "matchCount": "共 {total, number} 项，匹配 {matches, number} 项",
     "noMatchingCapabilities": "没有匹配的能力",
     "unavailable": "能力清单不可用",
@@ -776,6 +777,7 @@
     "staleValue": "已过时",
     "effectiveState": "状态（最差窗口）",
     "worstCredential": "进度条显示最差的最新凭据",
+    "limitsNote": "Chorus 不会停止正在运行的工作。处于“停止”状态的智能体不能接收移交的任务，也不会被选为审查者。",
     "markerSlow": "{percent}% 时减速",
     "markerStop": "{percent}% 时停止",
     "markerTooltip": "{label} · 来源：{source}",
