@@ -1,6 +1,6 @@
 "use client";
 
-// Pinned and recently visited projects: one shared state for the sidebar (outside projects), the
+// Pinned and recently visited projects: one shared state for the sidebar, the
 // /projects cards and the visit recorder, because visits and pins send no event that would refresh them.
 
 import {

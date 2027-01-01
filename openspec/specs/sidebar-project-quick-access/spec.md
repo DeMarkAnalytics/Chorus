@@ -100,10 +100,10 @@ name as a secondary sub-line.
 
 ### Requirement: Sidebar placement
 
-The quick-access region SHALL appear in both the desktop sidebar and the mobile
-drawer on every dashboard page outside a project (project list, project groups,
-pending, agents, schedules, settings). It SHALL NOT appear on the pages of a
-project, where the project name and the project's own navigation take its place.
+The quick-access region SHALL appear below Projects, Pending, Agents and
+Schedules in both the desktop sidebar and the mobile drawer, on every dashboard
+page. It SHALL be the same open list inside and outside a project, and it SHALL
+NOT be foldable.
 
 #### Scenario: Shown outside a project
 
@@ -111,11 +111,12 @@ project, where the project name and the project's own navigation take its place.
   `/agents`, `/schedules`, or settings
 - **THEN** the quick-access region is shown with its full list
 
-#### Scenario: Hidden inside a project
+#### Scenario: Shown open inside a project
 
 - **WHEN** the user navigates into a project
-- **THEN** the quick-access region is not shown, and the project name and the
-  project's navigation are shown below Projects, Pending, Agents and Schedules
+- **THEN** the project name and the project's navigation are shown between
+  Projects and Pending, and the quick-access region is shown below Schedules
+  with its full list and no control to fold it
 
 #### Scenario: Renders correctly in both themes and both layouts
 

@@ -48,12 +48,13 @@ import DashboardLayout from "../layout";
 
 const PROJECT_A = "11111111-1111-4111-8111-111111111111";
 const PROJECT_B = "22222222-2222-4222-8222-222222222222";
-const MAIN_FOUR = [
-  [en.nav.projects, "/projects"],
+const PROJECTS = [en.nav.projects, "/projects"];
+const BELOW_PROJECTS = [
   [en.nav.pending, "/pending"],
   [en.nav.agents, "/agents"],
   [en.nav.schedules, "/schedules"],
 ];
+const MAIN_FOUR = [PROJECTS, ...BELOW_PROJECTS];
 const projectOptions = (uuid: string) => [
   [en.nav.overview, `/projects/${uuid}/dashboard`],
   [en.nav.documents, `/projects/${uuid}/documents`],
@@ -62,6 +63,7 @@ const projectOptions = (uuid: string) => [
   [en.nav.graph, `/projects/${uuid}/graph`],
   [en.nav.activity, `/projects/${uuid}/activity`],
 ];
+const insideProject = (uuid: string) => [PROJECTS, ...projectOptions(uuid), ...BELOW_PROJECTS];
 
 // Answers by URL. A URL that is not listed never answers, like a slow request.
 let replies: Record<string, unknown>;
@@ -83,8 +85,10 @@ async function open(pathname: string) {
 }
 const links = (root: HTMLElement) =>
   within(root).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]);
-const selected = (root: HTMLElement) =>
-  within(root).getAllByRole("link").filter((link) => link.querySelector("svg.text-primary")).map((link) => link.textContent);
+const linksWith = (root: HTMLElement, selector: string) =>
+  within(root).getAllByRole("link").filter((link) => link.querySelector(selector)).map((link) => link.textContent);
+const highlighted = (root: HTMLElement) => linksWith(root, ".bg-secondary");
+const inActiveColor = (root: HTMLElement) => linksWith(root, ".text-foreground.font-medium:has(svg.text-primary)");
 
 beforeEach(() => {
   replies = {
@@ -102,12 +106,13 @@ afterEach(() => {
 });
 
 describe("outside a project", () => {
-  it.each(MAIN_FOUR)("shows the main four and the project list on %s", async (label, href) => {
-    await open(href);
+  it.each([...MAIN_FOUR, [en.nav.agents, `/agents/${PROJECT_A}`]])("marks %s and shows the project list on %s", async (label, pathname) => {
+    await open(pathname);
 
     const nav = screen.getByRole("navigation");
     expect(links(nav)).toEqual(MAIN_FOUR);
-    expect(selected(nav)).toEqual([label]);
+    expect(highlighted(nav)).toEqual([label]);
+    expect(inActiveColor(nav)).toEqual([label]);
     expect(screen.getByTestId("quick-access")).toBeInTheDocument();
     expect(screen.queryByRole("group")).not.toBeInTheDocument();
     expect(screen.queryByTestId("project-name-row")).not.toBeInTheDocument();
@@ -115,24 +120,32 @@ describe("outside a project", () => {
 });
 
 describe("inside a project", () => {
-  it("shows the main four, then the project options under the project name", async () => {
+  it("shows the project name and its options between Projects and Pending", async () => {
     replies[`/api/projects/${PROJECT_A}`] = project(PROJECT_A, "Website relaunch");
     await open(`/projects/${PROJECT_A}/dashboard`);
 
     const options = await screen.findByRole("group", { name: "Website relaunch" });
     expect(links(options)).toEqual(projectOptions(PROJECT_A));
-    expect(links(screen.getByRole("navigation"))).toEqual([...MAIN_FOUR, ...projectOptions(PROJECT_A)]);
+    const nav = screen.getByRole("navigation");
+    expect(links(nav)).toEqual(insideProject(PROJECT_A));
     expect(within(screen.getByRole("link", { name: en.nav.pending })).getByTestId("pending-count")).toBeInTheDocument();
-    expect(screen.queryByTestId("quick-access")).not.toBeInTheDocument();
+    const inOrder = [
+      screen.getByRole("link", { name: en.nav.projects }), screen.getByText("Website relaunch"), options,
+      screen.getByRole("link", { name: en.nav.schedules }), screen.getByTestId("quick-access"),
+    ];
+    for (const [i, element] of inOrder.slice(1).entries()) {
+      expect(inOrder[i].compareDocumentPosition(element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
     expect(mocks.recordVisit.mock.calls).toEqual([[PROJECT_A]]);
   });
 
-  it.each(projectOptions(PROJECT_A))("marks only %s as selected on its page", async (label, href) => {
+  it.each(projectOptions(PROJECT_A))("highlights only %s on its page and keeps Projects in the active color", async (label, href) => {
     await open(href);
 
     const nav = screen.getByRole("navigation");
     expect(links(nav)).toHaveLength(10);
-    expect(selected(nav)).toEqual([label]);
+    expect(highlighted(nav)).toEqual([label]);
+    expect(inActiveColor(nav)).toEqual([en.nav.projects, label]);
   });
 
   it("keeps the space of the project name while it loads", async () => {
@@ -195,9 +208,9 @@ describe("inside a project", () => {
     fireEvent.click(screen.getByRole("button", { name: en.nav.openMenu }));
 
     const menu = await screen.findByRole("dialog");
-    expect(links(within(menu).getByRole("navigation"))).toEqual([...MAIN_FOUR, ...projectOptions(PROJECT_A)]);
+    expect(links(within(menu).getByRole("navigation"))).toEqual(insideProject(PROJECT_A));
     expect(links(within(menu).getByRole("group", { name: "Website relaunch" }))).toEqual(projectOptions(PROJECT_A));
-    expect(selected(within(menu).getByRole("navigation"))).toEqual([en.nav.tasks]);
-    expect(within(menu).queryByTestId("quick-access")).not.toBeInTheDocument();
+    expect(highlighted(within(menu).getByRole("navigation"))).toEqual([en.nav.tasks]);
+    expect(within(menu).getByTestId("quick-access")).toBeInTheDocument();
   });
 });

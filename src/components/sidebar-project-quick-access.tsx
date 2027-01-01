@@ -1,6 +1,6 @@
 "use client";
 
-// Pinned and recent projects in the sidebar (desktop and phone menu), shown only outside a project.
+// Pinned and recent projects in the sidebar (desktop and phone menu), shown on every page.
 // Reads the shared ProjectQuickAccessProvider, so a change from any surface shows here at once.
 
 import { useTranslations } from "next-intl";

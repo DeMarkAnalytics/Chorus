@@ -47,7 +47,6 @@ import {
   ProjectQuickAccessProvider,
   useProjectQuickAccess,
 } from "@/contexts/project-quick-access-context";
-import { Separator } from "@/components/ui/separator";
 import { SidebarProjectQuickAccess } from "@/components/sidebar-project-quick-access";
 import { NotificationBell } from "@/components/notification-bell";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -338,8 +337,8 @@ export default function DashboardLayout({
 
   // Shared sidebar content used by both desktop aside and mobile Sheet
   const SidebarContent = ({ mobile = false }: { mobile?: boolean }) => {
-    const globalNavItems: NavItem[] = [
-      { href: "/projects", label: t("nav.projects"), icon: FolderKanban },
+    const projectsNavItem: NavItem = { href: "/projects", label: t("nav.projects"), icon: FolderKanban };
+    const otherGlobalNavItems: NavItem[] = [
       { href: "/pending", label: t("nav.pending"), icon: Inbox, badge: true },
       { href: "/agents", label: t("nav.agents"), icon: Bot },
       { href: "/schedules", label: t("nav.schedules"), icon: CalendarClock },
@@ -357,6 +356,8 @@ export default function DashboardLayout({
 
     const renderNavItem = (item: NavItem) => {
       const isActive = isNavActive(item.href);
+      // Projects keeps the active color inside a project, but only the open page has the background.
+      const hasActiveColor = isActive || (isProjectContext && item === projectsNavItem);
       const Icon = item.icon;
       return (
         <Link key={item.href} href={item.href}>
@@ -364,7 +365,7 @@ export default function DashboardLayout({
             variant="ghost"
             size="sm"
             className={`relative w-full justify-start gap-2.5 ${navTextSize} ${navItemPy} ${
-              isActive
+              hasActiveColor
                 ? "font-medium text-foreground"
                 : "text-muted-foreground hover:text-foreground"
             }`}
@@ -377,7 +378,7 @@ export default function DashboardLayout({
               />
             )}
             <span className="relative flex items-center gap-2.5">
-              <Icon className={`${navIconSize} ${isActive ? "text-primary" : ""}`} />
+              <Icon className={`${navIconSize} ${hasActiveColor ? "text-primary" : ""}`} />
               {item.label}
             </span>
             {item.badge && <PendingNavBadge />}
@@ -414,12 +415,10 @@ export default function DashboardLayout({
 
         {/* Navigation */}
         <nav className={`flex flex-col ${navGap}`}>
-          {globalNavItems.map(renderNavItem)}
+          {renderNavItem(projectsNavItem)}
 
           {isProjectContext && currentProjectUuid && (
-            <>
-              <Separator className="my-2" />
-
+            <div className={`flex flex-col ${navGap} border-l border-border pl-2`}>
               {/* Current project. The row keeps its height while the name loads, so the options don't move. */}
               <div className="relative h-8" data-testid="project-name-row">
                 {loadedProject && (
@@ -473,13 +472,15 @@ export default function DashboardLayout({
               >
                 {getProjectNavItems(currentProjectUuid).map(renderNavItem)}
               </div>
-            </>
+            </div>
           )}
+
+          {otherGlobalNavItems.map(renderNavItem)}
         </nav>
       </div>
 
-      {/* Pinned and recent projects. Inside a project its own options take this place. */}
-      {!isProjectContext && <SidebarProjectQuickAccess mobile={mobile} />}
+      {/* Pinned and recent projects */}
+      <SidebarProjectQuickAccess mobile={mobile} />
 
       {/* Bottom-pinned rail footer: Settings + appearance/language utility row
           above the user-profile block. Grouped into ONE flex child so the rail's
