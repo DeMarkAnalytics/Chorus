@@ -38,6 +38,7 @@ describe("texts filled from config/publishing.json", () => {
     ["src/lib/fork-release.ts", /FORK_CLI_VERSION = "[^"]+/, 'FORK_CLI_VERSION = "0.0.1'],
     ["packages/chorus-hermes/README.md", /^VERSION=\S+/m, "VERSION=0.0.1"],
     ["docs/KUBERNETES.md", /oci:\/\/ghcr\.io\/\S+/, "oci://ghcr.io/somebody/charts/chorus"],
+    ["docs/KUBERNETES.zh.md", /git clone --depth 1 \S+/, "git clone --depth 1 https://github.com/Somebody/else.git"],
   ])("reports and repairs a wrong address in %s", (path, right, wrong) => {
     const edited = texts[path].replace(right, () => wrong);
     expect(edited).not.toBe(texts[path]);
@@ -87,6 +88,8 @@ describe("texts filled from config/publishing.json", () => {
       ".claude/skills/release/SKILL.md",
       ".github/CONTRIBUTING.md",
       ".github/SECURITY.md",
+      "docs/KUBERNETES.md",
+      "docs/KUBERNETES.zh.md",
       "package.json",
       "packages/chorus-dsh/package.json",
       "packages/chorus-pi/package.json",
