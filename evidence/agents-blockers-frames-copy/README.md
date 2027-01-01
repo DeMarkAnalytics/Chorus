@@ -51,7 +51,7 @@ The list before (approved) and after (copy): [Light](group-light.png), [Dark](gr
 
 Three comparisons of the file before (`bbf2e952`) with the file after (`39b76113`):
 
-1. **Layer by layer.** All 89 top-level layers that were in the file before (87 on the three pages and 2 on the editor's hidden page for library definitions; 14,615 layers with their contents) are stored in the file after without any difference. 1,197 layers were added, all inside the four new frames; none was removed. The 38 settings (variables) are the same. Only two layers that were there before differ: the page "Agents" has four more entries at the end of its list of children, and the document's list of pages has another order (see "Side effects").
+1. **Layer by layer.** All 89 top-level layers that were in the file before (87 on the three pages and 2 on the editor's hidden page for library definitions; 14,615 layers with their contents) are stored in the file after without any difference. 1,197 layers were added, all inside the four new frames; none was removed. The 38 settings (variables) are the same. Three layers that were there before differ, none of them a frame: the page "Agents" has four more entries at the end of its list of children, the document's list of pages has another order, and the page "Archive" (`949310058:5280`) has another stored sort key in its editor data (`$` before, `"O` after), which is the stored form of the page order repair (see "Side effects"). The third one was found by the task review with a stricter comparison (every stored key, editor data included, bytes by content): 14,617 of the 14,620 earlier layers are identical.
 2. **Pictures.** Each of the 87 top-level layers of the three pages was drawn from the file before and from the file after. 86 pictures are equal in every pixel. The 87th layer is hidden and the renderer draws nothing for it, in both files.
 3. **Stored description.** The description of each of the 87 layers (all its contents as text) is equal, character for character, in both files.
 
@@ -147,7 +147,7 @@ Three comparisons of the file before (`bbf2e952`) with the file after (`39b76113
 
 ## Side effects of the editor's saves
 
-- **Order of the document's page list.** The save of the copy wrote the pages in the order Archive, Agents, Icons. One repair (moving the pages in the editor) put them back: the file and a fresh editor list Agents, Icons, Archive, as before, and the editor opens on "Agents". The editor's hidden page for library definitions was third in the stored list before and is last now. It is not shown in the editor.
+- **Order of the document's page list.** The save of the copy wrote the pages in the order Archive, Agents, Icons. One repair (moving the pages in the editor) put them back: the file and a fresh editor list Agents, Icons, Archive, as before, and the editor opens on "Agents". The editor's hidden page for library definitions was third in the stored list before and is last now. It is not shown in the editor. The page "Archive" keeps its third place among the shown pages with a new stored sort key.
 - **Preview picture of the file.** The editor drew the small preview picture stored in the file (270 × 512) anew. It now shows the four new frames; every pixel that differs from the preview before lies in their place (box x 164 to 269, y 369 to 412).
 - **Nothing else.** No layer outside the four frames has a changed value.
 
