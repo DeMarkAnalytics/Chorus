@@ -4,7 +4,7 @@ import { canManageSchedules, canViewSchedules, isAgentDashboardAdmin } from "@/l
 import type { AuthContext } from "@/types/auth";
 
 const companyUuid = "company-1";
-const ADMIN = "2edc1c42-0ec8-4952-9cca-ff5db4010a41";
+const ADMIN = "3f6b1c2d-8e4a-4d7b-9a15-6c0e2f4b8d91";
 const OPS = "6a1f0d3e-7b2c-4c55-9e10-3f4a5b6c7d8e";
 const OTHER = "9b8c7d6e-5f4a-4b3c-8d2e-1f0a9b8c7d6e";
 const user = (actorUuid: string, email?: string): AuthContext =>

@@ -610,6 +610,7 @@
   },
   "agentCapabilities": {
     "searchDetail": "名前または提供元で機能を検索",
+    "sourceUnknown": "提供元不明",
     "matchCount": "{total, number} 件中 {matches, number} 件",
     "noMatchingCapabilities": "該当する機能はありません",
     "unavailable": "機能一覧を取得できません",
@@ -775,6 +776,7 @@
     "staleValue": "古いデータ",
     "effectiveState": "状態（最悪のウィンドウ）",
     "worstCredential": "バーは最悪の最新認証情報を表示",
+    "limitsNote": "Chorus が実行中の作業を止めることはありません。「停止」のエージェントは課題を引き継げず、レビュー担当にも選ばれません。",
     "markerSlow": "{percent}% で低速",
     "markerStop": "{percent}% で停止",
     "markerTooltip": "{label} · 設定元: {source}",
