@@ -679,6 +679,7 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
       await tell();
       await tick();
       expect(await notices()).toMatchObject([{ recipientType: "user", recipientUuid: w.person.actorUuid, action: "pull_request_too_large", actorName: "Chorus" }]);
+      expect((await notices())[0].details).toEqual({ pullRequest: { repository: expect.any(String), number: expect.any(Number), url: expect.any(String) } });
       expect((await messages())[0]).toContain(`${PR(1)} has ${size}`);
       expect(await turns()).toEqual([]);
       expect(await comments()).toEqual([]);

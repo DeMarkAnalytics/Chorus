@@ -130,8 +130,9 @@ function planPullRequest(
   const due: Due = { notices: [], silent: [] };
   const now = new Date();
   const mark = (marks: PullRequestMarks) => markPullRequest(branchUuid, marks);
+  const details: NotificationDetails = { pullRequest: { repository, number, url } };
   const tell = (to: Notice["to"], action: string, text: string, marks: PullRequestMarks) =>
-    due.notices.push({ key: `${action} ${branchUuid}`, to, action, text, mark: mark(marks) });
+    due.notices.push({ key: `${action} ${branchUuid}`, to, action, text, ...(to === "person" && { details }), mark: mark(marks) });
 
   // Without any review in the group, message 1 asks for the final review instead.
   const isUncovered = isUnmerged(pullRequest) && (!reviewedSha || headSha !== reviewedSha)
@@ -150,7 +151,7 @@ function planPullRequest(
     const toldAt = reviewedAt && reviewedAt > now ? reviewedAt : now;
     due.notices.push({
       key: `${REVIEW_NOTICE_ACTIONS.ready} ${branchUuid}`, to: "person", action: REVIEW_NOTICE_ACTIONS.ready, text: texts.ready(pullRequest),
-      details: { pullRequest: { repository, number, url } },
+      details,
       // `ready` means that the newest commit was reviewed, so it is known.
       mark: (tx, person) => markReadyAsTold(tx, { companyUuid, branchUuid, sha: headSha! }, person ?? null, toldAt),
     });
