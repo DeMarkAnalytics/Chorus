@@ -482,7 +482,7 @@ export default function DashboardLayout({
       {/* Pinned and recent projects */}
       <SidebarProjectQuickAccess mobile={mobile} />
 
-      {/* Footer. One flex child, so that the sidebar's justify-between pins all of it to the bottom. */}
+      {/* Footer. One flex child, so that mt-auto pins all of it to the bottom. */}
       <div className="mt-auto flex flex-col gap-1 px-4 pb-4">
         <Link href="/settings">
           <Button
