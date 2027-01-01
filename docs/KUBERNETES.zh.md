@@ -644,6 +644,7 @@ resources:
 
 然后以本地账号工作空间管理员的身份登录，并按照
 [在 Settings 中启用 OpenPencil](CONNECT_OPENPENCIL.md#2-enable-openpencil-in-settings)（英文）继续操作。
+请在那里填写相同的地址。`DESIGN_PLUGIN_OPENPENCIL_BASE_URL` 只确保 Chorus 不使用其他服务器。
 管理员和每个 agent 还要各自保存自己的 OpenPencil 令牌。
 
 - **私有证书。** 如果 OpenPencil 服务器或它的存储使用私有 CA，请按照[私有证书颁发机构](#私有证书颁发机构)设置 `caCertificates`。

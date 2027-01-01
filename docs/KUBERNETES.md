@@ -726,6 +726,8 @@ resources:
 
 Then sign in as the admin of the workspace with local accounts and continue with
 [Enable OpenPencil in Settings](CONNECT_OPENPENCIL.md#2-enable-openpencil-in-settings).
+Enter the same address there. `DESIGN_PLUGIN_OPENPENCIL_BASE_URL` only makes sure
+that Chorus uses no other server.
 The admin and each agent also save an OpenPencil token of their own.
 
 - **Private certificate.** If your OpenPencil server or its storage uses a
