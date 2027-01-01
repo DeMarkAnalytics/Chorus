@@ -16,6 +16,8 @@ vi.mock("@/lib/prisma", () => ({
 }));
 const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitPresence: vi.fn(), emitProjectAccessChanged: vi.fn(), on: vi.fn(), off: vi.fn() }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus, controlEventName: (id: string) => `control:${id}` }));
+const pause = vi.hoisted(() => ({ delay: vi.fn(async (..._args: unknown[]) => {}) }));
+vi.mock("node:timers/promises", async (original) => ({ ...(await original<object>()), setTimeout: pause.delay }));
 vi.mock("@/lib/auth", async (original) => ({ ...(await original<object>()), getAuthContext: async () => state.auth }));
 
 import { GET as getTaskBranches } from "@/app/api/tasks/[uuid]/branches/route";
@@ -212,6 +214,70 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       await tick();
       await refreshPullRequestWatch(ideaUuid);
       expect(await notices()).toHaveLength(1);
+    });
+
+    describe("when the host doesn't know at first whether there is a conflict", () => {
+      const UNKNOWN = { hasConflict: null, canMerge: null };
+      const CONFLICT = { hasConflict: true, canMerge: false };
+      beforeEach(connect);
+
+      it("tells the conflict in the same pass, once, and lets no other news wait for it", async () => {
+        await seed(1);
+        failedChecks.set(A, ["build"]);
+        let toldBefore: string[] = [];
+        pause.delay.mockImplementationOnce(async () => {
+          toldBefore = await messages();
+          answers.set(1, CONFLICT);
+        });
+        await says(UNKNOWN);
+        expect(toldBefore).toEqual([expect.stringContaining("- 1 check failed")]);
+        const conflict = (await messages()).slice(1);
+        expect(conflict).toEqual([expect.stringContaining("- Conflict with the base branch")]);
+        expect(conflict[0]).not.toContain("check failed");
+        await tick();
+        expect(await messages()).toHaveLength(2);
+      });
+
+      it("tells it in the next pass when the second answer is unknown too", async () => {
+        await seed(1);
+        await says(UNKNOWN);
+        expect(pause.delay).toHaveBeenCalledOnce();
+        expect(await messages()).toEqual([]);
+        await says(CONFLICT);
+        await tick();
+        expect(await messages()).toEqual([expect.stringContaining("- Conflict with the base branch")]);
+      });
+
+      it("tells it once after a server that stopped before the second question", async () => {
+        await seed(1);
+        pause.delay.mockImplementationOnce(async () => {
+          answers.set(1, CONFLICT);
+          state.db = db.$extends({ query: { $allOperations: async () => { throw new Error("stopped"); } } });
+        });
+        await says(UNKNOWN);
+        state.db = db;
+        expect(await messages()).toEqual([]);
+        await tick();
+        await tick();
+        expect(await messages()).toEqual([expect.stringContaining("- Conflict with the base branch")]);
+        expect(await comments()).toHaveLength(1);
+      });
+
+      it("stays quiet about a pull request from before the connection", async () => {
+        // The setup above has already connected.
+        await db.gitHostConnection.deleteMany();
+        await db.gitHostWatchStart.deleteMany();
+        const uuids = [await seed(1, { at: -120 }), await seed(2, { at: -120 })];
+        await connect();
+        answers.set(2, { approvedSha: A, canMerge: null });
+        pause.delay.mockImplementationOnce(async () => void answers.set(1, CONFLICT).set(2, { approvedSha: A }));
+        await says(UNKNOWN);
+        expect(pause.delay).toHaveBeenCalledOnce();
+        expect((await db.ideaBranch.findUniqueOrThrow({ where: { uuid: uuids[0] } })).hasConflict).toBe(true);
+        await tick();
+        expect(await notices()).toEqual([]);
+        expect((await pending()).map(({ key }) => key)).toEqual([`pull_request_ready:${uuids[1]}`]);
+      });
     });
 
     it("puts everything that is new between two passes in one message, also two reviews", async () => {
@@ -507,6 +573,14 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       await says({ status: "merged" });
       expect(await pending()).toEqual([]);
       expect(bus.emitChange).toHaveBeenCalledWith(expect.objectContaining({ entityType: "idea", entityUuid: ideaUuid }));
+      expect(await notices("pull_request_ready")).toHaveLength(1);
+    });
+
+    it("is ready in the same pass when the host knows at the second question that it can be merged", async () => {
+      await seed(1);
+      pause.delay.mockImplementationOnce(async () => void answers.set(1, READY));
+      await says({ ...READY, canMerge: null });
+      expect(await pending()).toHaveLength(1);
       expect(await notices("pull_request_ready")).toHaveLength(1);
     });
 

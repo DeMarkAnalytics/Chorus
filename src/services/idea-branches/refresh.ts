@@ -1,4 +1,5 @@
 // Reads the status of recorded pull requests from their Git host. The only code that uses both the records and the hosts.
+import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import type { Prisma } from "@/generated/prisma/client";
 import { didUpdate } from "@/lib/conditional-update";
@@ -26,6 +27,8 @@ export const REFRESH_INTERVAL_MS = 3 * 60_000;
 /** A page that opens reads only what was not checked in this time. */
 const RECHECK_AFTER_MS = 30_000;
 const READ_LIMIT_MS = 2 * 60_000;
+/** A host can work out conflicts only when it is asked: of 25 pull requests 24 were unknown at first, and none 8 s later (2027-01-01). */
+const SECOND_READ_AFTER_MS = 10_000;
 const REFRESH_LOCK_KEY = 7_265_340_102;
 const SYSTEM = { type: "system", actorUuid: "" };
 
@@ -105,12 +108,14 @@ type ReadOptions = {
   /** Reads every pull request that a blocked task waits for too, with its records. */
   withAwaited?: boolean;
   checkedBefore?: Date;
+  /** What the first read of this tick stored stays when this one fails. */
+  isSecondRead?: boolean;
   /** Gets the ideas with a record that changed: what a set waits for and the review state can be different now. */
   changedIdeas?: Set<string>;
 };
 
 /** Reads the matching pull requests of one connection. Returns false when there are none. */
-async function readFromHost(companyUuid: string, hostId: string, matching: Prisma.IdeaBranchWhereInput, { signal, withAwaited, checkedBefore, changedIdeas }: ReadOptions = {}): Promise<boolean> {
+async function readFromHost(companyUuid: string, hostId: string, matching: Prisma.IdeaBranchWhereInput, { signal, withAwaited, checkedBefore, isSecondRead, changedIdeas }: ReadOptions = {}): Promise<boolean> {
   const awaited = withAwaited ? await unmergedAwaited(companyUuid, hostId) : [];
   const ofAwaited = { AND: [hostStatusIsNot("merged"), { OR: awaited.map(({ repoKey, number }) => ({ prNumber: number, repository: { repoKey } })) }] };
   const found = await prisma.ideaBranch.findMany({
@@ -121,6 +126,7 @@ async function readFromHost(companyUuid: string, hostId: string, matching: Prism
   const context = await getConnectionContext(companyUuid, hostId);
   if (!context) return true;
   if (!context.ok) {
+    if (isSecondRead) return true;
     for (const row of await markUnread(uuids, context.code)) changedIdeas?.add(row.repository.idea.uuid);
     if (withAwaited) await markAwaitedUnread(companyUuid, hostId, context.code);
     return true;
@@ -148,8 +154,10 @@ async function readFromHost(companyUuid: string, hostId: string, matching: Prism
   const resultOf = new Map([...refs.keys()].map((key, index) => [key, results[index]]));
   await storeAwaited(companyUuid, hostId, readAt, (key) => resultOf.get(key));
   for (const row of rows) {
+    const result = resultOf.get(pullRequestKey(row.repository.repo, row.prNumber!))!;
+    if (isSecondRead && !result.ok) continue;
     // For example an idea that was moved or deleted during the read. The next check reads the record again.
-    const isChanged = await store(row, readAt, resultOf.get(pullRequestKey(row.repository.repo, row.prNumber!))!).catch((err) => log.warn({ err, branchUuid: row.uuid }, "Could not store a pull request status"));
+    const isChanged = await store(row, readAt, result).catch((err) => log.warn({ err, branchUuid: row.uuid }, "Could not store a pull request status"));
     if (isChanged) changedIdeas?.add(row.repository.idea.uuid);
   }
   // Before anything tells people or agents what was read here.
@@ -159,18 +167,22 @@ async function readFromHost(companyUuid: string, hostId: string, matching: Prism
   return true;
 }
 
+/** A pull request that was merged can let a later set start, and one that was closed keeps it waiting. */
+async function tellChanges(companyUuid: string, changedIdeas: Set<string>): Promise<void> {
+  for (const ideaUuid of changedIdeas) {
+    await refreshSetsOfIdea(companyUuid, ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell the idea's owner about its sets"));
+    await refreshReviewState(ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell what the pull requests of an idea need"));
+    await refreshPullRequestWatch(ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell what is new about the pull requests of an idea"));
+  }
+}
+
 async function readFromHosts(companyUuid: string, matching: Prisma.IdeaBranchWhereInput, options?: ReadOptions) {
   const changedIdeas = new Set<string>();
   for (const hostId of await connectedGitHosts(companyUuid)) {
     await noteWatchStart(companyUuid, hostId);
     await readFromHost(companyUuid, hostId, matching, { ...options, changedIdeas });
   }
-  // A pull request that was merged can let a later set start, and one that was closed keeps it waiting.
-  for (const ideaUuid of changedIdeas) {
-    await refreshSetsOfIdea(companyUuid, ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell the idea's owner about its sets"));
-    await refreshReviewState(ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell what the pull requests of an idea need"));
-    await refreshPullRequestWatch(ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell what is new about the pull requests of an idea"));
-  }
+  await tellChanges(companyUuid, changedIdeas);
   await settleAwaited({ companyUuid }).catch((err) => log.error({ err, companyUuid }, "Could not update the tasks that wait for a pull request"));
 }
 
@@ -247,12 +259,30 @@ async function refreshWaitingSets(signal: AbortSignal, tickStart: Date): Promise
   }
 }
 
+/** Asks once more about the open pull requests for which the host didn't know yet whether there is a conflict or a merge is possible, and tells what is new. */
+async function readUnknownAgain(signal: AbortSignal, tickStart: Date): Promise<void> {
+  const matching: Prisma.IdeaBranchWhereInput = {
+    hostStatus: { in: ["draft", "open", "approved"] }, hostError: null, hostReadAt: { gte: tickStart }, OR: [{ hasConflict: null }, { canMerge: null }],
+  };
+  const unknown = await prisma.ideaBranch.findMany({ where: { AND: [matching, { prNumber: { not: null } }] }, select: { companyUuid: true, repository: { select: { hostId: true } } } });
+  const connections = new Map(unknown.map(({ companyUuid, repository: { hostId } }) => [JSON.stringify([companyUuid, hostId]), { companyUuid, hostId }]));
+  if (!connections.size) return;
+  await delay(SECOND_READ_AFTER_MS, undefined, { signal }).catch(() => {});
+  for (const { companyUuid, hostId } of connections.values()) {
+    if (signal.aborted) return;
+    const changedIdeas = new Set<string>();
+    await readFromHost(companyUuid, hostId, matching, { signal, isSecondRead: true, changedIdeas })
+      .then(() => tellChanges(companyUuid, changedIdeas))
+      .catch((err) => log.error({ err, companyUuid, hostId }, "Could not read the pull requests of a company again"));
+  }
+}
+
 let running = false;
 
 /**
  * Reads every pull request that is not finished on its host, for all companies with a connection, then looks at the sets that
- * wait, at the open shared pull requests and at the tasks that wait for one, for all companies, reads the checks, and tells what is
- * new about each pull request.
+ * wait, at the open shared pull requests and at the tasks that wait for one, for all companies, reads the checks, tells what is
+ * new about each pull request, and asks once more about a merge state that the host didn't know yet.
  * Returns false when another tick is still running.
  */
 export async function runPullRequestRefresh(): Promise<boolean> {
@@ -279,8 +309,10 @@ export async function runPullRequestRefresh(): Promise<boolean> {
         if (signal.aborted) return;
         await refreshChecks(companyUuid, hostId, signal).catch((err) => log.error({ err, companyUuid, hostId }, "Could not refresh the checks of a company"));
       }
-      // Last, so that one message has everything that this tick read.
+      // After the reads above, so that one message has everything that they found.
       await refreshWatchedPullRequests(signal);
+      // Last, because it waits, and no other news may wait with it.
+      await readUnknownAgain(signal, tickStart).catch((err) => log.error({ err }, "Could not look for pull requests to read again"));
     });
   } finally {
     running = false;

@@ -15,6 +15,8 @@ vi.mock("@/lib/prisma", () => ({
 }));
 const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitProjectAccessChanged: vi.fn(), on: vi.fn(), off: vi.fn() }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus }));
+const pause = vi.hoisted(() => ({ delay: vi.fn(async (..._args: unknown[]) => {}) }));
+vi.mock("node:timers/promises", async (original) => ({ ...(await original<object>()), setTimeout: pause.delay }));
 vi.mock("@/lib/auth", async (original) => ({ ...(await original<object>()), getAuthContext: async () => state.auth }));
 
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
@@ -824,6 +826,85 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       await refresh.runPullRequestRefresh();
       expect(await row(uuid)).toMatchObject({ hostStatus: "merged" });
       expect(await activities()).toMatchObject([{ action: "pull_request_merged", projectUuid }]);
+    });
+  });
+
+  describe("when the host doesn't know the merge state yet", () => {
+    const UNKNOWN = { hasConflict: null, canMerge: null };
+
+    it("a tick asks once more, ten seconds later, only about the open ones that are unknown", async () => {
+      await connect();
+      const uuid = await seed(1);
+      const draft = await seed(2);
+      await seed(3);
+      await seed(4);
+      host.answers = new Map<number, Partial<PullRequestFacts>>([[1, UNKNOWN], [2, { status: "draft", hasConflict: null, canMerge: false }], [4, { ...UNKNOWN, status: "merged" }]]);
+      pause.delay.mockImplementationOnce(async () => {
+        expect(await row(uuid)).toMatchObject({ hostStatus: "open", hasConflict: null, canMerge: null });
+        host.answers.set(1, { hasConflict: true, canMerge: false }).set(2, { status: "draft", canMerge: false });
+      });
+      await refresh.runPullRequestRefresh();
+      expect(pause.delay.mock.calls).toEqual([[10_000, undefined, { signal: expect.any(AbortSignal) }]]);
+      expect(host.asked).toEqual([[1, 2, 3, 4], [1, 2]]);
+      expect(await row(uuid)).toMatchObject({ hasConflict: true, canMerge: false });
+      expect(await row(draft)).toMatchObject({ hasConflict: false });
+      await refresh.runPullRequestRefresh();
+      expect(pause.delay).toHaveBeenCalledOnce();
+      expect(host.asked).toHaveLength(3);
+    });
+
+    it("one that stays unknown is asked about twice in a tick, and not about more often", async () => {
+      await connect();
+      await seed(1);
+      host.answers.set(1, UNKNOWN);
+      await refresh.runPullRequestRefresh();
+      expect(host.asked).toEqual([[1], [1]]);
+    });
+
+    it.each(["timeout", "rate_limited"] as const)("a second read that fails keeps what the first one stored (%s)", async (code) => {
+      await connect();
+      const uuid = await seed(1);
+      host.answers.set(1, { ...UNKNOWN, changesRequested: true });
+      pause.delay.mockImplementationOnce(async () => void host.answers.set(1, failed(code, minutes(5))));
+      await refresh.runPullRequestRefresh();
+      expect(host.asked).toHaveLength(2);
+      expect(await row(uuid)).toMatchObject({ hostStatus: "open", hostError: null, changesRequested: true, hasConflict: null });
+      expect((await connection()).pausedUntil !== null).toBe(code === "rate_limited");
+    });
+
+    it("a connection that is paused meanwhile isn't asked, and its records show no problem", async () => {
+      await connect();
+      const uuid = await seed(1);
+      host.answers.set(1, UNKNOWN);
+      pause.delay.mockImplementationOnce(async () => void await db.gitHostConnection.updateMany({ data: { lastError: "rate_limited", pausedUntil: minutes(5) } }));
+      await refresh.runPullRequestRefresh();
+      expect(host.asked).toEqual([[1]]);
+      expect(await row(uuid)).toMatchObject({ hostStatus: "open", hostError: null });
+    });
+
+    // Embedded mode has no lock connection.
+    it.skipIf(embedded === "1")("a server that loses its lock during the wait stops waiting and asks nothing more", async () => {
+      await connect();
+      await seed(1);
+      host.answers.set(1, UNKNOWN);
+      pause.delay.mockImplementationOnce(async (...args) => {
+        const { signal } = args[2] as { signal: AbortSignal };
+        const aborted = new Promise<never>((_resolve, reject) => { signal.addEventListener("abort", () => reject(signal.reason)); });
+        await db.$queryRaw`SELECT pg_terminate_backend(pid)::text FROM pg_locks WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
+        await aborted;
+      });
+      await refresh.runPullRequestRefresh();
+      expect(pause.delay).toHaveBeenCalledOnce();
+      expect(host.asked).toEqual([[1]]);
+    });
+
+    it("recording a pull request and opening its idea don't wait for the second answer", async () => {
+      await connect();
+      await seed(1);
+      host.answers.set(1, UNKNOWN);
+      await refresh.refreshIdeaBranches(w.companyUuid, ideaUuid);
+      expect(host.asked).toEqual([[1]]);
+      expect(pause.delay).not.toHaveBeenCalled();
     });
   });
 

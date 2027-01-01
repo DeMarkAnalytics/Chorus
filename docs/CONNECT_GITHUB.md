@@ -121,6 +121,9 @@ Chorus reads each pull request after it was recorded, when someone opens its ide
 its work finished. It also reads a pull request that a blocked task waits for, until it is merged. It sends only queries and never changes
 anything on GitHub.
 
+GitHub works out whether a pull request has a conflict only when it is asked, and often doesn't know yet at the first question. The check
+every 3 minutes then asks once more about 10 seconds later.
+
 Of a review, Chorus stores who wrote it, its result, its time and its link, never its text. The checks are read for at most 55 pull requests
 at a time, so with more open ones a failed check can take longer than 3 minutes to show.
 
