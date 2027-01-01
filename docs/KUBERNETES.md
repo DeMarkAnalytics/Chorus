@@ -582,13 +582,15 @@ docker push "$IMAGE:$TAG"
 echo "$IMAGE:$TAG"
 ```
 
-Create a pull Secret in the release namespace. An account that can only read is
-enough here.
+Create a pull Secret in the release namespace. Use an account that can only read,
+and put its password into `private/registry-pull-password`.
 
 ```sh
-kubectl -n "$NAMESPACE" create secret docker-registry chorus-registry \
-  --docker-server="$REGISTRY" --docker-username="$REGISTRY_USER" \
-  --docker-password="$(cat private/registry-password)"
+PULL_USER=chorus-pull
+jq -n --arg registry "$REGISTRY" --arg user "$PULL_USER" --rawfile password private/registry-pull-password \
+  '{auths: {($registry): {username: $user, password: ($password | rtrimstr("\n"))}}}' |
+  kubectl -n "$NAMESPACE" create secret generic chorus-registry \
+    --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=/dev/stdin
 ```
 
 The super admin creates the workspace with local accounts. Put a password of at
@@ -596,11 +598,17 @@ most 72 bytes into `private/super-admin-password`. Chorus stores only its
 hash:
 
 ```sh
+umask 077
 docker run --rm -i --network none httpd:2.4-alpine htpasswd -niBC 12 '' \
   < private/super-admin-password | tr -d ':\n' > private/super-admin-password-hash
 kubectl -n "$NAMESPACE" create secret generic chorus-super-admin \
   --from-file=super-admin-password-hash=private/super-admin-password-hash
 ```
+
+If Chorus is already installed, [back it up](#back-up) now, before you change
+`chorus-values.yaml`. The new image changes the database when it starts, and the
+upstream image cannot undo that. To go back to the upstream image, restore this
+backup.
 
 Add this to `chorus-values.yaml`, with the repository and the tag that the
 build printed:
@@ -608,7 +616,7 @@ build printed:
 ```yaml
 image:
   repository: registry.example.com/chorus
-  tag: 0123456789ab
+  tag: "0123456789ab"
 imagePullSecrets:
   - name: chorus-registry
 superAdmin:
@@ -616,9 +624,9 @@ superAdmin:
   existingSecret: chorus-super-admin
 ```
 
-If Chorus is already installed, [back it up](#back-up) first. The new image
-changes the database when it starts, and the upstream image cannot undo that. To
-go back to the upstream image, restore the backup. Then [upgrade](#upgrade).
+Then [install](#install) or [upgrade](#upgrade). To update Chorus later, back it
+up, update the checkout, run the build commands again, and upgrade with the new
+`tag`. A new chart version alone does not change your image.
 
 #### Create a workspace with local accounts
 
@@ -635,10 +643,11 @@ stay where they are and do not move.
 #### Create the Secret
 
 Keep all keys and tokens in one Secret. Each file in `private/integrations`
-becomes one key of it. The first two lines create the encryption keys, and never
-replace an existing one:
+becomes one key of it. These commands create the encryption keys and never
+replace an existing file:
 
 ```sh
+umask 077
 mkdir -p private/integrations
 for key in design-credentials-key chorus-secrets-key; do
   [ -s "private/integrations/$key" ] || openssl rand -base64 32 | tr -d '\n' > "private/integrations/$key"
@@ -654,7 +663,10 @@ for name in slack-bot-token slack-app-token; do
 done; unset value
 ```
 
-Then create the Secret. Run the same command again after you change a file:
+Then create the Secret. Run the same command again after you change a file. The
+Secret then has exactly the files of this folder, so keep the folder. If it is
+gone, write all files back from your backup or from the Secret first. New
+encryption keys make the saved tokens unreadable.
 
 ```sh
 kubectl -n "$NAMESPACE" create secret generic chorus-integrations \
@@ -664,7 +676,7 @@ kubectl -n "$NAMESPACE" create secret generic chorus-integrations \
 | Key | What it is for |
 | --- | --- |
 | `design-credentials-key` | Encrypts the OpenPencil tokens that people and agents save |
-| `chorus-secrets-key` | Encrypts tokens that an admin saves in **Settings → Integrations**. Not needed when the Slack tokens come from this Secret |
+| `chorus-secrets-key` | Encrypts tokens that an admin saves in **Settings → Integrations**. Slack does not need it when its tokens come from this Secret. A GitHub token saved there does |
 | `slack-bot-token`, `slack-app-token` | The tokens of your Slack app |
 
 Keep the two encryption keys with your backups. Chorus cannot read the saved
@@ -672,6 +684,10 @@ tokens with another key. After a change to the Secret alone, restart Chorus with
 the commands in [Private certificate authority](#private-certificate-authority).
 
 #### OpenPencil
+
+First check [what OpenPencil needs](CONNECT_OPENPENCIL.md#before-you-start). Open
+Chorus at an HTTPS address, set with `publicUrl` or the Ingress, and allow this
+address on your OpenPencil server. The preview may not work at `localhost`.
 
 Add this to `chorus-values.yaml`, with the address of your OpenPencil server,
 and [upgrade](#upgrade):
@@ -813,12 +829,14 @@ resources:
 
 ```sh
 kubectl -n "$NAMESPACE" logs -l app.kubernetes.io/instance=chorus,app.kubernetes.io/component=chorus \
-  -c chorus --prefix --tail=-1 | grep -E 'External socket|Connection failed|OpenPencil'
+  -c chorus --prefix --tail=-1 | grep -E 'Slack external|Provider configuration|External socket|Connection failed|OpenPencil'
 ```
 
 - **Slack:** one copy writes `External socket ownership acquired` and then
   `External socket connected`. `Connection failed and will retry` means
   that this copy cannot reach Slack or that Slack refused a token.
+  `Slack external communications cannot start` and
+  `Provider configuration is invalid` name a missing or wrong setting.
 - **OpenPencil:** link a design to a proposal and capture a frame, as in
   [Test the connection](CONNECT_OPENPENCIL.md#6-test-the-connection). If that
   fails, the log has a line such as `OpenPencil render failed` with the reason.
@@ -840,9 +858,9 @@ measure.
 
 - **Missed messages.** After a new connection, Chorus reads what it missed only in
   the direct messages of the Slack admin and in threads that it follows. It does
-  not read other direct messages later. Use one copy if no message may be missed,
-  and plan upgrades for a quiet time, because one copy also stops during an
-  upgrade.
+  not read other direct messages later. No number of copies rules this out. With a
+  single copy the pause is longer: in our test, 4 to 5 seconds when it was stopped
+  or upgraded. Plan upgrades for a quiet time.
 - **One Slack app for each installation.** The lock works only inside one
   database. Two installations with the same tokens take messages from each other.
 
@@ -878,7 +896,10 @@ WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 2
 SQL
 ```
 
-With your own PostgreSQL, run the same queries there, as the user of Chorus.
+With your own PostgreSQL, run the same queries there, as the user of Chorus. It
+may see the address of a machine or a proxy instead of the address of the copy.
+If you end the connection of a working copy by mistake, a copy takes the lock
+again by itself.
 
 ## Upgrade
 
