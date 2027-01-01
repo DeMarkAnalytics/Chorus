@@ -490,6 +490,7 @@ resources:
 [OpenPencil](CONNECT_OPENPENCIL.md) 用于把设计链接到提案。
 [Slack](CONNECT_SLACK.md) 让 agent 发送消息并接收回复。这两份指南（英文）说明如何准备对方的服务以及如何使用。
 本节只说明在 Kubernetes 上的不同之处：镜像、Secret、证书、内存和多个实例。可以只连接其中一个，也可以两个都连接。
+如果尚未安装 Chorus，请先[安装](#安装)。本节会修改这个安装。
 
 两者都需要以下两项：
 
@@ -502,6 +503,8 @@ resources:
 我们不发布本仓库的镜像，因此请自行构建，并保存在自己的镜像仓库中。将 `CHECKOUT` 设为本仓库的检出目录，
 并使用自己的镜像仓库和账号。将账号密码写入 `private/registry-password`。
 如果集群使用其他处理器，请替换 `linux/amd64`，例如改为 `linux/arm64`。
+
+请在新的 shell 中克隆或更新检出目录。安装命令设置了 `umask 077`，在这种设置下，Chorus 无法读取镜像中自己的文件。
 
 ```sh
 CHECKOUT=../Chorus
@@ -538,7 +541,7 @@ kubectl -n "$NAMESPACE" create secret generic chorus-super-admin \
   --from-file=super-admin-password-hash=private/super-admin-password-hash
 ```
 
-如果已经安装了 Chorus，请现在[备份](#备份)，然后再修改 `chorus-values.yaml`。新镜像启动时会修改数据库，
+请现在[备份](#备份)，然后再修改 `chorus-values.yaml`。新镜像启动时会修改数据库，
 上游镜像无法撤销这些修改。要回到上游镜像，需要恢复这份备份。
 
 将以下内容加入 `chorus-values.yaml`，镜像仓库和标签使用构建命令最后输出的值：
@@ -554,7 +557,7 @@ superAdmin:
   existingSecret: chorus-super-admin
 ```
 
-然后[安装](#安装)或[升级](#升级)。以后要更新 Chorus 时，请先备份，再更新检出目录，重新运行构建命令，并用新的 `tag` 升级。
+然后[升级](#升级)。以后要更新 Chorus 时，请先备份，再更新检出目录，重新运行构建命令，并用新的 `tag` 升级。
 只更换 Chart 版本不会更换你的镜像。
 
 #### 创建使用本地账号的工作空间
@@ -757,7 +760,7 @@ kubectl -n "$NAMESPACE" logs -l app.kubernetes.io/instance=chorus,app.kubernetes
 此外还要加上新实例连接 Slack 所需的时间，我们无法测量这段时间。
 
 - **错过的消息。** 重新连接后，Chorus 只会补读 Slack 管理员的私信和它所关注的消息串，之后不会再读取其他私信。
-  无论运行多少个实例，都无法完全避免这种情况。只运行一个实例时，中断时间更长：在我们的测试中，停止或升级时为 4 至 5 秒。请在空闲时段升级。
+  无论运行多少个实例，都无法完全避免这种情况。只运行一个实例时，中断时间更长：在我们的测试中，停止或只更改设置时为 4 至 5 秒。更换镜像需要更长时间。请在空闲时段升级。
 - **每个安装使用一个 Slack 应用。** 锁只在一个数据库内有效。两个安装使用相同的令牌时，会互相抢走消息。
 
 机器丢失后，只要 PostgreSQL 仍为它保留锁，其他实例就无法连接 Slack。只运行一个实例时，替换它的新 Pod 也是如此。在几分钟内，Kubernetes 可能仍将丢失的实例显示为 `Running`。

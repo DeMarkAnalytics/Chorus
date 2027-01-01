@@ -550,6 +550,8 @@ limits for your workload.
 two guides explain how to set up the other side and how to use it. This section
 covers what is different on Kubernetes: the image, the Secret, the
 certificate, memory, and several copies. You can connect one of them or both.
+[Install](#install) Chorus first if you have not done so. This section changes
+that installation.
 
 You need two things for either of them:
 
@@ -567,6 +569,10 @@ registry of your own. Set `CHECKOUT` to a checkout of this repository, and use
 your own registry and account. Put the password of the account into
 `private/registry-password`. Replace `linux/amd64` if your cluster uses other
 processors, for example with `linux/arm64`.
+
+Clone or update the checkout in a new shell. The installation commands set
+`umask 077`, and with that setting Chorus could not read its own files in the
+image.
 
 ```sh
 CHECKOUT=../Chorus
@@ -605,7 +611,7 @@ kubectl -n "$NAMESPACE" create secret generic chorus-super-admin \
   --from-file=super-admin-password-hash=private/super-admin-password-hash
 ```
 
-If Chorus is already installed, [back it up](#back-up) now, before you change
+[Back up your installation](#back-up) now, before you change
 `chorus-values.yaml`. The new image changes the database when it starts, and the
 upstream image cannot undo that. To go back to the upstream image, restore this
 backup.
@@ -624,9 +630,9 @@ superAdmin:
   existingSecret: chorus-super-admin
 ```
 
-Then [install](#install) or [upgrade](#upgrade). To update Chorus later, back it
-up, update the checkout, run the build commands again, and upgrade with the new
-`tag`. A new chart version alone does not change your image.
+Then [upgrade](#upgrade). To update Chorus later, back it up, update the
+checkout, run the build commands again, and upgrade with the new `tag`. A new
+chart version alone does not change your image.
 
 #### Create a workspace with local accounts
 
@@ -860,7 +866,7 @@ measure.
   the direct messages of the Slack admin and in threads that it follows. It does
   not read other direct messages later. No number of copies rules this out. With a
   single copy the pause is longer: in our test, 4 to 5 seconds when it was stopped
-  or upgraded. Plan upgrades for a quiet time.
+  or a setting changed. A new image takes longer. Plan upgrades for a quiet time.
 - **One Slack app for each installation.** The lock works only inside one
   database. Two installations with the same tokens take messages from each other.
 
