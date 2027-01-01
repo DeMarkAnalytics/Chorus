@@ -662,8 +662,8 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
     const schedule = await makeSchedule();
     const actor = { type: "agent", uuid: assigneeUuid } as const;
     // Run now reads the clock, and a run that started more than 90 days before it is pruned.
-    // So the clock is set to a day after the tick: late enough to show a moved cadence,
-    // and near enough to keep the run of the tick.
+    // So the clock is set to the day after the tick, at any time of that day: late enough
+    // to show a moved cadence, and near enough to keep the run of the tick.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-06T09:30:20.000Z"));
     try {
