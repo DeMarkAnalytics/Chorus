@@ -143,7 +143,7 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress", sessionUuid
 ```
 chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<branch>", pullRequestUrl: "<link>", status: "draft" })
 ```
-Leave out `pullRequestUrl` and `status` until the pull request exists.
+Leave out `pullRequestUrl` and `status` until the pull request exists. Don't wait for its review: Step 5.2 of the develop skill says how Chorus watches it and wakes you.
 
 ### Step 5: Report Progress
 

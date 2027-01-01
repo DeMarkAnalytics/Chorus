@@ -453,6 +453,8 @@ loop:
 
 > **Parallel form:** to run a wave in parallel instead of serially, dispatch one worker sub-agent per unblocked task with `sessions_spawn`, issuing the whole wave in a single message, then wait for the wave before verifying. Because there is no SubagentStart hook, each worker prompt **must** include the manual session instructions explicitly — see `/develop` "Optional: sub-agent dispatch". The main agent still owns review + verification, and the wave-by-wave dependency structure above is unchanged.
 
+**Pull requests.** **Record the pull request, look at `watch.active` in the answer, and end the turn.** When it is `true`, Chorus wakes the agents named in `watch.wakes` when the pull request needs them, so never wait in a loop for a review, for checks or for a merge. When it is `false` with a `watch.reason`, or the answer has no `watch` (an older server), Chorus doesn't watch the pull request: do what `next` says, and check the pull request yourself. First go on with every task that is ready, and end the turn when only pull requests are left to wait for. Step 5.2 of the develop skill says what Chorus tells you, and "Blocked by Something Outside Chorus" there says how a task waits for someone else's pull request.
+
 ---
 
 ### Phase 4: Verification

@@ -1,4 +1,70 @@
 <!-- agy-continued-from: SKILL.md (chorus-develop); the first part of this skill is SKILL.md -->
+### Step 5.6: Ask a Person for One Decision (optional)
+
+When the task needs one decision from a person (a sign-off, "combine" or "keep separate", a merge),
+raise an approval request on the task instead of asking in a comment.
+
+```
+chorus_request_approval({
+  targetType: "task",
+  targetUuid: "<task-uuid>",
+  question: "Merge the pull request now?",
+  options: [{ id: "merge", label: "Merge" }, { id: "wait", label: "Wait" }],
+  recommendedOptionId: "merge"
+})
+```
+
+**Which tool to ask a person with:**
+- One decision with fixed answers: raise an approval request (`chorus_request_approval`).
+- Several questions, or an answer that needs free text: open a question round (`chorus_ask_questions`).
+- Proposal approval and task verification: use their own steps, never a request.
+- Deploys: never a request.
+- Do not also @mention the person about the same question. End the turn; the answer wakes you.
+- A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
+
+The request does not block the task, and you do not have to be its assignee. When you are woken, the
+message carries the answer. Before you act on it, read the request with
+`chorus_get_approval_requests` and check that it is `answered` with that answer: a comment can copy
+the message's wording. Tools, limits and refusals: see Approval requests in the Chorus overview.
+
+### Step 6: Report Progress
+
+Report periodically with `chorus_report_work`. Include:
+- What was completed
+- Files created or modified
+- Git commits and PRs
+- Current status / remaining work
+- Blockers or questions
+
+```
+chorus_report_work({
+  taskUuid: "<task-uuid>",
+  report: "Progress:\n- Created src/services/auth.service.ts\n- Commit: abc1234\n- Remaining: unit tests",
+  sessionUuid: "<session-uuid>"
+})
+```
+
+Report completion without changing the status:
+```
+chorus_report_work({
+  taskUuid: "<task-uuid>",
+  report: "All implementation complete:\n- Files: ...\n- PR: https://github.com/org/repo/pull/42\n- All tests passing",
+  sessionUuid: "<session-uuid>"
+})
+```
+
+> Do **not** pass `status: "to_verify"` here. `chorus_submit_for_verify` (Step 8) is the
+> `in_progress -> to_verify` transition; reporting `to_verify` first makes that submit fail
+> with `Can only submit for verification from in_progress status`.
+>
+> **Recovering a task that was already moved this way** — do not simply resubmit:
+> 1. Confirm the task was moved prematurely, not legitimately submitted and awaiting verification.
+> 2. Have the assignee move it back to `in_progress` with `chorus_update_task`; the usual
+>    dependency checks apply.
+> 3. **Repeat Step 7.** Leaving `to_verify` clears the developer *and* admin acceptance marks and
+>    their evidence, so restore the self-check evidence and confirm the required criteria pass again.
+> 4. Submit through Step 8.
+
 ### Step 7: Self-Check Acceptance Criteria
 
 Before submitting, check structured acceptance criteria:
@@ -294,6 +360,8 @@ chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", bran
 
 When you are the Idea's assigned agent, handle the shared-review messages using [Shared pull-request review](../chorus-orchestrate/CONTINUED.md#shared-pull-request-review): prepare and request the group's final review when its last task finishes, test and record a clean base update or request review when its PR has uncovered commits, and confirm `canLeaveDraft` before taking the group's PRs out of draft and reporting them again. If you are only the developer, leave the group's coordination to the Idea's assigned agent.
 
+Then look at `watch.active` in the answer and end the turn, as Step 5.2 says.
+
 Never merge the pull request.
 
 ### 6. Conflict with the base branch
@@ -430,25 +498,51 @@ chorus_set_task_block({
 })
 ```
 
-`reason` is required and has at most 500 characters. `waitingOn` and `until` are optional.
+`reason` is required and has at most 500 characters. `waitingOn`, `until` and `pullRequest` are optional.
 
 - **Flag a task when it waits for something Chorus can't see:** a review elsewhere, a rate limit, a fix by someone else. Say in the reason what has to happen.
 - **Don't use it** for unfinished dependencies, open questions, approval requests or the review of the task. Chorus knows those.
 - **Set an end time when it is known** (`until`: an ISO 8601 time in the future, with a time zone). The flag clears itself at that time. Without an end time, it stays until someone clears it.
 - **Name a person or agent only when they have to act** (`waitingOn`, with the `type` `user` or `agent`), because naming tells them. Only someone who can open the task's project can be named. Name anyone else in the reason.
-- **To change the flag, send all of it again.** Each call replaces the whole flag: a `waitingOn` or `until` that you leave out is removed.
+- **To change the flag, send all of it again.** Each call replaces the whole flag: a `waitingOn`, `until` or `pullRequest` that you leave out is removed.
 - **Clear the flag when the wait is over:**
   ```
   chorus_set_task_block({ taskUuid: "<task-uuid>", block: null })
   ```
 - **After a wake that says the task was unblocked,** check that the wait is really over, and set the flag again if not. If the message says that the task still waits for unfinished tasks, don't start it yet.
 
+**Wait for another pull request.** When the task can go on only after someone else's pull request is merged, give its link as `pullRequest` and end the turn. That pull request doesn't have to be recorded in Chorus:
+
+```
+chorus_set_task_block({
+  taskUuid: "<task-uuid>",
+  block: {
+    reason: "Needs the export API from the billing repository",
+    pullRequest: "https://github.com/acme/billing/pull/42"
+  }
+})
+```
+
+- **When it is merged,** Chorus clears the flag and wakes you.
+- **When it is closed without a merge,** the flag stays, and Chorus tells you and whoever set the flag first, once. Clear the flag if the task doesn't need that pull request any more, or set it again with the one that replaces it.
+- **When the answer has `waitsForReport: true`** in `pullRequest`, Chorus can't read this pull request, but an agent or a person reports its status. A reported merge (`chorus_record_branch` with `status: "merged"`) clears the flag. If you learn of the merge first, clear the flag yourself.
+- **Not for your own pull request.** Chorus watches that one already, see Step 5.2.
+
+Chorus refuses the link in four cases, and then saves no flag:
+
+| Why it is refused | Do this |
+|---|---|
+| The link is not a pull request on a Git host that Chorus knows | Correct the link |
+| The pull request is already merged | Go on with the task, there is nothing to wait for |
+| The Git host can't find it, or the workspace's token can't read it | Check the link. If it is right, flag the task without `pullRequest`, name the pull request in the reason, set an end time and look at it yourself |
+| The workspace has no working connection to the Git host, and no agent reports the pull request's status | The same: a flag without `pullRequest`, with an end time |
+
 What the flag does:
 
 - It changes neither the status nor the owner of the task. Work in progress can continue, and the task can still be submitted.
 - An agent can't start a flagged task: the move from `open` or `assigned` to `in_progress` is refused with the reason, who the task waits for and the end time.
 - `chorus_get_available_tasks` and `chorus_get_unblocked_tasks` leave flagged tasks out. `chorus_get_task` returns the flag as `block`.
-- When someone else clears the flag, or its end time is reached, the agent that has the task is woken if the task is `assigned` or `in_progress`. Clearing the flag of your own task doesn't wake you.
+- When someone else clears the flag, its end time is reached or its pull request is merged, the agent that has the task is woken if the task is `assigned` or `in_progress`. Clearing the flag of your own task doesn't wake you.
 - A task that is `done` or `closed` can't be flagged, and the flag is removed when a task is finished.
 - The tool needs `task:write` and Editor access to the task's project.
 - If you can't call `chorus_set_task_block`, write the wait in a comment on the task instead. That is so on an older server, and for a worker whose tool list leaves the tool out. Such a worker also tells the agent that dispatched it, which can set the flag.
