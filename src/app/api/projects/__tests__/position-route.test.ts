@@ -12,6 +12,7 @@ vi.mock("@/lib/auth", () => ({
   checkAgentPermission: () => null,
 }));
 vi.mock("@/services/activity.service", () => ({ createActivityInTx: vi.fn(async () => ({ publish: vi.fn() })) }));
+vi.mock("@/services/swarm-revocation.service", () => ({ revokeForExecutor: async () => ({ workerUuids: [], afterCommit: async () => {} }) }));
 import { PATCH as position } from "@/app/api/projects/[uuid]/position/route";
 import { PATCH as regroup } from "@/app/api/projects/[uuid]/group/route";
 

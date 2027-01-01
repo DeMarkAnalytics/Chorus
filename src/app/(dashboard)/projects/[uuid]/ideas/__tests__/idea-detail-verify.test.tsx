@@ -66,7 +66,9 @@ vi.mock("@/components/elaboration-panel", () => ({ ElaborationPanel: () => <div 
 vi.mock("@/components/unified-comments", () => ({ UnifiedComments: () => <div /> }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => <div /> }));
 vi.mock("@/components/task-sets/sets-section", () => ({ SetsSection: () => null }));
-vi.mock("@/components/branches/branches-section", () => ({ BranchesSection: () => null }));
+vi.mock("@/components/branches/branches-section", () => ({ BranchesSection: () => <div data-testid="branches" /> }));
+vi.mock("@/components/agent-team/idea-team-section", () => ({ IdeaTeamSection: () => <div data-testid="swarm" /> }));
+vi.mock("@/components/swarm/swarm-runs-section", () => ({ SwarmRunsSection: () => <div data-testid="swarm" /> }));
 vi.mock("@/components/markdown-content", () => ({ MarkdownContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/mention-renderer", () => ({ ContentWithMentions: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/assign-idea-modal", () => ({
@@ -204,6 +206,12 @@ describe("/ideas IdeaDetailPanel — Verify Elaborate replaces Create Proposal",
     // The old human-facing Create Proposal button must be gone from this panel.
     expect(screen.queryByRole("button", { name: "Create Proposal" })).toBeNull();
     expect(screen.queryByText("Create Proposal")).toBeNull();
+  });
+
+  it("shows no swarm runs and no Team section", async () => {
+    renderPanel();
+    expect(await screen.findByTestId("branches")).toBeTruthy();
+    expect(screen.queryByTestId("swarm")).toBeNull();
   });
 
   it("does not render the verify button while a round is still pending", async () => {

@@ -3,6 +3,7 @@ import { fixture, events, auth, group, localMember, project } from "./project-gr
 vi.mock("@/lib/prisma", async () => ({ prisma: (await import("./project-group.fixture")).fixture.prisma }));
 vi.mock("@/lib/event-bus", async () => ({ eventBus: (await import("./project-group.fixture")).events }));
 vi.mock("@/services/activity.service", () => ({ createActivityInTx: vi.fn(async () => ({ publish: vi.fn() })) }));
+vi.mock("@/services/swarm-revocation.service", () => ({ revokeForExecutor: async () => ({ workerUuids: [], afterCommit: async () => {} }) }));
 import { listProjects } from "@/services/project.service";
 import { deleteProjectGroup, getGroupDashboard, getProjectGroup, getProjectGroupMovePreview, moveProjectPosition, moveProjectToGroup, PROJECT_IN_GROUP_ORDER } from "@/services/project-group.service";
 
