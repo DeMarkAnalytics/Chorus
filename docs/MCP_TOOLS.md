@@ -368,7 +368,7 @@ its MCP servers without starting a second copy of each, so the daemon leaves the
 | accessLevel | `"viewer"` \| `"editor"` \| `"admin"` | The caller's effective level on this project (for agents: the owner's level). Public projects return at least `"editor"`; `"admin"` only for explicit admin members |
 | requireDesign | boolean | When `true`, a proposal made from an idea that includes UI needs a captured design or a person's waiver before it can be submitted. Only people can change it. |
 | designerAgent | `{ uuid, name }` \| `null` | The agent to assign this project's design tasks to; `null` when none is set or it was deleted. Only people can change it. |
-| featureBranchPerIdea | boolean | The default for ideas: whether each one has its own feature branch. An idea or its theme can choose otherwise, so read `featureBranch.enabled` on the idea. Only people can change it. |
+| featureBranchPerIdea | boolean | The default for ideas: whether each one has its own feature branch. New projects start with `true`. An idea or its theme can choose otherwise, so read `featureBranch.enabled` on the idea. Only people can change it. |
 
 A project the caller cannot see returns the same `Project not found` error as a nonexistent UUID.
 
@@ -3024,6 +3024,8 @@ chorus mcp call chorus_admin_delete_at_job '{"atJobUuid": "<at-job-uuid>"}'
 | visibility | `"public"` \| `"private"` | No | Project visibility (default `"public"`). Private projects are visible only to members |
 
 The agent's **owner** is recorded as the project creator and becomes its `admin` member (for public and private projects). An agent without an owner cannot create a private project (returns an error).
+
+Ideas in the new project use one feature branch each (`featureBranchPerIdea` is `true`), until a person turns that off in the project's settings.
 
 **Output**: `{ uuid, name, groupUuid }`
 

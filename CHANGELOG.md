@@ -8,6 +8,7 @@
 - Every signed-in user can open Agents and sees the agents they own there. Workspace admins and the users in `CHORUS_AGENT_DASHBOARD_ADMINS` see all agents.
 - Every signed-in user can view Schedules, in the projects they can see. Only the users in `CHORUS_AGENT_DASHBOARD_ADMINS` can change them, in projects they can edit.
 - An agent's own session limits are changed by its owner or a workspace admin. `CHORUS_AGENT_DASHBOARD_ADMINS` alone no longer allows it. Without local accounts, it still covers agents without an owner. The company's default limits are changed by the same people as before.
+- New projects start with one feature branch per idea turned on. Existing projects keep their setting, and a person can turn it off in the project's settings.
 
 ## [0.25.0] - 2026-12-18
 

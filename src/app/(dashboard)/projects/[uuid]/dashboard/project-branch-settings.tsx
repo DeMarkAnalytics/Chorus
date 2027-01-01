@@ -4,7 +4,6 @@
 // Save changes button.
 
 import { useTranslations } from "next-intl";
-import { Info } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 
@@ -16,7 +15,6 @@ interface ProjectBranchSettingsProps {
 
 export function ProjectBranchSettings({ featureBranchPerIdea, onChange, disabled }: ProjectBranchSettingsProps) {
   const t = useTranslations("projectSettings.branches");
-  const tShared = useTranslations("featureBranch");
 
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="project-branch-settings">
@@ -36,17 +34,9 @@ export function ProjectBranchSettings({ featureBranchPerIdea, onChange, disabled
           checked={featureBranchPerIdea}
           disabled={disabled}
           onCheckedChange={onChange}
-          aria-describedby="feature-branch-per-idea-description feature-branch-per-idea-note"
+          aria-describedby="feature-branch-per-idea-description"
         />
       </div>
-
-      <p
-        id="feature-branch-per-idea-note"
-        className="flex items-start gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-[12px] leading-relaxed text-muted-foreground"
-      >
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-        {tShared("notFollowedYet")}
-      </p>
     </div>
   );
 }
