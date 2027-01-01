@@ -16,6 +16,8 @@ import { createSwarmAttemptStore, identifyPid, isPidAlive, prepareSwarmAttempt }
 import { Waker } from "../waker.mjs";
 import { swarmPayload } from "./fixtures/swarm/payload.mjs";
 
+vi.mock("../swarm-enabled.mjs", () => ({ SWARM_ENABLED: true }));
+
 const silent = { info() {}, warn() {}, error() {} };
 const RUN = "4f367d62-fe11-4f63-965c-57d523a152a2";
 const RUN_SHORT = RUN.slice(0, 8);

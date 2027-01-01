@@ -17,6 +17,7 @@ import { ProjectAccessProvider } from "@/contexts/project-access-context";
 import type { ProjectAgentTeamDto } from "@/types/project-agent-team";
 import ja from "../../../../messages/ja.json";
 import ko from "../../../../messages/ko.json";
+import { AGENT_TEAM_ROLES } from "@/lib/agent-team-roles";
 
 const capable: AgentTeamCandidateDto = { uuid: "agent-one", name: "Alice", effectivePermissions: [...AGENT_TEAM_ROLE_DEFINITIONS.lead.requiredPermissions] };
 const second: AgentTeamCandidateDto = { ...capable, uuid: "agent-two", name: "Bob" };
@@ -84,7 +85,9 @@ describe("personal project team controls", () => {
     setupProject();
     mountProject("editor", locale);
     const messages = { en, zh, ja, ko }[locale];
-    for (const labels of Object.values(messages.settings.teams.roles)) {
+    expect(screen.queryByText(messages.settings.teams.roles.worker.name)).not.toBeInTheDocument(); // swarm is off
+    for (const id of AGENT_TEAM_ROLES) {
+      const labels = messages.settings.teams.roles[id];
       const row = within(await screen.findByRole("group", { name: labels.name }));
       expect(row.getByText(labels.description)).toHaveAttribute("title", labels.description);
     }

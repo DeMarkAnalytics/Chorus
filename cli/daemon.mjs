@@ -63,6 +63,7 @@ import {
   createSwarmAttemptStore, createSwarmRestClient, createSwarmWorkerDispatcher, isSwarmBackend,
   reconcileSwarmAttemptsOnStart, swarmCapabilities,
 } from "./swarm-worker.mjs";
+import { SWARM_ENABLED } from "./swarm-enabled.mjs";
 import { createClaudeReadonlyLadder, probeCliVersion } from "./swarm-selfcheck.mjs";
 import { createSwarmWorktreeManager, lockNames, resolveGitCommonDirSync, verifyAfterExit } from "./swarm-worktree.mjs";
 import { resolveClaudePath } from "./claude-spawner.mjs";
@@ -185,7 +186,7 @@ export function buildDaemon(creds, deps = {}) {
   // ===== Swarm worker execution (add-swarm-run-single-agent §3.7) =====
   // Only the claude-code and codex backends declare `swarmWorker` and run attempts. The
   // started-attempt record and the Claude readonly self-check are process-wide.
-  const swarmEnabled = deps.swarmEnabled ?? isSwarmBackend(agentType);
+  const swarmEnabled = deps.swarmEnabled ?? (SWARM_ENABLED && isSwarmBackend(agentType));
   const swarmStore = swarmEnabled ? deps.swarmAttemptStore ?? createSwarmAttemptStore({ logger }) : null;
   const swarmCliPath = () => {
     try {

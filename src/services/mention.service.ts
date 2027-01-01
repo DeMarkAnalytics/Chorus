@@ -38,6 +38,7 @@ import {
 } from "@/services/daemon-connection.service";
 import { ACTIVE_EXECUTION_STATUSES } from "@/services/daemon-execution.service";
 import { ACTIVE_ATTEMPT_STATUSES } from "@/services/swarm-run.types";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import {
   resolveProjectAgentCwdTarget,
   type ResolvedProjectAgentCwdTarget,
@@ -676,9 +677,9 @@ export function compareMentionables(a: Mentionable, b: Mentionable): number {
 /**
  * Enrich agent candidates in place with daemon liveness: `online` + `activeCount`.
  *
- * Resolves both in BATCH over the given agent uuids (three queries total, all
- * companyUuid-scoped — never one query per candidate). When there are no agent
- * candidates it issues NO query at all. Users are never passed in / never enriched.
+ * Resolves both in BATCH over the given agent uuids (two queries total, three while
+ * swarm is on, all companyUuid-scoped — never one query per candidate). When there are no
+ * agent candidates it issues NO query at all. Users are never passed in / never enriched.
  *
  * - `online`: an agent is online iff it has at least one effectively-online
  *   `DaemonConnection`, applying the daemon-connection registry's exact rule
@@ -737,7 +738,7 @@ export async function enrichAgentLiveness(
     countByAgent.set(g.agentUuid, g._count._all);
   }
   // 2b. Live swarm attempts the agent runs as executor (dispatched / received / running).
-  const swarmGrouped = await client.swarmAttempt.groupBy({
+  const swarmGrouped = !SWARM_ENABLED ? [] : await client.swarmAttempt.groupBy({
     by: ["executorAgentUuid"],
     where: {
       companyUuid,

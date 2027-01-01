@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import { ApiError } from "@/lib/api-handler";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 
 // ===== Errors =====
 
@@ -52,6 +53,11 @@ export class SwarmError extends ApiError {
     super(swarmCode, message, SWARM_ERROR_STATUS[swarmCode], details);
     this.name = "SwarmError";
   }
+}
+
+/** While swarm is off, every swarm request answers as if its address did not exist. */
+export function requireSwarmEnabled(): void {
+  if (!SWARM_ENABLED) throw new SwarmError("not_found", "Not found");
 }
 
 // ===== State machine =====

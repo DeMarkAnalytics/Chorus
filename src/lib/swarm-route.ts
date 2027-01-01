@@ -6,12 +6,14 @@
 import type { NextRequest } from "next/server";
 import { ApiError } from "./api-handler";
 import { getAuthContext } from "./auth";
+import { requireSwarmEnabled } from "@/services/swarm-run.types";
 import { isSwarmWorkerContext, type SwarmWorkerAuthContext } from "./swarm-worker-guard";
 import type { Permission } from "./authz/types";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
 
-/** Authenticated caller or 401. (A worker token outside /api/swarm-worker is already 403.) */
+/** 404 while swarm is off, else the authenticated caller or 401. (A worker token outside /api/swarm-worker is already 403.) */
 export async function requireAuth(request: NextRequest): Promise<AuthContext> {
+  requireSwarmEnabled();
   const auth = await getAuthContext(request);
   if (!auth) throw new ApiError("UNAUTHORIZED", "Authentication required", 401);
   return auth;

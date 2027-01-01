@@ -39,6 +39,7 @@
 
 import { documentHref, ideaHref, taskHref, proposalHref, itemHrefs } from "@/lib/item-hrefs";
 import { parseSessionAnchor } from "@/lib/session-anchor";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import { prisma } from "@/lib/prisma";
 import { Prisma, type PendingStopDecision } from "@/generated/prisma/client";
 import type { AuthContext } from "@/types/auth";
@@ -159,11 +160,11 @@ export const PENDING_ITEM_TYPES: readonly PendingItemType[] = [
   "exec_interrupted",
   "exec_failed_turn",
   "agent_offline",
-  "swarm_plan_pending",
+  ...(SWARM_ENABLED ? ["swarm_plan_pending" as const] : []),
 ];
 
 export const PENDING_TYPE_GROUPS: Record<"approvals" | "elaboration" | "execution", PendingItemType[]> = {
-  approvals: ["proposal_pending", "task_to_verify", "approval_requested", "swarm_plan_pending"],
+  approvals: ["proposal_pending", "task_to_verify", "approval_requested", ...(SWARM_ENABLED ? ["swarm_plan_pending" as const] : [])],
   elaboration: ["elaboration_pending", "questions_pending"],
   execution: ["exec_interrupted", "exec_failed_turn", "agent_offline"],
 };

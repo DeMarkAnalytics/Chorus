@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterAll, beforeAll, beforeEach } from "vitest";
 
 // ===== In-memory fixture backing a mocked Prisma client =====
 
@@ -1050,7 +1050,7 @@ describe("helpers", () => {
     expect(parsePendingTypes(undefined)).toBeUndefined();
     expect(parsePendingTypes("")).toBeUndefined();
     expect(parsePendingTypes("all")).toBeUndefined();
-    expect(parsePendingTypes("approvals")).toEqual(["proposal_pending", "task_to_verify", "approval_requested", "swarm_plan_pending"]);
+    expect(parsePendingTypes("approvals")).toEqual(["proposal_pending", "task_to_verify", "approval_requested"]);
     expect(parsePendingTypes("execution, elaboration_pending")).toEqual([
       "exec_interrupted", "exec_failed_turn", "agent_offline", "elaboration_pending",
     ]);
@@ -1089,9 +1089,29 @@ describe("helpers", () => {
   });
 });
 
+it("never looks for swarm plans while swarm is off", async () => {
+  setDb({ idea: [idea("idea-1")], swarmRun: [{ uuid: "run-1", companyUuid: C, projectUuid: P1, rootIdeaUuid: "idea-1", mainAgentUuid: AGENT, status: "pending_confirmation", workers: [] }] });
+  expect(await buildPendingItems(auth, { now: NOW })).toEqual([]);
+  expect(mockPrisma.swarmRun.findMany).not.toHaveBeenCalled();
+});
+
 // ===== swarm_plan_pending (add-swarm-run-single-agent §4) =====
 
 describe("swarm_plan_pending", () => {
+  let buildPendingItems: typeof import("@/services/pending-actions.service").buildPendingItems;
+  let getPendingActions: typeof import("@/services/pending-actions.service").getPendingActions;
+  let parsePendingTypes: typeof import("@/services/pending-actions.service").parsePendingTypes;
+
+  beforeAll(async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/swarm-enabled", () => ({ SWARM_ENABLED: true }));
+    ({ buildPendingItems, getPendingActions, parsePendingTypes } = await import("@/services/pending-actions.service"));
+  });
+  afterAll(() => {
+    vi.doUnmock("@/lib/swarm-enabled");
+    vi.resetModules();
+  });
+
   function swarmRun(uuid: string, extra: Row = {}): Row {
     return {
       uuid, companyUuid: C, projectUuid: P1, targetType: "task", targetUuid: "task-x", rootIdeaUuid: "idea-1",

@@ -27,6 +27,7 @@ import {
 } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import { createCommentAction } from "@/app/(dashboard)/projects/comment-actions";
 import { cancelRun, confirmPlan, getRun, SwarmError } from "@/services/swarm-run.service";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import {
   toApprovalScope,
   toAcceptanceScope,
@@ -185,6 +186,7 @@ function swarmFailure(error: unknown): PendingActionResult {
 }
 
 async function guardSwarmRun(runUuid: string, expectedVersion: string) {
+  if (!SWARM_ENABLED) return { ok: false as const, result: STALE };
   const auth = await getServerAuthContext();
   if (!auth) return { ok: false as const, result: { success: false, swarmCode: "unauthorized" } as PendingActionResult };
   try {

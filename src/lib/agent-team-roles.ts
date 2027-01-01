@@ -1,10 +1,13 @@
 import type { Permission } from "@/lib/authz/types";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 
 // `worker` (add-swarm-cross-agent-delegation §2/§4): a swarm-execution candidate only. The
 // server never uses it for orchestration, product delegation, review routing or handoff
 // (routing roles are `IdeaTeamRoutingRole`; handoff reads `lead`).
-export const AGENT_TEAM_ROLES = ["product", "development", "review", "lead", "worker"] as const;
-export type AgentTeamRole = (typeof AGENT_TEAM_ROLES)[number];
+export type AgentTeamRole = "product" | "development" | "review" | "lead" | "worker";
+/** The roles that screens, the API and tools offer: no `worker` while swarm is off. */
+export const AGENT_TEAM_ROLES: readonly [AgentTeamRole, ...AgentTeamRole[]] =
+  SWARM_ENABLED ? ["product", "development", "review", "lead", "worker"] : ["product", "development", "review", "lead"];
 
 const READ_PERMISSIONS: readonly Permission[] = [
   "idea:read", "proposal:read", "document:read", "task:read", "project:read",

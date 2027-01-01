@@ -20,6 +20,7 @@ import { ApiError } from "@/lib/api-handler";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { getAgentTeamRoleEligibility } from "@/lib/agent-team-roles";
 import { buildMentionMarker } from "@/lib/mention-format";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import type { AuthContext } from "@/types/auth";
 import type { ProjectAgentTeamDto, ProjectTeamMember } from "@/types/project-agent-team";
 import type { IdeaTeamContextDto, IdeaTeamPauseReason, IdeaTeamRecommendationDto, IdeaTeamRoutingRole } from "@/types/idea-team";
@@ -246,7 +247,8 @@ export async function getIdeaTeamContext(auth: AuthContext, ideaUuid: string): P
   const owner = state.managed && callerOwner === state.ownerUuid;
   // Unmanaged Idea: the caller's own project Team still drives swarm recommendations, so its
   // owner sees the roster (read as the owner, like recommendation does). Others get null.
-  const viewerTeam = !state.managed && callerOwner
+  // Undefined while swarm is off, which leaves the field out of every JSON answer.
+  const viewerTeam = !SWARM_ENABLED ? undefined : !state.managed && callerOwner
     ? await getProjectAgentTeam({ type: "user", companyUuid: auth.companyUuid, actorUuid: callerOwner }, state.projectUuid, prisma).catch(() => null)
     : null;
   return {
@@ -257,7 +259,7 @@ export async function getIdeaTeamContext(auth: AuthContext, ideaUuid: string): P
     orchestrator: orchestrator ? { agentUuid: orchestrator.uuid, agentName: orchestrator.name } : null,
     yolo: state.yolo,
     routing: owner && state.team && state.ownerUuid ? { ownerUuid: state.ownerUuid, productAgentUuid: state.productAgentUuid, roles: state.team.roles } : null,
-    viewerTeam: viewerTeam ? { ownerUuid: callerOwner!, roles: viewerTeam.roles } : null,
+    viewerTeam: viewerTeam && { ownerUuid: callerOwner!, roles: viewerTeam.roles },
   };
 }
 

@@ -11,6 +11,7 @@ import zh from "../../../../messages/zh.json";
 import ja from "../../../../messages/ja.json";
 import ko from "../../../../messages/ko.json";
 
+vi.mock("@/lib/swarm-enabled", () => ({ SWARM_ENABLED: true }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a>,

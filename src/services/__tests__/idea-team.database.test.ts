@@ -6,9 +6,10 @@ import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient, type Prisma } from "../../generated/prisma/client";
 import { parseVerdict } from "@/lib/review-verdict";
+import * as swarm from "@/lib/swarm-enabled";
 import type { AuthContext } from "@/types/auth";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
@@ -50,6 +51,8 @@ describe("Idea Team (derived, zero-schema) against isolated PostgreSQL", () => {
     tasks = await import("../task.service");
     elaboration = await import("../elaboration.service");
   }, 60_000);
+
+  afterEach(() => { vi.restoreAllMocks(); });
 
   afterAll(async () => {
     await db?.$disconnect();
@@ -398,7 +401,12 @@ describe("Idea Team (derived, zero-schema) against isolated PostgreSQL", () => {
     expect(await service.getIdeaTeamOrchestrators(owner.companyUuid, "task", linked.uuid)).toEqual([]);
   });
 
-  it("shows the owner's own project Team (viewerTeam) on unmanaged Ideas to the owner only", async () => {
+  it("shows the owner's own project Team (viewerTeam) on unmanaged Ideas to the owner only, once swarm is on", async () => {
+    const unmanagedOff = await idea(lead, lead);
+    for (const reader of [owner, lead, outsider]) {
+      expect(JSON.parse(JSON.stringify(await service.getIdeaTeamContext(reader, unmanagedOff.uuid)))).not.toHaveProperty("viewerTeam");
+    }
+    vi.spyOn(swarm, "SWARM_ENABLED", "get").mockReturnValue(true);
     const unmanaged = await idea(lead, lead); // a self-claim: not Team-managed
     const forOwner = await service.getIdeaTeamContext(owner, unmanaged.uuid);
     expect(forOwner).toMatchObject({ managed: false, state: "unmanaged", orchestrator: null, routing: null, viewerTeam: { ownerUuid: owner.actorUuid } });

@@ -11,6 +11,8 @@ import { createSwarmWorkerDispatcher } from "../swarm-worker.mjs";
 import { buildDaemon } from "../daemon.mjs";
 import { swarmPayload } from "./fixtures/swarm/payload.mjs";
 
+vi.mock("../swarm-enabled.mjs", () => ({ SWARM_ENABLED: true }));
+
 const silent = { info() {}, warn() {}, error() {} };
 const FRAMES = JSON.parse(readFileSync(new URL("./fixtures/swarm/claude-frames-2.1.323.json", import.meta.url), "utf8"));
 const CREDS = { url: "https://chorus.test", apiKey: "cho_daemon", agentUuid: "agent-1" };

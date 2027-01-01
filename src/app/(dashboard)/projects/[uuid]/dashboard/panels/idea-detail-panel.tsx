@@ -38,6 +38,7 @@ import { IncludesUiCard } from "./includes-ui-card";
 import { ReportsList } from "./reports-list";
 import { SwarmRunsSection } from "@/components/swarm/swarm-runs-section";
 import { IdeaTeamSection } from "@/components/agent-team/idea-team-section";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import { TaskListView } from "./task-list-view";
 import { ActivityCommentsView } from "./activity-comments-view";
 import { TaskDetailPanel } from "@/app/(dashboard)/projects/[uuid]/tasks/task-detail-panel";
@@ -1155,9 +1156,9 @@ function IdeaDetailPanelContent({
                         onDocClick={openDoc}
                       />
 
-                      <IdeaTeamSection ideaUuid={idea.uuid} />
+                      {SWARM_ENABLED && <IdeaTeamSection ideaUuid={idea.uuid} />}
 
-                      <SwarmRunsSection ideaUuid={idea.uuid} />
+                      {SWARM_ENABLED && <SwarmRunsSection ideaUuid={idea.uuid} />}
 
                       {/* References Section — external evidence linked to the
                           idea (add/edit/delete), mirroring the task panel. */}

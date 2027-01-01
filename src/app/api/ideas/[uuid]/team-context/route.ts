@@ -9,11 +9,13 @@ import { success, errors } from "@/lib/api-response";
 import { getAuthContext } from "@/lib/auth";
 import { requireAgentBit } from "@/lib/swarm-route";
 import { getIdeaTeamContext } from "@/services/idea-team.service";
+import { requireSwarmEnabled } from "@/services/swarm-run.types";
 import { requireEntityAccess } from "@/services/project-access.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
 export const GET = withErrorHandler<{ uuid: string }>(async (request: NextRequest, context: RouteContext) => {
+  requireSwarmEnabled(); // Only the Team section of the swarm screens reads this.
   const auth = await getAuthContext(request);
   if (!auth) return errors.unauthorized();
   requireAgentBit(auth, "idea:read");

@@ -86,8 +86,8 @@ describe("instrumentation.register", () => {
     expect(startPendingDigestScheduler).toHaveBeenCalledTimes(1);
     expect(startPullRequestRefresh).toHaveBeenCalledTimes(1);
     expect(reportEnvironmentTokens).toHaveBeenCalledTimes(1);
-    expect(startSwarmSweeper).toHaveBeenCalledTimes(1);
-    expect(order).toEqual(["warn", "listener", "assignment recovery", "scheduler", "digest", "swarm"]);
+    expect(startSwarmSweeper).not.toHaveBeenCalled(); // swarm is off
+    expect(order).toEqual(["warn", "listener", "assignment recovery", "scheduler", "digest"]);
   });
 
   it("always starts the external comms config sync on Node.js, even without the Slack env flag", async () => {

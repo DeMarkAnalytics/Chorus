@@ -66,6 +66,7 @@ import {
   isTerminalWorker,
   parsePlan,
   parseRequest,
+  requireSwarmEnabled,
   type SwarmAttemptAuth,
   type SwarmBudgetTier,
   type SwarmAttemptDTO,
@@ -878,6 +879,7 @@ export async function proposePlan(
   auth: AuthContext,
   input: { targetType: string; targetUuid: string; plan: unknown; idempotencyKey?: unknown },
 ): Promise<SwarmRunDetailDTO> {
+  requireSwarmEnabled();
   requireUserOrAgent(auth);
   // Optional: a transport retry with the same key returns the same pending plan.
   const key = input.idempotencyKey === undefined || input.idempotencyKey === null ? null : parseIdempotencyKey(input.idempotencyKey);
@@ -954,6 +956,7 @@ export async function startPlan(
   auth: AuthContext,
   input: { targetType: string; targetUuid: string; plan: unknown; idempotencyKey: unknown },
 ): Promise<SwarmRunDetailDTO> {
+  requireSwarmEnabled();
   requireUser(auth);
   const key = parseIdempotencyKey(input.idempotencyKey);
   const keyed: KeyedCreate = { targetType: input.targetType, targetUuid: input.targetUuid, kind: "plan" };
@@ -1170,6 +1173,7 @@ export async function confirmPlan(
   runUuid: string,
   input: { planVersion: number; idempotencyKey: unknown },
 ): Promise<SwarmRunDetailDTO> {
+  requireSwarmEnabled();
   requireUser(auth);
   const key = parseIdempotencyKey(input.idempotencyKey);
   const byKey = await findRunByKey(auth, key);
@@ -1341,6 +1345,7 @@ export async function requestRun(
   auth: AuthContext,
   input: { targetType: string; targetUuid: string; request: unknown; idempotencyKey: unknown },
 ): Promise<SwarmRunDetailDTO> {
+  requireSwarmEnabled();
   requireUser(auth);
   const key = parseIdempotencyKey(input.idempotencyKey);
   const keyed: KeyedCreate = { targetType: input.targetType, targetUuid: input.targetUuid, kind: "request" };
@@ -1561,6 +1566,7 @@ const wasLaunched = (run: RunRow): boolean => run.requestGoal !== null && run.st
  * dispatches with no further confirmation. A repeated launch returns the same run.
  */
 export async function launchRequestedRun(auth: AuthContext, runUuid: string, rawPlan: unknown): Promise<SwarmRunDetailDTO> {
+  requireSwarmEnabled();
   const pre = await loadRun(auth.companyUuid, runUuid);
   if (auth.type !== "agent" || auth.actorUuid !== pre.mainAgentUuid) {
     throw new SwarmError("not_main_agent", "Only the run's main agent can launch it");

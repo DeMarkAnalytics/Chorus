@@ -13,6 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { PrismaClient } from "../../generated/prisma/client";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock("@/lib/swarm-enabled", () => ({ SWARM_ENABLED: true }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 
 type Svc = typeof import("../swarm-run.service");

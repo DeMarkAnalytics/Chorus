@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { AGENT_TEAM_ROLES } from "@/lib/agent-team-roles";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import type { ProjectTeamOverrides } from "@/types/project-agent-team";
 
 export const projectTeamUuid = z.string().uuid().transform((value) => value.toLowerCase());
 const memberList = z.array(projectTeamUuid).max(200).refine((members) => new Set(members).size === members.length, "Duplicate member");
 const roleMapSchema = z.object({
-  product: memberList.optional(), development: memberList.optional(), review: memberList.optional(), lead: memberList.optional(), worker: memberList.optional(),
+  product: memberList.optional(), development: memberList.optional(), review: memberList.optional(), lead: memberList.optional(),
+  worker: SWARM_ENABLED ? memberList.optional() : z.never().optional(),
 }).strict();
 export const projectTeamOverridesSchema = roleMapSchema.refine((roles) => Object.values(roles).reduce((total, members) => total + members.length, 0) <= 200, "Too many members");
 

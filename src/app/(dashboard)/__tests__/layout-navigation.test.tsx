@@ -40,6 +40,11 @@ vi.mock("@/components/pending-header-button", () => ({ PendingHeaderButton: mock
 vi.mock("@/components/sidebar-project-quick-access", () => ({ SidebarProjectQuickAccess: mocks.nothing }));
 vi.mock("@/components/notification-bell", () => ({ NotificationBell: mocks.nothing }));
 vi.mock("@/components/global-search", () => ({ GlobalSearch: mocks.nothing }));
+vi.mock("@/components/swarm", () => ({
+  SwarmModalProvider: ({ children }: { children?: ReactNode }) => <div data-testid="swarm">{children}</div>,
+  SwarmRunModal: () => <div data-testid="swarm" />,
+  SwarmPlanDialog: () => <div data-testid="swarm" />,
+}));
 vi.mock("@/components/source-code-notice", () => ({ SourceCodeNotice: mocks.nothing }));
 
 import DashboardLayout from "../layout";
@@ -58,4 +63,15 @@ it("shows Agents and Schedules in the navigation to every signed-in user", async
 
   expect(await screen.findByRole("link", { name: en.nav.agents })).toHaveAttribute("href", "/agents");
   expect(screen.getByRole("link", { name: en.nav.schedules })).toHaveAttribute("href", "/schedules");
+});
+
+it("mounts no swarm window, and not the provider that shows the swarm buttons", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  mocks.authFetch.mockImplementation(async () => Response.json({
+    success: true, data: { user: { uuid: "member", email: "member@example.test", name: "Member" }, company: { uuid: "company" } },
+  }));
+  render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC"><DashboardLayout>page</DashboardLayout></NextIntlClientProvider>);
+
+  expect(await screen.findByText("page")).toBeInTheDocument();
+  expect(screen.queryByTestId("swarm")).not.toBeInTheDocument();
 });

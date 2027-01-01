@@ -16,6 +16,7 @@ import { enableToolCallLogging } from "./tools/tool-logger";
 import { enablePresence } from "./tools/presence";
 import { enableSwarmWorkerGuard } from "./tools/swarm-worker-guard";
 import { isSwarmWorkerContext } from "@/lib/swarm-worker-guard";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import type { AgentAuthContext } from "@/types/auth";
 
 // MCP Server factory function
@@ -50,7 +51,7 @@ export function createMcpServer(auth: AgentAuthContext, presentedKeyUuid?: strin
   registerAtJobTools(server, auth);
   registerDesignTools(server, auth);
   // Swarm tools: gated main-agent tools, plus the worker tools for a chw_ context.
-  registerSwarmTools(server, auth);
+  if (SWARM_ENABLED) registerSwarmTools(server, auth);
 
   return server;
 }

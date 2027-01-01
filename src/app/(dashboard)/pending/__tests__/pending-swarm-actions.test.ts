@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockAuth = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/swarm-enabled", () => ({ SWARM_ENABLED: true }));
 vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: mockAuth }));
 vi.mock("@/services/proposal.service", () => ({ getProposalByUuid: vi.fn() }));
 vi.mock("@/services/task.service", () => ({ getTaskByUuid: vi.fn(), listAcceptanceCriteriaStatus: vi.fn() }));

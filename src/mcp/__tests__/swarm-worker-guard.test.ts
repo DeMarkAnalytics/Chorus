@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const scope = vi.hoisted(() => ({ assert: vi.fn() }));
 
+vi.mock("@/lib/swarm-enabled", () => ({ SWARM_ENABLED: true }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/services/project.service", () => ({}));
 vi.mock("@/services/task.service", () => ({}));

@@ -56,6 +56,7 @@ import { ReferencesSection } from "@/components/references-section";
 import { ApprovalRequestsSection } from "@/components/approval-requests-section";
 import { SwarmRunsSection } from "@/components/swarm/swarm-runs-section";
 import { IdeaTeamSection } from "@/components/agent-team/idea-team-section";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import { usePinThenWake } from "@/hooks/use-pin-then-wake";
 import { WakeCwdPickerDialog } from "@/components/agent-presence/wake-cwd-picker-dialog";
 import { FixedCwdAnchor } from "@/components/agent-presence/fixed-cwd-anchor";
@@ -712,9 +713,9 @@ export function IdeaDetailPanel({
                   </div>
                 </div>
 
-                <IdeaTeamSection ideaUuid={idea.uuid} />
+                {SWARM_ENABLED && <IdeaTeamSection ideaUuid={idea.uuid} />}
 
-                <SwarmRunsSection ideaUuid={idea.uuid} />
+                {SWARM_ENABLED && <SwarmRunsSection ideaUuid={idea.uuid} />}
 
                 {/* References Section — external evidence linked to the idea. */}
                 <div className="mt-5">

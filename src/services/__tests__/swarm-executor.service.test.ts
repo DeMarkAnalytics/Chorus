@@ -3,6 +3,7 @@
 // fallback, unique minimum load with tie → main agent, in-plan load, paused / no Team.
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/swarm-enabled", () => ({ SWARM_ENABLED: true }));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
 import { effectiveKind, selectExecutors, type SwarmExecutorCandidate } from "../swarm-executor.service";
