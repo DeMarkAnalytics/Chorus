@@ -83,7 +83,8 @@ function finder(server) {
     const text = Buffer.from(data).toString();
     if (holds(text)) return true;
     // The kit keeps its published version as JSON with base64 in it. Letters just before base64 shift where it starts.
-    const runs = text.match(/[A-Za-z0-9+/]{8,}/g) ?? [];
+    // Not `{8,}`, which overflows the stack on a run of some megabytes, such as a picture.
+    const runs = text.match(/[A-Za-z0-9+/]{8}[A-Za-z0-9+/]*/g) ?? [];
     return runs.some((run) => [0, 1, 2, 3].some((start) => holds(Buffer.from(run.slice(start), "base64").toString())));
   };
 }

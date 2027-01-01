@@ -172,6 +172,10 @@ describe.skipIf(skipWithoutOpenPencil)("the server's address in a copy", { timeo
     const animation = zip.zipSync({ "a.json": encode(`{"url":"${SERVER}","again":"${SERVER}"}`) });
     expect(Buffer.from(animation).includes("design.example")).toBe(false);
     expect(await refusal(zip.zipSync({ ...files, "images/x": animation }))).toBe(`${start}in the file images/x`);
+    expect(await refusal(zip.zipSync({ ...files, "images/x": zip.zipSync({ "b.zip": animation }) }))).toBe(`${start}in the file images/x`);
+    const large = (end) => encode(JSON.stringify(Buffer.concat([Buffer.alloc(6_000_000, "picture"), encode(end)]).toString("base64")));
+    expect(await refusal(zip.zipSync({ ...files, "images/x": large("") }))).toBeNull();
+    expect(await refusal(zip.zipSync({ ...files, "images/x": large(SERVER) }))).toBe(`${start}in the file images/x`);
     const clean = await withoutLibraryLocations(saved);
     const inBlob = await rewritten(clean, (message) => (message.blobs = [...(message.blobs ?? []), { bytes: encode(SERVER) }]));
     expect(await refusal(inBlob)).toBe(`${start}in its records, outside the layers`);
