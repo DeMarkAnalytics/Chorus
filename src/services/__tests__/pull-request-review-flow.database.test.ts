@@ -45,12 +45,15 @@ vi.mock("@/services/task-set-notice.service", async (original) => {
     startIdeaSetRefresh: (companyUuid: string, ideaUuid: string) => { started.work.push(real.refreshSetsOfIdea(companyUuid, ideaUuid)); },
   };
 });
-vi.mock("@/services/pull-request-review-notice.service", async (original) => {
-  const real = await original<typeof import("@/services/pull-request-review-notice.service")>();
+// Loaded at the first call: loading it in here would give the services that it imports the functions that nothing remembers.
+vi.mock("@/services/pull-request-review-notice.service", () => {
+  type Service = typeof import("@/services/pull-request-review-notice.service");
+  const real = () => vi.importActual<Service>("@/services/pull-request-review-notice.service");
   return {
-    ...real,
-    startReviewRefresh: (...input: Parameters<typeof real.startReviewRefresh>) => { started.work.push(real.refreshReviewState(...input)); },
-    startReviewRefreshOfTasks: (...input: Parameters<typeof real.startReviewRefreshOfTasks>) => { started.work.push(real.refreshReviewsOfTasks(...input)); },
+    refreshReviewState: async (...input: Parameters<Service["refreshReviewState"]>) => (await real()).refreshReviewState(...input),
+    refreshOpenReviews: async (...input: Parameters<Service["refreshOpenReviews"]>) => (await real()).refreshOpenReviews(...input),
+    startReviewRefresh: (...input: Parameters<Service["startReviewRefresh"]>) => { started.work.push(real().then((service) => service.refreshReviewState(...input))); },
+    startReviewRefreshOfTasks: (...input: Parameters<Service["startReviewRefreshOfTasks"]>) => { started.work.push(real().then((service) => service.refreshReviewsOfTasks(...input))); },
   };
 });
 
