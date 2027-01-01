@@ -15,6 +15,8 @@ export interface WatchedFacts {
   hasConflict: boolean | null;
   changesRequested: boolean;
   approvedSha: string | null;
+  /** There is an approval, but its commit can't be read now. Also while `approvedSha` still has an earlier one. */
+  approvalUnread: boolean;
   /** Newest first, without those of the author. */
   reviews: PullRequestReview[];
   checksState: string | null;
@@ -91,7 +93,10 @@ export function marksAfter(facts: WatchedFacts, told: Told, news: PullRequestNew
 
 /** What no longer holds, so that it is told when it happens again. An unknown conflict or status changes nothing. */
 export function clearedMarks(facts: WatchedFacts, told: Told): Marks {
+  // Also a request that came and went between two passes.
+  const isRequested = facts.changesRequested || newReviews(facts, told).some(({ state }) => state === "changes_requested");
   return {
+    ...(told.approvedToldSha !== null && isRequested && { approvedToldSha: null }),
     ...(told.conflictToldSha !== null && facts.fromHost && facts.hasConflict === false && { conflictToldSha: null }),
     ...(told.finishedTold !== null && isOpen(facts.status) && { finishedTold: null }),
   };
@@ -100,8 +105,8 @@ export function clearedMarks(facts: WatchedFacts, told: Told): Marks {
 /** For a record from before the workspace was connected: all facts of the first read count as told. */
 export function quietMarks(facts: WatchedFacts): Marks {
   const { headSha, canMerge, status, reviews: [newest] } = facts;
-  // The host can say that a pull request is approved before it says for which commit.
-  const isApproved = isNewestApproved(facts) || (facts.approvedSha === null && status === "approved");
+  // Also an approval whose commit isn't known. The status alone doesn't say so for a draft.
+  const isApproved = isNewestApproved(facts) || facts.approvalUnread || (facts.approvedSha === null && status === "approved");
   return {
     reviewToldAt: newest?.submittedAt ?? null,
     changesToldSha: facts.changesRequested ? headSha : null,

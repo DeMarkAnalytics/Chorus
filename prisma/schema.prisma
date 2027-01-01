@@ -1690,6 +1690,7 @@ model IdeaBranch {
   hasConflict    Boolean? // With the base branch; null = not known
   changesRequested Boolean?
   approvedSha    String? // The newest commit that an approval covers
+  approvalUnread Boolean @default(false) // There is an approval, but the last read couldn't tell for which commit
   reviews        Json? // PullRequestFacts.reviews, newest first
   checksSha      String? // The commit that checksState and checksFailed are about: they count only while it is headSha
   checksState    String? // none | running | passed | failed

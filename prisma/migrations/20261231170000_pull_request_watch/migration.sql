@@ -1,5 +1,6 @@
 -- AlterTable
-ALTER TABLE "IdeaBranch" ADD COLUMN     "approvedSha" TEXT,
+ALTER TABLE "IdeaBranch" ADD COLUMN     "approvalUnread" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN     "approvedSha" TEXT,
 ADD COLUMN     "changesRequested" BOOLEAN,
 ADD COLUMN     "checksError" TEXT,
 ADD COLUMN     "checksFailed" JSONB,

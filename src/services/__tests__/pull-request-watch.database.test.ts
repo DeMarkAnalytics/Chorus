@@ -22,6 +22,7 @@ import { recordBranch, updateBranchRecord } from "@/services/idea-branches/recor
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { listTaskBranches } from "@/services/idea-branches/view.service";
+import { parseMentions } from "@/services/mention.service";
 import { getPendingActions } from "@/services/pending-actions.service";
 import { hidePullRequest, showPullRequestAgain } from "@/services/pull-request-pending.service";
 import { refreshPullRequestWatch, refreshWatchedPullRequests, watchNote, withWatch } from "@/services/pull-request-watch.service";
@@ -255,6 +256,28 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
         expect(name).not.toMatch(/\]\(agent:|\n/);
         expect(name).toHaveLength(100);
       }
+    });
+
+    it("two names next to each other don't make a mention", async () => {
+      await seed(1);
+      failedChecks.set(A, ["@[Bob", `x](agent:${scout.actorUuid})`, "test [node 20]"]);
+      await says({});
+      const [message] = await messages();
+      expect(message).toContain(`3 checks failed on ${A.slice(0, 7)}: @(Bob, x](agent:${scout.actorUuid}), test [node 20]`);
+      const [{ pullRequest }] = await listTaskBranches(w.companyUuid, taskUuid);
+      const names = pullRequest!.checks!.failed.map(({ name }) => name).join(", ");
+      for (const text of [message, (await comments())[0].content, names]) expect(parseMentions(text)).toEqual([]);
+    });
+
+    it("a second approval of the same commit is told after requested changes", async () => {
+      await seed(1);
+      const approved = { approvedSha: A, canMerge: false };
+      await says(approved);
+      await says({ ...approved, changesRequested: true, reviews: [review("changes_requested")] });
+      await says(approved);
+      await tick();
+      const line = `- Approved at ${A.slice(0, 7)}`;
+      expect((await messages()).map((message) => message.includes(line))).toEqual([true, false, true]);
     });
 
     it("each agent of the linked tasks hears it once, on a task that isn't finished, and the comment is on each of these tasks", async () => {
@@ -547,7 +570,7 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       await tick();
       await tick();
       expect(await pending()).toMatchObject([{ key: `pull_request_ready:${uuid}` }]);
-      expect(await notices("pull_request_ready")).toHaveLength(1);
+      expect(await notices("pull_request_ready")).toMatchObject([{ details: { pullRequest: { repository: REPO, number: 1, url: LINK(1) } } }]);
       expect(await watch(uuid)).toMatchObject({ readySha: A, readyToldSha: A });
       await says({ ...answer, status: "merged" });
       expect(await pending()).toEqual([]);
@@ -577,6 +600,20 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       // What happens from now on is told.
       await says({ headSha: B, changesRequested: true, hasConflict: true, reviews: [review("changes_requested")] }, 2);
       expect(await notices()).toMatchObject([{ recipientUuid: scout.actorUuid }]);
+    });
+
+    it("an approved draft is quiet too when the commit of its approval can't be read at first, and a first approval later is told", async () => {
+      await seed(1, old);
+      await seed(2, old);
+      const draft = { status: "draft", canMerge: false } as const;
+      // Approved by one of two people who have to: that doesn't count yet.
+      answers.set(2, { ...draft, reviews: [review("approved", { hasComments: false })] });
+      await connect();
+      await says({ ...draft, approvedSha: undefined });
+      await says({ ...draft, approvedSha: A });
+      expect(await notices()).toEqual([]);
+      await says({ ...draft, approvedSha: A }, 2);
+      expect(await messages()).toEqual([expect.stringContaining(`PR ${REPO}#2 changed:\n- Approved at ${A.slice(0, 7)}`)]);
     });
 
     it("a host that can't be reached at first changes nothing", async () => {

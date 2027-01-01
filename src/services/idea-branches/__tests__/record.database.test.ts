@@ -275,7 +275,7 @@ describe.each(backends)("branch records on $name", { timeout: 30_000 }, ({ start
 
   describe("correcting a record", () => {
     const FACTS = { headSha: "abc", additions: 1, deletions: 2, changedFiles: 3, canMerge: false, hostError: "timeout",
-      hasConflict: true, changesRequested: true, approvedSha: "abc", reviews: [{ id: "r1" }],
+      hasConflict: true, changesRequested: true, approvedSha: "abc", approvalUnread: true, reviews: [{ id: "r1" }],
       checksSha: "abc", checksState: "failed", checksFailed: [{ name: "build", url: null }], checksReadAt: new Date(), checksError: "timeout" };
     const update = (uuid: string, input: object) => records.updateBranchRecord(w.person, ideaUuid, uuid, input);
 
@@ -287,7 +287,7 @@ describe.each(backends)("branch records on $name", { timeout: 30_000 }, ({ start
       expect((await rows())[0]).toMatchObject({
         prNumber: 2, prUrl: PR(2), reportedStatus: "open", hostStatus: null, hostReadAt: null, hostCheckedAt: null, hostError: null,
         headSha: null, additions: null, deletions: null, changedFiles: null, mergedAt: null, canMerge: null,
-        hasConflict: null, changesRequested: null, approvedSha: null, reviews: null,
+        hasConflict: null, changesRequested: null, approvedSha: null, approvalUnread: false, reviews: null,
         checksSha: null, checksState: null, checksFailed: null, checksReadAt: null, checksError: null,
       });
     });

@@ -64,7 +64,7 @@ async function store(row: Row, readAt: Date, result: GitHostResult<PullRequestFa
   const approvedSha = result.approvedSha !== undefined ? result.approvedSha : headSha === row.headSha ? row.approvedSha : null;
   const reviews = result.reviews.map((review) => ({ ...review, submittedAt: review.submittedAt.toISOString() }));
   const shown = { hostStatus: status, branch, headSha, additions, deletions, changedFiles, mergedAt, canMerge, hasConflict, changesRequested, approvedSha, reviews, hostError: null };
-  const data = { ...shown, hostReadAt: readAt };
+  const data = { ...shown, approvalUnread: result.approvedSha === undefined, hostReadAt: readAt };
   const isNewlyFinished = status !== row.hostStatus && isFinished({ status });
   const isRenamed = branch !== row.branch;
   if (!isNewlyFinished && !isRenamed) {

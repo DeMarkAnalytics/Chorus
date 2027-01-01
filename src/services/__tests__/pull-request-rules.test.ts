@@ -11,7 +11,7 @@ const review = (minute: number, state: PullRequestReview["state"], over: Partial
   id: `${minute}`, author: "dana-r", state, hasComments: state !== "approved", submittedAt: at(minute), url: `https://forge.test/r/${minute}`, ...over,
 });
 const facts = (over: Partial<WatchedFacts> = {}): WatchedFacts => ({
-  status: "open", fromHost: true, headSha: A, canMerge: true, hasConflict: false, changesRequested: false, approvedSha: null, reviews: [],
+  status: "open", fromHost: true, headSha: A, canMerge: true, hasConflict: false, changesRequested: false, approvedSha: null, approvalUnread: false, reviews: [],
   checksState: null, checksSha: null, checksFailed: [], ...over,
 });
 const told = (over: Partial<Told> = {}): Told => ({ ...NOTHING_TOLD, startedAt: at(0), ...over });
@@ -123,6 +123,24 @@ describe("what is cleared", () => {
   });
 });
 
+describe("a second approval of the same commit", () => {
+  const before = told({ approvedToldSha: A, reviewToldAt: at(1) });
+  it("is told after requested changes", () => {
+    expect(clearedMarks(facts(REQUESTED), before)).toEqual({ approvedToldSha: null });
+    expect(newsOf(facts({ approvedSha: A }), { ...before, approvedToldSha: null }, false)).toEqual(["approved"]);
+  });
+  it("is told together with a request that came and went between two passes", () => {
+    const now = facts({ approvedSha: A, reviews: [review(3, "approved"), review(2, "changes_requested")] });
+    const cleared = { ...before, ...clearedMarks(now, before) };
+    expect(newsOf(now, cleared, false)).toEqual(["review", "approved"]);
+    const after = { ...cleared, ...marksAfter(now, cleared, ["review", "approved"]) };
+    expect([clearedMarks(now, after), newsOf(now, after, false)]).toEqual([{}, []]);
+  });
+  it("isn't told without such a request", () => {
+    expect(clearedMarks(facts({ approvedSha: A, reviews: [review(3, "approved"), review(1, "changes_requested")] }), before)).toEqual({});
+  });
+});
+
 describe("the quiet start", () => {
   const quiet = (over: Partial<WatchedFacts>) => ({ ...told(), ...quietMarks(facts(over)) });
   it.each(ROWS)("%s from before is not told", (_kind, now) => {
@@ -132,6 +150,16 @@ describe("the quiet start", () => {
     const marks = quiet({ hasConflict: null });
     expect(newsOf(facts(later), marks, false)).toEqual([]);
     expect(newsOf(facts({ ...later, headSha: B, ...(later.checksSha && { checksSha: B }) }), marks, false)).toHaveLength(1);
+  });
+  it("an approval whose commit isn't known counts as told for the newest commit, also on a draft", () => {
+    const draft = { status: "draft", canMerge: false } as const;
+    const marks = quiet({ ...draft, approvalUnread: true });
+    expect(newsOf(facts({ ...draft, approvedSha: A }), marks, false)).toEqual([]);
+    expect(newsOf(facts({ ...draft, headSha: B, approvedSha: B }), marks, false)).toEqual(["approved"]);
+  });
+  it("the first approval after it is told, also when somebody had approved and that didn't count yet", () => {
+    const marks = quiet({ status: "draft", reviews: [review(1, "approved")] });
+    expect(newsOf(facts({ status: "draft", approvedSha: A }), marks, false)).toEqual(["approved"]);
   });
   it("readiness counts as told when the merge is allowed or not known yet", () => {
     expect(quietMarks(facts({ approvedSha: A })).readyToldSha).toBe(A);

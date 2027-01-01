@@ -8,6 +8,7 @@ import {
   findIdeasWithOpenReviews, isUnmerged, LARGE_PULL_REQUEST_FILES, LARGE_PULL_REQUEST_LINES, loadReviewGroups, lockReviewState, openRecord,
   type LoadedGroup, type ReviewedPullRequest, type ReviewGroup,
 } from "@/services/pull-request-review.service";
+import type { NotificationDetails } from "@/types/notification-details";
 import type { ResearchDb } from "@/services/research-eligibility.service";
 import { markReadyAsTold, startWatches } from "@/services/pull-request-watch-marks.service";
 import { refreshPullRequestWatch } from "@/services/pull-request-watch.service";
@@ -40,6 +41,7 @@ interface Notice {
   to: "agent" | "person";
   action: string;
   text: string;
+  details?: NotificationDetails;
   /** Saves that it was sent. */
   mark: Mark;
 }
@@ -127,7 +129,7 @@ function planPullRequest(
   { companyUuid, agentUuid }: { companyUuid: string; agentUuid: string | null },
 ): Due {
   const [{ pullRequest }] = groups;
-  const { branchUuid, headSha, reviewedSha, reviewedAt: reviewedAtText, size } = pullRequest;
+  const { branchUuid, repository, number, url, headSha, reviewedSha, reviewedAt: reviewedAtText, size } = pullRequest;
   const due: Due = { notices: [], silent: [] };
   const now = new Date();
   const mark = (marks: PullRequestMarks) => markPullRequest(branchUuid, marks);
@@ -151,6 +153,7 @@ function planPullRequest(
     const toldAt = reviewedAt && reviewedAt > now ? reviewedAt : now;
     due.notices.push({
       key: `${REVIEW_NOTICE_ACTIONS.ready} ${branchUuid}`, to: "person", action: REVIEW_NOTICE_ACTIONS.ready, text: texts.ready(pullRequest),
+      details: { pullRequest: { repository, number, url } },
       // `ready` means that the newest commit was reviewed, so it is known.
       mark: (tx, person) => markReadyAsTold(tx, { companyUuid, branchUuid, sha: headSha! }, person ?? null, toldAt),
     });
@@ -203,14 +206,14 @@ const saveSilent = (ideaUuid: string, change?: ReviewChange): Promise<void> => p
   for (const mark of (await plan(tx, ideaUuid, change))?.silent ?? []) await mark(tx);
 });
 
-async function send({ companyUuid, idea, projectName }: Plan, recipient: Recipient, { key, to, action, text }: Notice, change?: ReviewChange): Promise<NoticeOutcome> {
+async function send({ companyUuid, idea, projectName }: Plan, recipient: Recipient, { key, to, action, text, details }: Notice, change?: ReviewChange): Promise<NoticeOutcome> {
   // From the plan inside the lock: a review can have been recorded since the first look, and the mark must be newer than it.
   let mark: Mark = async () => {};
   return sendOnce(
     // The comment is for the agent. A person has the notification and the idea's page.
     {
       companyUuid, projectUuid: idea.projectUuid, projectName, to: [{ recipient, target: { type: "idea", uuid: idea.uuid, title: idea.title } }],
-      action, text, asComment: to === "agent",
+      action, text, asComment: to === "agent", details,
     },
     async (tx) => {
       await lockReviewState(tx, idea.uuid);

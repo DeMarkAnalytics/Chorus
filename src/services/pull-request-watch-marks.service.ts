@@ -14,12 +14,13 @@ export function watchedFacts(row: IdeaBranch, options: { connected: boolean }): 
   // Next to a report, what the host said earlier about reviews and checks is out of date.
   if (source !== "host") {
     return {
-      status, fromHost: false, headSha, canMerge, hasConflict: null, changesRequested: false, approvedSha: null, reviews: [],
+      status, fromHost: false, headSha, canMerge, hasConflict: null, changesRequested: false, approvedSha: null, approvalUnread: false, reviews: [],
       checksState: null, checksSha: null, checksFailed: [],
     };
   }
   return {
     status, fromHost: true, headSha, canMerge, hasConflict: row.hasConflict, changesRequested: row.changesRequested ?? false, approvedSha: row.approvedSha,
+    approvalUnread: row.approvalUnread,
     reviews: reviews.map((review) => ({ ...review, submittedAt: new Date(review.submittedAt) })),
     checksState: row.checksState, checksSha: row.checksSha, checksFailed: (row.checksFailed ?? []) as unknown as WatchedFacts["checksFailed"],
   };
