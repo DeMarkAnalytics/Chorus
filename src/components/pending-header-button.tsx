@@ -6,8 +6,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { usePendingCount } from "@/contexts/pending-count-context";
 
-// Mobile-header entry to /pending (the sidebar lives in a drawer below md, and
-// inside project pages it shows project nav only). Badge hidden at zero.
+// Entry to /pending in the phone header, where the sidebar is a closed menu. Badge hidden at zero.
 export function PendingHeaderButton() {
   const t = useTranslations();
   const { count } = usePendingCount();

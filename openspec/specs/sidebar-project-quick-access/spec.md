@@ -98,26 +98,24 @@ name as a secondary sub-line.
 - **THEN** the row shows the group name beneath the project name; ungrouped
   projects show only the project name
 
-### Requirement: Sidebar placement and in-project collapse
+### Requirement: Sidebar placement
 
-The quick-access region SHALL appear on every dashboard page in both the desktop
-sidebar and the mobile drawer. On global pages (project list, project groups,
-settings) it SHALL be expanded by default. When the user is inside a project, the
-region SHALL default to a collapsed header row that the user can expand, so the
-current project's navigation stays primary. The collapsed/expanded choice is a
-per-device view-state preference and SHALL degrade gracefully when browser
-storage is unavailable.
+The quick-access region SHALL appear in both the desktop sidebar and the mobile
+drawer on every dashboard page outside a project (project list, project groups,
+pending, agents, schedules, settings). It SHALL NOT appear on the pages of a
+project, where the project name and the project's own navigation take its place.
 
-#### Scenario: Expanded on global pages
+#### Scenario: Shown outside a project
 
-- **WHEN** the user is on `/projects`, a project group page, or settings
-- **THEN** the quick-access region is shown expanded
+- **WHEN** the user is on `/projects`, a project group page, `/pending`,
+  `/agents`, `/schedules`, or settings
+- **THEN** the quick-access region is shown with its full list
 
-#### Scenario: Collapsed by default inside a project
+#### Scenario: Hidden inside a project
 
 - **WHEN** the user navigates into a project
-- **THEN** the quick-access region collapses to a header row, and expanding it
-  reveals the pinned + recent list
+- **THEN** the quick-access region is not shown, and the project name and the
+  project's navigation are shown below Projects, Pending, Agents and Schedules
 
 #### Scenario: Renders correctly in both themes and both layouts
 
