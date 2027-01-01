@@ -9,24 +9,28 @@ const usage = (inputTokens: number, outputTokens: number, cacheReadTokens = 0, c
 });
 
 describe("model price table", () => {
-  it("covers every model seen in staging turns and the fleet survey", () => {
-    for (const model of ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "<synthetic>", "gpt-6.2-sol"]) {
+  it("covers the supported Claude and Codex model IDs", () => {
+    for (const model of [
+      "claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+      "<synthetic>", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna",
+    ]) {
       expect(MODEL_PRICES[model], model).toBeDefined();
     }
   });
 
   it("records asOf and an official sourceUrl per provider", () => {
-    expect(PRICE_SOURCES.anthropic).toEqual({ asOf: "2026-12-09", sourceUrl: "https://platform.claude.com/docs/en/about-claude/pricing" });
-    expect(PRICE_SOURCES.openai).toEqual({ asOf: "2026-12-09", sourceUrl: "https://developers.openai.com/api/docs/pricing" });
+    expect(PRICE_SOURCES.anthropic).toEqual({ asOf: "2026-12-31", sourceUrl: "https://platform.claude.com/docs/en/about-claude/pricing" });
+    expect(PRICE_SOURCES.openai).toEqual({ asOf: "2026-12-31", sourceUrl: "https://developers.openai.com/api/docs/pricing" });
   });
 
   it("maps the Claude Code aliases to their models", () => {
-    expect(normalizeModel("opus")).toBe("claude-opus-5-5");
-    expect(normalizeModel(" Sonnet ")).toBe("claude-sonnet-5-5");
+    expect(normalizeModel("fable")).toBe("claude-fable-5-2");
+    expect(normalizeModel("opus")).toBe("claude-opus-5-6");
+    expect(normalizeModel(" Sonnet ")).toBe("claude-sonnet-5-6");
     expect(normalizeModel("haiku")).toBe("claude-haiku-5-5");
     expect(normalizeModel("")).toBeNull();
     expect(normalizeModel(null)).toBeNull();
-    expect(priceFor("sonnet")).toBe(MODEL_PRICES["claude-sonnet-5-5"]);
+    expect(priceFor("sonnet")).toBe(MODEL_PRICES["claude-sonnet-5-6"]);
   });
 });
 
@@ -38,12 +42,23 @@ describe("estimateUsd", () => {
     expect(estimateUsd("haiku", usage(0, 2_000_000))).toBeCloseTo(1, 10);
   });
 
-  it("prices Codex cached tokens at the cached rate, out of input_tokens", () => {
-    // gpt-6.2-sol: $2 in, $0.10 cached, $10 out. 1M input of which 600k cached.
-    expect(estimateUsd("gpt-6.2-sol", usage(1_000_000, 100_000, 600_000))).toBeCloseTo(0.8 + 0.06 + 1, 10);
-    // No cache-write rate: cache-write tokens are already inside input.
-    expect(estimateUsd("gpt-6.2-sol", usage(1_000_000, 0, 0, 500_000))).toBeCloseTo(2, 10);
-    expect(estimateUsd("gpt-6.2-sol", usage(100, 0, 500))).toBeCloseTo(0.00005, 12);
+  it.each([
+    // [model, input, output, cache read, cache write] in USD per MTok.
+    ["claude-fable-5-2", 8, 40, 0.2, 10],
+    ["claude-opus-5-6", 4, 20, 0.2, 5],
+    ["claude-sonnet-5-6", 2, 10, 0.1, 2.5],
+    ["claude-opus-5-5", 4, 20, 0.2, 5],
+    ["claude-sonnet-5-5", 2, 10, 0.1, 2.5],
+    ["claude-haiku-5-5", 0.1, 0.5, 0.01, 0.125],
+    ["gpt-6.3-astra", 8, 40, 0.4, 10],
+    ["gpt-6.2-sol", 2, 10, 0.1, 2.5],
+    ["gpt-6.1-terra", 1, 5, 0.05, 1.25],
+    ["gpt-6-luna", 0.1, 0.5, 0.01, 0.125],
+  ])("prices %s at its list prices", (model, input, output, cacheRead, cacheWrite) => {
+    expect(estimateUsd(model, usage(1_000_000, 0))).toBeCloseTo(input, 10);
+    expect(estimateUsd(model, usage(0, 1_000_000))).toBeCloseTo(output, 10);
+    expect(estimateUsd(model, usage(0, 0, 1_000_000))).toBeCloseTo(cacheRead, 10);
+    expect(estimateUsd(model, usage(0, 0, 0, 1_000_000))).toBeCloseTo(cacheWrite, 10);
   });
 
   it("prices <synthetic> at 0", () => {

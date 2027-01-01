@@ -611,6 +611,7 @@
   },
   "agentCapabilities": {
     "searchDetail": "이름 또는 출처로 기능 검색",
+    "sourceUnknown": "출처 알 수 없음",
     "matchCount": "전체 {total, number}개 중 {matches, number}개",
     "noMatchingCapabilities": "일치하는 기능 없음",
     "unavailable": "기능 목록을 사용할 수 없음",
@@ -776,6 +777,7 @@
     "staleValue": "오래됨",
     "effectiveState": "상태(가장 높은 기간)",
     "worstCredential": "막대는 가장 높은 최신 자격 증명을 표시",
+    "limitsNote": "Chorus는 실행 중인 작업을 중지하지 않습니다. “중지” 상태의 에이전트는 작업을 인계받을 수 없으며 검토 담당으로도 선택되지 않습니다.",
     "markerSlow": "{percent}%에서 느림",
     "markerStop": "{percent}%에서 중지",
     "markerTooltip": "{label} · 출처: {source}",

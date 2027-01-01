@@ -35,7 +35,9 @@
     "skills",
     "agents",
     "bin",
-    "README.md"
+    "README.md",
+    "NOTICE.md",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
     "prepublishOnly": "pnpm run check:package",

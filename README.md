@@ -204,4 +204,4 @@ Connect a self-hosted OpenPencil server for live design previews and snapshots. 
 
 ## License
 
-AGPL-3.0 — see [LICENSE.txt](LICENSE.txt)
+This program is a modified version of [Chorus](https://github.com/Chorus-AIDLC/Chorus), changed since December 2026. It is licensed under AGPL-3.0: see [LICENSE.txt](LICENSE.txt) and [NOTICE.md](NOTICE.md).

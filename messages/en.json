@@ -611,6 +611,7 @@
   },
   "agentCapabilities": {
     "searchDetail": "Search capabilities by name or source",
+    "sourceUnknown": "source unknown",
     "matchCount": "{matches, number} of {total, number}",
     "noMatchingCapabilities": "No matching capabilities",
     "unavailable": "Inventory unavailable",
@@ -776,6 +777,7 @@
     "staleValue": "Stale",
     "effectiveState": "State (worst window)",
     "worstCredential": "Bars show the worst fresh credential",
+    "limitsNote": "Chorus never stops running work. An agent at Stop gets no task hand-offs and is not picked for reviews.",
     "markerSlow": "Slow at {percent}%",
     "markerStop": "Stop at {percent}%",
     "markerTooltip": "{label} · Source: {source}",

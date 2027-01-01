@@ -856,7 +856,7 @@ model SessionTaskCheckin {
   @@index([taskUuid])
 }
 
-// One active stretch of an AgentSession: opened on create/reopen, closed on close.
+// One active stretch of an AgentSession: opened on create/reopen, closed on close, split after a gap of over 1h.
 model AgentSessionInterval {
   id          Int          @id @default(autoincrement())
   uuid        String       @unique @default(uuid())

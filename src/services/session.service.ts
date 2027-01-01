@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { claimTask } from "@/services/task.service";
-import { isTurnRunning } from "@/lib/agent-busy-time";
+import { isSessionStale, isTurnRunning } from "@/lib/agent-busy-time";
 import { CLI_SESSION_TRIGGER } from "@/services/daemon-cli-lease";
 import { resolveSessionProjects } from "@/services/turn-project.service";
 import { openSessionInterval, closeSessionIntervals } from "@/services/session-interval.service";
@@ -72,18 +72,28 @@ export function freshSessionWhereClause(now = new Date()) {
   };
 }
 
-// Refreshes lastActiveAt for session-touching operations; skips closed rows.
-// closeSession writes lastActiveAt itself, inside its locked transaction.
-async function touchLastActiveAt(sessionUuid: string): Promise<void> {
-  const session = await prisma.agentSession.findUnique({
-    where: { uuid: sessionUuid },
-    select: { status: true },
-  });
-  if (!session || session.status === "closed") return;
+// Records activity, and what `report` adds; skips closed rows. After a gap longer than the stale threshold, the
+// open interval ends at its stale cutoff and a new one starts now, so the gap is not busy time.
+async function touchLastActiveAt(
+  session: { uuid: string; companyUuid: string; agentUuid: string },
+  report?: (now: Date) => ReportedActivityColumns
+): Promise<void> {
+  const { uuid: sessionUuid, companyUuid, agentUuid } = session;
+  await prisma.$transaction(async (tx) => {
+    // The agent before the session, as in closeSession: its deletion must not miss an interval opened here.
+    if (!(await tryLockLiveAgent(tx, companyUuid, agentUuid))) return;
+    // FOR UPDATE: of two calls after a gap, the second sees the first one's lastActiveAt.
+    const [locked] = await tx.$queryRaw<Array<{ status: string; lastActiveAt: Date }>>`
+      SELECT "status", "lastActiveAt" FROM "AgentSession" WHERE "uuid" = ${sessionUuid} FOR UPDATE`;
+    if (!locked || locked.status === "closed") return;
 
-  await prisma.agentSession.update({
-    where: { uuid: sessionUuid },
-    data: { lastActiveAt: new Date() },
+    const now = new Date();
+    if (isSessionStale(locked.lastActiveAt, now, SESSION_STALE_THRESHOLD_MS)) {
+      const staleCutoff = new Date(locked.lastActiveAt.getTime() + SESSION_STALE_THRESHOLD_MS);
+      await closeSessionIntervals(tx, sessionUuid, staleCutoff);
+      await openSessionInterval(tx, { companyUuid, agentUuid, sessionUuid, startedAt: now });
+    }
+    await tx.agentSession.update({ where: { uuid: sessionUuid }, data: { lastActiveAt: now, ...report?.(now) } });
   });
 }
 
@@ -149,11 +159,8 @@ export async function createSession(params: SessionCreateParams): Promise<Sessio
   return formatSessionResponse(session);
 }
 
-// Get Session details (including active checkins). Audit-trail read — does
-// NOT apply the staleness filter; refreshes lastActiveAt as a side effect on
-// non-closed rows so the returned timestamp reflects the touch.
-// `agent` limits a lookup, list, close or reopen to sessions of matching agents. Callers acting for a user pass
-// manageableAgents(auth); MCP tools omit it on lookups to tell another agent's session from an unknown one.
+// Reads a session, also a stale one, without counting as activity. `agent` (here and below) limits the call: for users
+// it is manageableAgents(auth); MCP session tools omit it on lookups, to tell another agent's session from an unknown one.
 export async function getSession(
   companyUuid: string,
   sessionUuid: string,
@@ -171,22 +178,10 @@ export async function getSession(
 
   if (!session) return null;
 
-  // Reflect the heartbeat on the returned snapshot. Closed sessions skip the
-  // touch (preserves their final timestamp); active sessions take the new one.
-  if (session.status !== "closed") {
-    const fresh = new Date();
-    await prisma.agentSession.update({
-      where: { uuid: sessionUuid, agent },
-      data: { lastActiveAt: fresh },
-    });
-    session.lastActiveAt = fresh;
-  }
-
   return formatSessionResponse(session);
 }
 
-// Owner and status only, without getSession's lastActiveAt touch: close reads
-// lastActiveAt to cap a stale session's interval.
+// Owner and status only, for callers that do not need the checkins.
 export async function getSessionOwnership(
   companyUuid: string,
   sessionUuid: string,
@@ -348,7 +343,7 @@ export async function sessionCheckinToTask(
     update: { checkoutAt: null, checkinAt: new Date() },
   });
 
-  await touchLastActiveAt(sessionUuid);
+  await touchLastActiveAt(session);
 
   eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
 
@@ -381,7 +376,7 @@ export async function sessionCheckoutFromTask(
     data: { checkoutAt: new Date() },
   });
 
-  await touchLastActiveAt(sessionUuid);
+  await touchLastActiveAt(session);
 
   if (task) {
     eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
@@ -420,8 +415,6 @@ export async function getSessionsForTask(
   }));
 }
 
-// Heartbeat — refresh lastActiveAt unconditionally on the resolved session.
-// No status mutation; staleness is computed at read time, not stored.
 export interface ReportedActivityInput {
   activity: AgentActivity;
   waitingOn?: WaitingOn | null;
@@ -440,7 +433,7 @@ const CLEARED_REPORT: ReportedActivityColumns = {
   reportedActivityAt: null,
 };
 
-// Without `reported` this only refreshes lastActiveAt, as before; `null` clears the report.
+// Heartbeat: records activity on the session. `reported` is saved with it; `null` clears the last report.
 export async function heartbeatSession(
   companyUuid: string,
   sessionUuid: string,
@@ -448,29 +441,19 @@ export async function heartbeatSession(
 ): Promise<void> {
   const session = await prisma.agentSession.findFirst({
     where: { uuid: sessionUuid, companyUuid },
-    select: { uuid: true },
+    select: { uuid: true, companyUuid: true, agentUuid: true },
   });
   if (!session) throw new Error("Session not found");
 
-  if (reported === undefined) {
-    await touchLastActiveAt(sessionUuid);
-    return;
-  }
-  const now = new Date();
-  // Status-guarded so a report racing closeSession is dropped.
-  await prisma.agentSession.updateMany({
-    where: { uuid: sessionUuid, status: "active" },
-    data: {
-      lastActiveAt: now,
-      ...(reported === null
-        ? CLEARED_REPORT
-        : {
-            reportedActivity: reported.activity,
-            reportedWaitingOn: reported.activity === "waiting" ? reported.waitingOn ?? null : null,
-            reportedActivityReason: reported.reason?.slice(0, REPORTED_ACTIVITY_REASON_MAX) || null,
-            reportedActivityAt: now,
-          }),
-    },
+  await touchLastActiveAt(session, (now) => {
+    if (reported === undefined) return {};
+    if (reported === null) return CLEARED_REPORT;
+    return {
+      reportedActivity: reported.activity,
+      reportedWaitingOn: reported.activity === "waiting" ? reported.waitingOn ?? null : null,
+      reportedActivityReason: reported.reason?.slice(0, REPORTED_ACTIVITY_REASON_MAX) || null,
+      reportedActivityAt: now,
+    };
   });
 }
 

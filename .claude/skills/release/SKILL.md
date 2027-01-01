@@ -36,6 +36,29 @@ git log --oneline v<PREV>..develop
 git show --stat <commit-hash>
 ```
 
+### 1.1 Look at the open package warnings
+
+Do this before every release, in both release flows.
+
+```bash
+# The open warnings of the repository on GitHub, grouped by severity
+set -o pipefail
+repo=$(node -p 'require("./config/publishing.json").repository')
+gh api --paginate "repos/$repo/dependabot/alerts?state=open" \
+  --jq '.[] | [.security_advisory.severity, .dependency.package.name, .dependency.manifest_path, .html_url] | @tsv' |
+  sort
+```
+
+Then run the check that is also part of our tests:
+
+```bash
+node scripts/audit-root.mjs
+```
+
+- The warnings on GitHub also cover the packages in `packages/`, which `scripts/audit-root.mjs` leaves out.
+- If GitHub answers that the alerts are disabled for the repository, the result of `scripts/audit-root.mjs` is enough.
+- Repair each high or critical one before the release, or have a person accept it.
+
 ### 2. Draft CHANGELOG and get user approval
 
 Based on the commits identified in Step 1, draft the new CHANGELOG section and **present it to the user for review**. Use this structure:
@@ -183,7 +206,7 @@ git commit -m "chore: bump version to vX.Y.Z and update CHANGELOG"
 git push origin develop
 
 # Open a PR from develop → main
-gh pr create --base main --head develop \
+gh pr create -R DeMarkAnalytics/Chorus --base main --head develop \
   --title "chore: release vX.Y.Z" \
   --body "Release vX.Y.Z — version bump and CHANGELOG update."
 ```
@@ -192,7 +215,7 @@ Wait for CI to pass, then merge the PR:
 
 ```bash
 # Merge the PR (use the PR number returned above)
-gh pr merge <PR_NUMBER> --merge
+gh pr merge <PR_NUMBER> -R DeMarkAnalytics/Chorus --merge
 ```
 
 ### 6. Create GitHub release with tag (on main)
@@ -203,7 +226,7 @@ After the PR is merged into `main`:
 # Fetch the latest main so the tag targets the correct commit
 git fetch origin main
 
-gh release create vX.Y.Z \
+gh release create vX.Y.Z -R DeMarkAnalytics/Chorus \
   --target main \
   --title "vX.Y.Z" \
   --notes "$(cat <<'EOF'
@@ -269,13 +292,14 @@ git pull origin develop
 git tag -l 'vX.Y.Z'
 
 # Confirm release is visible
-gh release view vX.Y.Z
+gh release view vX.Y.Z -R DeMarkAnalytics/Chorus
 ```
 
 ## Checklist
 
 - [ ] `git fetch --tags origin` run — local tags are up to date
 - [ ] `git log v<PREV>..develop` reviewed — no commits missed
+- [ ] Open package warnings read (Step 1.1) — each high or critical one repaired, or accepted by a person
 - [ ] CHANGELOG draft presented to user and **approved**
 - [ ] CHANGELOG.md written with approved content
 - [ ] Root, OpenClaw, dsh, and chorus-pi package versions are the same `X.Y.Z`

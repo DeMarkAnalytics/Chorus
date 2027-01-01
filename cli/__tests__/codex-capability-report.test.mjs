@@ -129,6 +129,11 @@ describe("Codex capability report", () => {
     ]);
   });
 
+  it.each(["builtin", "unknown"])("keeps a plugin that is named %s apart from the reserved source", async name => {
+    const { collect } = setup({ plugins: [plugin(name)], skills: [skill(`${name}:ship`, { pluginId: `${name}@market` })] });
+    expect(triples(await collect())).toEqual([["plugin", name, `plugin:${name}`], ["skill", `${name}:ship`, `plugin:${name}`]]);
+  });
+
   it("adds a plugin once through its items when its marketplace can't be read", async () => {
     const { collect } = setup({
       skills: [skill("demo:a", { pluginId: "demo@market" }), skill("demo:b", { pluginId: "demo@market" }),
