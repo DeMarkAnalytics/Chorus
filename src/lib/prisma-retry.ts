@@ -1,12 +1,11 @@
 // src/lib/prisma-retry.ts
-// Bounded retry for Prisma write conflicts. Prisma reports a PostgreSQL serialization
-// failure (40001) or deadlock (40P01) as P2034 ("Transaction failed due to a write conflict
-// or a deadlock. Please retry your transaction"). The failing transaction has rolled back,
-// so re-running the whole unit of work is safe as long as that work is idempotent across a
-// rollback — the same contract `serialTransaction` in agent-team.service relies on.
-
+// A PostgreSQL serialization failure can surface as P2010 when it comes from a
+// raw query, such as SELECT FOR UPDATE. Model writes can report P2034 instead.
 export function isWriteConflict(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && (error as { code: unknown }).code === "P2034";
+  if (typeof error !== "object" || error === null || !("code" in error)) return false;
+  if (error.code === "P2034") return true;
+  const meta = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } } }).meta;
+  return error.code === "P2010" && meta?.driverAdapterError?.cause?.originalCode === "40001";
 }
 
 export interface WriteConflictRetryOptions {
@@ -20,7 +19,7 @@ export interface WriteConflictRetryOptions {
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Run `work`, retrying only P2034 with exponential backoff; the last conflict is rethrown. */
+/** Retry a rolled-back write conflict with exponential backoff and rethrow the last error. */
 export async function retryOnWriteConflict<T>(work: () => Promise<T>, options: WriteConflictRetryOptions = {}): Promise<T> {
   const attempts = Math.max(1, options.attempts ?? 4);
   const baseDelayMs = options.baseDelayMs ?? 25;

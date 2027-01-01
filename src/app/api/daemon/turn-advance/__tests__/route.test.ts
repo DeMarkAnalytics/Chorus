@@ -479,13 +479,21 @@ describe("POST /api/daemon/turn-advance", () => {
     expect(mockAdvanceTurnForWake).toHaveBeenCalledTimes(1);
   });
 
-  it("gives up after the bounded retries and does not retry other errors", async () => {
+  it.each([
+    { code: "P2034" },
+    { code: "P2010", meta: { driverAdapterError: { cause: { originalCode: "40001" } } } },
+  ])("returns 500 after four failed attempts for $code", async (error) => {
     mockGetAuthContext.mockResolvedValue(agentAuth);
     mockConnectionBelongsToAgent.mockResolvedValue(true);
-    mockAdvanceTurnForWake.mockRejectedValue({ code: "P2034" });
+    mockAdvanceTurnForWake.mockRejectedValue(error);
     expect((await POST(postRequest({ ...runningBody, turnUuid: "turn-1" }), emptyCtx)).status).toBe(500);
     expect(mockAdvanceTurnForWake).toHaveBeenCalledTimes(4);
-    mockAdvanceTurnForWake.mockReset().mockRejectedValue(new Error("boom"));
+  });
+
+  it("does not retry unrelated errors", async () => {
+    mockGetAuthContext.mockResolvedValue(agentAuth);
+    mockConnectionBelongsToAgent.mockResolvedValue(true);
+    mockAdvanceTurnForWake.mockRejectedValue(new Error("boom"));
     expect((await POST(postRequest({ ...runningBody, turnUuid: "turn-1" }), emptyCtx)).status).toBe(500);
     expect(mockAdvanceTurnForWake).toHaveBeenCalledTimes(1);
   });
