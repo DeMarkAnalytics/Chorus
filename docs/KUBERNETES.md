@@ -565,14 +565,20 @@ You need two things for either of them:
 #### Build the image and use it
 
 We do not publish an image of this repository, so build one and keep it in a
-registry of your own. Set `CHECKOUT` to a checkout of this repository, and use
-your own registry and account. Put the password of the account into
-`private/registry-password`. Replace `linux/amd64` if your cluster uses other
-processors, for example with `linux/arm64`.
+registry of your own. You need `git`, `docker`, `jq` and `openssl`. Stay in the
+shell of the installation, and get the files of this repository:
 
-Clone or update the checkout in a new shell. The installation commands set
-`umask 077`, and with that setting Chorus could not read its own files in the
-image.
+```sh
+(umask 022 && git clone --depth 1 https://github.com/DeMarkAnalytics/Chorus.git ../Chorus)
+```
+
+`umask 022` is needed because the installation set `umask 077`. With that,
+Chorus could not read its own files in the image. If you cloned the repository
+that way before, clone it again.
+
+Set `CHECKOUT` to this checkout, and use your own registry and account. Put the
+password of the account into `private/registry-password`. Replace `linux/amd64`
+if your cluster uses other processors, for example with `linux/arm64`.
 
 ```sh
 CHECKOUT=../Chorus
@@ -631,8 +637,9 @@ superAdmin:
 ```
 
 Then [upgrade](#upgrade). To update Chorus later, back it up, update the
-checkout, run the build commands again, and upgrade with the new `tag`. A new
-chart version alone does not change your image.
+checkout with `(umask 022 && git -C ../Chorus pull)`, run the build commands
+again, and upgrade with the new `tag`. A new chart version alone does not change
+your image.
 
 #### Create a workspace with local accounts
 

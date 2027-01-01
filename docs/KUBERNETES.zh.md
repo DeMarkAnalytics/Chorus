@@ -500,11 +500,19 @@ resources:
 
 #### 构建并使用镜像
 
-我们不发布本仓库的镜像，因此请自行构建，并保存在自己的镜像仓库中。将 `CHECKOUT` 设为本仓库的检出目录，
+我们不发布本仓库的镜像，因此请自行构建，并保存在自己的镜像仓库中。需要 `git`、`docker`、`jq` 和 `openssl`。
+请继续使用安装时的 shell，并获取本仓库的文件：
+
+```sh
+(umask 022 && git clone --depth 1 https://github.com/DeMarkAnalytics/Chorus.git ../Chorus)
+```
+
+安装时设置了 `umask 077`，因此这里需要 `umask 022`，否则 Chorus 无法读取镜像中自己的文件。
+如果以前是在那种设置下克隆的，请重新克隆。
+
+将 `CHECKOUT` 设为本仓库的检出目录，
 并使用自己的镜像仓库和账号。将账号密码写入 `private/registry-password`。
 如果集群使用其他处理器，请替换 `linux/amd64`，例如改为 `linux/arm64`。
-
-请在新的 shell 中克隆或更新检出目录。安装命令设置了 `umask 077`，在这种设置下，Chorus 无法读取镜像中自己的文件。
 
 ```sh
 CHECKOUT=../Chorus
@@ -557,7 +565,7 @@ superAdmin:
   existingSecret: chorus-super-admin
 ```
 
-然后[升级](#升级)。以后要更新 Chorus 时，请先备份，再更新检出目录，重新运行构建命令，并用新的 `tag` 升级。
+然后[升级](#升级)。以后要更新 Chorus 时，请先备份，再用 `(umask 022 && git -C ../Chorus pull)` 更新检出目录，重新运行构建命令，并用新的 `tag` 升级。
 只更换 Chart 版本不会更换你的镜像。
 
 #### 创建使用本地账号的工作空间
