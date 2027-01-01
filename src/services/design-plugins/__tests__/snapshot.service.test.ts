@@ -10,13 +10,18 @@ import { DESIGN_RENDER_INTERACTIVE_TIMEOUT_MS } from "../provider-call";
 import { setOwnCredential } from "../credential.service";
 import type { ProviderContext, SnapshotArtifacts } from "../provider";
 import { registerDesignProvider } from "../registry";
-import { SNAPSHOT_LIMITS, getSnapshot, getSnapshotImage, pinForProposal, pinForProposalInBackground, refreshLink, snapshotSummariesFor } from "../snapshot.service";
+import { SNAPSHOT_LIMITS, getSnapshot, getSnapshotImage, pinForProposal as pinNow, pinForProposalInBackground, refreshLink, snapshotSummariesFor } from "../snapshot.service";
 import { memoryPrisma } from "./memory-prisma";
 import { access, agent, COMPANY, customProvider, fakeProvider, PROJECT, readOnlyAgent, resetWorld, seedLink, user } from "./design-test-kit";
 
 const auth = (a: unknown) => a as Parameters<typeof refreshLink>[0];
 const status = async (p: Promise<unknown>) => ((await p.then(() => null, (e) => e)) as ApiError | null)?.status ?? null;
 const PNG = Buffer.from("89504e470d0a1a0a", "hex");
+// Pins as the proposal flow does: p1 waits for review on a submission and is approved on an approval.
+const pinForProposal: typeof pinNow = async (proposalUuid, trigger, actor) => {
+  await memoryPrisma.proposal.update({ where: { uuid: "p1" }, data: { status: trigger === "proposal_submit" ? "pending" : "approved" } });
+  return pinNow(proposalUuid, trigger, actor);
+};
 
 beforeEach(resetWorld);
 afterEach(() => {

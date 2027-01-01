@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { isIdeaTeamProductDelegate, type IdeaTeamActor } from "./idea-team.service";
 import { createActivityInTx } from "./activity.service";
 import { assertDesignGate, designGateIssues, validationFailureMessage } from "./design-plugins/design-gate.service";
-import { pinForProposalInBackground } from "./design-plugins/snapshot.service";
+import { pinForProposalInBackground, unpinForProposalInTx } from "./design-plugins/snapshot.service";
 import { Prisma } from "@/generated/prisma/client";
 import { formatCreatedBy, formatReview, resolveAssigneeAgentUuid, batchResolveActorIdentities, type ActorIdentityMap } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
@@ -1391,8 +1391,13 @@ export async function revokeProposal(
         where: { ...scope, uuid: { in: docUuids } },
       });
       // Links go after their documents so the delete waits out an in-flight link insert.
-      await tx.designLink.deleteMany({ where: { companyUuid, documentUuid: { in: docUuids } } });
+      // One that is also on a proposal stays there with its pictures.
+      const onDocuments = { companyUuid, documentUuid: { in: docUuids } };
+      await tx.designLink.updateMany({ where: { ...onDocuments, proposalUuid: { not: null } }, data: { documentUuid: null } });
+      await tx.designLink.deleteMany({ where: onDocuments });
     }
+
+    await unpinForProposalInTx(tx, companyUuid, proposalUuid);
 
     // Record the activity before releasing the proposal so a later move carries it too.
     const activity = actor && await createActivityInTx(tx, {

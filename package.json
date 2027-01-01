@@ -29,7 +29,9 @@
     ".next/standalone/",
     "prisma/schema.prisma",
     "prisma/migrations/",
-    "prisma.config.ts"
+    "prisma.config.ts",
+    "NOTICE.md",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
     "dev": "next dev --turbopack --port 8637",

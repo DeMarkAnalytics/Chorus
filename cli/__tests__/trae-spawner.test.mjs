@@ -12,7 +12,7 @@ import { codexUsageMapPath } from "../codex-usage-map.mjs";
 import { CodexAppServerEvents } from "../codex-app-server-events.mjs";
 import { validateAgentCliConfig, codexAppServerArgs, planAgentArgs } from "../agent-cli-config.mjs";
 import { selectSpawner } from "../spawner-select.mjs";
-import { appServerChild } from "./fixtures/codex-app-server-child.mjs";
+import { UNREACHED_LIMITS, appServerChild } from "./fixtures/codex-app-server-child.mjs";
 
 const ANCHOR = "22222222-2222-4222-8222-222222222222";
 const TID = "thread-1";
@@ -28,8 +28,7 @@ function makeTrae(child = appServerChild(), opts = {}) {
     logger: silent, env: { PATH: "/bin" }, platform: "linux", permissionMode: "yolo",
     getThreadIdFn: () => null, setThreadIdFn: vi.fn(), getUsageSnapshotFn: () => null,
     setUsageSnapshotFn: vi.fn(), hasChorusMcpServerFn: () => true,
-    cleanupTimeoutMs: 40, stdioGraceMs: 5,
-    rpcLimits: { initializeTimeoutMs: 50, threadSetupTimeoutMs: 50, turnStartTimeoutMs: 50 },
+    ...UNREACHED_LIMITS,
     ...opts,
   });
 }
@@ -249,7 +248,7 @@ describe("TRAE App Server wake", () => {
     await new CodexSpawner({
       codexPath: "/fake/codex", spawnImpl: () => child, logger: silent, env: { PATH: "/bin" }, platform: "linux",
       getThreadIdFn: () => TID, setThreadIdFn: () => {}, getUsageSnapshotFn: () => null, setUsageSnapshotFn: () => {},
-      hasChorusMcpServerFn: () => true, cleanupTimeoutMs: 40, stdioGraceMs: 5,
+      hasChorusMcpServerFn: () => true, ...UNREACHED_LIMITS,
     }).wake({ prompt: "p", sessionId: ANCHOR });
     expect(child.requests[2].params).toMatchObject({ threadId: TID, excludeTurns: true });
   });
@@ -385,7 +384,7 @@ describe("separate session and usage maps", () => {
   });
   const realStores = (profile) => new CodexSpawner({
     profile, codexPath: "/fake/bin", logger: silent, env: { PATH: "/bin" }, platform: "linux",
-    hasChorusMcpServerFn: () => true, cleanupTimeoutMs: 40, stdioGraceMs: 5,
+    hasChorusMcpServerFn: () => true, ...UNREACHED_LIMITS,
     spawnImpl: vi.fn(() => appServerChild({ threadId: `${profile.agentType}-new-thread` })),
   });
   const readJson = (file) => JSON.parse(readFileSync(join(home, ".chorus", file), "utf8"));
@@ -428,7 +427,7 @@ describe("separate session and usage maps", () => {
       const own = `${profile.agentType}-thread`;
       const spawner = new CodexSpawner({
         profile, codexPath: "/fake/bin", logger: silent, env: { PATH: "/bin" }, platform: "linux",
-        hasChorusMcpServerFn: () => true, cleanupTimeoutMs: 40, stdioGraceMs: 5,
+        hasChorusMcpServerFn: () => true, ...UNREACHED_LIMITS,
         spawnImpl: vi.fn(() => appServerChild({ threadId: own, handler(req, c) {
           if (req.method === "turn/start") {
             c.reply(req, { turn: { id: "turn-1" } });

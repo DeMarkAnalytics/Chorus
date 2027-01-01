@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
@@ -12,7 +12,7 @@ import { CHORUS_MCP_APPROVAL_CONFIG, CODEX_FAMILY } from "../codex-family.mjs";
 import { backendSessionKey } from "../backend-session-identity.mjs";
 import { getProcessStopHook } from "../process-stop-hooks.mjs";
 import { getThreadId, setThreadId } from "../codex-session-map.mjs";
-import { appServerChild } from "./fixtures/codex-app-server-child.mjs";
+import { UNREACHED_LIMITS, appServerChild } from "./fixtures/codex-app-server-child.mjs";
 import { extractCodexTurnUsage, extractTurnRateLimits } from "../upload-hooks.mjs";
 
 const ANCHOR = "11111111-1111-4111-8111-111111111111";
@@ -32,12 +32,15 @@ function makeSpawner(child = appServerChild(), opts = {}) {
     logger: silent, env: { PATH: "/bin" }, platform: "linux", permissionMode: "yolo",
     getThreadIdFn: () => null, setThreadIdFn: vi.fn(), getUsageSnapshotFn: () => null,
     setUsageSnapshotFn: vi.fn(), hasChorusMcpServerFn: () => true,
-    cleanupTimeoutMs: 40, stdioGraceMs: 5,
-    rpcLimits: { initializeTimeoutMs: 50, threadSetupTimeoutMs: 50, turnStartTimeoutMs: 50 },
+    ...UNREACHED_LIMITS,
     ...opts,
   });
 }
 const wake = (spawner, extra = {}) => spawner.wake({ prompt: "private prompt", sessionId: ANCHOR, ...extra });
+function useFakeClock() {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  onTestFinished(() => { vi.useRealTimers(); });
+}
 async function until(fn) { await vi.waitFor(() => expect(fn()).toBeTruthy(), { timeout: 1000, interval: 1 }); }
 
 describe.each([CODEX_FAMILY.codex, CODEX_FAMILY.trae])("$displayName agent session isolation", (profile) => {
@@ -457,11 +460,14 @@ describe("App Server lifecycle", () => {
     });
 
     it("fails (no fallback, mapping kept) once the retry window is exhausted", async () => {
+      useFakeClock();
       const child = appServerChild({ handler(req, c) {
         if (req.method === "thread/resume") { conflict(req, c); return true; }
       } });
       const spawner = makeSpawner(child, { getThreadIdFn: () => "old-thread", writerConflictRetryMs: 30, writerConflictIntervalMs: 5 });
-      const result = await wake(spawner);
+      const running = wake(spawner);
+      await vi.advanceTimersByTimeAsync(30);
+      const result = await running;
       expect(result).toMatchObject({ backendSessionId: "old-thread", isNew: false, exitCode: null });
       expect(result.wakeError.message).toContain("already has an active writer");
       expect(methods(child)).not.toContain("thread/start");
@@ -625,6 +631,7 @@ describe("App Server lifecycle", () => {
   });
 
   it.each(["error", "nonzero", "timeout", "success"])("requires bounded Windows taskkill settlement: %s", async mode => {
+    useFakeClock();
     const child = appServerChild();
     child.pid = 456789;
     const tk = new EventEmitter();
@@ -644,6 +651,7 @@ describe("App Server lifecycle", () => {
         queueMicrotask(() => {
           if (mode === "error") tk.emit("error", new Error("PRIVATE-TASKKILL-SECRET"));
           if (mode === "nonzero") tk.emit("exit", 1);
+          if (mode === "timeout") vi.advanceTimersByTime(UNREACHED_LIMITS.cleanupTimeoutMs);
           if (mode === "success") { descendantsRemain = false; tk.emit("exit", 0); }
         });
         return tk;
@@ -795,6 +803,7 @@ describe("App Server lifecycle", () => {
   });
 
   it("real ChildProcess drains inherited pipes and requests bounded descendant cleanup", async () => {
+    // The descendant holds the pipes until the wake lets go of them, so a wake that waits for it outlasts the test.
     const program = `
       const {spawn}=require('node:child_process');
       require('node:readline').createInterface({input:process.stdin}).on('line', line=>{
@@ -804,36 +813,40 @@ describe("App Server lifecycle", () => {
         if(r.method==='turn/start'){
           send({id:r.id,result:{turn:{id:'turn-1'}}});
           send({method:'turn/completed',params:{threadId:'thread-1',turn:{id:'turn-1',status:'completed'}}});
-          spawn(process.execPath,['-e','setTimeout(()=>{},200)'],{stdio:['ignore',1,2]});
+          spawn(process.execPath,['-e','setInterval(()=>process.stderr.write("."),20)'],{stdio:['ignore',1,2]});
           process.exit(0);
         }
       });`;
     const killImpl = vi.fn();
-    const spawner = makeSpawner(undefined, { killOptions: { killImpl }, cleanupTimeoutMs: 250, stdioGraceMs: 15,
-      rpcLimits: { initializeTimeoutMs: 2000 },
+    const logger = { ...silent, warn: vi.fn() };
+    const spawner = makeSpawner(undefined, { logger, killOptions: { killImpl }, stdioGraceMs: 15,
       spawnImpl: (_command, _args, opts) => spawn(process.execPath, ["-e", program], opts),
     });
-    const startedAt = Date.now();
     expect((await wake(spawner, { cwd: process.cwd() })).exitCode).toBe(0);
-    expect(Date.now() - startedAt).toBeLessThan(2000);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("stdio stayed open for 15ms"));
     expect(killImpl).toHaveBeenCalledWith(expect.any(Number), "SIGKILL");
-  });
+  }, 30_000);
 });
 
 describe("bounded stop and cleanup failures", () => {
   it("interrupt acknowledgement without terminal/exit uses only the original deadline", async () => {
+    useFakeClock();
     const child = appServerChild({ autoComplete: false, closeOnEnd: false, handler: (req, c) => {
       if (req.method === "turn/interrupt") { c.reply(req, {}); return true; }
     } });
     child.pid = 987654;
     const killImpl = vi.fn();
     const spawner = makeSpawner(child, { cleanupTimeoutMs: 5000, killOptions: { killImpl } });
-    const running = wake(spawner);
-    await until(() => methods(child).includes("turn/start"));
+    let endedAt;
+    const running = wake(spawner).finally(() => { endedAt = Date.now(); });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(methods(child)).toContain("turn/start");
     const start = Date.now();
-    await killProcessTree(child, { sigintTimeoutMs: 20, killImpl });
+    const stopped = killProcessTree(child, { sigintTimeoutMs: 20, killImpl });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await stopped;
     expect((await running).exitCode).toBe(130);
-    expect(Date.now() - start).toBeLessThan(250);
+    expect(endedAt - start).toBeLessThan(250);
     expect(killImpl.mock.calls).toEqual([[-987654, "SIGKILL"]]);
     child.exit();
   });
@@ -1053,7 +1066,7 @@ describe("capability report wiring in the daemon", () => {
     const daemon = buildDaemon({ url: "http://chorus.test", apiKey: "cho_x" }, {
       agentType, env: { PATH: "/bin" }, logger: silent, browseRoots: ["/work"], mcpClient: { callTool }, lineage: {}, sseListener: {},
       spawnerOptions: { codexPath: "/fake/cli", spawnImpl: () => { children.push(start()); return children.at(-1); }, getThreadIdFn: () => null, setThreadIdFn() {}, getUsageSnapshotFn: () => null,
-        setUsageSnapshotFn() {}, hasChorusMcpServerFn: () => true, cleanupTimeoutMs: 40, stdioGraceMs: 5 },
+        setUsageSnapshotFn() {}, hasChorusMcpServerFn: () => true, ...UNREACHED_LIMITS },
     });
     const running = wake(daemon.spawner);
     await until(() => children.length && methods(children[0]).includes("turn/start"));
