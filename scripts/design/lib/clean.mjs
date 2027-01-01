@@ -9,6 +9,7 @@ import {
   loadFigDataDecompressor,
   parseFigKiwiChunks,
 } from "@open-pencil/kiwi/fig/container";
+import { parseFigKiwiContainer } from "@open-pencil/kiwi/fig/parse";
 import { ByteBuffer, compileSchema, decodeBinarySchema } from "@open-pencil/kiwi/schema-runtime";
 
 const CANVAS = "canvas.fig";
@@ -23,11 +24,12 @@ async function unpack(bytes) {
   }));
   if (!files) throw new Error("not a .fig archive");
   const canvas = files.find(({ name }) => name === CANVAS)?.data;
-  const chunks = canvas && parseFigKiwiChunks(canvas);
-  if (chunks?.length !== 2) throw new Error(`its ${CANVAS} can't be read`);
-  const [schema, records] = chunks.map(decompressFigKiwiData);
+  // A third chunk would be lost when the file is written again.
+  if (!canvas || parseFigKiwiChunks(canvas)?.length !== 2) throw new Error(`its ${CANVAS} can't be read`);
+  const { schemaDeflated, dataRaw: records, version, kind } = parseFigKiwiContainer(canvas);
+  const schema = decompressFigKiwiData(schemaDeflated);
   const codec = compileSchema(decodeBinarySchema(new ByteBuffer(schema)));
-  return { files, canvas, chunks, schema, records, codec, message: codec.decodeMessage(records) };
+  return { files, schemaDeflated, schema, records, version, kind, codec, message: codec.decodeMessage(records) };
 }
 
 /** The value of a library record without the places its libraries were opened from, or as it was when it has none. */
@@ -49,7 +51,7 @@ function withoutLocations(value) {
  * else in it stays as it was: a file without one is returned as it is, and one that can't be kept so is refused.
  */
 export async function withoutLibraryLocations(bytes) {
-  const { files, canvas, chunks, records, codec, message } = await unpack(bytes);
+  const { files, schemaDeflated, records, version, kind, codec, message } = await unpack(bytes);
   const stored = message.nodeChanges.flatMap((layer) => layer.pluginData ?? []);
   const changed = stored
     .filter(({ pluginID, key }) => pluginID === "open-pencil" && key === "enabledLibraries")
@@ -60,8 +62,7 @@ export async function withoutLibraryLocations(bytes) {
   if (Buffer.compare(codec.encodeMessage(message), records) !== 0)
     throw new Error("the address in its library record can't be taken out without changing something else");
   for (const { entry, value } of changed) entry.value = value;
-  const version = new DataView(canvas.buffer, canvas.byteOffset).getUint32(8, true);
-  const cleaned = buildFigKiwi(chunks[0], codec.encodeMessage(message), version, await loadFigDataCompressor());
+  const cleaned = buildFigKiwi(schemaDeflated, codec.encodeMessage(message), version, await loadFigDataCompressor(), kind);
   return readStreamBytes(zipStream(files.map((file) => (file.name === CANVAS ? { ...file, data: cleaned } : file))));
 }
 
