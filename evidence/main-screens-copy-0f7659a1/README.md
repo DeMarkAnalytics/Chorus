@@ -6,7 +6,8 @@ Not for merge. This branch only holds the evidence for the Chorus task `0f7659a1
 
 - 2371 paints in the copied frames and notes, each linked to a role of the published kit. Paints without a role: 0.
 - 7 older frames of the same screen and state were replaced in place and keep their address. 17 frames are new. No older frame of a copied screen and state is left.
-- Every other top-level layer of the five documents (262) draws the same picture from the file before and from the file after.
+- The five documents have 263 other top-level layers. 262 are drawn and give the same picture from the file before and from the file after. 1 is marked hidden and is not drawn (`1:1087` in "Agents"); the layer-by-layer check finds no difference in it.
+- **Found by the task review (round 1), not by my checks: the editor stored the design server's address in four of the documents.** See "Corrections after the task review" below. The address itself is nowhere on this page.
 - The published kit library is unchanged, so the other documents have nothing to take over.
 
 ## The five documents
@@ -25,10 +26,11 @@ Source of every copy: the draft "Draft: LineShaft brand" at revision `5ebe4f22`,
 
 1. **Picture.** Each copied frame is drawn from the saved file of the official document, and the approved frame is drawn from the draft file at revision `5ebe4f22`, both by the same headless renderer at 2x. The two pictures are compared pixel by pixel. The result is in the column "Picture against the approved frame" of the tables below.
 2. **Content.** For each frame, a script reads both files and compares every paint, the role it is linked to, every text and every logo (`_mc_same`). All frames pass.
-3. **Rest of the document.** Every layer outside the copied frames is compared between the file before and the file after (`_mc_rest`), and every top-level layer is drawn from both files. Tables: [Settings and Admin](others-sa.md), [Ideas](others-ideas.md), [Tasks](others-tasks.md), [Agents](others-agents.md), [UI Kit](others-kit.md).
-4. **Reopen.** Each document was opened again in a fresh editor after the save: every page loads, no kit copy lacks its component, the document exports, the roles and the links to them are there, and the saved file is unchanged by the reopen.
+3. **Rest of the document.** Every layer outside the copied frames is compared between the file before and the file after (`_mc_rest`), and every top-level layer that is not hidden is drawn from both files. Tables: [Settings and Admin](others-sa.md), [Ideas](others-ideas.md), [Tasks](others-tasks.md), [Agents](others-agents.md), [UI Kit](others-kit.md).
+4. **Reopen.** Each document was opened again in a fresh editor after the save: every page loads, no kit copy lacks its component, the document exports, the roles and the links to them are there, and the saved file is unchanged by the reopen. The editor's picture of each copied frame after the reopen is compared with its picture at save time: 14 of 24 frames equal, 10 differ in 3 to 25 pixels (single icon strokes; Ideas 3–4, Tasks 16 to 25, Agents 5). The check accepts at most 24 such pixels in any 32-pixel cell and 200 in a frame. The pictures drawn from the saved files (point 1) do not have these differences.
+5. **Document root** (added after the task review). The root of each document and the pages themselves are compared field by field between the file before and the file after (`_mc_root`). Result below.
 
-**The pictures captured at the approval are not used for the pixel comparison.** They come from another renderer process and differ from any headless drawing of the same draft frame in the edges of texts (1,866 to 55,073 pixels per frame against the draft frame itself at `5ebe4f22`). So the proof is: the copy equals the approved draft frame when both are drawn by one renderer.
+**The pictures captured at the approval are not used for the pixel comparison.** They come from another renderer process. Against a headless drawing of the same draft frame at `5ebe4f22` they differ in 1,866 to 23,669 pixels per copied frame, by up to 82 of 255 levels. The task review measured where these pixels are: every one lies inside the box of a text layer (with a 4-pixel margin); surfaces, badges, icons, borders and logos are equal. So the proof is: the copy equals the approved draft frame when both are drawn by one renderer, and the approval capture differs from that drawing in text edges only. **In the pair pictures, the side called "approved" is the draft frame drawn headless, not the approval capture.**
 
 ## Named exceptions
 
@@ -43,7 +45,31 @@ Source of every copy: the draft "Draft: LineShaft brand" at revision `5ebe4f22`,
    Cause measured for the kit frames: the last digit of the scaled dot's position differs (y 35.526398 against 35.526402). For the one Agents pixel, at the lower right corner of the logo, the cause was not measured; the logo there is plain layers. Every other copied frame equals its approved frame in every pixel.
 4. **One wrapper layer "Logo holder" around each logo** in the four screen documents. The approved frames have the logo directly in the row; a kit copy placed by the editor needs its own place first. The holder has the size of the logo and no paint.
 5. **A note above each block of new frames** in "Settings and Admin", "Ideas" and "Tasks" (where it says what the frames are and where they come from). Its paints are linked to roles as well.
-6. **Side effects of the editor's save** on layers this task did not touch, each listed by the check and none visible: default entries added to stored editor data, the same entries written in another order, and the order of the page list in the file (repaired after the save where it changed).
+6. **Side effects of the editor's save** on layers this task did not touch, none visible: default entries added to stored editor data, the same entries written in another order, and the order of the page list in the file (repaired after the save where it changed). These are listed by the layer check. **One more side effect was not listed by my check and was found by the task review: the stored server address on the document root** (next section). The first version of this page said every side effect was listed by the check; that was wrong.
+7. **The picture check allows more than was seen.** `pixallow.json` allows up to 60 pixels by 4 levels in each kit logo frame and 4 pixels by 2 levels in the two Agents frames. Seen: 15 by 2, 1 by 2, 1 by 1, and 0 in "Agents, Light".
+
+## Corrections after the task review (round 1, FAIL on one finding)
+
+The task review confirmed the three criteria on its own checks and found one thing outside them. This section and the marked sentences above were added after it. No document was changed after the review.
+
+**The finding: the editor stored the design server's address in four documents.**
+
+- Where: on the document root of "Settings and Admin", "Ideas", "Tasks" and "Agents", in the stored library record (`open-pencil/enabledLibraries`, entry for `chorus-ui-kit`). The editor added a field `location` with three values: `kind` ("cloud"), `origin` (the server's address) and `workspaceId`. The files before this task had no `location`. The UI Kit and the draft have none.
+- When: it appeared with the saves of this task, each of which placed a kit part in the document. Which step writes it was not examined. "Projects" and "Schedules", which this task did not touch, hold the same field from earlier tasks. "Pixel View", "Notifications and Questions" and "Proposals and Documents" do not.
+- Why my check missed it: `_mc_rest` compares the layers of the pages, not the stored data of the document root. A text search of the file misses it too, because the inner file is compressed.
+- **Nothing public holds the address.** The ten document files in `docs/design/` have no web address in their stored data (checked with `_mc_loc`), and this branch holds no document file.
+- Taking the field out in the editor does not last: on a throwaway copy the saved file was clean after the removal, and the next open wrote the field back.
+- **Decision of the assigner (2027-01-01 15:25Z): the release export removes the address; the four documents are not changed.** The code task is `c4ce9b92` "Release export: keep the design server's address out of the public copies". Nobody runs the release export before it is merged.
+
+**The document root and the pages of all five documents, before and after, field by field** (`_mc_root`; the check is now part of the driver and of the final check for later copies):
+
+| Document | Root fields compared | Stored entries on the root | What differs on the root | Pages: stored sort key and fields | Web addresses in stored data, before → after |
+|---|---|---|---|---|---|
+| Settings and Admin | 179 | 2 → 2 | field childIds (the page list): ["Settings and Admin","Icons","Internal Only Canvas"] -> ["Settings and Admin","Icons","Internal Only Canvas","OpenPencil library definitions"]; stored entry open-pencil/enabledLibraries[chorus-ui-kit].location: added {kind, origin, workspaceId} | "OpenPencil library definitions" (hidden): new, sort key "g" | 0 → 1 |
+| Ideas | 179 | 2 → 2 | field childIds (the page list): ["Ideas","Icons","Internal Only Canvas"] -> ["Ideas","Icons","Internal Only Canvas","OpenPencil library definitions"]; stored entry open-pencil/enabledLibraries[chorus-ui-kit].location: added {kind, origin, workspaceId} | "OpenPencil library definitions" (hidden): new, sort key "g" | 0 → 1 |
+| Tasks | 179 | 2 → 2 | field childIds (the page list): ["Tasks","Icons","Internal Only Canvas"] -> ["Tasks","Icons","Internal Only Canvas","OpenPencil library definitions"]; stored entry open-pencil/enabledLibraries[chorus-ui-kit].location: added {kind, origin, workspaceId} | "OpenPencil library definitions" (hidden): new, sort key "g" | 0 → 1 |
+| Agents | 179 | 2 → 2 | stored entry open-pencil/enabledLibraries[chorus-ui-kit].location: added {kind, origin, workspaceId} | no page field and no sort key differs | 0 → 1 |
+| UI Kit | 179 | 3 → 3 | nothing | no page field and no sort key differs | 0 → 0 |
 
 ## Settings and Admin
 
@@ -101,7 +127,9 @@ Other top-level layers: 78; same picture before and after: 78; same stored descr
 
 Replaced in place, same address, place and size: `949310058:9` "Agents - List — Light" → "Agents, Light"; `949310058:430` "Agents - List — Dark" → "Agents, Dark".
 
-Other top-level layers: 88; same picture before and after: 88; same stored description: 88. Table: [others-agents.md](others-agents.md). Page [before](agents/page-before.png) and [after](agents/page-after.png).
+Other top-level layers: 89 (1 of them hidden and not drawn: `1:1087`); same picture before and after: 88; same stored description: 88. Table: [others-agents.md](others-agents.md). Page [before](agents/page-before.png) and [after](agents/page-after.png).
+
+Older frames of the agents list on the page "Archive" stay where they are: "Chorus - Agents Dashboard (List View)", Light `1:1135` and Dark `1:1425`. An earlier task moved them there; the assigner ruled on 2027-01-01 15:25Z that the Archive page is outside criterion 3.
 
 ### Why the logo is plain layers here: a kit copy cannot stay in "Agents"
 
