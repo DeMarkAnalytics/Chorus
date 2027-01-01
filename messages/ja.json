@@ -3028,9 +3028,6 @@
       }
     }
   },
-  "featureBranch": {
-    "notFollowedYet": "Agent はまだこの設定に従いません。今は選択内容を記録するだけです。"
-  },
   "search": {
     "placeholder": "課題・着想・提案・文書を検索...",
     "scopeGlobal": "全体",

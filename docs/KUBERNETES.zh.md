@@ -268,7 +268,7 @@ externalRedis:
 
 ### 私有证书颁发机构
 
-如果数据库或 Redis 服务器使用私有 CA，请准备包含受信任 CA 证书的 PEM 文件。
+如果数据库、Redis 或 OpenPencil 服务器使用私有 CA，请准备包含受信任 CA 证书的 PEM 文件。
 连接地址必须与服务器证书匹配。Secret 中只放 CA 证书，私钥由颁发机构保管。
 
 ```sh
@@ -283,7 +283,7 @@ caCertificates:
 ```
 
 运行中的 Chorus 和 Redis 启动检查除公共 CA 外还信任此证书包，而数据库迁移只信任此证书包。
-因此，如果只有一个服务使用私有 CA，请把另一个服务的 CA 证书也加入同一文件。按上例在连接地址中启用 TLS。
+因此，如果 Redis 或 OpenPencil 使用私有 CA，请把外部数据库的 CA 证书也加入同一文件，即使它是公共 CA。按上例在连接地址中启用 TLS。
 修改所引用的 Secret 后，重启 Chorus，使其读取更新后的环境变量或证书包。
 如果修改了内置 Redis 的 `redis-password`，请先重启 `deployment/chorus-redis`。
 
@@ -485,6 +485,324 @@ resources:
 可以通过 `postgresql.resources` 单独设置 PostgreSQL 的资源。
 请根据实际负载选择资源请求和限制。
 
+### 连接 OpenPencil 和 Slack
+
+[OpenPencil](CONNECT_OPENPENCIL.md) 用于把设计链接到提案。
+[Slack](CONNECT_SLACK.md) 让 agent 发送消息并接收回复。这两份指南（英文）说明如何准备对方的服务以及如何使用。
+本节只说明在 Kubernetes 上的不同之处：镜像、Secret、证书、内存和多个实例。可以只连接其中一个，也可以两个都连接。
+如果尚未安装 Chorus，请先[安装](#安装)。本节会修改这个安装。
+
+两者都需要以下两项：
+
+- **用本仓库构建的镜像。** Chart 默认安装上游镜像。上游镜像不包含这两项集成，并且会忽略相关设置，没有任何提示。
+- **使用本地账号的工作空间。** 只有这种工作空间的管理员才能打开 OpenPencil，以及把人员关联到 Slack。
+  `auth.defaultUser` 的账号不属于这种账号，它的工作空间也无法转换。
+
+#### 构建并使用镜像
+
+我们不发布本仓库的镜像，因此请自行构建，并保存在自己的镜像仓库中。需要 `git`、`docker`、`jq` 和 `openssl`。
+请继续使用安装时的 shell，并获取本仓库的文件：
+
+```sh
+(umask 022 && git clone --depth 1 https://github.com/DeMarkAnalytics/Chorus.git ../Chorus)
+```
+
+安装时设置了 `umask 077`，因此这里需要 `umask 022`，否则 Chorus 无法读取镜像中自己的文件。
+如果以前是在那种设置下克隆的，请重新克隆。
+
+将 `CHECKOUT` 设为本仓库的检出目录，
+并使用自己的镜像仓库和账号。将账号密码写入 `private/registry-password`。
+如果集群使用其他处理器，请替换 `linux/amd64`，例如改为 `linux/arm64`。
+
+```sh
+CHECKOUT=../Chorus
+REGISTRY=registry.example.com
+REGISTRY_USER=chorus
+IMAGE="$REGISTRY/chorus"
+COMMIT=$(git -C "$CHECKOUT" rev-parse HEAD)
+TAG=${COMMIT:0:12}
+docker build --target production --platform linux/amd64 \
+  --build-arg NEXT_PUBLIC_GIT_SHA="$COMMIT" -t "$IMAGE:$TAG" "$CHECKOUT"
+docker login --username "$REGISTRY_USER" --password-stdin "$REGISTRY" < private/registry-password
+docker push "$IMAGE:$TAG"
+echo "$IMAGE:$TAG"
+```
+
+在 release 所在的命名空间中创建拉取镜像用的 Secret。请使用只读账号，并将它的密码写入 `private/registry-pull-password`。
+
+```sh
+PULL_USER=chorus-pull
+jq -n --arg registry "$REGISTRY" --arg user "$PULL_USER" --rawfile password private/registry-pull-password \
+  '{auths: {($registry): {username: $user, password: ($password | rtrimstr("\n"))}}}' |
+  kubectl -n "$NAMESPACE" create secret generic chorus-registry \
+    --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=/dev/stdin
+```
+
+使用本地账号的工作空间由超级管理员创建。将密码写入 `private/super-admin-password`，最多 72 字节。
+Chorus 只保存它的哈希：
+
+```sh
+umask 077
+docker run --rm -i --network none httpd:2.4-alpine htpasswd -niBC 12 '' \
+  < private/super-admin-password | tr -d ':\n' > private/super-admin-password-hash
+kubectl -n "$NAMESPACE" create secret generic chorus-super-admin \
+  --from-file=super-admin-password-hash=private/super-admin-password-hash
+```
+
+请现在[备份](#备份)，然后再修改 `chorus-values.yaml`。新镜像启动时会修改数据库，
+上游镜像无法撤销这些修改。要回到上游镜像，需要恢复这份备份。
+
+将以下内容加入 `chorus-values.yaml`，镜像仓库和标签使用构建命令最后输出的值：
+
+```yaml
+image:
+  repository: registry.example.com/chorus
+  tag: "0123456789ab"
+imagePullSecrets:
+  - name: chorus-registry
+superAdmin:
+  email: root@example.com
+  existingSecret: chorus-super-admin
+```
+
+然后[升级](#升级)。以后要更新 Chorus 时，请先备份，再用 `(umask 022 && git -C ../Chorus pull)` 更新检出目录，重新运行构建命令，并用新的 `tag` 升级。
+只更换 Chart 版本不会更换你的镜像。
+
+#### 创建使用本地账号的工作空间
+
+1. 打开 `/login/admin`，以超级管理员身份登录。
+2. 创建公司，选择**本地用户名和密码**，并填写第一位管理员。
+3. 复制邀请链接，打开它并设置密码。
+4. 在普通登录页面用新账号登录。
+
+新的工作空间是空的。默认工作空间中的项目、agent 和密钥留在原处，不会移动。
+详细说明见[本地工作空间账号](WORKSPACE_LOCAL_USERS.md)（英文）。
+
+#### 创建 Secret
+
+将所有密钥和令牌放在同一个 Secret 中。`private/integrations` 中的每个文件对应其中的一个键。
+以下命令创建加密密钥，不会替换已有的文件：
+
+```sh
+umask 077
+mkdir -p private/integrations
+for key in design-credentials-key chorus-secrets-key; do
+  [ -s "private/integrations/$key" ] || openssl rand -base64 32 | tr -d '\n' > "private/integrations/$key"
+done
+```
+
+连接 Slack 时，还要加入 Slack 应用的两个令牌。命令会提示输入，并且不显示输入的内容：
+
+```sh
+for name in slack-bot-token slack-app-token; do
+  read -rsp "$name: " value && printf '%s' "$value" > "private/integrations/$name" && echo
+done; unset value
+```
+
+然后创建 Secret。修改文件后，再次运行同一条命令。Secret 的内容始终与此文件夹中的文件完全一致，因此请保留此文件夹。
+如果文件夹已丢失，请先从备份或 Secret 中写回所有文件。换用新的加密密钥后，已保存的令牌将无法读取。
+
+```sh
+kubectl -n "$NAMESPACE" create secret generic chorus-integrations \
+  --from-file=private/integrations --dry-run=client -o yaml | kubectl apply -f -
+```
+
+| 键 | 用途 |
+| --- | --- |
+| `design-credentials-key` | 加密人员和 agent 保存的 OpenPencil 令牌 |
+| `chorus-secrets-key` | 加密管理员在 **Settings → Integrations** 中保存的令牌。Slack 令牌来自此 Secret 时，Slack 不需要它，但在那里保存的 GitHub 令牌需要它 |
+| `slack-bot-token`、`slack-app-token` | Slack 应用的令牌 |
+
+将两个加密密钥与备份一起保存。换用其他密钥后，Chorus 无法读取已保存的令牌。
+如果只修改了 Secret，请用[私有证书颁发机构](#私有证书颁发机构)中的命令重启 Chorus。
+
+#### OpenPencil
+
+请先查看 [OpenPencil 的前提条件](CONNECT_OPENPENCIL.md#before-you-start)（英文）。请通过 HTTPS 地址打开 Chorus（用 `publicUrl` 或 Ingress 设置），
+并在 OpenPencil 服务器上允许此地址。使用 `localhost` 时，预览可能无法工作。
+
+将以下内容加入 `chorus-values.yaml`，填写自己的 OpenPencil 服务器地址，然后[升级](#升级)：
+
+```yaml
+extraEnv:
+  - name: DESIGN_PLUGIN_OPENPENCIL_ENABLED
+    value: "true"
+  - name: DESIGN_PLUGIN_OPENPENCIL_BASE_URL
+    value: https://pencil.example.com
+  - name: DESIGN_CREDENTIALS_KEY
+    valueFrom:
+      secretKeyRef:
+        name: chorus-integrations
+        key: design-credentials-key
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 4608Mi
+```
+
+然后以本地账号工作空间管理员的身份登录，并按照
+[在 Settings 中启用 OpenPencil](CONNECT_OPENPENCIL.md#2-enable-openpencil-in-settings)（英文）继续操作。
+请在那里填写相同的地址。`DESIGN_PLUGIN_OPENPENCIL_BASE_URL` 只确保 Chorus 不使用其他服务器。
+管理员和每个 agent 还要各自保存自己的 OpenPencil 令牌。
+
+- **私有证书。** 如果 OpenPencil 服务器或它的存储使用私有 CA，请按照[私有证书颁发机构](#私有证书颁发机构)设置 `caCertificates`。
+  不要把 `NODE_EXTRA_CA_CERTS` 写入 `extraEnv`。如果数据库在集群外部并使用 TLS，同一文件中还必须包含数据库的 CA 证书，
+  即使它是公共 CA。否则，下次启动时的数据库迁移将不再信任数据库。
+- **存储地址。** 如果只允许从某些地址读取设计文件，请添加 `OPENPENCIL_RENDER_STORAGE_ORIGINS`。
+- **内存。** Chorus 用单独的进程绘制设计，并会停止超过 1.5 GiB 的进程。每个实例最多同时运行两个。
+  在我们的测试中，不绘制设计时，Chorus 空闲时使用 0.3 GiB，在持续负载下使用 0.9 GiB。
+  因此 4.5 GiB 的限制可以容纳 Chorus、两个大型绘制进程和一些余量。限制更低时，Kubernetes 可能会在绘制大型设计时停止整个实例。
+  如需减少内存，请添加 `OPENPENCIL_RENDER_CONCURRENCY`，值为 `"1"`，并将限制设为 `3Gi`。此限制分别适用于每个实例。
+
+#### Slack
+
+现在有两个工作空间，因此 Chorus 必须知道 Slack 属于哪一个。可以在 `/admin` 下该工作空间页面的地址中找到它的 ID，也可以查询数据库：
+
+```sh
+kubectl -n "$NAMESPACE" exec statefulset/chorus-postgresql -- \
+  psql -U chorus -d chorus -c 'SELECT uuid, name FROM "Company"'
+```
+
+在该工作空间中创建[默认任务](CONNECT_SLACK.md#create-the-default-task)（英文）。
+然后将以下内容加入 `chorus-values.yaml`，填写自己的 ID，并[升级](#升级)：
+
+```yaml
+extraEnv:
+  - name: EXTERNAL_COMMS_SLACK_ENABLED
+    value: "true"
+  - name: EXTERNAL_COMMS_SLACK_COMPANY_UUID
+    value: 00000000-0000-4000-8000-000000000001
+  - name: EXTERNAL_COMMS_SLACK_ADMIN_USER_ID
+    value: U0123ABCD
+  - name: EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY
+    value: task:00000000-0000-4000-8000-000000000002
+  - name: SLACK_BOT_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: chorus-integrations
+        key: slack-bot-token
+  - name: SLACK_APP_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: chorus-integrations
+        key: slack-app-token
+```
+
+Chart 已根据 Chorus 的地址设置 `NEXTAUTH_URL`，因此只要 `publicUrl` 或 Ingress 正确，Slack 消息中的链接就能使用。
+Chorus 需要通过 HTTPS 和 WebSocket 访问 Slack。Slack 不会连接到你的集群。
+然后在 Settings 中[关联人员](CONNECT_SLACK.md#4-link-people)（英文）。
+
+也可以改为在 Settings 中输入令牌。去掉两个令牌条目和 `EXTERNAL_COMMS_SLACK_ENABLED`，
+并添加 `CHORUS_SECRETS_KEY`，从键 `chorus-secrets-key` 读取。保留工作空间 ID。
+然后按照[在 Settings 中](CONNECT_SLACK.md#in-settings)（英文）继续操作。
+
+> 我们用虚构的令牌测试了本节，并且没有连接 Slack。因此，设置、Secret 以及从一个实例切换到另一个实例都已试过，
+> 但没有试过真实的消息。在 Kubernetes 上，也没有试过在 Settings 中输入令牌，因为 Chorus 会先向 Slack 验证令牌。
+
+#### 同时使用两者
+
+`extraEnv` 是一个列表。如果第二个配置文件也包含 `extraEnv`，它会替换整个列表，因此请将所有条目放在一起：
+
+```yaml
+extraEnv:
+  - name: DESIGN_PLUGIN_OPENPENCIL_ENABLED
+    value: "true"
+  - name: DESIGN_PLUGIN_OPENPENCIL_BASE_URL
+    value: https://pencil.example.com
+  - name: DESIGN_CREDENTIALS_KEY
+    valueFrom:
+      secretKeyRef:
+        name: chorus-integrations
+        key: design-credentials-key
+  - name: EXTERNAL_COMMS_SLACK_ENABLED
+    value: "true"
+  - name: EXTERNAL_COMMS_SLACK_COMPANY_UUID
+    value: 00000000-0000-4000-8000-000000000001
+  - name: EXTERNAL_COMMS_SLACK_ADMIN_USER_ID
+    value: U0123ABCD
+  - name: EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY
+    value: task:00000000-0000-4000-8000-000000000002
+  - name: SLACK_BOT_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: chorus-integrations
+        key: slack-bot-token
+  - name: SLACK_APP_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: chorus-integrations
+        key: slack-app-token
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 4608Mi
+```
+
+#### 检查是否正常工作
+
+```sh
+kubectl -n "$NAMESPACE" logs -l app.kubernetes.io/instance=chorus,app.kubernetes.io/component=chorus \
+  -c chorus --prefix --tail=-1 | grep -E 'Slack external|Provider configuration|External socket|Connection failed|OpenPencil'
+```
+
+- **Slack：** 一个实例会输出 `External socket ownership acquired`，然后输出 `External socket connected`。
+  `Connection failed and will retry` 表示此实例无法访问 Slack，或者 Slack 拒绝了令牌。
+  `Slack external communications cannot start` 和 `Provider configuration is invalid` 会指出缺少或错误的设置。
+- **OpenPencil：** 按照[测试连接](CONNECT_OPENPENCIL.md#6-test-the-connection)（英文），将设计链接到提案并截取一个画框。
+  如果失败，日志中会有类似 `OpenPencil render failed` 的一行，并说明原因。
+
+#### 多个实例与 Slack
+
+只有一个实例连接 Slack。它在数据库中持有一个锁，其他实例每 2 秒尝试获取一次。
+下表是我们用两个实例测试时，没有实例持有锁的时间：
+
+| 情况 | 没有实例持有锁的时间 |
+| --- | --- |
+| 停止已连接的实例 | 约 1 秒（三次测试为 0.6 至 1.2 秒） |
+| 升级替换两个实例 | 约 1 秒（两次测试为 0.6 至 1.0 秒） |
+| 已连接实例所在的机器断网 | 直到结束旧连接为止，见下文。五分钟后，丢失的实例仍持有锁。使用 PostgreSQL 的默认设置时，这种情况会持续约两小时 |
+
+此外还要加上新实例连接 Slack 所需的时间，我们无法测量这段时间。
+
+- **错过的消息。** 重新连接后，Chorus 只会补读 Slack 管理员的私信和它所关注的消息串，之后不会再读取其他私信。
+  无论运行多少个实例，都无法完全避免这种情况。只运行一个实例时，中断时间更长：在我们的测试中，停止或只更改设置时为 4 至 5 秒。更换镜像需要更长时间。请在空闲时段升级。
+- **每个安装使用一个 Slack 应用。** 锁只在一个数据库内有效。两个安装使用相同的令牌时，会互相抢走消息。
+
+机器丢失后，只要 PostgreSQL 仍为它保留锁，其他实例就无法连接 Slack。只运行一个实例时，替换它的新 Pod 也是如此。在几分钟内，Kubernetes 可能仍将丢失的实例显示为 `Running`。
+查看哪个实例持有锁，以及它在哪台机器上运行：
+
+```sh
+kubectl -n "$NAMESPACE" get pods -o wide -l app.kubernetes.io/instance=chorus,app.kubernetes.io/component=chorus
+kubectl -n "$NAMESPACE" exec -i statefulset/chorus-postgresql -- psql -U chorus -d chorus <<'SQL'
+SELECT a.pid, a.client_addr, a.state_change
+FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 2
+  AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+  AND l.classid = (hashtext('chorus-external-comms')::bigint & 4294967295)::oid
+  AND l.objid = (hashtext('slack')::bigint & 4294967295)::oid;
+SQL
+```
+
+如果 `client_addr` 是丢失的机器上那个实例的地址，请结束它的连接。随后另一个实例会接替，在我们的测试中用了 2 秒：
+
+```sh
+kubectl -n "$NAMESPACE" exec -i statefulset/chorus-postgresql -- psql -U chorus -d chorus <<'SQL'
+SELECT pg_terminate_backend(l.pid)
+FROM pg_locks l
+WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 2
+  AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+  AND l.classid = (hashtext('chorus-external-comms')::bigint & 4294967295)::oid
+  AND l.objid = (hashtext('slack')::bigint & 4294967295)::oid;
+SQL
+```
+
+使用自己的 PostgreSQL 时，请以 Chorus 的用户身份在那里运行相同的查询。它看到的可能是机器或代理的地址，而不是实例的地址。
+如果误结束了正常实例的连接，会有实例自动重新获取锁。
+
 ## 升级
 
 先读 [Chart 变更日志](../deploy/helm/chorus/CHANGELOG.md)，再[备份安装](#备份与恢复)。
@@ -537,6 +855,7 @@ Secret 包含密码。更改 `nextauth-secret` 会使所有现有会话失效。
 
 示例假设 Chart 生成了 `chorus-auth`。如果使用自己的 Secret，请将 `AUTH_SECRET` 设为实际名称。
 另行保存配置需要的其他 Secret，例如镜像拉取凭据、外部服务地址和私有 CA 证书。
+这也包括[连接 OpenPencil 和 Slack](#连接-openpencil-和-slack)中的 `chorus-integrations`：没有其中的加密密钥，Chorus 无法读取已保存的令牌。
 备份时一并保存配置和已安装的 Chart 版本。如果已经升级，请先把 `CHART_VERSION`
 设为 `helm history` 显示的当前安装版本。
 
@@ -573,6 +892,9 @@ kubectl create namespace "$RESTORE_NAMESPACE"
 
 如果备份的配置引用了其他 Secret，请先在恢复命名空间中用原名称重建。
 例如，重建已配置的镜像拉取凭据和超级管理员 Secret。
+
+原安装运行期间，恢复的实例不能连接 Slack，否则两者会互相抢走消息。请在备份目录中的 `chorus-values.yaml` 里，
+将 `extraEnv` 下的 `EXTERNAL_COMMS_SLACK_ENABLED` 设为 `"false"`。如果没有此条目，请添加：它也会关闭在 Settings 中设置的连接。
 
 如果原安装使用自己的 Redis（`externalRedis.existingSecret`），请为恢复的实例准备单独的 Redis：
 在恢复命名空间的同名 Secret 中填写另一个 Redis 的地址。如果共用同一个 Redis，两个安装会互相收到实时更新。
@@ -730,6 +1052,10 @@ helm install chorus chorus-custom -n chorus-copy --create-namespace -f chorus-va
 | 安装时提示找不到密码 Secret | 检查 Secret 名称、命名空间和必需键。如果数据库 PVC 已存在，先恢复其原有数据库密码，再启动 Chorus。 |
 | Argo CD 反复生成新凭据 | 创建包含当前配置所需键的 Opaque Secret，并设置 `auth.existingSecret`。Argo CD 渲染模板时无法读取已生成的 Secret。 |
 | 集群拒绝容器，或更改用户配置后某个部分无法启动 | 参见[某个部分无法启动](#某个部分无法启动)。使用默认配置时，Chart 符合 Kubernetes 的 "restricted" 级别。 |
+| Settings 中没有 OpenPencil 或 Slack，日志中也没有相关内容 | Chorus 运行的是上游镜像，或者当前登录的不是本地账号工作空间的管理员。参见[连接 OpenPencil 和 Slack](#连接-openpencil-和-slack)。 |
+| `Chorus does not trust the OpenPencil server's certificate` | 将 OpenPencil 服务器的 CA 证书加入 `caCertificates`。参见[私有证书颁发机构](#私有证书颁发机构)。 |
+| 绘制设计时，某个实例以 `OOMKilled` 重启 | 提高内存限制，或每次只绘制一个设计。参见 [OpenPencil](#openpencil)。 |
+| 机器丢失后，没有实例连接 Slack | 数据库仍为丢失的实例保留锁。参见[多个实例与 Slack](#多个实例与-slack)。 |
 
 ```sh
 helm registry logout ghcr.io

@@ -94,6 +94,7 @@ function rules(values) {
     { key: "repository", value: source, files: packageFiles.filter((path) => path !== PACKAGE_FILES.openclaw), pattern: new RegExp(`(?<="homepage": ")https://github\\.com/${REPO}(?=")`, "g") },
     { key: "repository", value: source, files: [".github/SECURITY.md"], pattern: new RegExp(`https://github\\.com/${REPO}(?=/(?:security/advisories/new|releases)\\))`, "g") },
     { key: "repository", value: repository, files: [".claude/skills/pr-workflow/SKILL.md", ".claude/skills/release/SKILL.md"], pattern: new RegExp(`(?<=^gh .* -R )${REPO}`, "gm") },
+    { key: "repository", value: repository, files: ["docs/KUBERNETES.md", "docs/KUBERNETES.zh.md"], pattern: new RegExp(`(?<=git clone --depth 1 https://github\\.com/)${REPO}(?=\\.git )`, "g") },
 
     { key: "defaultBranch", value: defaultBranch, files: [".github/CONTRIBUTING.md"], pattern: branchAfter("Branch from|and target|pull request to") },
     { key: "defaultBranch", value: defaultBranch, files: [".github/SECURITY.md"], pattern: branchAfter("Fixes go to") },

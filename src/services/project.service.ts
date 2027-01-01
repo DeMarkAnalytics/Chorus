@@ -242,7 +242,10 @@ export async function createProject({
   }
   const create = (client: ProjectDbClient, resolvedVisibility: ProjectVisibility) =>
     client.project.create({
-      data: { companyUuid, name, description, groupUuid: groupUuid ?? null, visibility: resolvedVisibility, createdByUuid: createdByUuid ?? null },
+      data: {
+        companyUuid, name, description, groupUuid: groupUuid ?? null, visibility: resolvedVisibility, createdByUuid: createdByUuid ?? null,
+        featureBranchPerIdea: true, // on for new projects only, so the database default stays off
+      },
       select: {
         uuid: true,
         name: true,

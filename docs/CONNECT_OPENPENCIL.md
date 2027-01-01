@@ -2,6 +2,8 @@
 
 Connect OpenPencil to Chorus to create and link designs from proposals, show a live preview, and capture snapshots of individual frames for review.
 
+For Chorus on Kubernetes, see [Connect OpenPencil and Slack](KUBERNETES.md#connect-openpencil-and-slack) in the Kubernetes guide for the image, the settings, and the certificate.
+
 ## Before you start
 
 - **Build Chorus from this repository.** Follow the [local self-host installer](SELF_HOST.md#installer-shortcut-choose-pull-or-build) using `bash install.sh --target local --image-source build`. The published upstream image lacks this integration. The two root Compose files default to the upstream image and omit `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD_HASH`, which the super admin needs to create a workspace with local accounts.
