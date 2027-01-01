@@ -11,6 +11,7 @@ import { getGroupAccess } from "@/services/project-group-access.service";
 import { accessibleProjectUuids } from "@/services/project-access.service";
 import type { AgentAuthContext, AgentRole } from "@/types/auth";
 import { computeAgentPermissions } from "@/lib/authz/permissions";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import logger from "@/lib/logger";
 import {
   SWARM_WORKER_FORBIDDEN,
@@ -83,7 +84,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Swarm worker token: only the worker allow-list, never the agent's full surface.
-    if (apiKey.startsWith(WORKER_TOKEN_PREFIX)) {
+    if (SWARM_ENABLED && apiKey.startsWith(WORKER_TOKEN_PREFIX)) {
       // Awaited inside the try: a rejection gets the logged, structured 500 below.
       return await handleWorkerRequest(request, apiKey);
     }

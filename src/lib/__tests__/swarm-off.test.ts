@@ -29,6 +29,7 @@ vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: mocks.serverAuth }))
 
 import { cancelSwarmPlanFromPending, confirmSwarmPlanFromPending } from "@/app/(dashboard)/pending/actions";
 import { POST as createTeam } from "@/app/api/agent-teams/route";
+import { POST as postMcp } from "@/app/api/mcp/route";
 import { GET as getPending } from "@/app/api/pending/route";
 import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import { createAgentTeam, updateAgentTeam } from "@/services/agent-team.service";
@@ -81,6 +82,23 @@ describe("swarm addresses", () => {
         expect(response.status).toBe(404);
       }
     }
+    expect(mocks.queries).toEqual([]);
+  });
+});
+
+describe("a helper key", () => {
+  const request = (path: string) => new NextRequest(`http://localhost${path}`, { method: "POST", headers: { authorization: `Bearer chw_${"x".repeat(43)}` }, body: "{}" });
+
+  it("signs nobody in, and is not looked up", async () => {
+    const { getAuthContext } = await vi.importActual<typeof import("@/lib/auth")>("@/lib/auth");
+    expect(await getAuthContext(request("/api/swarm-worker/deliver"))).toBeNull();
+    expect(mocks.queries).toEqual([]);
+  });
+
+  it("gets the same answer as any other wrong key from the agent tools", async () => {
+    const response = await postMcp(request("/api/mcp"));
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "Invalid API key format" });
     expect(mocks.queries).toEqual([]);
   });
 });

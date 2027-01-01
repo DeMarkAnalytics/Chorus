@@ -19,6 +19,7 @@ import { getUserSessionFromRequest } from "./user-session";
 import { verifyOidcAccessToken, isOidcToken } from "./oidc-auth";
 import { isAssignmentOwnedByActor } from "./uuid-resolver";
 import { rememberStreamCredential, streamCredential } from "./stream-credentials";
+import { SWARM_ENABLED } from "./swarm-enabled";
 import { assertSwarmWorkerRouteAllowed, isSwarmWorkerRoute } from "./swarm-worker-guard";
 import {
   WORKER_TOKEN_PREFIX,
@@ -71,7 +72,7 @@ export async function getAuthContext(
     // A stale token on a worker endpoint leaves a metadata-only audit event; any stale
     // or unknown token is 401. A valid one reaches only the worker allow-list (403
     // `swarm_worker_forbidden` everywhere else, thrown for `withErrorHandler`).
-    if (token.startsWith(WORKER_TOKEN_PREFIX)) {
+    if (SWARM_ENABLED && token.startsWith(WORKER_TOKEN_PREFIX)) {
       const pathname = requestPathname(request);
       const result = await validateWorkerToken(token);
       if (!result) return null;

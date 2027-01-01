@@ -9,6 +9,7 @@ vi.mock("@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js", () => (
   }),
 }));
 
+vi.mock("@/lib/swarm-enabled", () => ({ SWARM_ENABLED: true }));
 vi.mock("@/mcp/server", () => ({
   createMcpServer: vi.fn().mockReturnValue({
     connect: vi.fn().mockResolvedValue(undefined),
