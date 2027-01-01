@@ -17,6 +17,10 @@ vi.mock("@/lib/auth", async (original) => ({ ...(await original<object>()), getA
 // The background read after each recording would change the host fields that these tests set.
 const startRefresh = vi.hoisted(() => vi.fn());
 vi.mock("@/services/idea-branches/refresh", async (original) => ({ ...(await original<object>()), startRefresh }));
+// The messages run in the background and would write the same rows as these tests, at their own time.
+// Not built from the original: loading it here would give the services that it imports the real functions.
+vi.mock("@/services/pull-request-review-notice.service", () => ({ startReviewRefresh: vi.fn(), startReviewRefreshOfTasks: vi.fn() }));
+vi.mock("@/services/task-set-notice.service", () => ({ startSetRefresh: vi.fn(), startIdeaSetRefresh: vi.fn() }));
 
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPmTools } from "@/mcp/tools/pm";
@@ -426,7 +430,6 @@ describe.each(backends)("shared pull requests on $name", { timeout: 30_000 }, ({
     };
     const everything = async () => ({
       reviews: await db.ideaFinalReview.findMany({ where: { ideaUuid } }),
-      // Without what people were told, which a background run may write at any time.
       states: await db.pullRequestReviewState.findMany({ where: { branch: { companyUuid: w.companyUuid } }, select: { branchUuid: true, reviewedSha: true, reviewedAt: true } }),
       activities: await db.activity.count({ where: { companyUuid: w.companyUuid } }),
     });
