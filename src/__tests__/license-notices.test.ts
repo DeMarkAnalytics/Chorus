@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(__dirname, "../..");
 const NOTICES = ["LICENSE.txt", "NOTICE.md", "THIRD_PARTY_NOTICES.md"];
+const PACKAGES = [".", "packages/chorus-dsh", "packages/chorus-pi"];
 const CHORUS = "](https://github.com/Chorus-AIDLC/Chorus)";
 const text = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
@@ -28,7 +29,7 @@ describe("license and notices", () => {
     for (const link of [CHORUS, "](LICENSE.txt)", "](NOTICE.md)"]) expect(section).toContain(link);
   });
 
-  it.each([".", "packages/chorus-dsh", "packages/chorus-pi"])("the npm package in %s contains all three files", async (directory) => {
+  it.each(PACKAGES)("the npm package in %s contains all three files", async (directory) => {
     // Without --ignore-scripts, the main package starts a full build.
     const { stdout } = await promisify(execFile)("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
       cwd: join(ROOT, directory),
@@ -39,6 +40,14 @@ describe("license and notices", () => {
     const [{ files }] = JSON.parse(stdout) as [{ files: { path: string }[] }];
     expect(files.map(({ path }) => path)).toEqual(expect.arrayContaining(NOTICES));
   }, 180_000);
+
+  it.each(PACKAGES)("a release requires all three files in the npm package in %s", (directory) => {
+    const { packages } = JSON.parse(text("scripts/coordinated-npm-release/manifest.json")) as {
+      packages: { directory: string; requiredFiles: string[] }[];
+    };
+    const entry = packages.find((candidate) => candidate.directory === directory);
+    expect(entry?.requiredFiles).toEqual(expect.arrayContaining(NOTICES));
+  });
 
   it.each(["packages/chorus-dsh", "packages/chorus-pi"])("the copies in %s equal the originals", (directory) => {
     for (const file of NOTICES) {
