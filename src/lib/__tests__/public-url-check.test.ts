@@ -10,7 +10,7 @@ vi.mock("@/lib/logger", () => ({ default: mockLogger }));
 
 import { UNUSABLE_NEXTAUTH_URL_MESSAGE, isUnusableNextAuthUrl, warnOnUnusableNextAuthUrl } from "@/lib/public-url-check";
 
-// Values that Chorus cannot use as its address. The second and third parse as a URL, with "localhost:" as the scheme.
+// Values that Chorus cannot use as its address. The second and third parse as a URL, with the host name as the scheme.
 const UNUSABLE = [
   "chorus.example.com",
   "localhost:8637",

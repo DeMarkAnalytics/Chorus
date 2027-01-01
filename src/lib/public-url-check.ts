@@ -1,11 +1,11 @@
 /**
  * Startup check of NEXTAUTH_URL, the address that people use to open Chorus.
  *
- * Chorus uses the value only when it is a full http or https address (`httpOrigin`).
- * A value such as `chorus.example.com` is dropped without a word: the routes that
- * compare a request's Origin with it fall back to the request's own address, which is
- * wrong behind a proxy that does not pass the protocol on, and messages get no links.
- * This check says so once in the log when the server starts.
+ * The routes that compare a request's Origin with it, the links in messages and the
+ * pictures of agents use the value only when it is a full http or https address. They
+ * drop a value such as `chorus.example.com` without a word: the routes fall back to the
+ * request's own address, which is wrong behind a proxy that does not pass the protocol
+ * on, and messages get no links. This check says so once in the log when the server starts.
  *
  * It only logs. It never throws, never changes the value and never guesses the
  * missing part. The value is left out of the log: it is free text from a settings file.
