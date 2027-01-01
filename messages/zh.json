@@ -2968,9 +2968,6 @@
       }
     }
   },
-  "featureBranch": {
-    "notFollowedYet": "Agent 目前还不会遵循此选项，现在只记录所做的选择。"
-  },
   "search": {
     "placeholder": "搜索任务、想法、提案、文档...",
     "scopeGlobal": "全局",

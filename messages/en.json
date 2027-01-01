@@ -2968,9 +2968,6 @@
       }
     }
   },
-  "featureBranch": {
-    "notFollowedYet": "Agents don't follow this option yet. For now it only records the choice."
-  },
   "search": {
     "placeholder": "Search tasks, ideas, proposals, documents...",
     "scopeGlobal": "Global",

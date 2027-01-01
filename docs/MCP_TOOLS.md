@@ -372,7 +372,7 @@ its MCP servers without starting a second copy of each, so the daemon leaves the
 | accessLevel | `"viewer"` \| `"editor"` \| `"admin"` | The caller's effective level on this project (for agents: the owner's level). Public projects return at least `"editor"`; `"admin"` only for explicit admin members |
 | requireDesign | boolean | When `true`, a proposal made from an idea that includes UI needs a captured design or a person's waiver before it can be submitted. Only people can change it. |
 | designerAgent | `{ uuid, name }` \| `null` | The agent to assign this project's design tasks to; `null` when none is set or it was deleted. Only people can change it. |
-| featureBranchPerIdea | boolean | The default for ideas: whether each one has its own feature branch. An idea or its theme can choose otherwise, so read `featureBranch.enabled` on the idea. Only people can change it. |
+| featureBranchPerIdea | boolean | The default for ideas: whether each one has its own feature branch. New projects start with `true`. An idea or its theme can choose otherwise, so read `featureBranch.enabled` on the idea. Only people can change it. |
 
 A project the caller cannot see returns the same `Project not found` error as a nonexistent UUID.
 
@@ -2732,7 +2732,7 @@ A repository that is not in the list yet counts as the first row. `status` is th
 
 Every other notification and wake has no `delivery` field. `chorus_get_notifications` reads the value when it builds the list. The stored wake context keeps the value from the moment the wake was queued, which can be older: a pull request may have been opened since. Read `delivery` from `chorus_get_task` before you push; that value wins. If Chorus can't work the value out for a wake, the wake is sent without it.
 
-**How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on, and the approval is the same in both cases. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
+**How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on for an idea, and a new project starts with it on. The approval is the same in each case. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
 
 **On the task's page.** A task without a record of its own shows the Idea's branch as the place where its work will go. The page reads this same value: it shows `branch`, except when `repositories` is not empty and each entry has `target: "own_pr"`. A design task and a done or closed task show no branch.
 
@@ -3032,6 +3032,8 @@ chorus mcp call chorus_admin_delete_at_job '{"atJobUuid": "<at-job-uuid>"}'
 | visibility | `"public"` \| `"private"` | No | Project visibility (default `"public"`). Private projects are visible only to members |
 
 The agent's **owner** is recorded as the project creator and becomes its `admin` member (for public and private projects). An agent without an owner cannot create a private project (returns an error).
+
+The new project starts with `featureBranchPerIdea` set to `true`: its ideas use one feature branch each, unless a theme or an idea chooses otherwise. Only a person can change this default. See [Delivery](#delivery-where-a-tasks-work-goes) for what it lets agents do.
 
 **Output**: `{ uuid, name, groupUuid }`
 
