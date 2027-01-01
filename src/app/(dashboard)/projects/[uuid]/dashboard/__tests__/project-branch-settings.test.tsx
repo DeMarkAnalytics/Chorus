@@ -24,12 +24,12 @@ function renderSection(over: { featureBranchPerIdea?: boolean; disabled?: boolea
 afterEach(cleanup);
 
 describe("ProjectBranchSettings", () => {
-  it.each(Object.entries({ en, zh, ja, ko }))("has a labelled switch and says that agents don't follow it yet, in %s", (locale, messages) => {
+  it.each(Object.entries({ en, zh, ja, ko }))("has a labelled switch with its description, in %s", (locale, messages) => {
     const { onError } = renderSection({ featureBranchPerIdea: true }, messages as typeof en, locale);
     const text = (messages as typeof en).projectSettings.branches;
     const toggle = screen.getByRole("switch", { name: text.label });
     expect(toggle).toBeChecked();
-    expect(toggle).toHaveAccessibleDescription(`${text.description} ${(messages as typeof en).featureBranch.notFollowedYet}`);
+    expect(toggle).toHaveAccessibleDescription(text.description);
     expect(screen.getByRole("heading", { name: text.title })).toBeInTheDocument();
     expect(onError).not.toHaveBeenCalled();
   });

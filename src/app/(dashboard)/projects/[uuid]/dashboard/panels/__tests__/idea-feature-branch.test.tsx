@@ -126,7 +126,6 @@ describe("dashboard IdeaDetailPanel: feature branch", () => {
     renderPanel();
     const inCard = await card();
     expect(inCard.getByText(isContainer ? "On, from the project" : "Off, from the project")).toBeTruthy();
-    expect(inCard.getByText(en.featureBranch.notFollowedYet)).toBeTruthy();
   });
 
   it("says beside the status that a pull request isn't merged yet, until it is", async () => {
