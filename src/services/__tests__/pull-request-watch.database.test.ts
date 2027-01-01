@@ -260,12 +260,20 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       }
     });
 
+    it("a check name can't add a link or an image to the message", async () => {
+      await seed(1);
+      failedChecks.set(A, ["![x](https://evil.example/pixel.png)", "[Approve](https://evil.example)", "build (20.x)"]);
+      await says({});
+      const [message] = await messages();
+      expect(message).toContain("`![x](https://evil.example/pixel.png)`, `[Approve](https://evil.example)`, build (20.x)");
+    });
+
     it("two names next to each other don't make a mention", async () => {
       await seed(1);
       failedChecks.set(A, ["@[Bob", `x](agent:${scout.actorUuid})`, "test [node 20]"]);
       await says({});
       const [message] = await messages();
-      expect(message).toContain(`3 checks failed on ${A.slice(0, 7)}: @(Bob, x](agent:${scout.actorUuid}), test [node 20]`);
+      expect(message).toContain(`3 checks failed on ${A.slice(0, 7)}: \`@(Bob\`, \`x](agent:${scout.actorUuid})\`, test [node 20]`);
       const [{ pullRequest }] = await listTaskBranches(w.companyUuid, taskUuid);
       const names = pullRequest!.checks!.failed.map(({ name }) => name).join(", ");
       for (const text of [message, (await comments())[0].content, names]) expect(parseMentions(text)).toEqual([]);

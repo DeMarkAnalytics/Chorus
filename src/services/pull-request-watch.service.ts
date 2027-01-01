@@ -7,7 +7,7 @@ import { connectedGitHosts } from "@/services/git-hosts/connection.service";
 import type { PullRequestReview } from "@/services/git-hosts/provider";
 import { updateRecordPages } from "@/services/idea-branches/change";
 import { workOf } from "@/services/idea-branches/finished-work";
-import { hostName } from "@/services/idea-branches/host-name";
+import { hostNameInMarkdown } from "@/services/idea-branches/host-name";
 import { workInclude } from "@/services/idea-branches/work-include";
 import { personOf, plain, sendOnce, wantsPullRequests, type NoticeOutcome, type NoticeTarget, type Recipient, type SystemNotice } from "@/services/idea-notice.service";
 import { isAboutToStart, markReadyAsTold, saveMarks, startWatches, watchedFacts } from "@/services/pull-request-watch-marks.service";
@@ -197,7 +197,7 @@ const nameOf = ({ prNumber, repository }: Row) => `${plain(repository.repo)}#${p
 const linkOf = (row: Row) => row.prUrl ? `[${nameOf(row)}](${plain(row.prUrl)})` : nameOf(row);
 
 const REVIEW_TEXT: Record<PullRequestReview["state"], string> = { approved: "Approved with comments", changes_requested: "Changes requested", commented: "Review with comments" };
-const reviewLine = ({ state, author, url }: PullRequestReview) => `${REVIEW_TEXT[state]}${author ? ` by ${hostName(author)}` : ""}: ${plain(url)}`;
+const reviewLine = ({ state, author, url }: PullRequestReview) => `${REVIEW_TEXT[state]}${author ? ` by ${hostNameInMarkdown(author)}` : ""}: ${plain(url)}`;
 
 function nextStep(news: PullRequestNews[]): string {
   const [first] = news;
@@ -221,7 +221,7 @@ function newsText({ row, facts, told }: WatchedPullRequest, news: PullRequestNew
     conflict: () => ["Conflict with the base branch"],
     checks_failed: () => {
       const more = failed.length - LISTED_CHECKS;
-      const names = [...failed.slice(0, LISTED_CHECKS).map(({ name }) => hostName(name)), ...(more > 0 ? [`and ${more} more`] : [])].join(", ");
+      const names = [...failed.slice(0, LISTED_CHECKS).map(({ name }) => hostNameInMarkdown(name)), ...(more > 0 ? [`and ${more} more`] : [])].join(", ");
       return [`${failed.length === 1 ? "1 check" : `${failed.length} checks`} failed on ${shortSha(headSha)}${names && `: ${names}`}`];
     },
     approved: () => {
