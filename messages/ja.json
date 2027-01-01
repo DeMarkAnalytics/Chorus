@@ -2253,7 +2253,22 @@
       "approvalEvents": "承認リクエストイベント",
       "approvalRequested": "判断の依頼",
       "digestEvents": "デイリーダイジェスト",
-      "pendingDigest": "あなたを待っている項目の毎日のダイジェスト"
+      "pendingDigest": "あなたを待っている項目の毎日のダイジェスト",
+      "pullRequestsHelp": "オフにすると、通知もメッセンジャーへのメッセージも届きません。マージ可能な PR は「保留中」に残ります。"
+    },
+    "pullRequest": {
+      "ready": "{repository} の PR #{number} をマージできます。",
+      "tooLarge": "{repository} の PR #{number} が非常に大きくなっています。",
+      "needsWork": "{repository} の PR #{number} に対応が必要です: {news}。エージェントが割り当てられていないため、あなたに届いています。",
+      "awaitedClosed": "{repository} の PR #{number} はマージされずにクローズされました。課題はブロック中のままです。",
+      "separator": "、",
+      "news": {
+        "changes_requested": "変更の依頼",
+        "review": "コメント付きのレビュー",
+        "conflict": "ベースブランチとの競合",
+        "checks_failed": "{count, plural, other {# 件のチェック}}の失敗",
+        "closed": "マージせずにクローズ"
+      }
     }
   },
   "elaboration": {

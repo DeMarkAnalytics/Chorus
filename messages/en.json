@@ -2253,7 +2253,22 @@
       "approvalEvents": "Approval Request Events",
       "approvalRequested": "Decision requested",
       "digestEvents": "Daily Digest",
-      "pendingDigest": "Daily digest of items waiting on you"
+      "pendingDigest": "Daily digest of items waiting on you",
+      "pullRequestsHelp": "When this is off, you get no notification and no message in the messenger. A PR that is ready to merge stays in Pending."
+    },
+    "pullRequest": {
+      "ready": "PR #{number} in {repository} can be merged.",
+      "tooLarge": "PR #{number} in {repository} is very large.",
+      "needsWork": "PR #{number} in {repository} needs work: {news}. No agent is assigned, so this comes to you.",
+      "awaitedClosed": "PR #{number} in {repository} was closed without a merge. The task stays blocked.",
+      "separator": ", ",
+      "news": {
+        "changes_requested": "changes requested",
+        "review": "a review with comments",
+        "conflict": "conflict with the base branch",
+        "checks_failed": "{count, plural, one {# check} other {# checks}} failed",
+        "closed": "closed without a merge"
+      }
     }
   },
   "elaboration": {

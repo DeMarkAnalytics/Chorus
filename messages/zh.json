@@ -2253,7 +2253,22 @@
       "approvalEvents": "审批请求事件",
       "approvalRequested": "收到决定请求",
       "digestEvents": "每日摘要",
-      "pendingDigest": "每日推送等待你处理的事项摘要"
+      "pendingDigest": "每日推送等待你处理的事项摘要",
+      "pullRequestsHelp": "关闭后，你不会收到通知，也不会在即时通讯工具中收到消息。可以合并的 PR 仍会显示在“待处理”中。"
+    },
+    "pullRequest": {
+      "ready": "{repository} 中的 PR #{number} 可以合并了。",
+      "tooLarge": "{repository} 中的 PR #{number} 过大。",
+      "needsWork": "{repository} 中的 PR #{number} 需要处理：{news}。没有分配智能体，因此通知你。",
+      "awaitedClosed": "{repository} 中的 PR #{number} 未合并就已关闭。任务仍处于阻塞状态。",
+      "separator": "、",
+      "news": {
+        "changes_requested": "要求修改",
+        "review": "有带评论的审查",
+        "conflict": "与基础分支有冲突",
+        "checks_failed": "{count, plural, other {# 项检查}}失败",
+        "closed": "未合并就已关闭"
+      }
     }
   },
   "elaboration": {

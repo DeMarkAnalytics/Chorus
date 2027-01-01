@@ -1148,6 +1148,17 @@ describe("a pull request that can be merged", () => {
     await waitFor(() => expect(keys()).toContain(ready.key));
   });
 
+  it("has the label of a pull request that is ready, and no button in the main colour", () => {
+    renderList([ready, proposal]);
+    const own = row(ready);
+    expect(own.getByText("Ready to merge").className).toContain("green");
+    expect(own.getByText("Pull request").className).not.toContain("green");
+    expect(own.getByRole("link", { name: "Open PR" }).getAttribute("data-variant") ?? own.getByRole("link", { name: "Open PR" }).className).toMatch(/outline|border/);
+    // High enough for a finger on a phone.
+    for (const control of [own.getByRole("link", { name: "Open PR" }), own.getByRole("button", { name: "Not now" })]) expect(control.className).toContain("max-sm:h-11");
+    expect(row(proposal).queryByText("Ready to merge")).toBeNull();
+  });
+
   it("is listed under approvals", async () => {
     renderList([ready, run]);
     expect(screen.getByTestId("pending-tab-approvals").textContent).toContain("1");
@@ -1156,6 +1167,7 @@ describe("a pull request that can be merged", () => {
   it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("has every text in %s", (locale, messages) => {
     const { onError } = renderList([ready, { ...ready, key: "pull_request_ready:b2", reason: "pending.reason.pullRequestReviewed" }], { locale, messages });
     expect(rows()).toHaveLength(2);
+    expect(screen.getAllByText(messages.branches.label.ready)).toHaveLength(2);
     expect(onError).not.toHaveBeenCalled();
   });
 });

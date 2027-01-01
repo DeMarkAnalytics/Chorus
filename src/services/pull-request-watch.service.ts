@@ -194,6 +194,7 @@ interface Plan extends Omit<WatchedIdea, "pullRequests"> {
 const LISTED_CHECKS = 10;
 const shortSha = (sha: string | null) => (sha ?? "").slice(0, 7);
 const nameOf = ({ prNumber, repository }: Row) => `${plain(repository.repo)}#${prNumber}`;
+const linkOf = (row: Row) => row.prUrl ? `[${nameOf(row)}](${plain(row.prUrl)})` : nameOf(row);
 
 const REVIEW_TEXT: Record<PullRequestReview["state"], string> = { approved: "Approved with comments", changes_requested: "Changes requested", commented: "Review with comments" };
 const reviewLine = ({ state, author, url }: PullRequestReview) => `${REVIEW_TEXT[state]}${author ? ` by ${hostName(author)}` : ""}: ${plain(url)}`;
@@ -231,7 +232,8 @@ function newsText({ row, facts, told }: WatchedPullRequest, news: PullRequestNew
     merged: () => ["Merged"],
     closed: () => ["Closed without a merge"],
   };
-  return [`PR ${nameOf(row)} changed:`, ...news.flatMap((kind) => lines[kind]()).map((line) => `- ${line}`), nextStep(news)].join("\n");
+  // Without the empty line, Markdown adds the next step to the last list item.
+  return [`PR ${linkOf(row)} changed:`, ...news.flatMap((kind) => lines[kind]()).map((line) => `- ${line}`), "", nextStep(news)].join("\n");
 }
 
 const readyText = ({ row }: WatchedPullRequest) =>

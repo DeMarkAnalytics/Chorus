@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { AgentAuthContext, AuthContext, UserAuthContext } from "@/types/auth";
 import type { PrismaClient } from "../../generated/prisma/client";
 import type { GitHostErrorCode, GitHostProvider, PullRequestFacts, PullRequestRef, PullRequestReview } from "../git-hosts/provider";
-import { createWorld, isOperation, mcpTools, overlapCalls, startDatabase, startPostgresDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
+import { callRoute, createWorld, isOperation, mcpTools, overlapCalls, startDatabase, startPostgresDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown, lockUrl: "" }));
@@ -18,10 +18,12 @@ const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitPresence
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus, controlEventName: (id: string) => `control:${id}` }));
 vi.mock("@/lib/auth", async (original) => ({ ...(await original<object>()), getAuthContext: async () => state.auth }));
 
+import { GET as getTaskBranches } from "@/app/api/tasks/[uuid]/branches/route";
 import { recordBranch, updateBranchRecord } from "@/services/idea-branches/record.service";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPublicTools } from "@/mcp/tools/public";
-import { listTaskBranches } from "@/services/idea-branches/view.service";
+import { shownPullRequest } from "@/services/idea-branches/shown-pull-request";
+import { listIdeaBranches, listTaskBranches } from "@/services/idea-branches/view.service";
 import { parseMentions } from "@/services/mention.service";
 import { getPendingActions } from "@/services/pending-actions.service";
 import { hidePullRequest, showPullRequestAgain } from "@/services/pull-request-pending.service";
@@ -173,7 +175,7 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
   describe("news for the agent", () => {
     beforeEach(connect);
 
-    const text = (lines: string[], next = NEXT) => [`PR ${REPO}#1 changed:`, ...lines.map((line) => `- ${line}`), next].join("\n");
+    const text = (lines: string[], next = NEXT) => [`PR [${REPO}#1](${LINK(1)}) changed:`, ...lines.map((line) => `- ${line}`), "", next].join("\n");
     const waiting = "Next: end your turn. Chorus wakes you when the PR changes again.";
 
     it.each<[string, () => { answer: Answer; checks?: string[]; message: string }]>([
@@ -247,7 +249,7 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       failedChecks.set(A, [author]);
       await says({ changesRequested: true, reviews: [review("changes_requested", { author })] });
       const [message] = await messages();
-      expect(message.split("\n")).toHaveLength(4);
+      expect(message.split("\n")).toHaveLength(5);
       expect(message).not.toContain("](agent:");
       expect(message).not.toContain("x".repeat(100));
       // An agent reads the same names through the tools.
@@ -314,7 +316,7 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       failedChecks.set(B, ["build"]);
       await says({ headSha: B, changesRequested: true, hasConflict: true, reviews: [review("commented"), review("changes_requested")] }, 3);
       const [message] = await messages();
-      expect(message.split("\n").slice(1, -1).map((line) => line.split(/ by|:| on/)[0])).toEqual(["- Changes requested", "- Review with comments", "- Conflict with the base branch", "- 1 check failed"]);
+      expect(message.split("\n").slice(1, -2).map((line) => line.split(/ by|:| on/)[0])).toEqual(["- Changes requested", "- Review with comments", "- Conflict with the base branch", "- 1 check failed"]);
     });
 
     it("a closed pull request is read again while the work isn't finished", async () => {
@@ -351,6 +353,8 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
           recipientType: "user", recipientUuid: w.person.actorUuid, action: "pull_request_needs_work", entityType: "idea", entityUuid: ideaUuid,
           details: { pullRequest: { repository: REPO, number: 1, url: LINK(1) }, news: ["changes_requested", "checks_failed"], failedChecks: 2 },
         });
+        // The live message has them too, for its text on the screen.
+        expect(bus.emit.mock.calls.flatMap(([, event]) => (event?.type === "new_notification" ? [event.details] : []))).toEqual([notice.details]);
         expect(await comments()).toEqual([]);
         await tick();
         expect(await notices()).toHaveLength(1);
@@ -394,7 +398,7 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       await says({ hasConflict: true });
       answers.set(2, { hasConflict: true });
       await updateBranchRecord(w.person, ideaUuid, uuid, { pullRequestUrl: LINK(2), status: "open" });
-      await vi.waitFor(async () => expect((await messages()).map((message) => message.split(" changed")[0])).toEqual([`PR ${REPO}#1`, `PR ${REPO}#2`]));
+      await vi.waitFor(async () => expect((await messages()).map((message) => message.split(" changed")[0])).toEqual([`PR [${REPO}#1](${LINK(1)})`, `PR [${REPO}#2](${LINK(2)})`]));
     });
   });
 
@@ -613,7 +617,7 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       await says({ ...draft, approvedSha: A });
       expect(await notices()).toEqual([]);
       await says({ ...draft, approvedSha: A }, 2);
-      expect(await messages()).toEqual([expect.stringContaining(`PR ${REPO}#2 changed:\n- Approved at ${A.slice(0, 7)}`)]);
+      expect(await messages()).toEqual([expect.stringContaining(`PR [${REPO}#2](${LINK(2)}) changed:\n- Approved at ${A.slice(0, 7)}`)]);
     });
 
     it("a host that can't be reached at first changes nothing", async () => {
@@ -675,6 +679,51 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       await says({ hasConflict: true });
       expect(await db.gitHostWatchStart.findMany()).toEqual([start]);
       expect(await notices()).toHaveLength(1);
+    });
+  });
+
+  describe("what the pages get", () => {
+    const shownOnBoth = async () => {
+      const { body } = await callRoute(getTaskBranches, { uuid: taskUuid }, undefined, "GET");
+      const onTask = body.data.repositories[0].branches[0];
+      const onIdea = (await listIdeaBranches(w.companyUuid, ideaUuid))[0].branches[0];
+      expect(shownPullRequest(onTask)).toEqual(shownPullRequest(onIdea));
+      return { onTask, onIdea, ...shownPullRequest(onIdea) };
+    };
+
+    it("the idea and the task show the same label and lines, and only the task says who is woken", async () => {
+      await connect();
+      await seed(1);
+      failedChecks.set(A, ["build"]);
+      await says({ changesRequested: true, hasConflict: true, reviews: [review("changes_requested")] });
+      const { label, lines, onTask, onIdea } = await shownOnBoth();
+      expect([label, lines.map(({ kind }) => kind)]).toEqual(["changes_requested", ["checks_failed", "conflict"]]);
+      expect(onTask.pullRequest.watch).toEqual({ active: true, wakes: ["Scout"] });
+      expect(onIdea.pullRequest).not.toHaveProperty("watch");
+    });
+
+    it("what was ready stays ready while the host doesn't know whether it allows the merge", async () => {
+      await connect();
+      await seed(1);
+      await says({ status: "approved", approvedSha: A, canMerge: true });
+      expect(await shownOnBoth()).toMatchObject({ label: "ready", onIdea: { pullRequest: { readySha: A } } });
+      await says({ status: "approved", approvedSha: A, canMerge: null });
+      expect((await shownOnBoth()).label).toBe("ready");
+      await says({ status: "approved", approvedSha: A, canMerge: false });
+      expect(await shownOnBoth()).toMatchObject({ label: "approved", lines: [{ kind: "waiting_for_host" }] });
+    });
+
+    it("says why the checks can't be read, and who asked for changes before five newer reviews", async () => {
+      const older = review("changes_requested", { author: "first-reader" });
+      const newer = Array.from({ length: 7 }, () => review("commented")).reverse();
+      const reviews = [...newer, older].map(({ submittedAt, ...rest }) => ({ ...rest, submittedAt: submittedAt.toISOString() }));
+      await seed(1, { over: { hostStatus: "draft", hostReadAt: new Date(), headSha: A, changesRequested: true, reviews, checksError: "no_permission" } });
+      await connect();
+      const [{ branches: [{ pullRequest }] }] = await listIdeaBranches(w.companyUuid, ideaUuid);
+      expect(pullRequest!.reviews.map(({ url }) => url)).toEqual([...newer.slice(0, 5), older].map(({ url }) => url));
+      expect(pullRequest!.checksError).toBe("no_permission");
+      const { label, lines } = await shownOnBoth();
+      expect([label, lines]).toEqual(["draft", [{ kind: "changes_requested", by: "first-reader", url: older.url }, { kind: "checks_unreadable" }]]);
     });
   });
 

@@ -2253,7 +2253,22 @@
       "approvalEvents": "승인 요청 이벤트",
       "approvalRequested": "결정 요청됨",
       "digestEvents": "일일 요약",
-      "pendingDigest": "나를 기다리는 항목의 일일 요약"
+      "pendingDigest": "나를 기다리는 항목의 일일 요약",
+      "pullRequestsHelp": "끄면 알림도 메신저 메시지도 받지 않습니다. 병합할 수 있는 PR은 ‘대기 중’에 남습니다."
+    },
+    "pullRequest": {
+      "ready": "{repository}의 PR #{number}을(를) 병합할 수 있습니다.",
+      "tooLarge": "{repository}의 PR #{number}이(가) 매우 큽니다.",
+      "needsWork": "{repository}의 PR #{number}에 작업이 필요합니다: {news}. 배정된 에이전트가 없어 나에게 전달되었습니다.",
+      "awaitedClosed": "{repository}의 PR #{number}이(가) 병합되지 않고 닫혔습니다. 작업은 계속 차단된 상태입니다.",
+      "separator": ", ",
+      "news": {
+        "changes_requested": "변경 요청",
+        "review": "댓글이 있는 검토",
+        "conflict": "기준 브랜치와 충돌",
+        "checks_failed": "{count, plural, other {검사 #개}} 실패",
+        "closed": "병합되지 않고 닫힘"
+      }
     }
   },
   "elaboration": {

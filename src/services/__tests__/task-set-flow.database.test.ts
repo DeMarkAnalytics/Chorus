@@ -84,7 +84,7 @@ const ASKED = "Every task on branch ";
 const LONG_TEXT = "The parser is published as a package, and the command line tool then reads files with it. ".repeat(3);
 const [BUILD, PUBLISH, USE] = ["Build the parser", "Publish the package", "Read files in the tool"];
 
-const MERGED = (repo: string, number: number) => `PR ${repo}#${number} changed:\n- Merged\nNext: finish what is left of the work.`;
+const MERGED = (repo: string, number: number) => `PR [${repo}#${number}](${PR(repo, number)}) changed:\n- Merged\n\nNext: finish what is left of the work.`;
 const CAN_START = [
   'Set 2 "Tool" can start: every task in the earlier sets is finished and the recorded PRs are merged.',
   "Its branch starts from the updated main branch. Find its tasks with chorus_get_unblocked_tasks.",

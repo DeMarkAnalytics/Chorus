@@ -713,6 +713,7 @@ function publishNotification(
     entityType: params.entityType,
     entityUuid: params.entityUuid,
     projectUuid: params.projectUuid,
+    ...(params.details ? { details: params.details } : {}),
     targetConnectionUuid: wake.targetConnectionUuid,
     runtimeCwd: wake.runtimeCwd,
     suppressWake: wake.suppressWake,

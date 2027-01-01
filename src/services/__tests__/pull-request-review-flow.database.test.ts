@@ -119,7 +119,7 @@ const ASK = (branch: string) =>
   `Every task on branch \`${branch}\` is finished. Next: merge main in, run the tests, have the final review done, record it, and take the PRs out of draft.`;
 const UNREVIEWED = (link: string) => `${link} has commits that no review covers. If they only bring in main, record that. Otherwise have them reviewed.`;
 const CLOSED = (repo: string, number: number) =>
-  `PR ${repo}#${number} changed:\n- Closed without a merge\nNext: if it is still needed, open a new PR and record it. Otherwise say on this page why not.`;
+  `PR [${repo}#${number}](${PR(repo, number)}) changed:\n- Closed without a merge\n\nNext: if it is still needed, open a new PR and record it. Otherwise say on this page why not.`;
 const LEAVE = (branch: string, ...links: string[]) => `The final review of branch \`${branch}\` covers the newest commits. Take these PRs out of draft: ${links.join(", ")}`;
 
 it("every Git command that this test runs stands in the skill of the agent that runs it", () => {

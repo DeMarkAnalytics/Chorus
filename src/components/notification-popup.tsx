@@ -29,6 +29,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { authFetch } from "@/lib/auth-client";
 import { useNotification } from "@/contexts/notification-context";
+import { useNotificationText } from "@/hooks/use-notification-text";
+import type { NotificationDetails } from "@/types/notification-details";
 import { ideaNotificationPath } from "@/lib/idea-panel-tab";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
 
@@ -50,6 +52,7 @@ interface Notification {
   createdAt: string;
   // Derived on list (D8): present only for wait-type actions; false = wait resolved.
   stillPending?: boolean;
+  details?: NotificationDetails;
 }
 
 // ===== Utility: hash-based color for project badges =====
@@ -195,6 +198,7 @@ export function NotificationPopup({ onClose }: NotificationPopupProps) {
   const router = useRouter();
   const { refreshNotifications } = useNotification();
   const relativeTime = useRelativeTime(t);
+  const textOf = useNotificationText();
 
   const [allNotifications, setAllNotifications] = useState<Notification[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState<Notification[]>([]);
@@ -326,7 +330,7 @@ export function NotificationPopup({ onClose }: NotificationPopupProps) {
             {notification.entityTitle}
           </div>
           <div className="text-[12px] text-muted-foreground break-words">
-            {t(`types.${notification.action}` as Parameters<typeof t>[0])}
+            {textOf(notification)}
           </div>
           {notification.stillPending === false && (
             <Badge
