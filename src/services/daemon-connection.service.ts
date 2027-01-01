@@ -17,6 +17,7 @@ import { prisma } from "@/lib/prisma";
 import { connectionReadableAgents } from "@/lib/agent-management";
 import type { AuthContext } from "@/types/auth";
 import logger from "@/lib/logger";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 
 // ===== Constants =====
 
@@ -391,7 +392,9 @@ export function parseSelfReport(searchParams: URLSearchParams): SelfReport {
     host: host ?? null,
     cwd: cwd ?? null,
     startedAt,
-    capabilities: withGitCommonDir(parseCapabilities(searchParams.get("capabilities")), searchParams.get("gitCommonDir")),
+    capabilities: SWARM_ENABLED
+      ? withGitCommonDir(parseCapabilities(searchParams.get("capabilities")), searchParams.get("gitCommonDir"))
+      : [],
   };
 }
 

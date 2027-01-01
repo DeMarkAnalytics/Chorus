@@ -32,6 +32,7 @@ import { POST as createTeam } from "@/app/api/agent-teams/route";
 import { GET as getPending } from "@/app/api/pending/route";
 import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import { createAgentTeam, updateAgentTeam } from "@/services/agent-team.service";
+import { parseSelfReport } from "@/services/daemon-connection.service";
 import { enrichAgentLiveness, type Mentionable } from "@/services/mention.service";
 import { PENDING_ITEM_TYPES, PENDING_TYPE_GROUPS, isPendingItemType } from "@/services/pending-actions.service";
 import { saveProjectAgentTeam } from "@/services/project-agent-team.service";
@@ -145,4 +146,9 @@ it("counts an agent's work without asking for swarm attempts", async () => {
   await enrichAgentLiveness(ID, entries);
   expect(entries[0]).toMatchObject({ online: false, activeCount: 0 });
   expect(mocks.queries).toEqual(["daemonConnection.findMany", "daemonExecution.groupBy"]);
+});
+
+it("keeps no swarm fields of a machine, also when another client sends them", () => {
+  const sent = { clientType: "claude_code", host: "h", cwd: "/r", capabilities: "swarmWorker", gitCommonDir: "/r/.git" };
+  expect(parseSelfReport(new URLSearchParams(sent))).toMatchObject({ host: "h", cwd: "/r", capabilities: [] });
 });

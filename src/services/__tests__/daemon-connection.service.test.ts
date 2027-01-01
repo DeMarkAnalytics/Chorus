@@ -26,6 +26,8 @@ const mockPrisma = vi.hoisted(() => ({
   },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
+// The server keeps these fields only while swarm is on; swarm-off.test.ts covers "off".
+vi.mock("@/lib/swarm-enabled", () => ({ SWARM_ENABLED: true }));
 
 // Stable instance uuid the AgentInstance upsert resolves to by default, so the
 // connection-focused registerConnection tests below need not re-stub it each time.
