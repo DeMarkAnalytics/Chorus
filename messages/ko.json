@@ -1284,7 +1284,16 @@
       "endTimePast": "미래의 시간을 선택하세요.",
       "finished": "완료된 작업은 차단할 수 없습니다.",
       "recipientWithoutAccess": "이 사람 또는 에이전트는 이 프로젝트를 볼 수 없습니다. 다른 대상을 선택하세요.",
-      "changedMeanwhile": "이 양식이 열려 있는 동안 차단 내용이 변경되었습니다. 확인하려면 취소하고, 바꾸려면 다시 저장하세요."
+      "changedMeanwhile": "이 양식이 열려 있는 동안 차단 내용이 변경되었습니다. 확인하려면 취소하고, 바꾸려면 다시 저장하세요.",
+      "pullRequest": "풀 리퀘스트",
+      "pullRequestHint": "PR 링크입니다. PR이 병합되면 Chorus가 작업 차단을 해제합니다.",
+      "already_merged": "이 PR은 이미 병합되어 작업이 기다릴 수 없습니다.",
+      "not_a_pull_request": "풀 리퀘스트 링크가 아닙니다.",
+      "not_watched": "{host}에 연결되어 있지 않아 Chorus가 이 PR을 지켜볼 수 없습니다.",
+      "no_access": "{host}에서 이 PR을 찾을 수 없거나 토큰으로 저장소를 읽을 수 없습니다.",
+      "unblocksOnMerge": "이 PR이 병합되면 Chorus가 작업 차단을 해제합니다.",
+      "pullRequestClosed": "이 PR은 병합되지 않고 닫혔습니다.",
+      "pullRequestClosedNext": "작업은 계속 차단된 상태입니다. ‘변경’에서 다른 PR을 지정하거나 차단을 해제하세요."
     },
     "dependencyBlocked": "의존성이 해결되지 않음",
     "blockerList": "차단 중인 작업",

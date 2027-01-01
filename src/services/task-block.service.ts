@@ -7,12 +7,13 @@ import logger from "@/lib/logger";
 import { oneLine } from "@/lib/one-line";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { formatSessionAnchor } from "@/lib/session-anchor";
-import { TASK_BLOCK_REASON_MAX, type TaskBlock, type TaskBlockRefusal } from "@/lib/task-block";
+import { TASK_BLOCK_LINK_MAX, TASK_BLOCK_REASON_MAX, type TaskBlock, type TaskBlockRefusal } from "@/lib/task-block";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { hasPermission, isAgent } from "@/lib/auth";
 import type { AuthContext } from "@/types/auth";
 import { createActivityInTx } from "./activity.service";
 import { createNotificationInCommit, type CommitNotification, type NotificationCreateParams } from "./notification.service";
+import { getGitHost } from "./git-hosts/registry";
 import { gitHostNames } from "./idea-branches/repositories";
 import { canActorAccessProject, requireEntityAccess } from "./project-access.service";
 import {
@@ -27,7 +28,7 @@ export const taskBlockInput = z.object({
   reason: z.string().trim().min(1).max(TASK_BLOCK_REASON_MAX),
   waitingOn: z.object({ type: z.enum(["user", "agent"]), uuid: z.string().uuid() }).nullish(),
   until: z.string().datetime({ offset: true }).nullish(),
-  pullRequest: z.string().trim().min(1).max(500).nullish().describe("Link to the pull request that the task waits for. Chorus reads it and clears the block after the merge"),
+  pullRequest: z.string().trim().min(1).max(TASK_BLOCK_LINK_MAX).nullish().describe("Link to the pull request that the task waits for. Chorus reads it and clears the block after the merge"),
 });
 
 type Actor = { type: string; uuid: string };
@@ -36,7 +37,8 @@ type BlockChange<T> = { value: T; publish?: () => void };
 class TaskChanged extends Error {}
 
 export class TaskBlockRefused extends ApiError {
-  constructor(public reason: TaskBlockRefusal, code: string, message: string, status: number) {
+  /** `host`: the name of the Git host that a refused pull request is on. */
+  constructor(public reason: TaskBlockRefusal, code: string, message: string, status: number, public host?: string) {
     super(code, message, status, { reason });
   }
 }
@@ -58,7 +60,7 @@ async function readPullRequest(companyUuid: string, link: PullRequestLink) {
   const checked = await checkBeforeWait(companyUuid, link);
   if (!("refusal" in checked)) return checked.read;
   const isMerged = checked.refusal === "already_merged";
-  throw new TaskBlockRefused(checked.refusal, isMerged ? "CONFLICT" : "BAD_REQUEST", WAIT_REFUSALS[checked.refusal], isMerged ? 409 : 400);
+  throw new TaskBlockRefused(checked.refusal, isMerged ? "CONFLICT" : "BAD_REQUEST", WAIT_REFUSALS[checked.refusal], isMerged ? 409 : 400, getGitHost(link.hostId)?.displayName);
 }
 
 function dateValue(date: Date | null) {

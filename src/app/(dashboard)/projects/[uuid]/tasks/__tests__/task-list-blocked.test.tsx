@@ -104,3 +104,12 @@ it("refreshes the open list when the flag is set, changed, or cleared", async ()
   }
   expect(mocks.fetchTasks).toHaveBeenCalledTimes(3);
 });
+
+it("names the pull request that a row waits for, as text because the whole row opens the task", () => {
+  const pullRequest = { url: "https://github.com/acme/mail-kit/pull/32", name: "acme/mail-kit#32", host: "GitHub", status: "changes_requested" as const, problem: null };
+  render(list([{ ...task, block: { ...block, pullRequest } }]));
+  expect(row(task.title).getByText("Changes requested")).toBeTruthy();
+  expect(row(task.title).queryByRole("link")).toBeNull();
+  fireEvent.click(row(task.title).getByText("mail-kit #32"));
+  expect(mocks.openPanel).toHaveBeenCalledWith("map");
+});

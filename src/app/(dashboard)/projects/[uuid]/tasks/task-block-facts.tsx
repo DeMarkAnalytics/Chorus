@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
+import { AwaitedPullRequest } from "@/components/branches/record-parts";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { UserIdentityAvatar as UserAvatar } from "@/components/user-identity-avatar";
 import { formatDateTime } from "@/lib/format-date";
@@ -28,6 +29,7 @@ export function TaskBlockFacts({ block, showOrigin = false }: { block: TaskBlock
   const facts: Array<[label: string, value: ReactNode]> = [];
   if (block.waitingOn) facts.push([t("waitingOn"), <ActorName key="waitingOn" actor={block.waitingOn} />]);
   else if (block.waitingOnUnavailable) facts.push([t("waitingOn"), t("waitingOnUnavailable")]);
+  if (block.pullRequest) facts.push([t("pullRequest"), <AwaitedPullRequest key="pullRequest" pullRequest={block.pullRequest} as="link" />]);
   if (showOrigin) facts.push([t("since"), formatDateTime(block.since)]);
   if (block.until) facts.push([t("until"), formatDateTime(block.until)]);
   if (showOrigin && block.setBy) facts.push([t("setBy"), <ActorName key="setBy" actor={block.setBy} />]);

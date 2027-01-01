@@ -201,7 +201,7 @@ describe("the flag in the task panel", () => {
   });
 
   it("keeps the pull request that the task waits for when something else changes", async () => {
-    const waiting: TaskBlock = { ...block, pullRequest: { url: "https://github.com/acme/web/pull/12", name: "acme/web#12", status: "open", problem: null } };
+    const waiting: TaskBlock = { ...block, pullRequest: { url: "https://github.com/acme/web/pull/12", name: "acme/web#12", host: "GitHub", status: "open", problem: null } };
     mocks.save.mockResolvedValue({ success: true, data: waiting });
     render(panel({ block: waiting }));
     await userEvent.click(button(texts.change)!);
@@ -413,5 +413,114 @@ describe("the flag in the task panel", () => {
     rerender(panel({ uuid: "task-2", block: null }));
     expect(screen.queryByRole("textbox", { name: texts.reason })).toBeNull();
     expect(button(texts.mark)).toBeTruthy();
+  });
+});
+
+describe("a task that waits for a pull request", () => {
+  const LINK = "https://github.com/acme/web/pull/12";
+  const waitingFor = (over: Partial<NonNullable<TaskBlock["pullRequest"]>> = {}): TaskBlock =>
+    ({ ...block, pullRequest: { url: LINK, name: "acme/web#12", host: "GitHub", status: "open", problem: null, ...over } });
+  const field = () => section(texts.mark).getByRole<HTMLInputElement>("textbox", { name: new RegExp(texts.pullRequest) });
+  const fillAndSend = async () => {
+    render(panel({ block: null }));
+    await userEvent.click(button(texts.mark)!);
+    await userEvent.type(section(texts.mark).getByRole("textbox", { name: texts.reason }), "Needs the new API");
+    await userEvent.type(field(), ` ${LINK} `);
+    await userEvent.click(section(texts.mark).getByRole("button", { name: texts.mark }));
+  };
+
+  it("is set with the link in the form, which says what the link does", async () => {
+    mocks.save.mockResolvedValue({ success: true, data: waitingFor() });
+    await fillAndSend();
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith("task-1", { reason: "Needs the new API", waitingOn: null, until: null, pullRequest: LINK });
+    expect(section().getByRole("link", { name: "acme/web #12" }).getAttribute("href")).toBe(LINK);
+  });
+
+  it.each([
+    ["not_a_pull_request", "This is not a link to a pull request."],
+    ["not_watched", "Chorus can't watch this PR, because GitHub is not connected."],
+    ["no_access", "GitHub can't find this PR, or the token can't read its repository."],
+    ["already_merged", "This PR is already merged, so the task can't wait for it."],
+  ] as const)("says the refusal %s at the field, which gets the focus", async (reason, text) => {
+    mocks.save.mockResolvedValue({ success: false, reason, host: "GitHub" });
+    await fillAndSend();
+    await waitFor(() => expect(document.activeElement).toBe(field()));
+    expect(field().getAttribute("aria-invalid")).toBe("true");
+    const described = field().getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent);
+    expect(described).toEqual([text, texts.pullRequestHint]);
+    // Nowhere else, and what was typed stays.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(field().value.trim()).toBe(LINK);
+    await userEvent.type(field(), "3");
+    expect(screen.queryByText(text)).toBeNull();
+    expect(field().getAttribute("aria-invalid")).toBe("false");
+  });
+
+  it("can be filled and sent with the keyboard only", async () => {
+    mocks.save.mockResolvedValue({ success: true, data: waitingFor() });
+    render(panel({ block: null }));
+    button(texts.mark)!.focus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard("Needs the new API");
+    for (let step = 0; step < 5 && document.activeElement !== field(); step++) await userEvent.tab();
+    expect(document.activeElement).toBe(field());
+    await userEvent.keyboard(LINK);
+    const send = section(texts.mark).getByRole("button", { name: texts.mark });
+    for (let step = 0; step < 5 && document.activeElement !== send; step++) await userEvent.tab();
+    expect(document.activeElement).toBe(send);
+    await userEvent.keyboard("{Enter}");
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith("task-1", expect.objectContaining({ pullRequest: LINK }));
+  });
+
+  it("can drop the pull request", async () => {
+    mocks.save.mockResolvedValue({ success: true, data: block });
+    render(panel({ block: waitingFor() }));
+    await userEvent.click(button(texts.change)!);
+    await userEvent.clear(section().getByRole("textbox", { name: new RegExp(texts.pullRequest) }));
+    await userEvent.click(button(en.common.save)!);
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith("task-1", expect.objectContaining({ pullRequest: null }));
+  });
+
+  it.each([
+    ["draft", "Draft"], ["open", "Waiting for review"], ["changes_requested", "Changes requested"], ["approved", "Approved"],
+  ] as const)("shows the label of a pull request that is %s, and what its merge does", (status, label) => {
+    render(panel({ block: waitingFor({ status }) }));
+    expect(section().getByText(label)).toBeTruthy();
+    expect(section().getByText(texts.unblocksOnMerge)).toBeTruthy();
+    expect(section().queryByText(texts.pullRequestClosed)).toBeNull();
+  });
+
+  it("says that a closed pull request leaves the task blocked, and what to do", () => {
+    render(panel({ block: waitingFor({ status: "closed" }) }));
+    for (const text of ["Closed", texts.pullRequestClosed, texts.pullRequestClosedNext]) expect(section().getByText(text)).toBeTruthy();
+    expect(section().queryByText(texts.unblocksOnMerge)).toBeNull();
+  });
+
+  it.each([
+    ["not_connected", "Chorus can't watch this PR, because GitHub is not connected."],
+    ["no_access", "GitHub can't find this PR, or the token can't read its repository."],
+    ["auth", "GitHub refused the token, or the stored token can't be used."],
+    // These pass by themselves.
+    ["timeout", texts.unblocksOnMerge], ["rate_limited", texts.unblocksOnMerge],
+  ])("with the problem %s it says what that means for the merge", (problem, text) => {
+    render(panel({ block: waitingFor({ status: null, problem }) }));
+    expect(section().getByText(text)).toBeTruthy();
+    expect(section().getByRole("link", { name: "acme/web #12" })).toBeTruthy();
+  });
+
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("has every text in %s", async (locale, raw) => {
+    const messages = raw as typeof en, own = messages.tasks.block;
+    const { unmount } = render(panel({ block: waitingFor({ status: "closed" }) }, messages, locale));
+    for (const text of [own.pullRequest, messages.branches.label.closed, own.pullRequestClosed, own.pullRequestClosedNext]) expect(section(own.title).getByText(text)).toBeTruthy();
+    unmount();
+    render(panel({ block: waitingFor() }, messages, locale));
+    expect(section(own.title).getByText(own.unblocksOnMerge)).toBeTruthy();
+    await userEvent.click(button(own.change)!);
+    expect(section(own.title).getByText(own.pullRequestHint)).toBeTruthy();
+    for (const reason of ["not_a_pull_request", "not_watched", "no_access", "already_merged"] as const) {
+      mocks.save.mockResolvedValue({ success: false, reason, host: "GitHub" });
+      await userEvent.click(button(messages.common.save)!);
+      expect(await section(own.title).findByText(own[reason].replace("{host}", "GitHub"))).toBeTruthy();
+    }
   });
 });

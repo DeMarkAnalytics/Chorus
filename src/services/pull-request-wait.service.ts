@@ -5,7 +5,7 @@ import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import type { TaskBlockPullRequest } from "@/lib/task-block";
 import { connectedGitHosts, getConnectionContext, noteReadResults, type GitHostReadError } from "@/services/git-hosts/connection.service";
 import { readGitHostPullRequests, type GitHostResult, type PullRequestFacts } from "@/services/git-hosts/provider";
-import { listGitHosts } from "@/services/git-hosts/registry";
+import { getGitHost, listGitHosts } from "@/services/git-hosts/registry";
 import { canReadHost, countedSource, countedStatus, type CountedStatus } from "@/services/idea-branches/counted-status";
 import type { ResearchDb } from "@/services/research-eligibility.service";
 
@@ -86,7 +86,7 @@ export async function blockPullRequests(db: ResearchDb, companyUuid: string, uui
   if (!uuids.length) return new Map();
   const awaited = await db.awaitedPullRequest.findMany({ where: { companyUuid, uuid: { in: uuids } } });
   const states = await awaitedStates(db, companyUuid, awaited);
-  return new Map(awaited.map((one, index) => [one.uuid, { url: one.url, name: pullRequestName(one), ...states[index].shown }]));
+  return new Map(awaited.map((one, index) => [one.uuid, { url: one.url, name: pullRequestName(one), host: getGitHost(one.hostId)?.displayName ?? one.hostId, ...states[index].shown }]));
 }
 
 // ===== Before a task starts to wait =====

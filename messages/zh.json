@@ -1284,7 +1284,16 @@
       "endTimePast": "请选择将来的时间。",
       "finished": "已完成的任务无法标记为阻塞。",
       "recipientWithoutAccess": "此人或智能体无法查看此项目。请选择其他人。",
-      "changedMeanwhile": "打开此表单期间，阻塞信息已更改。取消可查看新内容，再次保存则会将其替换。"
+      "changedMeanwhile": "打开此表单期间，阻塞信息已更改。取消可查看新内容，再次保存则会将其替换。",
+      "pullRequest": "拉取请求",
+      "pullRequestHint": "PR 的链接。PR 合并后，Chorus 会解除任务的阻塞。",
+      "already_merged": "此 PR 已经合并，任务无需等待它。",
+      "not_a_pull_request": "这不是拉取请求的链接。",
+      "not_watched": "Chorus 无法关注此 PR，因为 {host} 未连接。",
+      "no_access": "{host} 找不到此 PR，或者令牌无法读取其仓库。",
+      "unblocksOnMerge": "此 PR 合并后，Chorus 会解除任务的阻塞。",
+      "pullRequestClosed": "此 PR 未合并就已关闭。",
+      "pullRequestClosedNext": "任务仍处于阻塞状态。请通过“更改”指定另一个 PR，或解除任务的阻塞。"
     },
     "dependencyBlocked": "依赖未完成",
     "blockerList": "阻塞任务",

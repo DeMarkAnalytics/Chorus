@@ -1284,7 +1284,16 @@
       "endTimePast": "未来の日時を選択してください。",
       "finished": "完了した課題はブロック中にできません。",
       "recipientWithoutAccess": "この人またはエージェントはこのプロジェクトを閲覧できません。別の相手を選択してください。",
-      "changedMeanwhile": "このフォームを開いている間に、ブロックの内容が変更されました。確認するにはキャンセルし、置き換えるにはもう一度保存してください。"
+      "changedMeanwhile": "このフォームを開いている間に、ブロックの内容が変更されました。確認するにはキャンセルし、置き換えるにはもう一度保存してください。",
+      "pullRequest": "プルリクエスト",
+      "pullRequestHint": "PR へのリンク。PR がマージされると、Chorus が課題のブロックを解除します。",
+      "already_merged": "この PR はすでにマージされているため、課題はこれを待てません。",
+      "not_a_pull_request": "プルリクエストへのリンクではありません。",
+      "not_watched": "{host} に接続されていないため、Chorus はこの PR を見守れません。",
+      "no_access": "{host} でこの PR が見つからないか、トークンでそのリポジトリを読み取れません。",
+      "unblocksOnMerge": "この PR がマージされると、Chorus が課題のブロックを解除します。",
+      "pullRequestClosed": "この PR はマージされずにクローズされました。",
+      "pullRequestClosedNext": "課題はブロック中のままです。「変更」で別の PR を指定するか、ブロックを解除してください。"
     },
     "dependencyBlocked": "依存関係が未解決",
     "blockerList": "ブロックしている課題",

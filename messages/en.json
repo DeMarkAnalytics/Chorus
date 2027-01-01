@@ -1284,7 +1284,16 @@
       "endTimePast": "Choose a time in the future.",
       "finished": "A finished task can't be blocked.",
       "recipientWithoutAccess": "This person or agent can't see this project. Choose someone else.",
-      "changedMeanwhile": "The flag changed while this form was open. Cancel to see it, or save again to replace it."
+      "changedMeanwhile": "The flag changed while this form was open. Cancel to see it, or save again to replace it.",
+      "pullRequest": "Pull request",
+      "pullRequestHint": "A link to a PR. Chorus unblocks the task when the PR is merged.",
+      "already_merged": "This PR is already merged, so the task can't wait for it.",
+      "not_a_pull_request": "This is not a link to a pull request.",
+      "not_watched": "Chorus can't watch this PR, because {host} is not connected.",
+      "no_access": "{host} can't find this PR, or the token can't read its repository.",
+      "unblocksOnMerge": "Chorus unblocks the task when this PR is merged.",
+      "pullRequestClosed": "This PR was closed without a merge.",
+      "pullRequestClosedNext": "The task stays blocked. Name another PR with “Change”, or unblock the task."
     },
     "dependencyBlocked": "Dependencies Not Resolved",
     "blockerList": "Blocking Tasks",

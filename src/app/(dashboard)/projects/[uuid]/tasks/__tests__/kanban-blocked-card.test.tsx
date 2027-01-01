@@ -93,3 +93,13 @@ describe("blocked cards on the board", () => {
     expect(screen.queryByText(/^Blocked:/)).toBeNull();
   });
 });
+
+it("names the pull request that a card waits for, as text because the whole card opens the task", () => {
+  const pullRequest = { url: "https://github.com/acme/mail-kit/pull/32", name: "acme/mail-kit#32", host: "GitHub", status: "open", problem: null };
+  renderBoard(en, "en", { ...task, block: { ...block, pullRequest } }, { ...task, uuid: "plain", block });
+  const card = within(screen.getByTestId("both"));
+  expect(card.getByText("mail-kit #32")).toBeTruthy();
+  expect(card.getByText("Waiting for review")).toBeTruthy();
+  expect(card.queryByRole("link")).toBeNull();
+  expect(within(screen.getByTestId("plain")).queryByText("Waiting for review")).toBeNull();
+});

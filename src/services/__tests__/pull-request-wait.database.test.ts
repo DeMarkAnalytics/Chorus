@@ -150,7 +150,7 @@ describe.each(backends)("waiting for a pull request on $name", { timeout: 30_000
       await connect();
       const until = later(600).toISOString();
       const input = { reason: REASON, pullRequest: LINK(1), waitingOn: { type: "user", uuid: w.person.actorUuid }, until };
-      const expected = { reason: REASON, until, waitingOn: { uuid: w.person.actorUuid }, pullRequest: { url: LINK(1), name: NAME(1), status: "open", problem: null } };
+      const expected = { reason: REASON, until, waitingOn: { uuid: w.person.actorUuid }, pullRequest: { url: LINK(1), name: NAME(1), host: "Forge", status: "open", problem: null } };
       const byTool = await tools().call("chorus_set_task_block", { taskUuid, block: input });
       expect(byTool.isError).toBe(false);
       expect(JSON.parse(byTool.text)).toMatchObject(expected);
@@ -194,6 +194,8 @@ describe.each(backends)("waiting for a pull request on $name", { timeout: 30_000
       const byTool = await tools().call("chorus_set_task_block", { taskUuid, block: input });
       expect(byTool.isError).toBe(true);
       expect(byTool.text).toMatch(/pull request/);
+      // The form names the host in its text.
+      await expect(setTaskBlock(lead, taskUuid, input)).rejects.toMatchObject({ reason, host: answer ? "Forge" : undefined });
       expect(await block()).toBeNull();
       expect(await awaited()).toEqual([]);
       expect(await activities()).toEqual([]);
