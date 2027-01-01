@@ -22,6 +22,8 @@ vi.mock("@/lib/prisma", () => ({
 }));
 const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitPresence: vi.fn(), emitProjectAccessChanged: vi.fn(), on: vi.fn(), off: vi.fn() }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus, controlEventName: (id: string) => `control:${id}` }));
+const pause = vi.hoisted(() => ({ delay: vi.fn(async (..._args: unknown[]) => {}) }));
+vi.mock("node:timers/promises", async (original) => ({ ...(await original<object>()), setTimeout: pause.delay }));
 vi.mock("@/lib/auth", async (original) => ({ ...(await original<object>()), getAuthContext: async () => state.auth }));
 vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.auth }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -606,8 +608,13 @@ describe.each(backends)("shared pull requests from the first commit to the merge
     // ----- Main moves on. GitHub needs a moment to work out again whether the pull request merges, and nobody is told twice.
     moveMain(PARSER, "main.md", "work of another idea\n");
     if (!connected) await flow.report(lead, { ideaUuid }, PARSER, 1);
+    const unknown = { [P1]: "in_review", [C1]: "ready" };
+    let duringPass: object | undefined;
+    if (connected) pause.delay.mockImplementationOnce(async () => { duringPass = await flow.states(); });
     await refresh.runPullRequestRefresh();
-    expect(await flow.states()).toEqual({ [P1]: "in_review", [C1]: "ready" });
+    // With a connection, the same pass asks again and gets the answer.
+    expect(duringPass).toEqual(connected ? unknown : undefined);
+    expect(await flow.states()).toEqual(connected ? ready : unknown);
     await look();
     expect(await flow.states()).toEqual(ready);
     expect((await flow.told()).person).toEqual([READY(PARSER), READY(CLI)]);
