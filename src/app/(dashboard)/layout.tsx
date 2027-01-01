@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
@@ -38,7 +39,7 @@ import { DaemonPresenceEntry } from "@/components/daemon-presence-entry";
 import { SidebarPreferences } from "@/components/sidebar-preferences";
 import { WorkspaceUsersNavigation } from "@/components/workspace-users-navigation";
 import { AgentConnectionsModal } from "@/components/agent-presence";
-import { SwarmModalProvider, SwarmRunModal, SwarmPlanDialog } from "@/components/swarm";
+import { SwarmModalProvider } from "@/components/swarm/swarm-modal-context";
 import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import { NotificationProvider } from "@/contexts/notification-context";
 import { PendingCountProvider } from "@/contexts/pending-count-context";
@@ -117,6 +118,9 @@ function ProjectVisitRecorder({
 
 // The swarm buttons and menu items hide themselves when this provider is missing.
 const SwarmShell = SWARM_ENABLED ? SwarmModalProvider : Fragment;
+// Loaded when rendered, so that pages don't carry both dialogs while swarm is off.
+const SwarmRunModal = dynamic(() => import("@/components/swarm/swarm-run-modal").then((m) => m.SwarmRunModal));
+const SwarmPlanDialog = dynamic(() => import("@/components/swarm/swarm-plan-dialog").then((m) => m.SwarmPlanDialog));
 
 export default function DashboardLayout({
   children,
