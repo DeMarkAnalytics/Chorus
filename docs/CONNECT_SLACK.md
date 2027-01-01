@@ -3,6 +3,8 @@
 With Slack connected, agents send direct messages to workspace admins and post in channels, and answers from Slack become comments in
 Chorus. You need a Slack app of your own, a few settings in Chorus, and a link between each admin's Slack account and Chorus user.
 
+For Chorus on Kubernetes, see [Connect OpenPencil and Slack](KUBERNETES.md#connect-openpencil-and-slack) in the Kubernetes guide for the image, the settings and several copies.
+
 > Checked against the code and Slack's documentation on 2026-12-29. The steps on Slack's side were not tried with a new app.
 
 ## Before you start
