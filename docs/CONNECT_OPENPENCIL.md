@@ -187,7 +187,7 @@ When upgrading a build-based install, prepare the new app image before running t
 cat /absolute/path/openpencil-ca.pem /absolute/path/chorus-cert.pem > /absolute/path/agent-cas.pem
 ```
 
-Set `CA_BUNDLE` to the local absolute path of that file, or of the single certificate if only one of the two servers uses a private one. Start Claude Code with `NODE_EXTRA_CA_CERTS="$CA_BUNDLE"` and Codex with `CODEX_CA_CERTIFICATE="$CA_BUNDLE"`. For `curl`, as in [section 3](#3-create-and-save-access-tokens), add `--cacert "$CA_BUNDLE"`. Build the file again when one of the certificates is replaced. The installer's self-signed certificate is valid for 30 days.
+Set `CA_BUNDLE` to the local absolute path of that file, or of the single certificate if only one of the two servers uses a private one. Start Claude Code with `NODE_EXTRA_CA_CERTS="$CA_BUNDLE"` and Codex with `CODEX_CA_CERTIFICATE="$CA_BUNDLE"`. The `curl` call in [section 3](#3-create-and-save-access-tokens) goes only to Chorus. Add `--cacert "$CA_BUNDLE"` to it only when Chorus uses a private certificate: the option replaces curl's default authorities. Build the file again when one of the certificates is replaced. The installer's self-signed certificate is valid for 30 days.
 
 The headless Chrome tab opens only OpenPencil. If OpenPencil's certificate comes from a private CA, set `CA` to the local absolute path of that CA certificate on its own, and add `--ca-file "$CA"` to the command in [Start the editor tab](#start-the-editor-tab). Chrome trusts only the first certificate in that file, so do not pass the combined file. On Linux, install `certutil` from `libnss3-tools`. Leave `--ca-file` out when OpenPencil uses a public certificate.
 
