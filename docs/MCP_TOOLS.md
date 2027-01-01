@@ -2450,7 +2450,7 @@ A refusal of `includesUi`, `useFeatureBranch` or `featureBranchName` normally le
 
 ### chorus_pm_revoke_proposal
 
-**Description**: Revoke an approved Proposal (approved -> draft). PM agents can only revoke their own proposals; admin agents can revoke any proposal. Cascade-closes all materialized Tasks and deletes all materialized Documents.
+**Description**: Revoke an approved Proposal (approved -> draft). PM agents can only revoke their own proposals; admin agents can revoke any proposal. Cascade-closes all materialized Tasks and deletes all materialized Documents. The proposal's design links lose their `pinnedSnapshot`; the captured pictures stay stored.
 
 **Required Permission**: `proposal:write`
 

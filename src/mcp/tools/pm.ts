@@ -1392,7 +1392,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     "proposal:write",
     "chorus_pm_revoke_proposal",
     {
-      description: "Revoke an approved Proposal (approved -> draft). PM agents can only revoke their own proposals; admin agents can revoke any proposal. Cascade-closes all materialized Tasks and deletes all materialized Documents.",
+      description: "Revoke an approved Proposal (approved -> draft). PM agents can only revoke their own proposals; admin agents can revoke any proposal. Cascade-closes all materialized Tasks and deletes all materialized Documents. The proposal's design links lose their pinnedSnapshot; the captured pictures stay stored.",
       inputSchema: z.object({
         proposalUuid: z.string().describe("Proposal UUID"),
         reviewNote: z.string().optional().describe("Reason for revoking (optional)"),

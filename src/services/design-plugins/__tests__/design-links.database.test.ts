@@ -56,10 +56,11 @@ describe("design links and snapshots against isolated in-memory PostgreSQL", () 
     });
     const by = { actorType: "user" as const, actorUuid: w.actor.actorUuid };
     const snapshots = (trigger: string) => db.designSnapshot.count({ where: { trigger, link: { proposalUuid: w.proposalUuid } } });
+    const [submitted, approved] = [await snapshots("proposal_submit"), await snapshots("proposal_approve")];
     await submitProposal(w.proposalUuid, w.companyUuid, by);
-    await vi.waitFor(async () => expect(await snapshots("proposal_submit")).toBe(links), { timeout: 10_000 });
+    await vi.waitFor(async () => expect(await snapshots("proposal_submit")).toBe(submitted + links), { timeout: 10_000 });
     await approveProposal(w.proposalUuid, w.companyUuid, w.actor.actorUuid, "ok", "user");
-    await vi.waitFor(async () => expect(await snapshots("proposal_approve")).toBe(links), { timeout: 10_000 });
+    await vi.waitFor(async () => expect(await snapshots("proposal_approve")).toBe(approved + links), { timeout: 10_000 });
   }
 
   it("links, pins, lists with explicit selects and serves the image bytes", async () => {
@@ -72,7 +73,9 @@ describe("design links and snapshots against isolated in-memory PostgreSQL", () 
 
     const version = { sourceRevision: "fake-v1", sourceSavedAt: "2026-01-01T00:00:00.000Z" };
     expect(await refreshLink(w.actor, linked.link.uuid)).toMatchObject({ ok: true, snapshot: version });
+    await db.proposal.update({ where: { uuid: w.proposalUuid }, data: { status: "pending" } });
     expect(await pinForProposal(w.proposalUuid, "proposal_submit", { actorType: "user", actorUuid: w.actor.actorUuid })).toEqual({ pinned: 1, failed: 0 });
+    await db.proposal.update({ where: { uuid: w.proposalUuid }, data: { status: "approved" } });
     expect(await pinForProposal(w.proposalUuid, "proposal_approve")).toEqual({ pinned: 1, failed: 0 });
 
     const [dto] = await listLinks(w.actor, { proposalUuid: w.proposalUuid });
@@ -109,6 +112,7 @@ describe("design links and snapshots against isolated in-memory PostgreSQL", () 
     customProvider({ snapshot: async () => ({ image: { mime: "image/png", bytes: Buffer.from("png"), reduced: true } }) });
     const reduced = await refreshLink(w.actor, linked.link.uuid);
     expect(reduced).toMatchObject({ ok: true, snapshot: { imageReduced: true } });
+    await db.proposal.update({ where: { uuid: w.proposalUuid }, data: { status: "approved" } });
     expect(await pinForProposal(w.proposalUuid, "proposal_approve")).toEqual({ pinned: 1, failed: 0 });
     expect((await stored()).map(row => row.imageReduced)).toEqual([false, true, true]);
     const [dto] = await listLinks(w.actor, { proposalUuid: w.proposalUuid });
@@ -208,6 +212,141 @@ describe("design links and snapshots against isolated in-memory PostgreSQL", () 
       expect(failed.map((row) => (row.value as { trigger?: string }).trigger).sort()).toEqual(["proposal_approve", "proposal_submit"]);
     }, { timeout: 10_000 });
   }, 30_000);
+
+  describe("revoking an approved proposal", () => {
+    const draws = (code: string) => customProvider({ snapshot: async () => ({ code: { lang: "html", text: code } }) });
+    const setUp = async (name: string) => {
+      const w = await world(name);
+      const { linkDesign, listLinks } = await import("../link.service");
+      const { revokeProposal } = await import("../../proposal.service");
+      const link = async (urlOrId: string) => {
+        const linked = await linkDesign(w.actor, { proposalUuid: w.proposalUuid, providerId: "fake", urlOrId });
+        if (!linked.ok) throw new Error("unreachable");
+        return linked.link.uuid;
+      };
+      return {
+        w, link,
+        revoke: () => revokeProposal(w.proposalUuid, w.companyUuid, w.actor.actorUuid),
+        approvedPictures: async () => (await listLinks(w.actor, { proposalUuid: w.proposalUuid })).map((row) => row.pinnedSnapshot),
+        stored: () => db.designSnapshot.findMany({
+          where: { link: { proposalUuid: w.proposalUuid } }, orderBy: { createdAt: "asc" }, select: { trigger: true, pinned: true, code: true },
+        }),
+      };
+    };
+
+    it("drops the approved picture but keeps it stored, so a failed capture on the next approval does not bring it back", async () => {
+      const { w, link, revoke, approvedPictures, stored } = await setUp("revoke-redraw");
+      const { refreshLink } = await import("../snapshot.service");
+      draws("A");
+      const linkUuid = await link("a");
+      await link("b");
+      const otherLink = await db.designLink.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, proposalUuid: "other", providerId: "fake", externalId: "a", kind: "frame", createdByUuid: "u" } });
+      const other = await db.designSnapshot.create({ data: { linkUuid: otherLink.uuid, trigger: "proposal_approve", pinned: true, createdByUuid: "u" } });
+      await submitAndApprove(w, 2);
+      expect(await approvedPictures()).toEqual([expect.objectContaining({ trigger: "proposal_approve" }), expect.objectContaining({ trigger: "proposal_approve" })]);
+
+      await revoke();
+      expect(await approvedPictures()).toEqual([null, null]);
+      const kept = await stored();
+      expect(kept).toHaveLength(4);
+      for (const row of kept) expect(row).toMatchObject({ pinned: false, code: "A" });
+      expect((await db.designSnapshot.findUniqueOrThrow({ where: { uuid: other.uuid } })).pinned).toBe(true);
+
+      draws("B");
+      expect(await refreshLink(w.actor, linkUuid)).toMatchObject({ ok: true });
+      customProvider({ snapshot: async () => { throw new Error("unreachable tool"); } });
+      await submitAndApprove(w, 2);
+      expect(await approvedPictures()).toEqual([null, null]);
+
+      draws("B");
+      await revoke();
+      await submitAndApprove(w, 2);
+      const pinned = (await stored()).filter((row) => row.pinned);
+      expect(pinned).toHaveLength(4);
+      for (const row of pinned) expect(row.code).toBe("B");
+    }, 30_000);
+
+    it("keeps a design that is linked to the proposal and to one of its documents, and deletes one linked to the document only", async () => {
+      const { w, link, revoke, approvedPictures, stored } = await setUp("revoke-both-targets");
+      const { linkDesign } = await import("../link.service");
+      draws("A");
+      const onProposal = await link("a");
+      await submitAndApprove(w, 1);
+      const { uuid: documentUuid } = await db.document.findFirstOrThrow({ where: { proposalUuid: w.proposalUuid } });
+      access.entities.set(`document:${documentUuid}`, w.projectUuid);
+      const target = { providerId: "fake", documentUuid };
+      const onBoth = await linkDesign(w.actor, { ...target, urlOrId: "b", proposalUuid: w.proposalUuid });
+      const onDocument = await linkDesign(w.actor, { ...target, urlOrId: "c" });
+      if (!onBoth.ok || !onDocument.ok) throw new Error("unreachable");
+      await db.designSnapshot.create({ data: { linkUuid: onBoth.link.uuid, trigger: "proposal_approve", pinned: true, code: "A", createdByUuid: "u" } });
+
+      await revoke();
+      expect(await db.designLink.findMany({ where: { companyUuid: w.companyUuid }, orderBy: { createdAt: "asc" }, select: { uuid: true, documentUuid: true } }))
+        .toEqual([{ uuid: onProposal, documentUuid: null }, { uuid: onBoth.link.uuid, documentUuid: null }]);
+      expect(await approvedPictures()).toEqual([null, null]);
+      expect((await stored()).map((row) => row.code)).toEqual(["A", "A", "A"]);
+    }, 30_000);
+
+    /** Starts a capture that ends only after `finish()`. */
+    const startCapture = async (w: Awaited<ReturnType<typeof world>>, trigger: "proposal_submit" | "proposal_approve") => {
+      const started = Promise.withResolvers<void>();
+      const finish = Promise.withResolvers<void>();
+      customProvider({ snapshot: async () => { started.resolve(); await finish.promise; return { code: { lang: "html", text: "A" } }; } });
+      const status = trigger === "proposal_submit" ? "pending" : "approved";
+      await db.proposal.update({ where: { uuid: w.proposalUuid }, data: { status, reviewedAt: new Date("2029-01-01T00:00:00Z") } });
+      const { pinForProposal } = await import("../snapshot.service");
+      const pinning = pinForProposal(w.proposalUuid, trigger);
+      await started.promise;
+      return () => { finish.resolve(); return pinning; };
+    };
+    const approved = { status: "approved", reviewedAt: new Date("2030-01-01T00:00:00Z") };
+
+    it.each([
+      ["submission", "rejected", ["reject"]],
+      ["submission", "rejected and submitted again", ["reject", { status: "pending" }]],
+      ["submission", "approved, revoked and submitted again", [approved, "revoke", { status: "pending" }]],
+      ["approval", "revoked", ["revoke"]],
+      ["approval", "revoked and submitted again", ["revoke", { status: "pending" }]],
+      ["approval", "revoked and approved again", ["revoke", approved]],
+    ] as const)("does not pin the capture for the %s still running when the proposal was %s", async (from, when, steps) => {
+      const trigger = from === "approval" ? "proposal_approve" : "proposal_submit";
+      const { w, link, revoke, approvedPictures, stored } = await setUp(`${from} ${when}`);
+      const { rejectProposal } = await import("../../proposal.service");
+      await link("a");
+      const finish = await startCapture(w, trigger);
+      for (const step of steps) {
+        if (step === "revoke") await revoke();
+        else if (step === "reject") await rejectProposal(w.proposalUuid, w.actor.actorUuid, "redraw it");
+        else await db.proposal.update({ where: { uuid: w.proposalUuid }, data: step });
+      }
+      expect(await finish()).toEqual({ pinned: 0, failed: 0 });
+      expect(await stored()).toEqual([{ trigger, pinned: false, code: "A" }]);
+      expect(await approvedPictures()).toEqual([null]);
+    }, 30_000);
+
+    it.each([["proposal_submit", "approved"], ["proposal_submit", "draft"], ["proposal_approve", "draft"]] as const)("captures nothing for %s when the proposal is %s before the capture starts", async (trigger, status) => {
+      const { w, link, stored } = await setUp(`${trigger} ${status}`);
+      draws("A");
+      await link("a");
+      await db.proposal.update({ where: { uuid: w.proposalUuid }, data: { status, reviewedAt: new Date("2029-01-01T00:00:00Z") } });
+      const { pinForProposal } = await import("../snapshot.service");
+      expect(await pinForProposal(w.proposalUuid, trigger)).toEqual({ pinned: 0, failed: 0 });
+      expect(await stored()).toEqual([]);
+    }, 30_000);
+
+    it("does not cover the approved picture with a submission's capture that ends after the approval", async () => {
+      const { w, link, approvedPictures, stored } = await setUp("late-submission");
+      await link("a");
+      const finish = await startCapture(w, "proposal_submit");
+      await db.proposal.update({ where: { uuid: w.proposalUuid }, data: approved });
+      draws("B");
+      const { pinForProposal } = await import("../snapshot.service");
+      expect(await pinForProposal(w.proposalUuid, "proposal_approve")).toEqual({ pinned: 1, failed: 0 });
+      expect(await finish()).toEqual({ pinned: 0, failed: 0 });
+      expect(await stored()).toEqual([{ trigger: "proposal_approve", pinned: true, code: "B" }, { trigger: "proposal_submit", pinned: false, code: "A" }]);
+      expect(await approvedPictures()).toEqual([expect.objectContaining({ trigger: "proposal_approve" })]);
+    }, 30_000);
+  });
 
   it("persists a single encrypted preview under racing opens and removes it on unlink", async () => {
     const w = await world("grant-race");
