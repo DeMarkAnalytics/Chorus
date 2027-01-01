@@ -156,30 +156,28 @@ export function SidebarProjectQuickAccess({
         {t("quickAccess.title")}
       </div>
 
-      <div className="flex flex-col gap-0.5">
-        {pinned.map((project) => (
-          <QuickAccessRow
-            key={project.uuid}
-            project={project}
-            pinnedRow
-            mobile={mobile}
-            onPin={pin}
-            onUnpin={unpin}
-            onRemove={remove}
-          />
-        ))}
-        {recentCapped.map((project) => (
-          <QuickAccessRow
-            key={project.uuid}
-            project={project}
-            pinnedRow={false}
-            mobile={mobile}
-            onPin={pin}
-            onUnpin={unpin}
-            onRemove={remove}
-          />
-        ))}
-      </div>
+      {pinned.map((project) => (
+        <QuickAccessRow
+          key={project.uuid}
+          project={project}
+          pinnedRow
+          mobile={mobile}
+          onPin={pin}
+          onUnpin={unpin}
+          onRemove={remove}
+        />
+      ))}
+      {recentCapped.map((project) => (
+        <QuickAccessRow
+          key={project.uuid}
+          project={project}
+          pinnedRow={false}
+          mobile={mobile}
+          onPin={pin}
+          onUnpin={unpin}
+          onRemove={remove}
+        />
+      ))}
     </div>
   );
 }

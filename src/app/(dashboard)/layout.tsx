@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
@@ -73,6 +73,8 @@ interface Project {
 
 interface CurrentProject extends Project {
   groupUuid: string | null;
+  /** Other projects of the same group. Empty until they have loaded. */
+  siblings: Project[];
 }
 
 interface NavItem {
@@ -132,7 +134,6 @@ export default function DashboardLayout({
   const t = useTranslations();
   const [user, setUser] = useState<User | null>(null);
   const [currentProject, setCurrentProject] = useState<CurrentProject | null>(null);
-  const [siblingProjects, setSiblingProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -186,6 +187,7 @@ export default function DashboardLayout({
   const isProjectContext = currentProjectUuid && !isGlobalPage;
   // currentProject still holds the previous project until the next one has loaded.
   const loadedProject = currentProject?.uuid === currentProjectUuid ? currentProject : null;
+  const siblingProjects = loadedProject?.siblings ?? [];
   // Pages that opt out of the centered max-w-[1200px] container and use the
   // full main width — they have wide horizontal content (the task kanban
   // board, the resource graph mind-map).
@@ -199,7 +201,6 @@ export default function DashboardLayout({
   useEffect(() => {
     if (!currentProjectUuid || isGlobalPage) {
       setCurrentProject(null);
-      setSiblingProjects([]);
       return;
     }
 
@@ -215,9 +216,9 @@ export default function DashboardLayout({
           uuid: data.data.uuid,
           name: data.data.name,
           groupUuid: data.data.groupUuid ?? null,
+          siblings: [],
         };
         setCurrentProject(proj);
-        setSiblingProjects([]);
 
         // Fetch sibling projects from the same group
         if (proj.groupUuid) {
@@ -225,11 +226,12 @@ export default function DashboardLayout({
           if (!groupRes.ok || cancelled) return;
           const groupData = await groupRes.json();
           if (groupData.success && !cancelled) {
-            setSiblingProjects(
-              (groupData.data.projects || []).filter(
+            setCurrentProject({
+              ...proj,
+              siblings: (groupData.data.projects || []).filter(
                 (p: Project) => p.uuid !== currentProjectUuid
-              )
-            );
+              ),
+            });
           }
         }
       } catch (error) {
@@ -351,8 +353,7 @@ export default function DashboardLayout({
     const smallTextSize = mobile ? "text-[13px]" : "text-[11px]";
     const profileNameSize = mobile ? "text-[15px]" : "text-[13px]";
     const profileEmailSize = mobile ? "text-[12px]" : "text-[11px]";
-    // The phone menu and the desktop sidebar can be in the page at the same time.
-    const projectNameId = mobile ? "mobile-nav-project-name" : "nav-project-name";
+    const projectNameId = useId();
 
     const renderNavItem = (item: NavItem) => {
       const isActive = isNavActive(item.href);
