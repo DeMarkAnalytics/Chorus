@@ -1,0 +1,13 @@
+pages before: Agents: 68 | Icons: 5 | OpenPencil library definitions*: 2 | Archive: 13
+pages after:  Agents: 66 | Icons: 5 | OpenPencil library definitions*: 2 | Archive: 16
+moved 1624169417:21 "Agent page - Viewer, no Session limits tab — Light" | Agents 3080,8235 1440x1044 -> Archive 3080,8235 1440x1044 | layers 325 -> 325 | the frame differs in: parentId | inner layers that differ: 0 
+moved 1624169417:346 "Agent page - Viewer, no Session limits tab — Dark" | Agents 4620,8235 1440x1044 -> Archive 4620,8235 1440x1044 | layers 324 -> 324 | the frame differs in: parentId | inner layers that differ: 0 
+stays 1624169417:670 "Agent page - Session limits, company default only — Light" | Agents 3080,11465 1440x1018 | layers that differ: 0
+stays 1624169417:979 "Agent page - Session limits, company default only — Dark" | Agents 4620,11465 1440x1018 | layers that differ: 0
+new   974345842:21 "NOTE Archived Agents frames (2027-01-01)" | Archive 3080,7887 1200x248 | layers 8 | texts without outlines: 0 | fonts: IBM Plex Sans 700, IBM Plex Sans 400, IBM Plex Sans 500
+other top-level layers: 86 (13958 layers), without any difference: 86 | all layers 14612 -> 14620 | settings 38 -> 38 same=true
+side effects of the editor's save, listed and not counted as a difference:
+  stored copy of a layer's links to settings written in another order (same links): 4 1624169417:37 "kbd: K" in "Agent page - Viewer, no Session limits tab — Light"; 1624169417:362 "kbd: K" in "Agent page - Viewer, no Session limits tab — Dark"; 1624169417:686 "kbd: K" in "Agent page - Session limits, company default only — Light"; 1624169417:995 "kbd: K" in "Agent page - Session limits, company default only — Dark"
+  list order of the page Icons: 1005:8025 lucide/folder-x/11x11 | 1005:4059 lucide/folder/11x11 | 1005:4065 lucide/lightbulb/15x15 | 1005:4073 lucide/chevron-right/12x12 | 1005:4203 lucide/plus/14x14  ->  1005:4059 lucide/folder/11x11 | 1005:8025 lucide/folder-x/11x11 | 1005:4065 lucide/lightbulb/15x15 | 1005:4073 lucide/chevron-right/12x12 | 1005:4203 lucide/plus/14x14  (sort keys: 1005:4059 "!g" -> "!")
+order of the root's page list (with the hidden page) as before: true
+no unexpected difference
