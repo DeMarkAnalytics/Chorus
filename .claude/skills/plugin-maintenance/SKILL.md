@@ -4,7 +4,7 @@ description: Guide for modifying the Chorus plugin (Claude Code, Codex/TRAE CLI,
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.5.1"
+  version: "0.5.2"
   category: development
 ---
 
@@ -203,8 +203,14 @@ The command does not change the versions of the Hermes manifests and skills. Set
 Hermes section below.
 
 The command edits plugin text, so bump the Claude, Codex, Antigravity and Kiro plugin versions too.
-The OpenClaw, Pi and dsh packages keep upstream's version: the fork does not publish them.
-`src/__tests__/fork-install-sources.test.ts` fails on a stale link or an upstream install command.
+
+**The OpenClaw, Pi and dsh packages** get the fork's version as soon as the fork changes their content,
+also when the fork does not publish them. All three have been changed, so raise them with every fork
+version: the files under "OpenClaw plugin", "Pi package" and "dsh plugin" above, and OpenClaw's
+`package-lock.json`. In the fork this replaces the version sequences of their own named there.
+
+`src/__tests__/fork-install-sources.test.ts` fails on a stale link, on an upstream install command, and
+when `public/skill/package.json` does not have the app's version.
 Publish the GitHub release right after merging: the links 404 until it exists.
 
 ### Coordinated npm release identity
@@ -258,6 +264,7 @@ summary identifies `failed` and `not-attempted` packages for diagnosis.
 
 ### Standalone skills — track the app version
 15. `public/skill/*/SKILL.md` — every standalone skill's `metadata.version` tracks the **app version** (`X.Y.Z`, same as root `package.json`) and is bumped on every release, whether or not its content changed. (Before 0.25.0 these used an independent 0.17.x sequence.)
+18. `public/skill/package.json` — `"version"` is the **app version** too. The standalone `chorus` skill tells agents to compare this number to find updates, so they see none when it stays behind.
 
 Quick way to check all versions:
 ```bash
@@ -277,7 +284,8 @@ grep -rn '"version"\|^  version:\|^version:\|clientInfo' \
   packages/chorus-pi/extensions/chorus.ts \
   packages/chorus-dsh/package.json \
   packages/chorus-dsh/skills/*/SKILL.md \
-  public/skill/*/SKILL.md
+  public/skill/*/SKILL.md \
+  public/skill/package.json
 ```
 
 Users update via:
