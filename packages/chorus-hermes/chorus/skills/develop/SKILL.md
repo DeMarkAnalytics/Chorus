@@ -311,9 +311,9 @@ Do the same when there is no record to watch: for a task without an idea, and on
 
 **To check it yourself,** look at its reviews, checks and conflicts, and report each new status with `chorus_record_branch`. Don't loop here either:
 
-1. **Before you submit the task,** flag it as blocked with an end time (`until`) and end the turn. Chorus wakes you then, and you look again. See "Blocked by Something Outside Chorus". Submit once the checks have passed and you have nothing left to fix. Don't wait for a review that starts only after you submit.
+1. **Before you submit the task,** flag it as blocked with an end time (`until`) and end the turn. Chorus wakes you then, and you look again. See "Blocked by Something Outside Chorus". Submit once the checks have passed and you have nothing left to fix. If you can't see the checks, submit without them and say so in the summary. Don't wait for a review that starts only after you submit.
 2. **After you submit, the flag wakes nobody.** So write in the summary that Chorus doesn't watch this pull request, and that a comment on the task with an @mention of you brings you back when it needs work.
-3. **Ask for the merge of your own pull request,** because Chorus doesn't tell anyone that it can be merged. Raise an approval request (Step 5.6) at the latest when you submit, and say in it what is still missing, for example a review. It stays in the person's Pending list until they answer, and the answer wakes you, also after you submitted. Look at the pull request again before you act on the answer.
+3. **Ask for the merge of your own pull request,** because Chorus doesn't tell anyone that it can be merged. Raise an approval request (Step 5.6) at the latest when you submit, and say in it what is still missing, for example a review. It stays in the person's Pending list until they answer, and the answer wakes you, also after you submitted. Look at the pull request again before you act on the answer. A project's own rule about when to ask for a merge comes first. If it allows the question only after the approval, don't ask yet, and write in the summary that an @mention after the approval brings you back to ask.
 
 A shared pull request needs no such request: after its final review, Chorus puts it into Pending from the reported status too.
 

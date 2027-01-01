@@ -89,6 +89,8 @@ describe("agents record the pull request and end the turn", () => {
     expect(unwatched).toContain("1. **Before you submit the task,** flag it as blocked with an end time (`until`) and end the turn.");
     expect(unwatched).toContain("2. **After you submit, the flag wakes nobody.**");
     expect(unwatched).toContain("3. **Ask for the merge of your own pull request,** because Chorus doesn't tell anyone that it can be merged.");
+    expect(unwatched).toContain("If you can't see the checks, submit without them and say so in the summary.");
+    expect(unwatched).toContain("A project's own rule about when to ask for a merge comes first.");
     expect(unwatched).toContain("for a task without an idea, and on a server without `chorus_record_branch`");
     expect(lineWith(canonical, "- **Ready to merge:**")).toEqual([expect.stringContaining("while `watch.active` is `true`, Chorus puts a pull request that can be merged into the Pending list")]);
   });
