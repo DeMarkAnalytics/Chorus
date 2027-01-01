@@ -279,8 +279,8 @@ externalRedis:
 
 ### Private certificate authority
 
-Use a PEM bundle of trusted CA certificates if your database or Redis server
-uses a private authority. The server address must match its certificate.
+Use a PEM bundle of trusted CA certificates if your database, Redis or
+OpenPencil server uses a private authority. The server address must match its certificate.
 Provide CA certificates only. Keep the private key with the issuing authority.
 
 ```sh
@@ -295,9 +295,9 @@ caCertificates:
 ```
 
 The running app and the Redis startup check trust this bundle in addition to the
-public authorities. The migration step trusts only the bundle, so if just one
-service uses a private authority, add the CA certificates of the other one to
-the same file. Enable TLS in the connection addresses as shown above. After
+public authorities. The migration step trusts only the bundle. So if Redis or
+OpenPencil uses a private authority, also add the CA certificates of your
+external database to the same file, even if its authority is a public one. Enable TLS in the connection addresses as shown above. After
 changing a referenced Secret, restart Chorus so it reads the updated environment
 or certificate bundle. If you changed `redis-password` for the bundled Redis,
 restart `deployment/chorus-redis` first.
@@ -543,6 +543,343 @@ resources:
 Set `postgresql.resources` to size PostgreSQL separately. Choose requests and
 limits for your workload.
 
+### Connect OpenPencil and Slack
+
+[OpenPencil](CONNECT_OPENPENCIL.md) lets you link designs to proposals.
+[Slack](CONNECT_SLACK.md) lets agents send messages and receive answers. Those
+two guides explain how to set up the other side and how to use it. This section
+covers what is different on Kubernetes: the image, the Secret, the
+certificate, memory, and several copies. You can connect one of them or both.
+
+You need two things for either of them:
+
+- **An image built from this repository.** The chart installs the upstream
+  image by default. It has neither integration and ignores their settings
+  without a message.
+- **A workspace with local accounts.** Only an admin of such a workspace can
+  turn on OpenPencil and link people to Slack. The account from
+  `auth.defaultUser` is not one, and its workspace cannot be converted.
+
+#### Build the image and use it
+
+We do not publish an image of this repository, so build one and keep it in a
+registry of your own. Set `CHECKOUT` to a checkout of this repository, and use
+your own registry and account. Put the password of the account into
+`private/registry-password`. Replace `linux/amd64` if your cluster uses other
+processors, for example with `linux/arm64`.
+
+```sh
+CHECKOUT=../Chorus
+REGISTRY=registry.example.com
+REGISTRY_USER=chorus
+IMAGE="$REGISTRY/chorus"
+COMMIT=$(git -C "$CHECKOUT" rev-parse HEAD)
+TAG=${COMMIT:0:12}
+docker build --target production --platform linux/amd64 \
+  --build-arg NEXT_PUBLIC_GIT_SHA="$COMMIT" -t "$IMAGE:$TAG" "$CHECKOUT"
+docker login --username "$REGISTRY_USER" --password-stdin "$REGISTRY" < private/registry-password
+docker push "$IMAGE:$TAG"
+echo "$IMAGE:$TAG"
+```
+
+Create a pull Secret in the release namespace. An account that can only read is
+enough here.
+
+```sh
+kubectl -n "$NAMESPACE" create secret docker-registry chorus-registry \
+  --docker-server="$REGISTRY" --docker-username="$REGISTRY_USER" \
+  --docker-password="$(cat private/registry-password)"
+```
+
+The super admin creates the workspace with local accounts. Put a password of at
+most 72 bytes into `private/super-admin-password`. Chorus stores only its
+hash:
+
+```sh
+docker run --rm -i --network none httpd:2.4-alpine htpasswd -niBC 12 '' \
+  < private/super-admin-password | tr -d ':\n' > private/super-admin-password-hash
+kubectl -n "$NAMESPACE" create secret generic chorus-super-admin \
+  --from-file=super-admin-password-hash=private/super-admin-password-hash
+```
+
+Add this to `chorus-values.yaml`, with the repository and the tag that the
+build printed:
+
+```yaml
+image:
+  repository: registry.example.com/chorus
+  tag: 0123456789ab
+imagePullSecrets:
+  - name: chorus-registry
+superAdmin:
+  email: root@example.com
+  existingSecret: chorus-super-admin
+```
+
+If Chorus is already installed, [back it up](#back-up) first. The new image
+changes the database when it starts, and the upstream image cannot undo that. To
+go back to the upstream image, restore the backup. Then [upgrade](#upgrade).
+
+#### Create a workspace with local accounts
+
+1. Open `/login/admin` and sign in as the super admin.
+2. Create a company with **Local username and password**, and name its first
+   administrator.
+3. Copy the invitation link, open it, and set a password.
+4. Sign in on the normal login page with the new account.
+
+The new workspace is empty. Projects, agents and keys of the default workspace
+stay where they are and do not move.
+[Local workspace accounts](WORKSPACE_LOCAL_USERS.md) has the details.
+
+#### Create the Secret
+
+Keep all keys and tokens in one Secret. Each file in `private/integrations`
+becomes one key of it. The first two lines create the encryption keys, and never
+replace an existing one:
+
+```sh
+mkdir -p private/integrations
+for key in design-credentials-key chorus-secrets-key; do
+  [ -s "private/integrations/$key" ] || openssl rand -base64 32 | tr -d '\n' > "private/integrations/$key"
+done
+```
+
+For Slack, also add the two tokens of your Slack app. The command asks for them
+and does not show what you enter:
+
+```sh
+for name in slack-bot-token slack-app-token; do
+  read -rsp "$name: " value && printf '%s' "$value" > "private/integrations/$name" && echo
+done; unset value
+```
+
+Then create the Secret. Run the same command again after you change a file:
+
+```sh
+kubectl -n "$NAMESPACE" create secret generic chorus-integrations \
+  --from-file=private/integrations --dry-run=client -o yaml | kubectl apply -f -
+```
+
+| Key | What it is for |
+| --- | --- |
+| `design-credentials-key` | Encrypts the OpenPencil tokens that people and agents save |
+| `chorus-secrets-key` | Encrypts tokens that an admin saves in **Settings → Integrations**. Not needed when the Slack tokens come from this Secret |
+| `slack-bot-token`, `slack-app-token` | The tokens of your Slack app |
+
+Keep the two encryption keys with your backups. Chorus cannot read the saved
+tokens with another key. After a change to the Secret alone, restart Chorus with
+the commands in [Private certificate authority](#private-certificate-authority).
+
+#### OpenPencil
+
+Add this to `chorus-values.yaml`, with the address of your OpenPencil server,
+and [upgrade](#upgrade):
+
+```yaml
+extraEnv:
+  - name: DESIGN_PLUGIN_OPENPENCIL_ENABLED
+    value: "true"
+  - name: DESIGN_PLUGIN_OPENPENCIL_BASE_URL
+    value: https://pencil.example.com
+  - name: DESIGN_CREDENTIALS_KEY
+    valueFrom:
+      secretKeyRef:
+        name: chorus-integrations
+        key: design-credentials-key
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 4608Mi
+```
+
+Then sign in as the admin of the workspace with local accounts and continue with
+[Enable OpenPencil in Settings](CONNECT_OPENPENCIL.md#2-enable-openpencil-in-settings).
+The admin and each agent also save an OpenPencil token of their own.
+
+- **Private certificate.** If your OpenPencil server or its storage uses a
+  private authority, set `caCertificates` as in
+  [Private certificate authority](#private-certificate-authority). Do not put
+  `NODE_EXTRA_CA_CERTS` into `extraEnv`. If your database is outside the
+  cluster and uses TLS, its authority must be in the same file, even when it
+  is a public one. Otherwise the migration at the next start no longer trusts
+  the database.
+- **Storage address.** To allow only certain addresses for the design files, add
+  `OPENPENCIL_RENDER_STORAGE_ORIGINS`.
+- **Memory.** Chorus draws designs in processes of their own and stops each one
+  above 1.5 GiB. Two can run at a time in each copy. Without drawing, Chorus
+  used 0.3 GiB at rest and 0.9 GiB under steady load in our test. So the limit
+  of 4.5 GiB covers Chorus, two large drawings and a reserve. With a lower limit,
+  Kubernetes can stop the whole copy while it draws a large design. To need
+  less, add `OPENPENCIL_RENDER_CONCURRENCY` with the value `"1"` and set the
+  limit to `3Gi`. The limit applies to each copy.
+
+#### Slack
+
+Chorus must know which workspace Slack belongs to, because there are now two.
+Find its ID in the address of its page under `/admin`, or ask the database:
+
+```sh
+kubectl -n "$NAMESPACE" exec statefulset/chorus-postgresql -- \
+  psql -U chorus -d chorus -c 'SELECT uuid, name FROM "Company"'
+```
+
+Create the [default task](CONNECT_SLACK.md#create-the-default-task) in that
+workspace. Then add this to `chorus-values.yaml` with your own IDs, and
+[upgrade](#upgrade):
+
+```yaml
+extraEnv:
+  - name: EXTERNAL_COMMS_SLACK_ENABLED
+    value: "true"
+  - name: EXTERNAL_COMMS_SLACK_COMPANY_UUID
+    value: 00000000-0000-4000-8000-000000000001
+  - name: EXTERNAL_COMMS_SLACK_ADMIN_USER_ID
+    value: U0123ABCD
+  - name: EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY
+    value: task:00000000-0000-4000-8000-000000000002
+  - name: SLACK_BOT_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: chorus-integrations
+        key: slack-bot-token
+  - name: SLACK_APP_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: chorus-integrations
+        key: slack-app-token
+```
+
+The chart already sets `NEXTAUTH_URL` from the address of Chorus, so links in
+Slack messages work when `publicUrl` or the Ingress is right. Chorus needs a way
+out to Slack over HTTPS and WebSocket. Slack does not connect to your cluster.
+Then [link people](CONNECT_SLACK.md#4-link-people) in Settings.
+
+You can also enter the tokens in Settings instead. Leave out both token entries
+and `EXTERNAL_COMMS_SLACK_ENABLED`, and add `CHORUS_SECRETS_KEY` from the key
+`chorus-secrets-key`. Keep the workspace ID. Continue with
+[In Settings](CONNECT_SLACK.md#in-settings).
+
+> We tested this section with made-up tokens and without a connection to Slack.
+> So the settings, the Secret and the change from one copy to another were
+> tried, but not real messages. Entering the tokens in Settings was not tried on
+> Kubernetes, because Chorus checks them with Slack first.
+
+#### Both together
+
+`extraEnv` is one list. A second settings file with its own `extraEnv` replaces
+the whole list, so keep all entries together:
+
+```yaml
+extraEnv:
+  - name: DESIGN_PLUGIN_OPENPENCIL_ENABLED
+    value: "true"
+  - name: DESIGN_PLUGIN_OPENPENCIL_BASE_URL
+    value: https://pencil.example.com
+  - name: DESIGN_CREDENTIALS_KEY
+    valueFrom:
+      secretKeyRef:
+        name: chorus-integrations
+        key: design-credentials-key
+  - name: EXTERNAL_COMMS_SLACK_ENABLED
+    value: "true"
+  - name: EXTERNAL_COMMS_SLACK_COMPANY_UUID
+    value: 00000000-0000-4000-8000-000000000001
+  - name: EXTERNAL_COMMS_SLACK_ADMIN_USER_ID
+    value: U0123ABCD
+  - name: EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY
+    value: task:00000000-0000-4000-8000-000000000002
+  - name: SLACK_BOT_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: chorus-integrations
+        key: slack-bot-token
+  - name: SLACK_APP_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: chorus-integrations
+        key: slack-app-token
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 4608Mi
+```
+
+#### Check that it works
+
+```sh
+kubectl -n "$NAMESPACE" logs -l app.kubernetes.io/instance=chorus,app.kubernetes.io/component=chorus \
+  -c chorus --prefix --tail=-1 | grep -E 'External socket|Connection failed|OpenPencil'
+```
+
+- **Slack:** one copy writes `External socket ownership acquired` and then
+  `External socket connected`. `Connection failed and will retry` means
+  that this copy cannot reach Slack or that Slack refused a token.
+- **OpenPencil:** link a design to a proposal and capture a frame, as in
+  [Test the connection](CONNECT_OPENPENCIL.md#6-test-the-connection). If that
+  fails, the log has a line such as `OpenPencil render failed` with the reason.
+
+#### Slack with several copies
+
+Only one copy connects to Slack. It holds a lock in the database, and the others
+try to get the lock every 2 seconds. This is how long no copy held it in our
+test with two copies:
+
+| What happens | Time without a copy that holds the lock |
+| --- | --- |
+| The connected copy is stopped | About 1 second (0.6 to 1.2 seconds in three tries) |
+| An upgrade replaces both copies | About 1 second (0.6 to 1.0 seconds in two tries) |
+| The machine of the connected copy loses the network | Until you end the old connection, see below. After five minutes, the lost copy still had the lock. With the default settings of PostgreSQL, this lasts about two hours |
+
+Add the time that the new copy needs to connect to Slack, which we could not
+measure.
+
+- **Missed messages.** After a new connection, Chorus reads what it missed only in
+  the direct messages of the Slack admin and in threads that it follows. It does
+  not read other direct messages later. Use one copy if no message may be missed,
+  and plan upgrades for a quiet time, because one copy also stops during an
+  upgrade.
+- **One Slack app for each installation.** The lock works only inside one
+  database. Two installations with the same tokens take messages from each other.
+
+If a machine is lost, the other copies cannot connect to Slack while PostgreSQL
+still keeps the lock for the lost one. This is also true for a new Pod that
+replaces a single copy. Kubernetes can show the lost copy as
+`Running` for some minutes. See which copy holds the lock, and on which machine
+it runs:
+
+```sh
+kubectl -n "$NAMESPACE" get pods -o wide -l app.kubernetes.io/instance=chorus,app.kubernetes.io/component=chorus
+kubectl -n "$NAMESPACE" exec -i statefulset/chorus-postgresql -- psql -U chorus -d chorus <<'SQL'
+SELECT a.pid, a.client_addr, a.state_change
+FROM pg_locks l JOIN pg_stat_activity a USING (pid)
+WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 2
+  AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+  AND l.classid = (hashtext('chorus-external-comms')::bigint & 4294967295)::oid
+  AND l.objid = (hashtext('slack')::bigint & 4294967295)::oid;
+SQL
+```
+
+If `client_addr` is the address of the copy on the lost machine, end its
+connection. Another copy then takes over, after 2 seconds in our test:
+
+```sh
+kubectl -n "$NAMESPACE" exec -i statefulset/chorus-postgresql -- psql -U chorus -d chorus <<'SQL'
+SELECT pg_terminate_backend(l.pid)
+FROM pg_locks l
+WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 2
+  AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+  AND l.classid = (hashtext('chorus-external-comms')::bigint & 4294967295)::oid
+  AND l.objid = (hashtext('slack')::bigint & 4294967295)::oid;
+SQL
+```
+
+With your own PostgreSQL, run the same queries there, as the user of Chorus.
+
 ## Upgrade
 
 Read the [chart changelog](../deploy/helm/chorus/CHANGELOG.md) and
@@ -604,7 +941,9 @@ passwords, and changing `nextauth-secret` ends all existing sessions.
 The examples assume the chart generated `chorus-auth`. If you use your own
 Secret, set `AUTH_SECRET` to that name. Keep any additional Secrets you need
 for your settings, such as image pull credentials, external service addresses,
-and private CA certificates, separately. Save the
+and private CA certificates, separately. This includes `chorus-integrations`
+from [Connect OpenPencil and Slack](#connect-openpencil-and-slack): without its
+encryption keys, Chorus cannot read the saved tokens. Save the
 settings and installed chart version with the backup. If you have already
 upgraded, set `CHART_VERSION` to the installed version shown in `helm history`
 before running these commands.
@@ -648,6 +987,12 @@ kubectl create namespace "$RESTORE_NAMESPACE"
 If the saved settings refer to other Secrets, create them with the same
 names in the restore namespace now. This includes image pull and super admin
 Secrets if you set them.
+
+The restored copy must not connect to Slack while the original runs, because
+both would take messages from each other. In the `chorus-values.yaml` of the
+backup, set `EXTERNAL_COMMS_SLACK_ENABLED` to `"false"` under `extraEnv`. Add
+the entry if it is missing: it also turns off a connection that was set up in
+Settings.
 
 If the original uses your own Redis (`externalRedis.existingSecret`), give the
 restored copy a Redis of its own. Put the address of another Redis into the
@@ -816,6 +1161,10 @@ helm install chorus chorus-custom -n chorus-copy --create-namespace -f chorus-va
 | Install says the password Secret is missing | Check the Secret's name, namespace and required keys. If the database claim already exists, restore its original database password before starting Chorus. |
 | Argo CD keeps regenerating credentials | Create an Opaque Secret with the keys required by your settings and set `auth.existingSecret`. Argo CD renders templates without reading the live generated Secret. |
 | The cluster refuses the containers, or a part does not start after a change of the user settings | See [A part does not start](#a-part-does-not-start). With the default settings, the chart meets the "restricted" level of Kubernetes. |
+| OpenPencil or Slack is missing in Settings, and the log says nothing about it | Chorus runs the upstream image, or you are not signed in as an admin of a workspace with local accounts. See [Connect OpenPencil and Slack](#connect-openpencil-and-slack). |
+| `Chorus does not trust the OpenPencil server's certificate` | Add the authority of the OpenPencil server to `caCertificates`. See [Private certificate authority](#private-certificate-authority). |
+| A copy restarts with `OOMKilled` while it draws a design | Raise the memory limit, or draw one design at a time. See [OpenPencil](#openpencil). |
+| No copy connects to Slack after a machine was lost | The database still keeps the lock for the lost copy. See [Slack with several copies](#slack-with-several-copies). |
 
 ```sh
 helm registry logout ghcr.io
