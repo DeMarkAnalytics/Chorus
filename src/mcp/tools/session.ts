@@ -76,7 +76,7 @@ export function registerSessionTools(server: McpServer, auth: AgentAuthContext) 
   server.registerTool(
     "chorus_get_session",
     {
-      description: "Get Session details and active checkins",
+      description: "Get Session details and active checkins. Reading does not count as activity.",
       inputSchema: z.object({
         sessionUuid: z.string().describe("Session UUID"),
       }),
@@ -243,7 +243,7 @@ export function registerSessionTools(server: McpServer, auth: AgentAuthContext) 
   server.registerTool(
     "chorus_session_heartbeat",
     {
-      description: `Session heartbeat (updates lastActiveAt). Optionally report what the agent is doing; the report overrides the lifecycle-derived pixel-workspace activity for ${REPORT_TTL_MINUTES} minutes. A token limit that keeps the agent in the arcade goes before the report. clearActivity drops the report early.`,
+      description: `Session heartbeat: records activity (updates lastActiveAt). Checkin, checkout and work reports with a sessionUuid do this too; reading a Session does not. Optionally report what the agent is doing; the report overrides the lifecycle-derived pixel-workspace activity for ${REPORT_TTL_MINUTES} minutes. A token limit that keeps the agent in the arcade goes before the report. clearActivity drops the report early.`,
       inputSchema: z.object({
         sessionUuid: z.string().describe("Session UUID"),
         activity: z

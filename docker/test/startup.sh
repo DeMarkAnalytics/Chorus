@@ -325,6 +325,14 @@ certificate() {
   warned certificate "user 1000 cannot read NODE_EXTRA_CA_CERTS"
 }
 
+notices() {
+  docker run --rm --label "$label" --entrypoint sh "$image" -ec '
+    for file in LICENSE.txt NOTICE.md THIRD_PARTY_NOTICES.md; do
+      test -s "/app/$file" || { echo "/app/$file is missing or empty" >&2; exit 1; }
+    done
+  ' || fail "the image lost its license or a notice"
+}
+
 pids=()
 run() {
   local case_name=$1
@@ -347,6 +355,7 @@ wait_for_cases() {
 
 docker network create --label "$label" "$network" >/dev/null
 result=0
+run "license and notices" notices
 run "new volume, restart, and old root-owned data" persistent
 run "no volume and no-new-privileges" unmounted
 run "host bind mount" host_folder

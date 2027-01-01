@@ -1,7 +1,6 @@
 import type { ProjectTeamMember } from "@/types/project-agent-team";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { isBuiltIn } from "./claude-code-builtins";
 
 // Check raw lengths before normalization. Accept paths and scoped plugin names,
 // but reject assignments, URLs and recognizable tokens in identifier fields.
@@ -12,7 +11,7 @@ const identifier = z.string().min(1).max(256)
 const capability = z.looseObject({
   type: z.enum(["skill", "workflow", "plugin", "mcp_server", "subagent", "hook", "setting", "tool"]),
   name: identifier,
-  source: identifier.describe('Use "builtin" for items that ship with the agent itself, otherwise the plugin or file identifier'),
+  source: identifier.describe('"builtin" for items that ship with the agent itself (hidden on the dashboard), "unknown" if you cannot tell, otherwise the plugin, MCP server or file identifier'),
 }).refine(item => item.type !== "setting" || /^[\w.-]+$/.test(item.name));
 
 // Include unknown collector fields in the byte budget, then discard them.
@@ -48,14 +47,14 @@ export async function readCapabilities(companyUuid: string, uuid: string) {
   return visibleCapabilities(agent.capabilitySnapshot);
 }
 
-export function visibleCapabilities(snapshot: { items: unknown; reportedAt: Date; claudeCodeVersion: string }) {
-  const { items, reportedAt, claudeCodeVersion } = snapshot;
+export function visibleCapabilities(snapshot: { items: unknown; reportedAt: Date }) {
+  const { items, reportedAt } = snapshot;
   const seen = new Set<string>();
   // A legacy or malformed report must not take down the company dashboard.
   const parsed = z.array(capability.strip()).safeParse(items);
   if (!parsed.success) return { status: "unavailable", reportedAt, items: null };
   const visible = parsed.data.filter(item => {
-    if (isBuiltIn(claudeCodeVersion, item) || item.source === "builtin") return false;
+    if (item.source === "builtin") return false;
     const key = JSON.stringify([item.type, item.name, item.source]);
     if (seen.has(key)) return false;
     seen.add(key);
@@ -77,8 +76,8 @@ export async function rankByCapabilities(companyUuid: string, candidates: Projec
     if (!capabilitySnapshot) continue;
     const names = new Map<string, string>();
     for (const { name, source } of z.array(capability.strip()).parse(capabilitySnapshot.items)) {
-      // Ranking requires custom evidence even when no version baseline is available.
-      if (source === "builtin") continue;
+      // Built-in names such as "review" match ordinary task texts, and Claude Code's built-in skills are "unknown".
+      if (source === "builtin" || source === "unknown") continue;
       const key = name.toLowerCase();
       if (names.has(key) || !normalized.includes(key)) continue;
       const literal = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

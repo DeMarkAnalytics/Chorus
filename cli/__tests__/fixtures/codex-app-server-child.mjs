@@ -2,6 +2,9 @@
 import { EventEmitter } from "node:events";
 import { PassThrough, Writable } from "node:stream";
 
+// Longer than a test may run, so a slow machine can't reach them. A test of a limit sets its own or moves a fake clock.
+export const UNREACHED_LIMITS = { cleanupTimeoutMs: 60_000, stdioGraceMs: 60_000 };
+
 export function appServerChild({ threadId = "thread-1", turnId = "turn-1", handler, autoComplete = true, closeOnEnd = true } = {}) {
   const child = new EventEmitter();
   child.exitCode = null;

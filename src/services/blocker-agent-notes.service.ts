@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { groupBy } from "@/lib/group-by";
 import type { AgentNote, BlockerToClear } from "./blockers-to-clear.service";
 import { connectionAvailability } from "./daemon-connection.service";
 import { decisionId, loadDecisions, runStoppedAt } from "./pending-stop-decisions";
@@ -57,8 +58,8 @@ export async function loadBlockerNotes(companyUuid: string, rows: BlockerToClear
     runKey(run.agentUuid, run.entityType, run.entityUuid),
     runStoppedAt(run, decisions.get(decisionId(`exec_interrupted:${run.uuid}`, run.updatedAt.toISOString()))),
   ]));
-  const connectionsByAgent = Map.groupBy(connections, (connection) => connection.agentUuid);
-  const samplesByAgent = Map.groupBy(samples, (sample) => sample.agentUuid);
+  const connectionsByAgent = groupBy(connections, (connection) => connection.agentUuid);
+  const samplesByAgent = groupBy(samples, (sample) => sample.agentUuid);
   for (const { item, actors } of rows) {
     for (const actor of actors) {
       if (actor.type !== "agent") continue;

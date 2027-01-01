@@ -26,7 +26,10 @@
         "cli/daemon.mjs",
         "config/publishing.json",
         "prisma/schema.prisma",
-        ".next/standalone/server.js"
+        ".next/standalone/server.js",
+        "LICENSE.txt",
+        "NOTICE.md",
+        "THIRD_PARTY_NOTICES.md"
       ],
       "forbiddenPatterns": [
         "^node_modules/",
@@ -97,7 +100,10 @@
         "dist/persona.mjs",
         "dist/persona.d.ts",
         "cordis.patch.yml",
-        "README.md"
+        "README.md",
+        "LICENSE.txt",
+        "NOTICE.md",
+        "THIRD_PARTY_NOTICES.md"
       ],
       "forbiddenPatterns": [
         "(^|/)node_modules/",
@@ -127,7 +133,10 @@
         "extensions/chorus.ts",
         "skills/chorus/SKILL.md",
         "agents/chorus-task-reviewer.md",
-        "README.md"
+        "README.md",
+        "LICENSE.txt",
+        "NOTICE.md",
+        "THIRD_PARTY_NOTICES.md"
       ],
       "forbiddenPatterns": [
         "(^|/)node_modules/",

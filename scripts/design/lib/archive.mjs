@@ -11,10 +11,7 @@ const explain = (problem) =>
 
 docs/design.pen is a read-only archive. The Chorus design lives in OpenPencil now, and only a designer
 agent edits it. docs/design/README.md says where the documents are and how to ask for a design change.
-Undo the change to design.pen.
-
-The checksum may be updated in one case only: a merge from upstream Chorus changed design.pen. Then
-follow "Upstream merges" in docs/design/README.md, which updates it in that same pull request.`;
+Undo the change to design.pen.`;
 
 /** Throws, with what to do about it, unless the archived design file is byte for byte the recorded one. */
 export async function checkArchive({ pen = docs("design.pen"), record = docs("design.pen.sha256") } = {}) {

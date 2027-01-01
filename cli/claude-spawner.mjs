@@ -41,7 +41,7 @@
 // human can answer it in a daemon wake.
 
 import { spawn } from "node:child_process";
-import { collectCapabilities } from "./capability-report.mjs";
+import { capabilityReportEnabled, collectCapabilities } from "./capability-report.mjs";
 import { backendSessionKey } from "./backend-session-identity.mjs";
 import { parseScopedAnchor } from "./session-anchor.mjs";
 import { safeSpawnError } from "./launch-diagnostics.mjs";
@@ -860,12 +860,8 @@ export class ClaudeSpawner {
       let observedSessionId = id;
       let terminalSeen = false;
       let terminalFailed = false;
-      // Verify the tool registry the moment the CLI announces it. The CLI only
-      // emits init AFTER it has read the prompt, so the prompt cannot be held back
-      // until the check passes; instead a violation kills the whole process tree
-      // at once. init precedes the model's first request, and once violated is
-      // latched no later frame is forwarded, so nothing the leaked tools do can
-      // reach the daemon. Only "chorus" verifies; yolo has nothing to check.
+      // init comes after the prompt was read but before the first model request, so a wrong tool registry kills
+      // the process tree in time. Every mode reads it, because the capability report starts from it too.
       let enforcementViolated = false;
       let enforcementChecked = false;
 
@@ -900,7 +896,7 @@ export class ClaudeSpawner {
                 return;
               }
               // Report once per accepted init without delaying the stream or invoking a model.
-              if (this.capabilityClient && verdict !== "violated") {
+              if (this.capabilityClient && verdict !== "violated" && capabilityReportEnabled(this.env)) {
                 collectCapabilities(obj, cwd ?? process.cwd(), this.env)
                   .then(report => report && this.capabilityClient.callTool("chorus_report_capabilities", report))
                   .catch(() => this.logger.warn("[Chorus] Capability report failed"));
