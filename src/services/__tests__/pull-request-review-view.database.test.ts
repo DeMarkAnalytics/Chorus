@@ -12,8 +12,10 @@ const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitPresence
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus, controlEventName: (id: string) => `control:${id}` }));
 vi.mock("@/lib/auth", async (original) => ({ ...(await original<object>()), getAuthContext: async () => state.auth }));
 vi.mock("@/services/idea-branches/refresh", async (original) => ({ ...(await original<object>()), startRefresh: vi.fn() }));
-// Its messages run in the background, so their queries would be counted with those of the list.
-vi.mock("@/services/pull-request-review-notice.service", async (original) => ({ ...(await original<object>()), startReviewRefresh: vi.fn() }));
+// The messages run in the background, so their queries would be counted with those of the list.
+// Not built from the original: loading it here would give the services that it imports the real functions.
+vi.mock("@/services/pull-request-review-notice.service", () => ({ startReviewRefresh: vi.fn(), startReviewRefreshOfTasks: vi.fn() }));
+vi.mock("@/services/task-set-notice.service", () => ({ startSetRefresh: vi.fn(), startIdeaSetRefresh: vi.fn() }));
 
 import { GET as ideaRoute } from "@/app/api/ideas/[uuid]/branches/route";
 import { GET as taskRoute } from "@/app/api/tasks/[uuid]/branches/route";
