@@ -206,7 +206,7 @@ git commit -m "chore: bump version to vX.Y.Z and update CHANGELOG"
 git push origin develop
 
 # Open a PR from develop → main
-gh pr create --base main --head develop \
+gh pr create -R DeMarkAnalytics/Chorus --base main --head develop \
   --title "chore: release vX.Y.Z" \
   --body "Release vX.Y.Z — version bump and CHANGELOG update."
 ```
@@ -215,7 +215,7 @@ Wait for CI to pass, then merge the PR:
 
 ```bash
 # Merge the PR (use the PR number returned above)
-gh pr merge <PR_NUMBER> --merge
+gh pr merge <PR_NUMBER> -R DeMarkAnalytics/Chorus --merge
 ```
 
 ### 6. Create GitHub release with tag (on main)
@@ -226,7 +226,7 @@ After the PR is merged into `main`:
 # Fetch the latest main so the tag targets the correct commit
 git fetch origin main
 
-gh release create vX.Y.Z \
+gh release create vX.Y.Z -R DeMarkAnalytics/Chorus \
   --target main \
   --title "vX.Y.Z" \
   --notes "$(cat <<'EOF'
@@ -292,7 +292,7 @@ git pull origin develop
 git tag -l 'vX.Y.Z'
 
 # Confirm release is visible
-gh release view vX.Y.Z
+gh release view vX.Y.Z -R DeMarkAnalytics/Chorus
 ```
 
 ## Checklist
