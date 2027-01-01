@@ -14,6 +14,7 @@ import { updateProjectAction } from "@/app/(dashboard)/projects/[uuid]/actions";
 import { getIdeaAction } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/actions";
 import { updateIdeaAction } from "@/app/(dashboard)/projects/[uuid]/ideas/actions";
 import { GET as designSettings } from "@/app/api/projects/[uuid]/design-settings/route";
+import { assertAssigneeProjectAccess } from "@/services/task.service";
 import { callRoute, createWorld, startDatabase, type World } from "./design-database-kit";
 import { fakeProvider, resetWorld } from "./design-test-kit";
 
@@ -126,6 +127,56 @@ describe("the design setting and the UI mark, as the pages read and save them", 
       const result = await save({ name: "Renamed", requireDesign: true, designerAgentUuid: developer });
       expect(result).toEqual({ success: false, error: { code: "designer_not_eligible", message: expect.any(String) } });
       expect(await stored()).toEqual({ name: "project", requireDesign: false, designerAgentUuid: null });
+    });
+
+    describe("in a private project", () => {
+      const agentOf = async (name: string, ownerUuid: string | null) => (await db.agent.create({ data: {
+        companyUuid: w.companyUuid, ownerUuid, name, roles: [], permissions: ["design:write", "task:write", "document:write"],
+      } })).uuid;
+      const offered = async () => (as(w.person), (await read()).body.data.designerCandidates.map((agent: { name: string }) => agent.name));
+      const choose = (designerAgentUuid: string) => (as(w.person), save({ designerAgentUuid }));
+      /** Assigning a task to the agent, the rule that the list has to match. */
+      const canBeGivenATask = (uuid: string) =>
+        assertAssigneeProjectAccess(w.companyUuid, { type: "agent", uuid }, w.projectUuid).then(() => true, () => false);
+
+      it("offers and accepts only agents that could be given a task there", async () => {
+        const without = await agentOf("Without access", w.outsider.actorUuid);
+        expect(await offered()).toEqual(["Designer"]);
+        expect(await canBeGivenATask(without)).toBe(false);
+        expect(await choose(without)).toMatchObject({ success: false, error: { code: "designer_not_eligible" } });
+        expect((await stored()).designerAgentUuid).toBeNull();
+
+        await member("viewer");
+        expect(await offered()).toEqual(["Designer"]);
+        expect(await canBeGivenATask(without)).toBe(false);
+        expect((await choose(without)).success).toBe(false);
+
+        await db.projectMember.updateMany({ where: { projectUuid: w.projectUuid, userUuid: w.outsider.actorUuid }, data: { role: "editor" } });
+        expect(await offered()).toEqual(["Designer", "Without access"]);
+        expect(await canBeGivenATask(without)).toBe(true);
+        expect((await choose(without)).success).toBe(true);
+        expect((await stored()).designerAgentUuid).toBe(without);
+      });
+
+      it("still saves other settings with an unchanged designer that lost its access", async () => {
+        await member("editor");
+        const agent = await agentOf("Lost access", w.outsider.actorUuid);
+        expect((await choose(agent)).success).toBe(true);
+        await db.projectMember.deleteMany({ where: { projectUuid: w.projectUuid, userUuid: w.outsider.actorUuid } });
+        expect(await offered()).toEqual(["Designer"]);
+        as(w.person);
+        expect((await save({ name: "Renamed", requireDesign: true, designerAgentUuid: agent })).success).toBe(true);
+        expect(await stored()).toEqual({ name: "Renamed", requireDesign: true, designerAgentUuid: agent });
+
+        expect((await choose(designer)).success).toBe(true);
+        expect((await choose(agent)).success).toBe(false);
+      });
+
+      it("offers everyone's agents once the project is public", async () => {
+        await agentOf("Without access", w.outsider.actorUuid);
+        await db.project.update({ where: { uuid: w.projectUuid }, data: { visibility: "public" } });
+        expect(await offered()).toEqual(["Designer", "Without access"]);
+      });
     });
 
     it("refuses a badly typed value without naming a design reason", async () => {

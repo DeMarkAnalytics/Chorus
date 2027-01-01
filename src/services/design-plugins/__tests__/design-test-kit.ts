@@ -45,7 +45,7 @@ export function resetWorld() {
   access.entities.set("proposal:p2", "proj-2");
   access.entities.set("document:d1", PROJECT);
   memoryPrisma.designPluginConfig.seed({ companyUuid: COMPANY, providerId: "fake", enabled: true, config: {}, updatedByUuid: "admin" });
-  memoryPrisma.proposal.seed({ uuid: "p1", companyUuid: COMPANY, projectUuid: PROJECT, createdByUuid: "agent-1", createdByType: "agent" });
+  memoryPrisma.proposal.seed({ uuid: "p1", companyUuid: COMPANY, projectUuid: PROJECT, createdByUuid: "agent-1", createdByType: "agent", status: "approved", reviewedAt: null });
 }
 
 // The registry's own fake instance (it registers one on first use).

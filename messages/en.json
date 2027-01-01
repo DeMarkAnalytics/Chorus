@@ -1003,7 +1003,7 @@
       "designer": "Designer",
       "designerPlaceholder": "Choose a designer",
       "designerHint": "Design tasks for this project's UI ideas go to this agent.",
-      "noCandidates": "No agent can be the designer yet. A designer needs write access to designs, tasks and documents.",
+      "noCandidates": "No agent can be the designer yet. A designer needs write access to designs, tasks and documents, and editor access to this project.",
       "noDesigner": "No designer is chosen, so design tasks can't be assigned.",
       "noPlugin": "No design plugin is enabled for this workspace. A workspace admin can enable one first.",
       "pluginLink": "Settings → Design plugins",
