@@ -27,7 +27,12 @@ vi.mock("@/contexts/notification-context", () => ({ NotificationProvider: mocks.
 vi.mock("@/contexts/pending-count-context", () => ({ PendingCountProvider: mocks.wrapper }));
 vi.mock("@/contexts/dashboard-event-context", () => ({ DashboardEventProvider: mocks.wrapper }));
 vi.mock("@/contexts/project-quick-access-context", () => ({
-  ProjectQuickAccessProvider: mocks.wrapper, useProjectQuickAccess: () => ({ recordVisit: mocks.recordVisit }),
+  ProjectQuickAccessProvider: mocks.wrapper,
+  useProjectQuickAccess: () => ({
+    recordVisit: mocks.recordVisit,
+    pinned: [{ uuid: "pinned", name: "Customer portal", groupUuid: null, groupName: null }],
+    recent: [{ uuid: "recent", name: "Newsletter", groupUuid: null, groupName: null }],
+  }),
 }));
 vi.mock("@/components/page-transition", () => ({ PageTransition: mocks.wrapper }));
 vi.mock("@/components/pixel-canvas-widget", () => ({ PixelCanvasWidget: mocks.nothing }));
@@ -39,7 +44,6 @@ vi.mock("@/components/workspace-users-navigation", () => ({ WorkspaceUsersNaviga
 vi.mock("@/components/agent-presence", () => ({ AgentConnectionsModal: mocks.nothing }));
 vi.mock("@/components/pending-nav-badge", () => ({ PendingNavBadge: () => <span data-testid="pending-count" /> }));
 vi.mock("@/components/pending-header-button", () => ({ PendingHeaderButton: mocks.nothing }));
-vi.mock("@/components/sidebar-project-quick-access", () => ({ SidebarProjectQuickAccess: () => <div data-testid="quick-access" /> }));
 vi.mock("@/components/notification-bell", () => ({ NotificationBell: mocks.nothing }));
 vi.mock("@/components/global-search", () => ({ GlobalSearch: mocks.nothing }));
 vi.mock("@/components/source-code-notice", () => ({ SourceCodeNotice: mocks.nothing }));
@@ -89,6 +93,15 @@ const linksWith = (root: HTMLElement, selector: string) =>
   within(root).getAllByRole("link").filter((link) => link.querySelector(selector)).map((link) => link.textContent);
 const highlighted = (root: HTMLElement) => linksWith(root, ".bg-secondary");
 const inActiveColor = (root: HTMLElement) => linksWith(root, ".text-foreground.font-medium:has(svg.text-primary)");
+// The pinned and recent projects, shown as an open list: a title that is not a control, and every row.
+function expectOpenProjectList(root: HTMLElement) {
+  const title = within(root).getByText(en.quickAccess.title);
+  expect(title.closest("button")).toBeNull();
+  const rows = links(title.parentElement!);
+  expect(rows.map(([, href]) => href)).toEqual(["/projects/pinned/dashboard", "/projects/recent/dashboard"]);
+  expect(title.parentElement).toHaveTextContent(/Customer portal.*Newsletter/);
+  return title;
+}
 
 beforeEach(() => {
   replies = {
@@ -113,7 +126,7 @@ describe("outside a project", () => {
     expect(links(nav)).toEqual(MAIN_FOUR);
     expect(highlighted(nav)).toEqual([label]);
     expect(inActiveColor(nav)).toEqual([label]);
-    expect(screen.getByTestId("quick-access")).toBeInTheDocument();
+    expectOpenProjectList(document.body);
     expect(screen.queryByRole("group")).not.toBeInTheDocument();
     expect(screen.queryByTestId("project-name-row")).not.toBeInTheDocument();
   });
@@ -131,7 +144,7 @@ describe("inside a project", () => {
     expect(within(screen.getByRole("link", { name: en.nav.pending })).getByTestId("pending-count")).toBeInTheDocument();
     const inOrder = [
       screen.getByRole("link", { name: en.nav.projects }), screen.getByText("Website relaunch"), options,
-      screen.getByRole("link", { name: en.nav.schedules }), screen.getByTestId("quick-access"),
+      screen.getByRole("link", { name: en.nav.schedules }), expectOpenProjectList(document.body),
     ];
     for (const [i, element] of inOrder.slice(1).entries()) {
       expect(inOrder[i].compareDocumentPosition(element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -211,6 +224,6 @@ describe("inside a project", () => {
     expect(links(within(menu).getByRole("navigation"))).toEqual(insideProject(PROJECT_A));
     expect(links(within(menu).getByRole("group", { name: "Website relaunch" }))).toEqual(projectOptions(PROJECT_A));
     expect(highlighted(within(menu).getByRole("navigation"))).toEqual([en.nav.tasks]);
-    expect(within(menu).getByTestId("quick-access")).toBeInTheDocument();
+    expectOpenProjectList(menu);
   });
 });
