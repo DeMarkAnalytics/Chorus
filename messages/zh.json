@@ -397,6 +397,7 @@
     "taskBlockChanged": "{actor} 更改了阻塞信息",
     "taskUnblocked": "{actor} 解除了此任务的阻塞",
     "taskUnblockedAtEndTime": "已到结束时间，阻塞已解除",
+    "taskUnblockedByMerge": "{pullRequest} 已合并，阻塞已解除",
     "taskBlockWaitingOn": "等待 {name}",
     "taskBlockUntil": "截止于 {time}",
     "taskStatusChanged": "{actor} 更改了任务状态",

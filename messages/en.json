@@ -397,6 +397,7 @@
     "taskBlockChanged": "{actor} changed the block",
     "taskUnblocked": "{actor} unblocked this task",
     "taskUnblockedAtEndTime": "Unblocked at the end time",
+    "taskUnblockedByMerge": "Unblocked because {pullRequest} was merged",
     "taskBlockWaitingOn": "Waiting on {name}",
     "taskBlockUntil": "Until {time}",
     "taskStatusChanged": "{actor} changed the task status",

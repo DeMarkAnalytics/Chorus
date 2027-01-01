@@ -397,6 +397,7 @@
     "taskBlockChanged": "{actor}님이 차단 정보를 변경했습니다",
     "taskUnblocked": "{actor}님이 이 작업의 차단을 해제했습니다",
     "taskUnblockedAtEndTime": "종료 시간이 되어 차단이 해제되었습니다",
+    "taskUnblockedByMerge": "{pullRequest} 병합으로 차단이 해제되었습니다",
     "taskBlockWaitingOn": "{name} 대기 중",
     "taskBlockUntil": "{time}까지",
     "taskStatusChanged": "{actor}님이 작업 상태를 변경했습니다",

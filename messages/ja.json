@@ -397,6 +397,7 @@
     "taskBlockChanged": "{actor}がブロックの内容を変更しました",
     "taskUnblocked": "{actor}がこの課題のブロックを解除しました",
     "taskUnblockedAtEndTime": "終了日時になり、ブロックが解除されました",
+    "taskUnblockedByMerge": "{pullRequest}がマージされ、ブロックが解除されました",
     "taskBlockWaitingOn": "{name}の対応待ち",
     "taskBlockUntil": "{time}まで",
     "taskStatusChanged": "{actor}が課題のステータスを変更しました",
