@@ -14,7 +14,7 @@ vi.mock("@/services/agent-dashboard.service", () => ({
 import { GET } from "@/app/api/agents/dashboard/route";
 
 const companyUuid = "company-1";
-const USER = "2edc1c42-0ec8-4952-9cca-ff5db4010a41";
+const USER = "3f6b1c2d-8e4a-4d7b-9a15-6c0e2f4b8d91";
 const emptyCtx = { params: Promise.resolve({}) } as { params: Promise<Record<string, string>> };
 const dashboard = {
   generatedAt: "2026-12-03T12:00:00.000Z",

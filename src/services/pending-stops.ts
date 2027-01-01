@@ -58,10 +58,10 @@ export function isNewerRun(run: Pick<AgentRun, "status" | "startedAt" | "updated
 const changedWithStop = (run: Pick<AgentRun, "updatedAt">, stop: Date): boolean =>
   Math.abs(run.updatedAt.getTime() - stop.getTime()) <= SAME_REPORT_MS;
 
-/** The task, proposal or idea a conversation is about; null when it was started by hand. */
+/** The task, proposal or idea a conversation is about; null when it was started by hand or by a swarm. */
 export function conversationTarget(session: Pick<FailedTurn["session"], "sessionId" | "directIdeaUuid">): { kind: "idea" | "entity"; entityType: string; entityUuid: string } | null {
   const anchor = parseSessionAnchor(session.sessionId, session.directIdeaUuid);
-  if (anchor.kind === "adhoc") return null;
+  if (anchor.kind === "adhoc" || anchor.kind === "swarm") return null;
   if (anchor.kind === "idea") return { kind: "idea", entityType: "idea", entityUuid: anchor.sessionId };
   return { kind: "entity", entityType: anchor.entityType, entityUuid: anchor.entityUuid };
 }

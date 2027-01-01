@@ -45,6 +45,15 @@ describe("task capability ranking", () => {
     ]);
   });
 
+  it("does not rank an agent higher for a skill of unknown source", async () => {
+    const report = (source: string) => ({ claudeCodeVersion: "2.1.332", items: [{ type: "skill", name: "review", source }] });
+    const text = "Review the new settings page";
+    findMany.mockResolvedValue([{ uuid: "a", capabilitySnapshot: report("unknown") }]);
+    expect(await rankByCapabilities("company", candidates, text)).toEqual(candidates);
+    findMany.mockResolvedValue([{ uuid: "a", capabilitySnapshot: report("project.skills") }]);
+    expect(await rankByCapabilities("company", candidates, text)).toEqual([{ ...candidates[0], matchedCapabilities: ["review"] }]);
+  });
+
   it("keeps unreported agents tied with empty inventories", async () => {
     findMany.mockResolvedValue([{ uuid: "a", capabilitySnapshot: null }, { uuid: "b", capabilitySnapshot: snapshot() }]);
     expect(await rank()).toEqual(candidates);

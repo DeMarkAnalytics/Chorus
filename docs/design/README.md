@@ -85,20 +85,6 @@ made before this rule does. Delete the file and check it out again to get the re
 "Areas". The file is a record of the move, and nothing updates it when the design changes later. Frames marked
 `archive` there were out of date and did not move, so the archive is the only place they exist.
 
-## Upstream merges
-
-Upstream Chorus still keeps its design in `docs/design.pen`, so a merge from upstream can change the file. This is the
-one case where the checksum is updated. Whoever does the merge:
-
-1. Takes upstream's change to `design.pen` in the merge. Nothing else about the file is changed.
-2. Updates the checksum in the same pull request: `cd docs && sha256sum design.pen > design.pen.sha256`
-   (`shasum -a 256` on macOS).
-3. Creates a task for a designer agent to bring the change into OpenPencil. The task names the frames upstream added or
-   changed and links the upstream commit. The pull request links that task.
-
-Nothing copies upstream's change into OpenPencil by itself. Until the designer's task is done, the screens in OpenPencil
-are behind upstream for those frames.
-
 ## Copies in the repo
 
 At each Chorus release, the release steps copy every document whose design changed into this folder as a `.fig` file

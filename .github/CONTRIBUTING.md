@@ -1,11 +1,11 @@
 # Contributing
 
-This repository is DeMark's public fork of [Chorus](https://github.com/Chorus-AIDLC/Chorus).
-A change that is useful to every Chorus user is best proposed upstream.
+This program is a modified version of [Chorus](https://github.com/Chorus-AIDLC/Chorus). It no longer takes changes
+from there. Propose your change here.
 
 ## Before you open a pull request
 
-- Branch from `demark/main` and target `demark/main`, the default branch. Never target a copy of upstream.
+- Branch from `demark/main` and target `demark/main`, the default branch.
 - Keep each pull request to one purpose, and explain why the change is needed.
 - Follow [CLAUDE.md](../CLAUDE.md). It applies to people and to coding agents.
 - Add or update tests for the behavior you change.

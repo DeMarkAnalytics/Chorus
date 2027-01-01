@@ -97,7 +97,7 @@ export function PendingCountProvider({ children }: { children: ReactNode }) {
         // Not the first open: the fetch below covers that one. A later one may follow missed events.
         if (streamOpened) bump();
         streamOpened = true;
-      } else if (isNotificationEvent(data)) bump();
+      } else if (isNotificationEvent(data) || data.type === "swarm_run_changed") bump(); // A swarm plan sends no notification
       else if (isPendingEntityChange(data)) bumpForEntityChange();
     });
     const onVisibility = () => {

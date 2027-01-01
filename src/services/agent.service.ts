@@ -15,6 +15,7 @@ import { deleteActorCredentials } from "@/services/design-plugins/credential-cle
 import { eventBus } from "@/lib/event-bus";
 import { approvalTargetKey, loadApprovalTargets } from "@/services/approval-request-target";
 import { withdrawRequestsOfAgent } from "@/services/task-owner-change";
+import { revokeForExecutor } from "@/services/swarm-revocation.service";
 import type { ApprovalTargetType } from "@/types/approval-request";
 
 export interface AgentListParams {
@@ -237,10 +238,12 @@ export async function deleteAgent(auth: UserAuthContext, agentUuid: string) {
     const release = await releaseAgentAssignments(companyUuid, agent.uuid, actorUuid, tx);
     await tx.agentPlanLimitSample.deleteMany({ where: { companyUuid, agentUuid: agent.uuid } });
     await deleteActorCredentials(tx, companyUuid, { actorType: "agent", actorUuid: agent.uuid });
+    // Stop the agent's running swarm workers (it may be the executor of another agent's run).
+    const revocation = await revokeForExecutor(tx, { companyUuid, agentUuid: agent.uuid, source: "agent_deleted" });
     const deleted = await tx.agent.delete({ where: { uuid: agent.uuid } });
     const requests = await withdrawRequestsOfAgent(tx, companyUuid, agent.uuid);
     const targets = await loadApprovalTargets(companyUuid, requests, tx);
-    return { deleted, release, requests, targets };
+    return { deleted, release, requests, targets, revocation };
   });
 
   if (!result) return null;
@@ -253,6 +256,7 @@ export async function deleteAgent(auth: UserAuthContext, agentUuid: string) {
       action: "updated", actorUuid,
     });
   }
+  await result.revocation.afterCommit();
   return result.deleted;
 }
 
@@ -321,13 +325,20 @@ export async function getApiKey(auth: UserAuthContext, uuid: string) {
   });
 }
 
-// Revoke API Key (by UUID)
+// Revoke API Key (by UUID). Also stops the swarm workers that its agent runs, in the same transaction.
 export async function revokeApiKey(auth: UserAuthContext, uuid: string) {
-  const key = await prisma.apiKey.update({
-    where: { uuid, agent: manageableAgents(auth) },
-    data: { revokedAt: new Date() },
+  const { key, revocation } = await prisma.$transaction(async (tx) => {
+    const key = await tx.apiKey.update({
+      where: { uuid, agent: manageableAgents(auth) },
+      data: { revokedAt: new Date() },
+    });
+    const revocation = await revokeForExecutor(tx, {
+      companyUuid: key.companyUuid, agentUuid: key.agentUuid, source: "api_key_revoked",
+    });
+    return { key, revocation };
   });
   publishAccountAccessChanged({ companyUuid: key.companyUuid, keyUuid: key.uuid });
+  await revocation.afterCommit();
   return key;
 }
 

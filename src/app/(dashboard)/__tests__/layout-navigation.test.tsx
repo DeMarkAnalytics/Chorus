@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,6 +46,11 @@ vi.mock("@/components/pending-nav-badge", () => ({ PendingNavBadge: () => <span 
 vi.mock("@/components/pending-header-button", () => ({ PendingHeaderButton: mocks.nothing }));
 vi.mock("@/components/notification-bell", () => ({ NotificationBell: mocks.nothing }));
 vi.mock("@/components/global-search", () => ({ GlobalSearch: mocks.nothing }));
+vi.mock("@/components/swarm/swarm-modal-context", () => ({
+  SwarmModalProvider: ({ children }: { children?: ReactNode }) => <div data-testid="swarm-provider">{children}</div>,
+}));
+vi.mock("@/components/swarm/swarm-run-modal", () => ({ SwarmRunModal: () => <div data-testid="swarm-run" /> }));
+vi.mock("@/components/swarm/swarm-plan-dialog", () => ({ SwarmPlanDialog: () => <div data-testid="swarm-plan" /> }));
 vi.mock("@/components/source-code-notice", () => ({ SourceCodeNotice: mocks.nothing }));
 
 import DashboardLayout from "../layout";
@@ -226,4 +231,16 @@ describe("inside a project", () => {
     expect(highlighted(within(menu).getByRole("navigation"))).toEqual([en.nav.tasks]);
     expectOpenProjectList(menu);
   });
+});
+
+it("mounts no swarm window, and not the provider that shows the swarm buttons", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  mocks.authFetch.mockImplementation(async () => Response.json({
+    success: true, data: { user: { uuid: "member", email: "member@example.test", name: "Member" }, company: { uuid: "company" } },
+  }));
+  render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC"><DashboardLayout>page</DashboardLayout></NextIntlClientProvider>);
+
+  expect(await screen.findByText("page")).toBeInTheDocument();
+  await act(() => vi.dynamicImportSettled()); // the layout loads both windows on demand
+  for (const part of ["swarm-provider", "swarm-run", "swarm-plan"]) expect(screen.queryByTestId(part)).not.toBeInTheDocument();
 });

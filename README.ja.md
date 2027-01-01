@@ -158,4 +158,4 @@ API キーは **Settings → Agents → Create API Key** から作成します�
 
 ## ライセンス
 
-AGPL-3.0 — [LICENSE.txt](LICENSE.txt) をご覧ください
+本プログラムは [Chorus](https://github.com/Chorus-AIDLC/Chorus) を改変したもので、2026 年 12 月から変更を加えています。ライセンスは AGPL-3.0 です。[LICENSE.txt](LICENSE.txt) と [NOTICE.md](NOTICE.md) をご覧ください。

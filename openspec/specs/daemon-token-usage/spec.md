@@ -139,7 +139,7 @@ The daemon SHALL adapt App Server thread/tokenUsage/updated cumulative totals in
 #### Scenario: A completed Codex turn populates the shared shape
 
 - **WHEN** the daemon captures usage for a completed Codex turn from its `turn.completed` event
-- **THEN** the emitted `TokenUsage` MUST set `inputTokens` from `input_tokens`
+- **THEN** the emitted `TokenUsage` MUST set `inputTokens` from `input_tokens` minus the cached and cache-write tokens
 - **AND** `cacheReadTokens` from `cached_input_tokens`
 - **AND** `cacheCreationTokens` from `cache_write_input_tokens`
 - **AND** `source` MUST be the Codex backend identifier

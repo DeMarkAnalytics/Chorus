@@ -216,7 +216,7 @@ Production Docker images always output JSON to stdout (ready for CloudWatch / EL
 | Variable | Description |
 |---|---|
 | `SUPER_ADMIN_EMAIL` | Email for the super admin account (has access to `/admin` panel). |
-| `SUPER_ADMIN_PASSWORD_HASH` | Bcrypt hash of the super admin password. Generate with: `node -e "require('bcrypt').hash('password',10).then(console.log)"` |
+| `SUPER_ADMIN_PASSWORD_HASH` | Bcrypt hash of the super admin password. Generate it in a checkout of this repository after `pnpm install`: `node -e "require('bcryptjs').hash('password',10).then(console.log)"` |
 
 ## Image Details
 
