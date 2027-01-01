@@ -1745,6 +1745,39 @@
         "summary": "此拉取请求已有记录。",
         "field": "请改为编辑或移除那条记录。"
       }
+    },
+    "label": {
+      "draft": "草稿",
+      "waiting_for_review": "等待审查",
+      "changes_requested": "要求修改",
+      "approved": "已批准",
+      "ready": "可以合并",
+      "merged": "已合并",
+      "closed": "已关闭"
+    },
+    "lines": {
+      "changesRequestedBy": "{name} 要求修改。",
+      "changesRequested": "有审查者要求修改。",
+      "openReview": "打开审查",
+      "checksFailed": "{count, plural, other {# 项检查}}失败：",
+      "more": "另外 {count} 项",
+      "separator": "、",
+      "checksRunning": "检查仍在运行。",
+      "checksUnreadable": "Chorus 无法读取此仓库的检查。",
+      "conflict": "与基础分支有冲突。",
+      "olderApproval": "已在 {commit} 获得批准。较新的提交尚未获得批准。"
+    },
+    "watch": {
+      "active": "Chorus 正在关注此 PR。PR 需要处理时会唤醒 {names}。",
+      "activeForPerson": "Chorus 正在关注此 PR。没有分配智能体，因此 PR 需要处理时会通知想法的负责人。",
+      "title": "Chorus 没有关注此 PR",
+      "reason": {
+        "not_connected": "{host} 未连接。",
+        "no_access": "{host} 找不到此 PR，或者令牌无法读取其仓库。",
+        "token_refused": "{host} 拒绝了令牌，或者已保存的令牌无法使用。"
+      },
+      "notWoken": "{count, plural, other {PR 有变化时不会唤醒 {names}，需要自行查看。}}",
+      "nobodyTold": "PR 有变化时不会通知任何人。"
     }
   },
   "references": {

@@ -40,7 +40,7 @@ const view = (over: Partial<TaskSetView> = {}): TaskSetView => ({
   waitingFor: {
     tasks: [{ uuid: "t1", title: "Build Library", status: "in_progress", setPosition: 1 }],
     pullRequests: [{
-      uuid: "r1", hostId: "github", repository: "acme/web", branch: "idea/csv-export", setPosition: 1, closed: false, pullRequest: { number: 7, url: "https://github.com/acme/web/pull/7" },
+      uuid: "r1", hostId: "github", repository: "acme/web", branch: "idea/csv-export", setPosition: 1, closed: false, label: null, pullRequest: { number: 7, url: "https://github.com/acme/web/pull/7" },
       status: { status: "open", source: "report", at: "2026-12-25T09:00:00.000Z", by: { type: "agent", uuid: "a1", name: "Homer" }, problem: null },
     }],
   },

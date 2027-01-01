@@ -8,6 +8,7 @@ import { getTaskDelivery } from "@/services/task-delivery.service";
 import { recordedBranchNameWarning } from "./branch-name";
 import { directIdeasOfTasks } from "./direct-idea";
 import { hostName } from "./host-name";
+import { openRequest } from "./shown-pull-request";
 import { isFinished, shownStatus, type ShownStatus } from "./shown-status";
 
 export interface BranchView {
@@ -29,10 +30,14 @@ export interface BranchView {
     changesRequested: boolean | null;
     /** The newest commit that a reviewer approved. */
     approvedSha: string | null;
-    /** The newest ones first, without their text. */
+    /** The newest ones first, without their text. An older request for changes that still counts is the last one. */
     reviews: { author: string | null; state: string; url: string; submittedAt: string; hasComments: boolean }[];
     /** Of the newest commit; null = not read yet. */
     checks: { state: string; failed: { name: string; url: string | null }[] } | null;
+    /** Why the checks can't be read now, for example "no_permission". */
+    checksError: string | null;
+    /** The commit that Chorus found ready to merge. It stays while the Git host doesn't say whether it allows the merge. */
+    readySha: string | null;
   } | null;
   status: Omit<ShownStatus, "by"> & { by: { type: string; uuid: string; name: string | null } | null };
   /** Merged or closed. New work on the branch gets a new record. */
@@ -42,6 +47,13 @@ export interface BranchView {
 
 type PullRequestFactsView = NonNullable<BranchView["pullRequest"]>;
 const SHOWN_REVIEWS = 5;
+
+function shownReviews(stored: IdeaBranch["reviews"]): PullRequestFactsView["reviews"] {
+  const reviews = (stored ?? []) as PullRequestFactsView["reviews"];
+  const request = openRequest(reviews);
+  return reviews.filter((review, index) => index < SHOWN_REVIEWS || review === request)
+    .map(({ author, state, url, submittedAt, hasComments }) => ({ author: author && hostName(author), state, url, submittedAt, hasComments }));
+}
 
 export interface RepositoryRef {
   uuid: string;
@@ -63,7 +75,10 @@ const repositoryRef = ({ uuid, hostId, repo, url }: IdeaRepository): RepositoryR
 
 export async function branchViews(companyUuid: string, rows: (IdeaBranch & { repository: IdeaRepository })[]): Promise<TaskBranchView[]> {
   if (!rows.length) return [];
-  const connected = await connectedGitHosts(companyUuid);
+  const [connected, ready] = await Promise.all([
+    connectedGitHosts(companyUuid),
+    prisma.pullRequestWatch.findMany({ where: { branchUuid: { in: rows.map(({ uuid }) => uuid) }, readySha: { not: null } }, select: { branchUuid: true, readySha: true } }),
+  ]);
   const shown = rows.map((row) => shownStatus(row, { connected: connected.has(row.repository.hostId) }));
   const actors = await batchResolveActorIdentities(companyUuid, shown.flatMap(({ by }) => by ?? []));
   return rows.map((row, index) => {
@@ -78,10 +93,10 @@ export async function branchViews(companyUuid: string, rows: (IdeaBranch & { rep
         number: row.prNumber, url: row.prUrl, headSha: row.headSha, additions: row.additions, deletions: row.deletions,
         changedFiles: row.changedFiles, mergedAt: row.mergedAt?.toISOString() ?? null, canMerge: row.canMerge,
         hasConflict: row.hasConflict, changesRequested: row.changesRequested, approvedSha: row.approvedSha,
-        reviews: ((row.reviews ?? []) as PullRequestFactsView["reviews"]).slice(0, SHOWN_REVIEWS)
-          .map(({ author, state, url, submittedAt, hasComments }) => ({ author: author && hostName(author), state, url, submittedAt, hasComments })),
+        reviews: shownReviews(row.reviews),
         checks: row.checksState !== null && row.checksSha === row.headSha
           ? { state: row.checksState, failed: ((row.checksFailed ?? []) as { name: string; url: string | null }[]).map(({ name, url }) => ({ name: hostName(name), url })) } : null,
+        checksError: row.checksError, readySha: ready.find(({ branchUuid }) => branchUuid === row.uuid)?.readySha ?? null,
       },
       status: { ...status, by: by && { ...by, name: actors.get(`${by.type}:${by.uuid}`)?.name ?? null } },
       finished: isFinished(status),

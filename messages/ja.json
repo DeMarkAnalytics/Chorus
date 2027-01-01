@@ -1745,6 +1745,39 @@
         "summary": "このプルリクエストはすでに記録されています。",
         "field": "代わりにその記録を編集または削除してください。"
       }
+    },
+    "label": {
+      "draft": "ドラフト",
+      "waiting_for_review": "レビュー待ち",
+      "changes_requested": "変更の依頼あり",
+      "approved": "承認済み",
+      "ready": "マージ可能",
+      "merged": "マージ済み",
+      "closed": "クローズ"
+    },
+    "lines": {
+      "changesRequestedBy": "{name} が変更を依頼しました。",
+      "changesRequested": "レビュアーが変更を依頼しました。",
+      "openReview": "レビューを開く",
+      "checksFailed": "{count, plural, other {# 件のチェック}}が失敗:",
+      "more": "他 {count} 件",
+      "separator": "、",
+      "checksRunning": "チェックはまだ実行中です。",
+      "checksUnreadable": "Chorus はこのリポジトリのチェックを読み取れません。",
+      "conflict": "ベースブランチと競合しています。",
+      "olderApproval": "{commit} で承認済みです。それより新しいコミットはまだ承認されていません。"
+    },
+    "watch": {
+      "active": "Chorus がこの PR を見守っています。PR に対応が必要になると {names} を起動します。",
+      "activeForPerson": "Chorus がこの PR を見守っています。エージェントが割り当てられていないため、PR に対応が必要になると着想の担当者に知らせます。",
+      "title": "Chorus はこの PR を見守っていません",
+      "reason": {
+        "not_connected": "{host} に接続されていません。",
+        "no_access": "{host} でこの PR が見つからないか、トークンでそのリポジトリを読み取れません。",
+        "token_refused": "{host} がトークンを拒否したか、保存済みのトークンを使用できません。"
+      },
+      "notWoken": "{count, plural, other {PR が変わっても {names} は起動されないため、自分で確認する必要があります。}}",
+      "nobodyTold": "PR が変わっても、誰にも知らされません。"
     }
   },
   "references": {

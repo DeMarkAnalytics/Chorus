@@ -33,7 +33,7 @@ export const NOTHING_TOLD: Told = {
 
 export const isFinishedStatus = (status: CountedStatus): status is "merged" | "closed" => status === "merged" || status === "closed";
 const isOpen = (status: CountedStatus) => status === "open" || status === "approved" || status === "draft";
-const isNewestApproved = ({ approvedSha, headSha }: WatchedFacts) => approvedSha !== null && approvedSha === headSha;
+const isNewestApproved = ({ approvedSha, headSha }: Pick<WatchedFacts, "approvedSha" | "headSha">) => approvedSha !== null && approvedSha === headSha;
 
 const newReviews = ({ reviews }: WatchedFacts, { reviewToldAt }: Told) => reviews.filter(({ submittedAt }) => !reviewToldAt || submittedAt > reviewToldAt);
 
@@ -130,7 +130,7 @@ export interface Readiness { ready: boolean; missing: MissingForMerge[] }
 export const missingMerge = (canMerge: boolean | null): MissingForMerge[] => canMerge ? [] : [canMerge === null ? "merge_unknown" : "merge_not_allowed"];
 
 /** Whether a pull request of one task can be merged. Merged or closed: not ready, and nothing is missing. */
-export function readyState(facts: WatchedFacts): Readiness {
+export function readyState(facts: Pick<WatchedFacts, "status" | "headSha" | "approvedSha" | "changesRequested" | "canMerge">): Readiness {
   const { status, approvedSha, changesRequested, canMerge } = facts;
   if (isFinishedStatus(status)) return { ready: false, missing: [] };
   if (status === "unknown") return { ready: false, missing: ["status_unknown"] };

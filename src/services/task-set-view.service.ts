@@ -5,8 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { HIDDEN_TASK_LINK, type HiddenTaskLink } from "@/lib/task-links";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import type { AuthContext } from "@/types/auth";
+import { shownPullRequest, type PullRequestLabel } from "@/services/idea-branches/shown-pull-request";
 import { branchViews, type BranchView } from "@/services/idea-branches/view.service";
 import { directIdeaUuidOfProposal } from "@/services/lineage.service";
+import { loadReviewGroups } from "@/services/pull-request-review.service";
 import { hasTaskStarted } from "@/services/research-eligibility.service";
 import { visibleLinkProjects } from "@/services/task-link-access.service";
 import { evaluateSetsForView, taskWaits, type SetState } from "@/services/task-set.service";
@@ -31,6 +33,8 @@ export interface AwaitedPullRequestView {
   pullRequest: { number: number; url: string | null } | null;
   /** As "Branches and PRs" shows it, with who reported it and when. */
   status: BranchView["status"];
+  /** As "Branches and PRs" labels it; null: a pull request that tasks share, or none. */
+  label: PullRequestLabel | null;
   /** It counts as closed without merging: the set keeps waiting until a pull request that replaces it is merged. */
   closed: boolean;
 }
@@ -80,13 +84,15 @@ async function viewsOf(auth: AuthContext, proposalUuid: string, ownProjectUuid: 
   const awaited = sets.flatMap(({ waitingFor }) => [...waitingFor.tasks, ...waitingFor.pullRequests]);
   const visible = await visibleLinkProjects(auth, [ownProjectUuid], awaited.map(({ projectUuid }) => projectUuid));
   const recordUuids = [...new Set(sets.flatMap(({ waitingFor }) => waitingFor.pullRequests).filter(({ projectUuid }) => visible.has(projectUuid)).map(({ uuid }) => uuid))];
-  const [records, people] = await Promise.all([
-    recordUuids.length
-      ? prisma.ideaBranch.findMany({ where: { companyUuid, uuid: { in: recordUuids } }, include: { repository: true } }).then((rows) => branchViews(companyUuid, rows))
-      : [],
+  const rows = recordUuids.length
+    ? await prisma.ideaBranch.findMany({ where: { companyUuid, uuid: { in: recordUuids } }, include: { repository: true } }) : [];
+  const [records, groups, people] = await Promise.all([
+    branchViews(companyUuid, rows),
+    Promise.all([...new Set(rows.map(({ repository }) => repository.ideaUuid))].map((ideaUuid) => loadReviewGroups(prisma, companyUuid, ideaUuid))),
     batchResolveActorIdentities(companyUuid, sets.flatMap(({ allowed }) => (allowed?.byUuid ? [{ type: "user", uuid: allowed.byUuid }] : []))),
   ]);
   const recordOf = new Map(records.map((record) => [record.uuid, record]));
+  const shared = new Set(groups.flat().flatMap((group) => group.records.map(({ uuid }) => uuid)));
 
   return sets.map(({ set, state, taskCount, waitingFor, allowed, isMerged, canWait }): TaskSetView => ({
     ...set, state, taskCount, isMerged,
@@ -102,6 +108,7 @@ async function viewsOf(auth: AuthContext, proposalUuid: string, ownProjectUuid: 
           setPosition: awaitedRecord.setPosition,
           pullRequest: record.pullRequest && { number: record.pullRequest.number, url: record.pullRequest.url },
           status: record.status,
+          label: shared.has(record.uuid) ? null : shownPullRequest(record).label,
           closed: awaitedRecord.status === "closed",
         };
       }),

@@ -1745,6 +1745,39 @@
         "summary": "이 풀 리퀘스트는 이미 기록되어 있습니다.",
         "field": "대신 그 기록을 편집하거나 제거하세요."
       }
+    },
+    "label": {
+      "draft": "초안",
+      "waiting_for_review": "검토 대기",
+      "changes_requested": "변경 요청됨",
+      "approved": "승인됨",
+      "ready": "병합 가능",
+      "merged": "병합됨",
+      "closed": "닫힘"
+    },
+    "lines": {
+      "changesRequestedBy": "{name} 님이 변경을 요청했습니다.",
+      "changesRequested": "검토자가 변경을 요청했습니다.",
+      "openReview": "검토 열기",
+      "checksFailed": "{count, plural, other {검사 #개}} 실패:",
+      "more": "외 {count}개",
+      "separator": ", ",
+      "checksRunning": "검사가 아직 실행 중입니다.",
+      "checksUnreadable": "Chorus가 이 저장소의 검사를 읽을 수 없습니다.",
+      "conflict": "기준 브랜치와 충돌합니다.",
+      "olderApproval": "{commit}에서 승인되었습니다. 이후 커밋은 아직 승인되지 않았습니다."
+    },
+    "watch": {
+      "active": "Chorus가 이 PR을 지켜봅니다. PR에 작업이 필요하면 다음 에이전트를 깨웁니다: {names}.",
+      "activeForPerson": "Chorus가 이 PR을 지켜봅니다. 배정된 에이전트가 없으므로 PR에 작업이 필요하면 아이디어 담당자에게 알립니다.",
+      "title": "Chorus가 이 PR을 지켜보지 않습니다",
+      "reason": {
+        "not_connected": "{host}에 연결되어 있지 않습니다.",
+        "no_access": "{host}에서 이 PR을 찾을 수 없거나 토큰으로 저장소를 읽을 수 없습니다.",
+        "token_refused": "{host}에서 토큰을 거부했거나 저장된 토큰을 사용할 수 없습니다."
+      },
+      "notWoken": "{count, plural, other {PR이 변경되어도 깨우지 않으므로 직접 확인해야 하는 에이전트: {names}.}}",
+      "nobodyTold": "PR이 변경되어도 아무에게도 알리지 않습니다."
     }
   },
   "references": {
