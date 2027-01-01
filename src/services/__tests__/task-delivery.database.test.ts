@@ -9,6 +9,11 @@ const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitPresence: vi.fn(), emitProjectAccessChanged: vi.fn(), on: vi.fn(), off: vi.fn() }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus, controlEventName: (id: string) => `control:${id}` }));
+// Recording a pull request starts these in the background, where their queries would be counted too.
+// Not built from the original: loading it here would give the services that it imports the real functions.
+vi.mock("@/services/idea-branches/refresh", () => ({ startRefresh: vi.fn() }));
+vi.mock("@/services/pull-request-review-notice.service", () => ({ startReviewRefresh: vi.fn(), startReviewRefreshOfTasks: vi.fn() }));
+vi.mock("@/services/task-set-notice.service", () => ({ startSetRefresh: vi.fn(), startIdeaSetRefresh: vi.fn() }));
 
 import logger from "@/lib/logger";
 import { buildCheckinResponse } from "@/services/checkin.service";
@@ -482,11 +487,6 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
         expect(listed.map(({ delivery }) => delivery)).toEqual(expected.slice(0, take));
         return withDelivery - queries;
       };
-      // Recording the pull requests started work in the background, and its queries would be counted too.
-      for (let before = -1; before !== queries;) {
-        before = queries;
-        await new Promise((resolve) => setTimeout(resolve, 200));
-      }
       const single = await deliveryQueries(1);
       expect(single).toBeGreaterThan(0);
       expect(await deliveryQueries(10)).toBe(single);
