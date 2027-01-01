@@ -64,6 +64,20 @@ describe.skipIf(skipWithoutOpenPencil)("the server's address in a copy", { timeo
     edit(graph, (name) => [...graph.getAllNodes()].find((node) => node.name === name).id);
     return (await io.writeDocument("fig", graph, { renderThumbnail: false })).data;
   };
+  /** `bytes` with its records changed by `change`, written again with the packages. `container` replaces what else the file says. */
+  const rewritten = async (bytes, change, { container = {}, addToSchema = [] } = {}) => {
+    const { buildFigKiwi, decompressFigKiwiData } = await import("@open-pencil/kiwi/fig/container");
+    const { parseFigKiwiContainer } = await import("@open-pencil/kiwi/fig/parse");
+    const { ByteBuffer, compileSchema, decodeBinarySchema, encodeBinarySchema } = await import("@open-pencil/kiwi/schema-runtime");
+    const files = zip.unzipSync(bytes);
+    const { schemaDeflated, dataRaw, version, kind } = { ...parseFigKiwiContainer(files["canvas.fig"]), ...container };
+    const schema = decodeBinarySchema(new ByteBuffer(decompressFigKiwiData(schemaDeflated)));
+    const codec = compileSchema(schema);
+    const message = codec.decodeMessage(dataRaw);
+    change(message);
+    const written = addToSchema.length ? zip.deflateSync(encodeBinarySchema({ ...schema, definitions: [...schema.definitions, ...addToSchema] })) : schemaDeflated;
+    return zip.zipSync({ ...files, "canvas.fig": buildFigKiwi(written, codec.encodeMessage(message), version, undefined, kind) });
+  };
   const parse = (bytes) => fig.parseFigBuffer(new Uint8Array(bytes).buffer);
   const recordOf = ({ nodeChanges }) => nodeChanges[0].pluginData.find(({ key }) => key === "enabledLibraries");
   const layersOf = async (data) => {
@@ -84,6 +98,16 @@ describe.skipIf(skipWithoutOpenPencil)("the server's address in a copy", { timeo
     const files = (bytes) => Object.entries(zip.unzipSync(bytes)).filter(([name]) => name !== "canvas.fig");
     expect(files(copy)).toEqual(files(saved));
     expect(files(copy).map(([name]) => name)).toContain(`images/${pictureName}`);
+  });
+
+  it("is taken out on any layer, and only from OpenPencil's own record, in a file of any version and kind", async () => {
+    const value = JSON.stringify(libraries);
+    const entries = ["open-pencil", "other"].map((pluginID) => ({ pluginID, key: "enabledLibraries", value }));
+    const container = { version: 106, kind: "board" };
+    const bytes = await rewritten(saved, ({ nodeChanges }) => (nodeChanges.at(-1).pluginData = entries), { container });
+    const after = parse(await withoutLibraryLocations(bytes));
+    expect(after.nodeChanges.at(-1).pluginData.map((entry) => entry.value)).toEqual([JSON.stringify(clean), value]);
+    expect([after.figKiwiVersion, after.kind]).toEqual([106, "board"]);
   });
 
   it("leaves a copy that opens with the same pages and layers", async () => {
@@ -119,12 +143,12 @@ describe.skipIf(skipWithoutOpenPencil)("the server's address in a copy", { timeo
     const text = (graph, id) => graph.updateNode(id("Label"), { text: "Open https://DESIGN.example/documents/1" });
     const field = (value) => (graph, id) => graph.updateNode(id("Dot"), { pluginData: [{ pluginId: "test", key: "x", value }] });
     const name = (graph, id) => graph.updateNode(id("Card"), { name: "design.example" });
-    const inBase64 = JSON.stringify({ $bytes: Buffer.from(`\0\x01${SERVER}`).toString("base64") });
+    const inBase64 = (before) => before + Buffer.from(`\0\x01${SERVER}`).toString("base64");
     const start = "the address of the OpenPencil server is still in it: ";
     for (const [edit, place] of [
       [text, /layer \d+:\d+, textData\.characters$/],
       [field(`see ${SERVER}`), /layer \d+:\d+, pluginData\.value$/],
-      [field(inBase64), /layer \d+:\d+, pluginData\.value$/],
+      ...["", "v", "v1", "v1.", "abc"].map((before) => [field(inBase64(before)), /layer \d+:\d+, pluginData\.value$/]),
       [name, /layer \d+:\d+, name$/],
     ]) {
       const message = await refusal(await withoutLibraryLocations(await document({ edit })));
@@ -145,7 +169,29 @@ describe.skipIf(skipWithoutOpenPencil)("the server's address in a copy", { timeo
     expect(await refusal(zip.zipSync({ ...files, "images/x": encode(SERVER) }))).toBe(`${start}in the file images/x`);
     expect(await refusal(zip.zipSync({ ...files, "images/design.example": encode("x") }))).toBe(`${start}in the archive around its files`);
     expect(await refusal(zip.zipSync({ ...files, "images/design.example": encode(SERVER) }))).toBe(`${start}in the name of a part of it`);
-    expect(await refusal(encode("no design"))).toBe("not a .fig archive");
+    const animation = zip.zipSync({ "a.json": encode(`{"url":"${SERVER}","again":"${SERVER}"}`) });
+    expect(Buffer.from(animation).includes("design.example")).toBe(false);
+    expect(await refusal(zip.zipSync({ ...files, "images/x": animation }))).toBe(`${start}in the file images/x`);
+    const clean = await withoutLibraryLocations(saved);
+    const inBlob = await rewritten(clean, (message) => (message.blobs = [...(message.blobs ?? []), { bytes: encode(SERVER) }]));
+    expect(await refusal(inBlob)).toBe(`${start}in its records, outside the layers`);
+    const addToSchema = [{ name: "design.example", kind: "ENUM", line: 0, column: 0, fields: [] }];
+    expect(await refusal(await rewritten(clean, () => {}, { addToSchema }))).toBe(`${start}in its schema`);
+  });
+
+  it("is not in the error for a file that can't be read", async () => {
+    const files = zip.unzipSync(saved);
+    expect(await refusal(new TextEncoder().encode("no design"))).toBe("not a .fig archive");
+    const archive = (name) => zip.zipSync({ ...files, "images/other": new Uint8Array(1), [name]: new Uint8Array(1) });
+    const damaged = Buffer.from(archive("images/design.example"));
+    damaged[damaged.indexOf("images/design.example") - 30] = 0;
+    expect(await refusal(new Uint8Array(damaged))).toBe("a file in it can't be unpacked");
+    const twice = Buffer.from(archive("images/othex"));
+    for (let at; (at = twice.indexOf("images/othex")) >= 0; ) twice.write("images/other", at);
+    expect(await refusal(new Uint8Array(twice))).toBe("two files in it have the same name");
+    const canvas = files["canvas.fig"];
+    const third = zip.zipSync({ ...files, "canvas.fig": new Uint8Array([...canvas, 1, 0, 0, 0, 9]) });
+    expect(await refusal(third)).toBe("its canvas.fig can't be read");
   });
 
   it("is found as an IP address and as a name with other letters than a to z", async () => {

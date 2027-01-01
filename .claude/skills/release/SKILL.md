@@ -146,9 +146,10 @@ git add 'docs/design/*.fig'    # leave this line out while no document is listed
 - **What it does:** copies each document in `docs/design/documents.json` whose design changed since its last copy to
   `docs/design/<area>.fig`, and records the copy in `documents.json`. A document that was only saved again, with the
   same design, changes `documents.json` but not its copy. `scripts/design/README.md` has the details.
-- **If it says the address of the server is still in a document:** that copy was not written. The export takes out the
-  address the editor stores, so somebody put this one there, for example in a text. Have a designer agent take it out at
-  the place the error names, then run the export again. Never add the document to the folder by hand.
+- **If it says the address of the server is still in a document:** that copy was not written. Usually somebody typed
+  the address, for example in a text: have a designer agent take it out at the place the error names, then run the
+  export again. If that place is nothing a designer can edit, or a document can't be read or cleaned, the export script
+  needs a fix: create a task for it and wait. Never add the document to the folder by hand.
 - **Commit:** the staged list and copies go into the version commit (Step 5).
 - **Release notes:** the export ends by printing a "Design copies" block that says when each copy was last updated.
   Put that block at the end of the new CHANGELOG section, so it is part of the release notes in Step 6. Copy only that

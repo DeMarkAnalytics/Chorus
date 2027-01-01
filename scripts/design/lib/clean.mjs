@@ -14,15 +14,22 @@ import { ByteBuffer, compileSchema, decodeBinarySchema } from "@open-pencil/kiwi
 
 const CANVAS = "canvas.fig";
 
+/** The files in a ZIP archive, unpacked, or none when it isn't one. */
+function filesIn(bytes) {
+  try {
+    return (readZipDirectory(bytes) ?? []).map((entry) => ({ name: entry.name, data: zipEntryContents(bytes, entry), deflate: entry.method !== 0 }));
+  } catch {
+    // The package's error quotes the name of the file, which could hold the address.
+    throw new Error("a file in it can't be unpacked");
+  }
+}
+
 /** The files in a .fig and its records, all unpacked. Throws when any of it can't be read. */
 async function unpack(bytes) {
   await loadFigDataDecompressor();
-  const files = readZipDirectory(bytes)?.map((entry) => ({
-    name: entry.name,
-    data: zipEntryContents(bytes, entry),
-    deflate: entry.method !== 0,
-  }));
-  if (!files) throw new Error("not a .fig archive");
+  const files = filesIn(bytes);
+  if (files.length === 0) throw new Error("not a .fig archive");
+  if (new Set(files.map(({ name }) => name)).size < files.length) throw new Error("two files in it have the same name");
   const canvas = files.find(({ name }) => name === CANVAS)?.data;
   // A third chunk would be lost when the file is written again.
   if (!canvas || parseFigKiwiChunks(canvas)?.length !== 2) throw new Error(`its ${CANVAS} can't be read`);
@@ -74,8 +81,10 @@ function finder(server) {
   const holds = (text) => names.some((name) => text.toLowerCase().includes(name));
   return (data) => {
     const text = Buffer.from(data).toString();
-    // The kit keeps its published version as JSON with base64 in it.
-    return holds(text) || (text.match(/[A-Za-z0-9+/]{8,}/g) ?? []).some((run) => holds(Buffer.from(run, "base64").toString()));
+    if (holds(text)) return true;
+    // The kit keeps its published version as JSON with base64 in it. Letters just before base64 shift where it starts.
+    const runs = text.match(/[A-Za-z0-9+/]{8,}/g) ?? [];
+    return runs.some((run) => [0, 1, 2, 3].some((start) => holds(Buffer.from(run.slice(start), "base64").toString())));
   };
 }
 
@@ -105,7 +114,9 @@ export async function refuseServer(bytes, server) {
     refuse("in its records, outside the layers");
   }
   if (found(schema)) refuse("in its schema");
-  for (const { name, data } of files) if (found(data)) refuse(`in the file ${name}`);
+  // A picture can be an archive too: an imported Lottie animation is kept as its .lottie file.
+  const holds = (data) => found(data) || filesIn(data).some((file) => holds(file.data));
+  for (const { name, data } of files) if (holds(data)) refuse(`in the file ${name}`);
   // What no entry holds: the names of the files, comments, and bytes between them.
   if (found(bytes)) refuse("in the archive around its files");
 }

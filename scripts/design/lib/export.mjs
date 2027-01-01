@@ -54,7 +54,8 @@ export const writeList = (path, list, write = writeFile) => write(path, `${JSON.
 
 /**
  * Copies every listed document whose design is not the one already copied. `download` gives the bytes of its .fig,
- * `clean` takes the server's address out of them, and `check` throws when a copy to be written still holds it.
+ * `clean` takes the server's address out of them, `sameDesign` compares them with the last copy, `check` throws when
+ * they still hold the address, and `write` puts them in a file.
  * `onChanged` saves the list, after each new copy too, so a run that stops halfway has recorded what it wrote.
  * `progress` counts the copies written and the ones recorded, for `leftBehind` when the run stops.
  *
