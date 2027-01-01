@@ -661,20 +661,29 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
   it("serializes manual and cron claims and keeps run now from moving the cron cadence", async () => {
     const schedule = await makeSchedule();
     const actor = { type: "agent", uuid: assigneeUuid } as const;
-    await Promise.all([
-      runner.runDueSchedule(schedule, tick),
-      runner.runNow(companyUuid, actor, schedule.uuid),
-    ]);
+    // Run now reads the clock, and a run that started more than 90 days before it is pruned.
+    // So the clock is set to a day after the tick: late enough to show a moved cadence,
+    // and near enough to keep the run of the tick.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-06T09:30:20.000Z"));
+    try {
+      await Promise.all([
+        runner.runDueSchedule(schedule, tick),
+        runner.runNow(companyUuid, actor, schedule.uuid),
+      ]);
 
-    const runs = await listRuns(schedule.uuid);
-    expect(runs.map(({ outcome }) => outcome).sort()).toEqual(["created", "skipped"]);
-    expect(await db.task.count({ where: { projectUuid: schedule.projectUuid } })).toBe(1);
-    const created = runs.find(({ outcome }) => outcome === "created");
-    await assignedNotification(created!.taskUuid!);
+      const runs = await listRuns(schedule.uuid);
+      expect(runs.map(({ outcome }) => outcome).sort()).toEqual(["created", "skipped"]);
+      expect(await db.task.count({ where: { projectUuid: schedule.projectUuid } })).toBe(1);
+      const created = runs.find(({ outcome }) => outcome === "created");
+      await assignedNotification(created!.taskUuid!);
 
-    const manual = await runner.runNow(companyUuid, actor, schedule.uuid);
-    expect(manual).toMatchObject({ outcome: "skipped", trigger: "manual" });
-    expect(await db.schedule.findUnique({ where: { uuid: schedule.uuid } })).toMatchObject({ nextRunAt: nextTick });
+      const manual = await runner.runNow(companyUuid, actor, schedule.uuid);
+      expect(manual).toMatchObject({ outcome: "skipped", trigger: "manual" });
+      expect(await db.schedule.findUnique({ where: { uuid: schedule.uuid } })).toMatchObject({ nextRunAt: nextTick });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("serializes two run-now requests received in the same millisecond", async () => {
