@@ -536,10 +536,12 @@ describe("ApprovalRequestsSection", () => {
     view.unmount();
     expect(vi.getTimerCount()).toBe(0);
 
-    mocks.getApprovalRequestsAction.mockResolvedValue(loaded(answered()));
     render(<Section />);
     await act(async () => {});
-    expect(rows()).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(1);
+    mocks.getApprovalRequestsAction.mockResolvedValue(loaded(answered()));
+    await act(async () => mocks.onEntityEvent?.());
+    expect(rows().map((row) => row.getAttribute("data-status"))).toEqual(["answered"]);
     expect(vi.getTimerCount()).toBe(0);
   });
 
