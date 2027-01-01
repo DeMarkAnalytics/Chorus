@@ -752,6 +752,7 @@ kubectl -n "$NAMESPACE" logs -l app.kubernetes.io/instance=chorus,app.kubernetes
 - **Slack：** 一个实例会输出 `External socket ownership acquired`，然后输出 `External socket connected`。
   `Connection failed and will retry` 表示此实例无法访问 Slack，或者 Slack 拒绝了令牌。
   `Slack external communications cannot start` 和 `Provider configuration is invalid` 会指出缺少或错误的设置。
+  缺少 `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY` 时，Slack 仍会启动，日志里没有相关提示，新的私信也无法送达 Chorus。
 - **OpenPencil：** 按照[测试连接](CONNECT_OPENPENCIL.md#6-test-the-connection)（英文），将设计链接到提案并截取一个画框。
   如果失败，日志中会有类似 `OpenPencil render failed` 的一行，并说明原因。
 

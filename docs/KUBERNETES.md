@@ -852,6 +852,8 @@ kubectl -n "$NAMESPACE" logs -l app.kubernetes.io/instance=chorus,app.kubernetes
   that this copy cannot reach Slack or that Slack refused a token.
   `Slack external communications cannot start` and
   `Provider configuration is invalid` name a missing or wrong setting.
+  Without `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`, Slack starts, the logs
+  omit the missing setting, and Chorus receives no new direct messages.
 - **OpenPencil:** link a design to a proposal and capture a frame, as in
   [Test the connection](CONNECT_OPENPENCIL.md#6-test-the-connection). If that
   fails, the log has a line such as `OpenPencil render failed` with the reason.

@@ -62,8 +62,10 @@ export async function acquireExternalConnectionLock(
     const outage: Outage | undefined = since ? { since, reported } : undefined;
 
     // A query_timeout in DATABASE_URL can override the dedicated client's default.
-    const queryWhileOwned = (text: string, values?: unknown[]) =>
-      client.query({ text, values, query_timeout: ownershipQueryTimeout });
+    const queryWhileOwned = (text: string, values?: unknown[]) => {
+      const query = { text, values, query_timeout: ownershipQueryTimeout };
+      return client.query(query);
+    };
 
     return {
       signal: ownership.signal,
