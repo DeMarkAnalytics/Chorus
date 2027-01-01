@@ -1,5 +1,4 @@
-import { EventEmitter } from "node:events";
-import { DatabaseError } from "pg";
+import { Client, DatabaseError } from "pg";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ExternalChannelProvider, ExternalMessage } from "../provider";
 import { slackPlatform } from "../providers/slack/platform";
@@ -98,10 +97,18 @@ function enableSlack() {
   vi.stubEnv("SLACK_BOT_TOKEN", "test-bot");
 }
 
-it.each([false, true])("sets server TCP timeouts before taking the lock (setting refused: %s)", async (refused) => {
+it.each([
+  { refused: false, configuredTimeout: undefined, expectedTimeout: 5_000 },
+  { refused: true, configuredTimeout: "90000", expectedTimeout: 5_000 },
+  { refused: false, configuredTimeout: "1000", expectedTimeout: 1_000 },
+])("sets server TCP timeouts and uses a $expectedTimeout ms query timeout (setting refused: $refused)", async ({
+  refused, configuredTimeout, expectedTimeout,
+}) => {
   enableSlack();
   const { acquireExternalConnectionLock } = await vi.importActual<typeof import("../connection-lock")>("../connection-lock");
-  const client = Object.assign(new EventEmitter(), {
+  const url = new URL("postgresql://localhost/test");
+  if (configuredTimeout) url.searchParams.set("query_timeout", configuredTimeout);
+  const client = Object.assign(new Client({ connectionString: url.href }), {
     connect: vi.fn().mockResolvedValue(undefined),
     end: vi.fn().mockResolvedValue(undefined),
     query: vi.fn(async (query: string | { text: string; query_timeout: number }) => {
@@ -118,7 +125,7 @@ it.each([false, true])("sets server TCP timeouts before taking the lock (setting
     }),
   });
   mocks.acquire.mockResolvedValue(undefined).mockImplementationOnce(() =>
-    acquireExternalConnectionLock("slack", client as unknown as Parameters<typeof acquireExternalConnectionLock>[1]),
+    acquireExternalConnectionLock("slack", client),
   );
   mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
 
@@ -136,10 +143,10 @@ it.each([false, true])("sets server TCP timeouts before taking the lock (setting
       expect.stringContaining('INSERT INTO "ExternalConnectionLock"'),
       expect.stringContaining("pg_try_advisory_lock"),
     ]);
-    expect(client.query).toHaveBeenCalledWith(expect.objectContaining({ text: "SELECT 1", query_timeout: 5000 }));
+    expect(client.query).toHaveBeenCalledWith(expect.objectContaining({ text: "SELECT 1", query_timeout: expectedTimeout }));
     expect(client.query).toHaveBeenCalledWith(expect.objectContaining({
       text: expect.stringContaining('"lastInboundAt" = COALESCE'),
-      query_timeout: 5000,
+      query_timeout: expectedTimeout,
     }));
   } finally {
     applySettings("slack", { ...envValues(slackModule.declaration), enabled: false });

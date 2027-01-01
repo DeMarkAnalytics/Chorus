@@ -61,9 +61,16 @@ export async function acquireExternalConnectionLock(
     `, [provider]);
     const outage: Outage | undefined = since ? { since, reported } : undefined;
 
-    // A query_timeout in DATABASE_URL can override the dedicated client's default.
+    // pg resolves DATABASE_URL overrides in connectionParameters.
+    const { connectionParameters } = client as typeof client & {
+      connectionParameters?: { query_timeout?: number | string | false };
+    };
+    const configuredTimeout = Number(connectionParameters?.query_timeout);
+    const queryTimeout = configuredTimeout > 0
+      ? Math.min(configuredTimeout, ownershipQueryTimeout)
+      : ownershipQueryTimeout;
     const queryWhileOwned = (text: string, values?: unknown[]) => {
-      const query = { text, values, query_timeout: ownershipQueryTimeout };
+      const query = { text, values, query_timeout: queryTimeout };
       return client.query(query);
     };
 
