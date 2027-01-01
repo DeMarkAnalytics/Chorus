@@ -32,6 +32,8 @@ import {
 } from "@/services/daemon-session.service";
 import { recordTurnPlanLimits } from "@/services/plan-limit.service";
 import { normalizeTokenUsage, tokenUsageBodySchema } from "@/lib/token-usage-schema";
+import { retryOnWriteConflict } from "@/lib/prisma-retry";
+import { emitSwarmSessionUsageChanged } from "@/services/swarm-run.service";
 
 // Body: the connection reporting the advance, the session business key, the target
 // status, and the OPTIONAL wake-triggering entity (for the weak executionUuid link).
@@ -146,7 +148,13 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     return errors.notFound("Connection");
   }
 
-  const result = await advanceTurnForWake({
+  // Workers and the main turn of a swarm run advance concurrently, so the Serializable
+  // exact-wake advance can lose a write conflict (P2034). It rolled back, and a repeated
+  // report for the SAME turnUuid is idempotent, so retry it (bounded, with backoff)
+  // instead of surfacing a 500. Only retry when the report names its turn: the legacy
+  // no-turnUuid path picks "the next pending turn", so a retry after a partial commit
+  // there could advance a different turn.
+  const advance = () => advanceTurnForWake({
     companyUuid: auth.companyUuid,
     agentUuid: auth.actorUuid,
     connectionUuid,
@@ -167,6 +175,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     wakeError: wakeError ?? undefined,
     usage: usage ? normalizeTokenUsage(usage) : undefined,
   });
+  const result = turnUuid ? await retryOnWriteConflict(advance) : await advance();
 
   if (!result.ok) {
     if (result.reason === "invalid_operation_payload") {
@@ -189,6 +198,10 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   if ((status === "ended" || status === "interrupted") && rateLimits != null) {
     await recordTurnPlanLimits({ companyUuid: auth.companyUuid, agentUuid: auth.actorUuid, turnUuid: result.turn.uuid, rateLimits });
   }
+
+  // A swarm worker's usage lands here, usually after the run already completed: tell the
+  // run's drawer / modal to re-read it.
+  if (status !== "running") await emitSwarmSessionUsageChanged(auth.companyUuid, sessionId);
 
   return success({ turn: result.turn });
 });

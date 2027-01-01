@@ -54,6 +54,8 @@ vi.mock("@/components/task-sets/sets-section", () => ({
 vi.mock("@/components/branches/branches-section", () => ({
   BranchesSection: ({ targetType, targetUuid }: { targetType: string; targetUuid: string }) => <div data-testid="branches" data-target={`${targetType}:${targetUuid}`} />,
 }));
+vi.mock("@/components/agent-team/idea-team-section", () => ({ IdeaTeamSection: () => <div data-testid="swarm" /> }));
+vi.mock("@/components/swarm/swarm-runs-section", () => ({ SwarmRunsSection: () => <div data-testid="swarm" /> }));
 vi.mock("../task-list-view", () => ({ TaskListView: () => <div /> }));
 vi.mock("../activity-comments-view", () => ({ ActivityCommentsView: () => <div /> }));
 vi.mock("../document-panel", () => ({ DocumentPanel: () => <div /> }));
@@ -88,14 +90,14 @@ const ideaResponse = (featureBranch: IdeaFeatureBranch, over: Record<string, unk
     isContainer: false, includesUi: null, includesUiSetByType: null, featureBranch, ...over,
   },
 });
-const panel = (accessLevel: "viewer" | "editor", ideaUuid: string) => (
+const panel = (accessLevel: "viewer" | "editor" | "admin", ideaUuid: string) => (
   <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
     <ProjectAccessProvider accessLevel={accessLevel}>
       <IdeaDetailPanel ideaUuid={ideaUuid} projectUuid={PROJECT} currentUserUuid="user-1" onClose={vi.fn()} />
     </ProjectAccessProvider>
   </NextIntlClientProvider>
 );
-const renderPanel = (accessLevel: "viewer" | "editor" = "editor") => render(panel(accessLevel, IDEA));
+const renderPanel = (accessLevel: "viewer" | "editor" | "admin" = "editor") => render(panel(accessLevel, IDEA));
 const card = async () => within(await screen.findByTestId("feature-branch-card"));
 type Card = Awaited<ReturnType<typeof card>>;
 const selected = (inCard: Card) => inCard.getAllByRole("radio").filter((item) => item.getAttribute("aria-checked") === "true").map((item) => item.textContent);
@@ -136,6 +138,12 @@ describe("dashboard IdeaDetailPanel: feature branch", () => {
     mocks.getIdea.mockResolvedValue(done(false));
     await emit("idea");
     await waitFor(() => expect(screen.queryByTestId("pr-not-merged-yet")).toBeNull());
+  });
+
+  it.each(["viewer", "editor", "admin"] as const)("shows no swarm runs and no Team section to a %s", async (accessLevel) => {
+    renderPanel(accessLevel);
+    expect(await screen.findByTestId("branches")).toBeTruthy();
+    expect(screen.queryByTestId("swarm")).toBeNull();
   });
 
   it("shows the idea's branches and PRs", async () => {
