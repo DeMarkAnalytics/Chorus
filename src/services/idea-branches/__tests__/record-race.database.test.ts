@@ -8,6 +8,10 @@ vi.mock("@/generated/prisma/client", async () => import("../../../generated/pris
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: { emit: vi.fn(), emitChange: vi.fn(), emitProjectAccessChanged: vi.fn(), on: vi.fn(), off: vi.fn() } }));
+// Their messages take locks in the background, which would be counted as a call that waits. Not built from the original: loading it
+// here would give the services that it imports the real functions.
+vi.mock("@/services/pull-request-review-notice.service", () => ({ startReviewRefresh: vi.fn(), startReviewRefreshOfTasks: vi.fn() }));
+vi.mock("@/services/task-set-notice.service", () => ({ startSetRefresh: vi.fn(), startIdeaSetRefresh: vi.fn() }));
 
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
 const APP = `idea-branches-race-${process.pid}`;
