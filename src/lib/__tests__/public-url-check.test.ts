@@ -8,10 +8,11 @@ const mockLogger = vi.hoisted(() => {
 
 vi.mock("@/lib/logger", () => ({ default: mockLogger }));
 
-import { UNUSABLE_NEXTAUTH_URL_MESSAGE, isUnusableNextAuthUrl, warnOnUnusableNextAuthUrl } from "@/lib/public-url-check";
+import { httpOrigin } from "@/lib/chorus-link";
+import { MALFORMED_NEXTAUTH_URL_MESSAGE, isMalformedNextAuthUrl, warnOnMalformedNextAuthUrl } from "@/lib/public-url-check";
 
-// Values that Chorus cannot use as its address. The second and third parse as a URL, with the host name as the scheme.
-const UNUSABLE = [
+// Values that Chorus does not use as its address. The second and third parse as a URL, with the host name as the scheme.
+const DROPPED = [
   "chorus.example.com",
   "localhost:8637",
   "chorus.example.com:8637",
@@ -23,22 +24,40 @@ const UNUSABLE = [
   " ",
 ];
 
-const USABLE = [
+// Values that the URL parser repairs to an http or https address. Chorus can use them, but they do not begin with http:// or https://.
+const REPAIRED = [
+  "https:chorus.example.com",
+  "https:/chorus.example.com",
+  "http:chorus.example.com:8637",
+  "HTTPS:chorus.example.com",
+  "https:\\\\chorus.example.com",
+];
+
+const MALFORMED = [...DROPPED, ...REPAIRED];
+
+const CORRECT = [
   "http://localhost:8637",
   "https://chorus.example.com",
   "https://chorus.example.com/",
+  "https://chorus.example.com/chorus",
   "HTTPS://Chorus.Example.com:8443",
   "http://192.0.2.10:8637",
   "http://[2001:db8::1]:8637",
+  " https://chorus.example.com ",
 ];
 
-describe("isUnusableNextAuthUrl", () => {
-  it.each(UNUSABLE)("refuses %j", (value) => expect(isUnusableNextAuthUrl(value)).toBe(true));
-  it.each(USABLE)("accepts %j", (value) => expect(isUnusableNextAuthUrl(value)).toBe(false));
-  it.each([undefined, ""])("accepts %j, because the defaults apply", (value) => expect(isUnusableNextAuthUrl(value)).toBe(false));
+describe("the test values", () => {
+  it.each(DROPPED)("%j is not an address for the routes", (value) => expect(httpOrigin(value)).toBeUndefined());
+  it.each(REPAIRED)("%j is an address for the routes", (value) => expect(httpOrigin(value)).toMatch(/^https?:\/\/chorus\.example\.com/));
 });
 
-describe("warnOnUnusableNextAuthUrl", () => {
+describe("isMalformedNextAuthUrl", () => {
+  it.each(MALFORMED)("refuses %j", (value) => expect(isMalformedNextAuthUrl(value)).toBe(true));
+  it.each(CORRECT)("accepts %j", (value) => expect(isMalformedNextAuthUrl(value)).toBe(false));
+  it.each([undefined, ""])("accepts %j, because the defaults apply", (value) => expect(isMalformedNextAuthUrl(value)).toBe(false));
+});
+
+describe("warnOnMalformedNextAuthUrl", () => {
   const original = process.env.NEXTAUTH_URL;
 
   beforeEach(() => {
@@ -52,17 +71,17 @@ describe("warnOnUnusableNextAuthUrl", () => {
   });
 
   // The call has the fixed text and nothing else, so the value itself never reaches the log.
-  it.each(UNUSABLE)("logs one error for %j, with only the fixed text", (value) => {
+  it.each(MALFORMED)("logs one error for %j, with only the fixed text", (value) => {
     process.env.NEXTAUTH_URL = value;
-    warnOnUnusableNextAuthUrl();
+    warnOnMalformedNextAuthUrl();
 
-    expect(mockLogger.error.mock.calls).toEqual([[{ reason: "nextauth_url_not_http" }, UNUSABLE_NEXTAUTH_URL_MESSAGE]]);
+    expect(mockLogger.error.mock.calls).toEqual([[{ reason: "nextauth_url_not_http" }, MALFORMED_NEXTAUTH_URL_MESSAGE]]);
     expect(mockLogger.warn).not.toHaveBeenCalled();
   });
 
-  it.each(USABLE)("logs nothing for %j", (value) => {
+  it.each(CORRECT)("logs nothing for %j", (value) => {
     process.env.NEXTAUTH_URL = value;
-    warnOnUnusableNextAuthUrl();
+    warnOnMalformedNextAuthUrl();
 
     expect(mockLogger.child).not.toHaveBeenCalled();
     expect(mockLogger.error).not.toHaveBeenCalled();
@@ -71,23 +90,23 @@ describe("warnOnUnusableNextAuthUrl", () => {
 
   it("logs nothing when the address is not set or empty", () => {
     delete process.env.NEXTAUTH_URL;
-    warnOnUnusableNextAuthUrl();
+    warnOnMalformedNextAuthUrl();
     process.env.NEXTAUTH_URL = "";
-    warnOnUnusableNextAuthUrl();
+    warnOnMalformedNextAuthUrl();
 
     expect(mockLogger.error).not.toHaveBeenCalled();
     expect(mockLogger.warn).not.toHaveBeenCalled();
   });
 
   it("names the setting and both schemes in one line", () => {
-    expect(UNUSABLE_NEXTAUTH_URL_MESSAGE).toContain("NEXTAUTH_URL");
-    expect(UNUSABLE_NEXTAUTH_URL_MESSAGE).toContain("http:// or https://");
-    expect(UNUSABLE_NEXTAUTH_URL_MESSAGE).not.toContain("\n");
+    expect(MALFORMED_NEXTAUTH_URL_MESSAGE).toContain("NEXTAUTH_URL");
+    expect(MALFORMED_NEXTAUTH_URL_MESSAGE).toContain("http:// or https://");
+    expect(MALFORMED_NEXTAUTH_URL_MESSAGE).not.toContain("\n");
   });
 
   it("does not change the value", () => {
     process.env.NEXTAUTH_URL = "chorus.example.com";
-    warnOnUnusableNextAuthUrl();
+    warnOnMalformedNextAuthUrl();
     expect(process.env.NEXTAUTH_URL).toBe("chorus.example.com");
   });
 
@@ -96,6 +115,6 @@ describe("warnOnUnusableNextAuthUrl", () => {
     mockLogger.child.mockImplementation(() => {
       throw new Error("logger broke");
     });
-    expect(() => warnOnUnusableNextAuthUrl()).not.toThrow();
+    expect(() => warnOnMalformedNextAuthUrl()).not.toThrow();
   });
 });

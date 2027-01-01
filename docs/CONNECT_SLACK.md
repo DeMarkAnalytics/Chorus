@@ -117,9 +117,9 @@ You need this at least once. Where the values go and how to apply them depends o
 With Docker Compose, look out for three things:
 
 - **Values that are already in `.env` take effect after an upgrade.** Older Compose files didn't give the container the Slack settings, `NEXTAUTH_URL` and
-  `PENDING_DIGEST_HOUR`. An old `EXTERNAL_COMMS_SLACK_ENABLED=true` that you forgot can now turn Slack on. Chorus can't use a `NEXTAUTH_URL`
-  without `http://` or `https://`: messages get no links, and behind some proxies people can't save their name, picture and preferences.
-  The server's log says so at the start. Check these names before you upgrade.
+  `PENDING_DIGEST_HOUR`. An old `EXTERNAL_COMMS_SLACK_ENABLED=true` that you forgot can now turn Slack on. Chorus doesn't use a `NEXTAUTH_URL`
+  such as `chorus.example.com`, without `http://` or `https://`: messages get no links, and behind some proxies people can't save their
+  name, picture and preferences. The server logs one error about such a value at the start. Check these names before you upgrade.
 - **An `env_file` doesn't work for these names.** The Compose file's own entry hides the value from an `env_file`, even when it isn't set anywhere else.
   Move the values to `.env`, or to the private `env` file of a self-hosted server.
 - **A variable in your shell wins over the file,** also an empty one. The installer's deployment script clears them for you. If you run `docker compose` or `dc` yourself,

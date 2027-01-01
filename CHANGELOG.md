@@ -21,7 +21,7 @@
 - The busy time of an agent no longer counts the hours or days in which a session was idle. Reading a session no longer counts as activity.
 - The input tokens and the estimated costs of Codex and TRAE sessions are no longer too low. Cached tokens were taken off twice, and writing to the cache was not priced.
 - A company can be deleted when several of its agents have reported their capabilities.
-- A `NEXTAUTH_URL` that doesn't begin with `http://` or `https://`, such as `chorus.example.com`, is now named in one error in the server's log at the start. Chorus can't use such a value, and said nothing about it before.
+- A `NEXTAUTH_URL` that doesn't begin with `http://` or `https://` is now reported in one error in the server's log at the start. Chorus doesn't use a value such as `chorus.example.com`, and said nothing about it before.
 
 ## [0.25.0] - 2026-12-18
 
