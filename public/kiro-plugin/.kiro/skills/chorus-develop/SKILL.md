@@ -288,13 +288,13 @@ People see the branches and pull requests of an idea and its tasks in Chorus, bu
 
 **Record the pull request, look at `watch.active` in the answer, and end the turn.** When it is `true`, Chorus wakes the agents named in `watch.wakes` when the pull request needs them, so never wait in a loop for a review, for checks or for a merge. When it is `false` with a `watch.reason`, or the answer has no `watch` (an older server), Chorus doesn't watch the pull request: do what `next` says, and check the pull request yourself.
 
-This holds for a pull request of your own and for the shared one of an idea. Before you end the turn, do what is left of the task: report the work, check the acceptance criteria and submit.
+This holds for a pull request of your own and for the shared one of an idea. Before you end the turn, do what is left of the task: report the work, check the acceptance criteria and submit. When Chorus doesn't watch the pull request, first read below what to do before you submit.
 
 - **What Chorus tells:** requested changes, a new review with comments, a conflict with the base branch, failed checks, an approval, a merge, and a close without a merge. Once the work is finished, it no longer tells an approval, a merge or a close.
 - **Who is woken:** the agent of each linked task. For a shared pull request, or one without a task, it is the idea's assigned agent. When `watch.wakes` is empty, no agent is assigned, and the idea's person gets a notification instead.
 - **The message** comes from the sender "Chorus" and is also saved as a comment on the task or the idea. It lists what is new and the next step, and it needs no reply. Read the fresh state with `chorus_get_task` before you act (`readiness` and `watch` in `branches[].pullRequest`). If you were busy, you get only the newest message, so read the earlier comments from Chorus too.
 - **After a fix,** push and end the turn again. Chorus reads the new commit by itself.
-- **Ready to merge:** Chorus puts a pull request that can be merged into the Pending list of the idea's person and notifies that person. Don't ask for the merge as well.
+- **Ready to merge:** while `watch.active` is `true`, Chorus puts a pull request that can be merged into the Pending list of the idea's person and notifies that person: one of your own once its newest commit is approved, a shared one after its final review. Don't ask for that merge as well. When nobody is going to approve a pull request of your own, ask for the merge with an approval request (Step 5.6).
 
 **When Chorus doesn't watch the pull request,** `watch.reason` says why:
 
@@ -304,7 +304,15 @@ This holds for a pull request of your own and for the shared one of an idea. Bef
 | `no_pull_request` | Record the pull request with its link once it exists |
 | `not_connected`, `token_refused`, `no_access` | Check the pull request yourself, and say in your work report that Chorus can't read it. Only a workspace admin or the person who runs the server can change that |
 
-To check it yourself, look at its reviews, checks and conflicts, and report each new status with `chorus_record_branch`. Don't loop here either: to look again later, flag the task as blocked with an end time (`until`), and Chorus wakes you then. See "Blocked by Something Outside Chorus".
+Do the same when there is no record to watch: for a task without an idea, and on a server without `chorus_record_branch`. Then you can't report the status either, so name the pull request in your work report.
+
+**To check it yourself,** look at its reviews, checks and conflicts, and report each new status with `chorus_record_branch`. Don't loop here either:
+
+1. **Before you submit the task,** flag it as blocked with an end time (`until`) and end the turn. Chorus wakes you then, and you look again. See "Blocked by Something Outside Chorus". Submit once the checks have passed and you have nothing left to fix. Don't wait for a review that starts only after you submit.
+2. **After you submit, the flag wakes nobody.** So write in the summary that Chorus doesn't watch this pull request, and that a comment on the task with an @mention of you brings you back when it needs work.
+3. **Ask for the merge of your own pull request,** because Chorus doesn't tell anyone that it can be merged. Raise an approval request (Step 5.6) at the latest when you submit, and say in it what is still missing, for example a review. It stays in the person's Pending list until they answer, and the answer wakes you, also after you submitted. Look at the pull request again before you act on the answer.
+
+A shared pull request needs no such request: after its final review, Chorus puts it into Pending from the reported status too.
 
 ### Step 5.5: Ask the Requester Structured Questions (optional)
 
@@ -857,13 +865,13 @@ chorus_set_task_block({
 - **When it is merged,** Chorus clears the flag and wakes you.
 - **When it is closed without a merge,** the flag stays, and Chorus tells you and whoever set the flag first, once. Clear the flag if the task doesn't need that pull request any more, or set it again with the one that replaces it.
 - **When the answer has `waitsForReport: true`** in `pullRequest`, Chorus can't read this pull request, but an agent or a person reports its status. A reported merge (`chorus_record_branch` with `status: "merged"`) clears the flag. If you learn of the merge first, clear the flag yourself.
-- **Not for your own pull request.** Chorus watches that one already, see Step 5.2.
+- **Not for your own pull request.** Step 5.2 says how to follow that one, also when Chorus doesn't watch it.
 
 Chorus refuses the link in four cases, and then saves no flag:
 
 | Why it is refused | Do this |
 |---|---|
-| The link is not a pull request on a Git host that Chorus knows | Correct the link |
+| The link is not a pull request on a Git host that Chorus knows | Correct a wrong link. For a pull request on another Git host, flag the task without `pullRequest`, name the pull request in the reason, set an end time and look at it yourself |
 | The pull request is already merged | Go on with the task, there is nothing to wait for |
 | The Git host can't find it, or the workspace's token can't read it | Check the link. If it is right, flag the task without `pullRequest`, name the pull request in the reason, set an end time and look at it yourself |
 | The workspace has no working connection to the Git host, and no agent reports the pull request's status | The same: a flag without `pullRequest`, with an end time |

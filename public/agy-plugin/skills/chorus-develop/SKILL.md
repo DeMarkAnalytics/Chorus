@@ -275,28 +275,6 @@ People see the branches and pull requests of an idea and its tasks in Chorus, bu
 - When a recorded name has `branchNameWarning`, pass the name as data in one argument (or read it from structured data into a shell variable and expand it with double quotes) and never paste it into shell source.
 - A task without an idea can't have a record, and an older server has no `chorus_record_branch`. In both cases, name the branch and the pull request only in your work report.
 
-### Step 5.2: Let Chorus Watch the Pull Request
-
-**Record the pull request, look at `watch.active` in the answer, and end the turn.** When it is `true`, Chorus wakes the agents named in `watch.wakes` when the pull request needs them, so never wait in a loop for a review, for checks or for a merge. When it is `false` with a `watch.reason`, or the answer has no `watch` (an older server), Chorus doesn't watch the pull request: do what `next` says, and check the pull request yourself.
-
-This holds for a pull request of your own and for the shared one of an idea. Before you end the turn, do what is left of the task: report the work, check the acceptance criteria and submit.
-
-- **What Chorus tells:** requested changes, a new review with comments, a conflict with the base branch, failed checks, an approval, a merge, and a close without a merge. Once the work is finished, it no longer tells an approval, a merge or a close.
-- **Who is woken:** the agent of each linked task. For a shared pull request, or one without a task, it is the idea's assigned agent. When `watch.wakes` is empty, no agent is assigned, and the idea's person gets a notification instead.
-- **The message** comes from the sender "Chorus" and is also saved as a comment on the task or the idea. It lists what is new and the next step, and it needs no reply. Read the fresh state with `chorus_get_task` before you act (`readiness` and `watch` in `branches[].pullRequest`). If you were busy, you get only the newest message, so read the earlier comments from Chorus too.
-- **After a fix,** push and end the turn again. Chorus reads the new commit by itself.
-- **Ready to merge:** Chorus puts a pull request that can be merged into the Pending list of the idea's person and notifies that person. Don't ask for the merge as well.
-
-**When Chorus doesn't watch the pull request,** `watch.reason` says why:
-
-| `watch.reason` | Do this |
-|---|---|
-| `not_read_yet` | Call `chorus_record_branch` once more. If the answer is the same, check the pull request yourself |
-| `no_pull_request` | Record the pull request with its link once it exists |
-| `not_connected`, `token_refused`, `no_access` | Check the pull request yourself, and say in your work report that Chorus can't read it. Only a workspace admin or the person who runs the server can change that |
-
-To check it yourself, look at its reviews, checks and conflicts, and report each new status with `chorus_record_branch`. Don't loop here either: to look again later, flag the task as blocked with an end time (`until`), and Chorus wakes you then. See "Blocked by Something Outside Chorus".
-
 
 <!-- agy-continued -->
 > **Continued in [CONTINUED.md](CONTINUED.md)** (same directory) — agy loads at most 24,000 bytes of a skill body, so the rest of this skill lives there. Read it with `read_file` before acting on any step not covered above.

@@ -58,7 +58,7 @@ describe("agents record the pull request and end the turn", () => {
     expect(lineWith(orchestrate, "- **Don't wait in a loop for a pull request.**")).toEqual(inOrchestrate);
     expect(lineWith(yolo, "**Pull requests.**")).toEqual(inYolo);
     expect(deliverySection(develop)).toContain("Then look at `watch.active` in the answer and end the turn, as Step 5.2 says.");
-    expect(skill(surface, "quick-dev")).toContain("Don't wait for its review: Step 5.2 of the develop skill says how Chorus watches it and wakes you.");
+    expect(skill(surface, "quick-dev")).toContain("Step 5.2 of the develop skill says when Chorus watches it and wakes you, and what to do when it doesn't, as for a task without an idea.");
   });
 
   it("the texts around the rule are there, so the comparison above compares something", () => {
@@ -81,6 +81,15 @@ describe("agents record the pull request and end the turn", () => {
     const named = [...rows.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map(([, name]) => name).filter((name) => !name.startsWith("chorus_"));
     expect(named.sort()).toEqual(Object.keys(REASONS).sort());
     expect(canonical).toContain("report each new status with `chorus_record_branch`. Don't loop here either");
-    expect(canonical).toContain("flag the task as blocked with an end time (`until`), and Chorus wakes you then");
+  });
+
+  // What the service does is in the tests of the block, the watch and the approval requests.
+  it("says for a pull request that isn't watched what wakes the agent, and that it asks for the merge", () => {
+    const unwatched = canonical.slice(canonical.indexOf("**When Chorus doesn't watch the pull request,**"));
+    expect(unwatched).toContain("1. **Before you submit the task,** flag it as blocked with an end time (`until`) and end the turn.");
+    expect(unwatched).toContain("2. **After you submit, the flag wakes nobody.**");
+    expect(unwatched).toContain("3. **Ask for the merge of your own pull request,** because Chorus doesn't tell anyone that it can be merged.");
+    expect(unwatched).toContain("for a task without an idea, and on a server without `chorus_record_branch`");
+    expect(lineWith(canonical, "- **Ready to merge:**")).toEqual([expect.stringContaining("while `watch.active` is `true`, Chorus puts a pull request that can be merged into the Pending list")]);
   });
 });

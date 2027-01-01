@@ -788,6 +788,16 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       expect(await record(null)).toBeUndefined();
     });
 
+    // Step 5.2 of the develop skill tells the agent to ask for the merge then.
+    it("a reported approval of a pull request that isn't watched puts nothing into Pending", async () => {
+      const input = { repository: `https://forge.test/${REPO}`, branch: "work-1", pullRequestUrl: LINK(1), status: "approved", headSha: A, canMerge: true };
+      const [answer] = await withWatch([await recordBranch(scout, { taskUuid }, input, { waitForFirstRead: true })]);
+      expect(answer.pullRequest).toMatchObject({ readiness: { ready: false, missing: ["approval"] }, watch: { active: false, reason: "not_connected" } });
+      await tick();
+      expect(await pending()).toEqual([]);
+      expect(await notices()).toEqual([]);
+    });
+
     it("doesn't wait longer than ten seconds", async () => {
       await connect();
       const slow = Promise.withResolvers<void>();
