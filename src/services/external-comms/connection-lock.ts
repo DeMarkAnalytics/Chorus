@@ -1,7 +1,17 @@
+import { DatabaseError } from "pg";
 import { createDedicatedDatabaseClient } from "@/lib/prisma";
 import type { HealthNotice, Outage, SocketWatchdog } from "./watchdog";
 
 type InboundSnapshot = ReturnType<SocketWatchdog["snapshot"]> & { lastInboundAt?: Date };
+
+const ownershipQueryTimeout = 5_000;
+// Allow the owner's 2 s poll, 5 s query and Slack socket shutdown before PostgreSQL releases the lock.
+const lockSessionSettings = [
+  "SET tcp_keepalives_idle = 10",
+  "SET tcp_keepalives_interval = 5",
+  "SET tcp_keepalives_count = 3",
+  "SET tcp_user_timeout = 25000",
+];
 
 export async function acquireExternalConnectionLock(
   provider: string,
@@ -14,6 +24,14 @@ export async function acquireExternalConnectionLock(
 
   try {
     await client.connect();
+    for (const setting of lockSessionSettings) {
+      try {
+        await client.query(setting);
+      } catch (error) {
+        // An unsupported setting must not prevent Slack from starting.
+        if (!(error instanceof DatabaseError) || error.severity !== "ERROR") throw error;
+      }
+    }
     await client.query(
       'INSERT INTO "ExternalConnectionLock" ("provider") VALUES ($1) ON CONFLICT DO NOTHING',
       [provider],
@@ -43,12 +61,16 @@ export async function acquireExternalConnectionLock(
     `, [provider]);
     const outage: Outage | undefined = since ? { since, reported } : undefined;
 
+    // A query_timeout in DATABASE_URL can override the dedicated client's default.
+    const queryWhileOwned = (text: string, values?: unknown[]) =>
+      client.query({ text, values, query_timeout: ownershipQueryTimeout });
+
     return {
       signal: ownership.signal,
       outage,
       async check() {
         try {
-          await client.query("SELECT 1");
+          await queryWhileOwned("SELECT 1");
         } catch {
           loseOwnership();
         }
@@ -56,7 +78,7 @@ export async function acquireExternalConnectionLock(
       async publishHealth(health: InboundSnapshot, notices: HealthNotice[] = []) {
         if (ownership.signal.aborted) return;
         try {
-          const result = await client.query(
+          const result = await queryWhileOwned(
             `UPDATE "ExternalConnectionLock"
              SET "inboundState" = $2, "inboundConnected" = $3, "inboundUpdatedAt" = CURRENT_TIMESTAMP AT TIME ZONE 'UTC',
                  "lastInboundAt" = COALESCE($4, "lastInboundAt"), "socketErrorCount" = $5,

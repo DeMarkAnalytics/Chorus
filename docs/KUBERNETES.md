@@ -866,10 +866,12 @@ test with two copies:
 | --- | --- |
 | The connected copy is stopped | About 1 second (0.6 to 1.2 seconds in three tries) |
 | An upgrade replaces both copies | About 1 second (0.6 to 1.0 seconds in two tries) |
-| The machine of the connected copy loses the network | Until you end the old connection, see below. After five minutes, the lost copy still had the lock. With the default settings of PostgreSQL, this lasts about two hours |
 
-Add the time that the new copy needs to connect to Slack, which we could not
-measure.
+When the machine of the connected copy lost the network, another copy obtained
+the lock automatically about 27 seconds after the cut in three tests with
+PostgreSQL 17 on Linux. A proxy between Chorus and PostgreSQL has its own
+timeouts, which can change the recovery time. Allow additional time for the new
+copy to connect to Slack.
 
 - **Missed messages.** After a new connection, Chorus reads what it missed only in
   the direct messages of the Slack admin and in threads that it follows. It does
@@ -879,11 +881,11 @@ measure.
 - **One Slack app for each installation.** The lock works only inside one
   database. Two installations with the same tokens take messages from each other.
 
-If a machine is lost, the other copies cannot connect to Slack while PostgreSQL
-still keeps the lock for the lost one. This is also true for a new Pod that
-replaces a single copy. Kubernetes can show the lost copy as
-`Running` for some minutes. See which copy holds the lock, and on which machine
-it runs:
+Older Chorus versions can leave PostgreSQL holding the lost copy's lock for
+about two hours with the default Linux TCP settings. A replacement Pod in a
+single-copy installation also waits for the old lock. If recovery stalls,
+check which copy holds the lock and which machine it runs on. Kubernetes can
+show a lost copy as `Running` for several minutes.
 
 ```sh
 kubectl -n "$NAMESPACE" get pods -o wide -l app.kubernetes.io/instance=chorus,app.kubernetes.io/component=chorus
@@ -1200,7 +1202,7 @@ helm install chorus chorus-custom -n chorus-copy --create-namespace -f chorus-va
 | OpenPencil or Slack is missing in Settings, and the log says nothing about it | Chorus runs the upstream image, or you are not signed in as an admin of a workspace with local accounts. See [Connect OpenPencil and Slack](#connect-openpencil-and-slack). |
 | `Chorus does not trust the OpenPencil server's certificate` | Add the authority of the OpenPencil server to `caCertificates`. See [Private certificate authority](#private-certificate-authority). |
 | A copy restarts with `OOMKilled` while it draws a design | Raise the memory limit, or draw one design at a time. See [OpenPencil](#openpencil). |
-| No copy connects to Slack after a machine was lost | The database still keeps the lock for the lost copy. See [Slack with several copies](#slack-with-several-copies). |
+| No copy connects to Slack after a machine was lost | Check whether PostgreSQL still holds the lost copy's lock. See [Slack with several copies](#slack-with-several-copies). |
 
 ```sh
 helm registry logout ghcr.io

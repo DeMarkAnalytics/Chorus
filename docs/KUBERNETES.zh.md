@@ -764,16 +764,16 @@ kubectl -n "$NAMESPACE" logs -l app.kubernetes.io/instance=chorus,app.kubernetes
 | --- | --- |
 | 停止已连接的实例 | 约 1 秒（三次测试为 0.6 至 1.2 秒） |
 | 升级替换两个实例 | 约 1 秒（两次测试为 0.6 至 1.0 秒） |
-| 已连接实例所在的机器断网 | 直到结束旧连接为止，见下文。五分钟后，丢失的实例仍持有锁。使用 PostgreSQL 的默认设置时，这种情况会持续约两小时 |
 
-此外还要加上新实例连接 Slack 所需的时间，我们无法测量这段时间。
+在 Linux 上使用 PostgreSQL 17 的三次测试中，已连接实例所在的机器断网后，另一个实例约在 27 秒后自动获得锁。
+如果 Chorus 与 PostgreSQL 之间有代理，代理自己的超时设置可能会影响恢复时间。还需留出新实例连接 Slack 的时间。
 
 - **错过的消息。** 重新连接后，Chorus 只会补读 Slack 管理员的私信和它所关注的消息串，之后不会再读取其他私信。
   无论运行多少个实例，都无法完全避免这种情况。只运行一个实例时，中断时间更长：在我们的测试中，停止或只更改设置时为 4 至 5 秒。更换镜像需要更长时间。请在空闲时段升级。
 - **每个安装使用一个 Slack 应用。** 锁只在一个数据库内有效。两个安装使用相同的令牌时，会互相抢走消息。
 
-机器丢失后，只要 PostgreSQL 仍为它保留锁，其他实例就无法连接 Slack。只运行一个实例时，替换它的新 Pod 也是如此。在几分钟内，Kubernetes 可能仍将丢失的实例显示为 `Running`。
-查看哪个实例持有锁，以及它在哪台机器上运行：
+在使用 Linux 默认 TCP 设置时，旧版 Chorus 可能会让 PostgreSQL 为丢失的实例保留锁约两小时。只运行一个实例时，替换它的新 Pod 也需等待旧锁释放。
+如果恢复停滞，请检查哪个实例持有锁，以及它在哪台机器上运行。Kubernetes 可能会在几分钟内仍将丢失的实例显示为 `Running`。
 
 ```sh
 kubectl -n "$NAMESPACE" get pods -o wide -l app.kubernetes.io/instance=chorus,app.kubernetes.io/component=chorus
@@ -1055,7 +1055,7 @@ helm install chorus chorus-custom -n chorus-copy --create-namespace -f chorus-va
 | Settings 中没有 OpenPencil 或 Slack，日志中也没有相关内容 | Chorus 运行的是上游镜像，或者当前登录的不是本地账号工作空间的管理员。参见[连接 OpenPencil 和 Slack](#连接-openpencil-和-slack)。 |
 | `Chorus does not trust the OpenPencil server's certificate` | 将 OpenPencil 服务器的 CA 证书加入 `caCertificates`。参见[私有证书颁发机构](#私有证书颁发机构)。 |
 | 绘制设计时，某个实例以 `OOMKilled` 重启 | 提高内存限制，或每次只绘制一个设计。参见 [OpenPencil](#openpencil)。 |
-| 机器丢失后，没有实例连接 Slack | 数据库仍为丢失的实例保留锁。参见[多个实例与 Slack](#多个实例与-slack)。 |
+| 机器丢失后，没有实例连接 Slack | 检查 PostgreSQL 是否仍为丢失的实例保留锁。参见[多个实例与 Slack](#多个实例与-slack)。 |
 
 ```sh
 helm registry logout ghcr.io

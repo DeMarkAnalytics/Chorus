@@ -1,3 +1,5 @@
+import { EventEmitter } from "node:events";
+import { DatabaseError } from "pg";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ExternalChannelProvider, ExternalMessage } from "../provider";
 import { slackPlatform } from "../providers/slack/platform";
@@ -95,6 +97,57 @@ function enableSlack() {
   vi.stubEnv("SLACK_APP_TOKEN", "test-app");
   vi.stubEnv("SLACK_BOT_TOKEN", "test-bot");
 }
+
+it.each([false, true])("sets server TCP timeouts before taking the lock (setting refused: %s)", async (refused) => {
+  enableSlack();
+  const { acquireExternalConnectionLock } = await vi.importActual<typeof import("../connection-lock")>("../connection-lock");
+  const client = Object.assign(new EventEmitter(), {
+    connect: vi.fn().mockResolvedValue(undefined),
+    end: vi.fn().mockResolvedValue(undefined),
+    query: vi.fn(async (query: string | { text: string; query_timeout: number }) => {
+      const sql = typeof query === "string" ? query : query.text;
+      if (refused && sql.startsWith("SET tcp_keepalives_count")) {
+        const error = new DatabaseError("setting is unavailable", 0, "error");
+        error.severity = "ERROR";
+        error.code = "22023";
+        throw error;
+      }
+      if (sql.includes("pg_try_advisory_lock")) return { rows: [{ locked: true }] };
+      if (sql.includes("AS since")) return { rows: [{ since: null, reported: false }] };
+      return { rows: [], rowCount: 1 };
+    }),
+  });
+  mocks.acquire.mockResolvedValue(undefined).mockImplementationOnce(() =>
+    acquireExternalConnectionLock("slack", client as unknown as Parameters<typeof acquireExternalConnectionLock>[1]),
+  );
+  mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
+
+  const { startExternalComms } = await import("../index");
+  const { slackModule } = await import("../providers/slack");
+  const { applySettings, envValues } = await import("../settings");
+  startExternalComms(slackModule);
+  try {
+    await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledOnce());
+    expect(client.query.mock.calls.slice(0, 6).map(([query]) => typeof query === "string" ? query.trim() : query)).toEqual([
+      "SET tcp_keepalives_idle = 10",
+      "SET tcp_keepalives_interval = 5",
+      "SET tcp_keepalives_count = 3",
+      "SET tcp_user_timeout = 25000",
+      expect.stringContaining('INSERT INTO "ExternalConnectionLock"'),
+      expect.stringContaining("pg_try_advisory_lock"),
+    ]);
+    expect(client.query).toHaveBeenCalledWith(expect.objectContaining({ text: "SELECT 1", query_timeout: 5000 }));
+    expect(client.query).toHaveBeenCalledWith(expect.objectContaining({
+      text: expect.stringContaining('"lastInboundAt" = COALESCE'),
+      query_timeout: 5000,
+    }));
+  } finally {
+    applySettings("slack", { ...envValues(slackModule.declaration), enabled: false });
+    startExternalComms(slackModule);
+    client.emit("end");
+    await vi.waitFor(() => expect(runner()?.running).toBeUndefined());
+  }
+});
 
 it("keeps one connection across startup calls and a module reload", async () => {
   enableSlack();
