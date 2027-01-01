@@ -155,16 +155,16 @@ describe.skipIf(!url)("concurrent proposal changes", () => {
   });
 
   it.each([
-    ["starts while a capture is being stored", { after: isOperation("DesignSnapshot", "create") }],
-    ["commits just before a capture is stored", { before: lockOf("DesignLink") }],
-  ] as const)("leaves no approved picture when a revoke %s", async (_when, at) => {
+    ["starts while a capture is being stored", { after: isOperation("DesignSnapshot", "create") }, 1],
+    ["commits just before a capture is stored", { before: lockOf("DesignLink") }, 0],
+  ] as const)("leaves no approved picture when a revoke %s", async (_when, at, pinned) => {
     const w = await createWorld(db);
     companies.push(w.companyUuid);
     const proposalUuid = await w.newProposal([], { status: "approved" });
     const linkUuid = await w.newLink("frame", { proposalUuid });
     const [pin, revoke] = await overlapCalls(db, APP, (client) => { state.db = client; },
       () => pinForProposal(proposalUuid, "proposal_approve"), at, () => revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid));
-    expect(pin).toEqual({ value: { pinned: 1, failed: 0 } });
+    expect(pin).toEqual({ value: { pinned, failed: 0 } });
     expect(revoke).toHaveProperty("value.proposalUuid", proposalUuid);
     expect(await db.designSnapshot.findMany({ where: { linkUuid }, select: { pinned: true, error: true } })).toEqual([{ pinned: false, error: null }]);
   });

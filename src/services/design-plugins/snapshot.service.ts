@@ -300,8 +300,9 @@ export async function pinForProposal(
   trigger: Exclude<SnapshotTrigger, "manual">,
   actor?: CredentialActor,
 ): Promise<{ pinned: number; failed: number }> {
+  const status = trigger === "proposal_approve" ? "approved" : "pending";
   const proposal = await prisma.proposal.findFirst({
-    where: { uuid: proposalUuid },
+    where: { uuid: proposalUuid, status },
     select: { uuid: true, companyUuid: true, projectUuid: true, createdByUuid: true, createdByType: true, reviewedAt: true },
   });
   if (!proposal) return { pinned: 0, failed: 0 };
@@ -315,10 +316,10 @@ export async function pinForProposal(
   if (!links.length) return { pinned: 0, failed: 0 };
 
   const by: CredentialActor = actor ?? { actorType: proposal.createdByType === "user" ? "user" : "agent", actorUuid: proposal.createdByUuid };
-  // Approving and revoking both set reviewedAt, so it tells this approval from a later one.
-  const pin: Pin = { uuid: proposalUuid, ...(trigger === "proposal_approve" ? { status: "approved", reviewedAt: proposal.reviewedAt } : { status: { not: "draft" } }) };
+  // Every review decision and revoke sets reviewedAt, so it tells this submission or approval from a later one.
+  const pin: Pin = { uuid: proposalUuid, status, reviewedAt: proposal.reviewedAt };
   const failures: PinFailure[] = [];
-  let removed = 0;
+  let pinned = 0;
   await forEachLimited(pinGroups(links), PIN_CONCURRENCY, async group => {
     let fetched: DesignResult<{ batch: SnapshotBatch }>;
     try {
@@ -333,8 +334,8 @@ export async function pinForProposal(
         try {
           const capture = fetched.ok ? await fetched.batch.read(index) : fetched;
           const result = await saveCapture(link, capture, by, trigger, pin);
-          if (!result.ok && result.message === LINK_REMOVED) removed++;
-          else if (!result.ok) failure = result;
+          if (result.ok) pinned += Number(result.snapshot.pinned);
+          else if (result.message !== LINK_REMOVED) failure = result;
         } catch (err) {
           log.error({ err, linkUuid: link.uuid }, "Design snapshot could not be saved");
           failure = { ok: false, code: "upstream", message: "Snapshot could not be saved" };
@@ -359,7 +360,7 @@ export async function pinForProposal(
       log.error({ err, proposalUuid }, "Design snapshot failure activity could not be recorded");
     }
   }
-  return { pinned: links.length - failures.length - removed, failed: failures.length };
+  return { pinned, failed: failures.length };
 }
 
 /** For a revoke: the proposal's designs have no approved picture any more. The pictures themselves are kept. */
