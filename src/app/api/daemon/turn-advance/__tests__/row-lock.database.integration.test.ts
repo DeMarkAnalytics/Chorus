@@ -31,7 +31,8 @@ describe.skipIf(!url)("concurrent exact wake reports in PostgreSQL", () => {
     }
     vi.stubEnv("REDIS_URL", "");
     vi.stubEnv("REDIS_HOST", "");
-    pool = new pg.Pool({ connectionString: database.href, application_name: applicationName, max: 3 });
+    database.searchParams.set("application_name", applicationName);
+    pool = new pg.Pool({ connectionString: database.href, max: 3 });
     db = new PrismaClient({ adapter: new PrismaPg(pool) });
     state.db = db;
     ({ POST: post } = await import("../route"));
