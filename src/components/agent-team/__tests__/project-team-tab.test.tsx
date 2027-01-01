@@ -85,12 +85,12 @@ describe("personal project team controls", () => {
     setupProject();
     mountProject("editor", locale);
     const messages = { en, zh, ja, ko }[locale];
-    expect(screen.queryByText(messages.settings.teams.roles.worker.name)).not.toBeInTheDocument(); // swarm is off
     for (const id of AGENT_TEAM_ROLES) {
       const labels = messages.settings.teams.roles[id];
       const row = within(await screen.findByRole("group", { name: labels.name }));
       expect(row.getByText(labels.description)).toHaveAttribute("title", labels.description);
     }
+    expect(screen.queryByText(messages.settings.teams.roles.worker.name)).not.toBeInTheDocument(); // swarm is off
     expect(role(messages.settings.teams.roles.product.name).getByText(messages.projectTeam.emptyRole)).toBeInTheDocument();
     expect(role(messages.settings.teams.roles.lead.name).getByText("Alice")).toBeInTheDocument();
     const unbind = screen.getByRole("button", { name: messages.projectTeam.unbind });

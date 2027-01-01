@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -40,11 +40,11 @@ vi.mock("@/components/pending-header-button", () => ({ PendingHeaderButton: mock
 vi.mock("@/components/sidebar-project-quick-access", () => ({ SidebarProjectQuickAccess: mocks.nothing }));
 vi.mock("@/components/notification-bell", () => ({ NotificationBell: mocks.nothing }));
 vi.mock("@/components/global-search", () => ({ GlobalSearch: mocks.nothing }));
-vi.mock("@/components/swarm", () => ({
-  SwarmModalProvider: ({ children }: { children?: ReactNode }) => <div data-testid="swarm">{children}</div>,
-  SwarmRunModal: () => <div data-testid="swarm" />,
-  SwarmPlanDialog: () => <div data-testid="swarm" />,
+vi.mock("@/components/swarm/swarm-modal-context", () => ({
+  SwarmModalProvider: ({ children }: { children?: ReactNode }) => <div data-testid="swarm-provider">{children}</div>,
 }));
+vi.mock("@/components/swarm/swarm-run-modal", () => ({ SwarmRunModal: () => <div data-testid="swarm-run" /> }));
+vi.mock("@/components/swarm/swarm-plan-dialog", () => ({ SwarmPlanDialog: () => <div data-testid="swarm-plan" /> }));
 vi.mock("@/components/source-code-notice", () => ({ SourceCodeNotice: mocks.nothing }));
 
 import DashboardLayout from "../layout";
@@ -73,5 +73,6 @@ it("mounts no swarm window, and not the provider that shows the swarm buttons", 
   render(<NextIntlClientProvider locale="en" messages={en} timeZone="UTC"><DashboardLayout>page</DashboardLayout></NextIntlClientProvider>);
 
   expect(await screen.findByText("page")).toBeInTheDocument();
-  expect(screen.queryByTestId("swarm")).not.toBeInTheDocument();
+  await act(() => vi.dynamicImportSettled()); // the layout loads both windows on demand
+  for (const part of ["swarm-provider", "swarm-run", "swarm-plan"]) expect(screen.queryByTestId(part)).not.toBeInTheDocument();
 });
