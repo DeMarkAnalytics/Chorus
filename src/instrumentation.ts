@@ -4,6 +4,9 @@ export async function register() {
     // never sets a fallback secret. Must run before any service is loaded.
     const { warnOnInsecureNextAuthSecret } = await import("./lib/secret-check");
     warnOnInsecureNextAuthSecret();
+    // Says once that NEXTAUTH_URL needs http:// or https://. Logs only, as the check above.
+    const { warnOnUnusableNextAuthUrl } = await import("./lib/public-url-check");
+    warnOnUnusableNextAuthUrl();
     // Before recovery and the scheduler, so the events they publish at startup are handled.
     const { startNotificationListener, startTaskAssignmentRecovery } = await import("./services/notification-listener");
     startNotificationListener();
