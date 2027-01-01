@@ -527,8 +527,10 @@ describe("ApprovalRequestsSection", () => {
   it("keeps the waiting time fresh while a request is open, and stops the timer when none is", async () => {
     mocks.getApprovalRequestsAction.mockResolvedValue(loaded(request({ createdAt: "2026-12-24T11:58:30.000Z" })));
     const view = render(<Section />);
-    await section();
+    // Runs the effect that starts the timer; finding the text doesn't wait for it.
+    await act(async () => {});
     expect(screen.getByText("Waiting 1 min")).toBeTruthy();
+    expect(vi.getTimerCount()).toBe(1);
     await act(async () => { vi.advanceTimersByTime(60_000); });
     expect(screen.getByText("Waiting 2 min")).toBeTruthy();
     view.unmount();
@@ -536,7 +538,8 @@ describe("ApprovalRequestsSection", () => {
 
     mocks.getApprovalRequestsAction.mockResolvedValue(loaded(answered()));
     render(<Section />);
-    await section();
+    await act(async () => {});
+    expect(rows()).toHaveLength(1);
     expect(vi.getTimerCount()).toBe(0);
   });
 
