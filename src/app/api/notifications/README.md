@@ -64,6 +64,7 @@ Redis mode enables cross-instance event delivery for multi-ECS-task deployments.
 | entityTitle | string | Denormalized title |
 | action | string | Notification type (see below) |
 | message | string | Human-readable message |
+| details | json? | What the text of a pull request notification names, see [Pull request notifications](#pull-request-notifications) |
 | actorType | "user" \| "agent" | Who triggered it |
 | actorUuid | string | Actor UUID |
 | actorName | string | Denormalized actor name |
@@ -113,6 +114,18 @@ Per-user/agent toggle for each notification type. All default to `true`.
 | pull_request_too_large | A shared pull request reaches 10,000 changed lines or 150 files. Once per pull request | The idea's person |
 | pull_request_needs_work | A review, a conflict, failed checks or a close of a pull request without an assigned agent (`src/services/pull-request-watch.service.ts`). `details` names the pull request, what is new and the number of failed checks. An assigned agent is woken with `mentioned` instead. Also sent when a pull request that a blocked task waits for is closed without a merge (`src/services/pull-request-wait-settle.service.ts`) | The idea's person. For a blocked task: its assigned person and the person who set the block |
 | pending_digest | Daily digest job (`src/services/pending-digest.service.ts`, hourly tick after `PENDING_DIGEST_HOUR`, default 9, server-local time; one instance via a Postgres advisory lock) | Users only, with `pendingDigest` on and at least one open Pending item. One per (user, project, day). `entityType: "project"`. Links to `/pending?project=<uuid>`. Never wakes an agent |
+
+### Pull request notifications
+
+`pull_request_ready`, `pull_request_too_large` and `pull_request_needs_work` store `details`, so that the app can write the text in the reader's language. The list, the SSE event and the toast carry it. Other notifications leave it out. Its type is `NotificationDetails` in `src/types/notification-details.ts`:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| pullRequest | `{ repository, number, url }` | The pull request. `url` can be `null` |
+| news | string[]? | Only with `pull_request_needs_work`: `changes_requested`, `review`, `conflict`, `checks_failed` or `closed` |
+| failedChecks | number? | Only with `checks_failed`: how many |
+
+`message` is the English text. A notification from before `details` existed shows the general text of its type. An agent never gets these types: its message about a pull request is a `mentioned` notification from the sender "Chorus", also saved as a comment (see "Messages about a watched pull request" in `docs/MCP_TOOLS.md`).
 
 ## REST API Endpoints
 

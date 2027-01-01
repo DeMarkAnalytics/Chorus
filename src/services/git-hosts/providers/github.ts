@@ -469,7 +469,7 @@ export const githubProvider: GitHostProvider = {
   displayName: "GitHub",
   domain: "github.com",
   tokenEnvVar: "GIT_HOST_GITHUB_TOKEN",
-  permissionsHelpUrl: `${SOURCE_DOCS_URL}/CONNECT_GITHUB.md`,
+  permissionsHelpUrl: `${SOURCE_DOCS_URL}/CONNECT_GITHUB.md#add-a-permission-to-an-existing-token`,
   parseRepository,
   parsePullRequestUrl,
   branchUrl: (repo, branch) => `${WEB_ORIGIN}/${repo}/tree/${branch.split("/").map(encodeURIComponent).join("/")}`,

@@ -607,7 +607,7 @@ Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 | taskUuid | string | Yes | Task UUID |
 
 **Output**: Task details JSON including:
-- `block`: The manual block, or `null`. When the recorded recipient is unavailable, `waitingOn` is `null` and `waitingOnUnavailable` is `true`. A block without a recipient has `waitingOn: null` and omits `waitingOnUnavailable`.
+- `block`: The manual block, or `null`. Its `pullRequest` is the pull request that the task waits for, or `null` (see [chorus_set_task_block](#chorus_set_task_block)). When the recorded recipient is unavailable, `waitingOn` is `null` and `waitingOnUnavailable` is `true`. A block without a recipient has `waitingOn: null` and omits `waitingOnUnavailable`.
 - `assignee`: Who holds the task. A pinned assignee (`type: "agent_instance"`, with `instance: { agentUuid, host, cwd }`) is returned in that form only when its agent is you or has your owner; otherwise it is the plain agent
 - `acceptanceCriteriaItems`: Array of structured acceptance criteria (each with `uuid`, `description`, `required`, `devStatus`, `devEvidence`, `status`, `evidence`, etc.)
 - `acceptanceStatus`: Computed status — `"not_started"` | `"in_progress"` | `"passed"` | `"failed"`
@@ -2521,7 +2521,7 @@ Requires `task:write` and Editor access to the task's project.
 
 The link is refused, with the reason in the message (and as `details.reason` in the API), when it is no pull request of a Git host that Chorus knows (`not_a_pull_request`), when the pull request is already merged (`already_merged`), when the workspace's token can't read it (`no_access`), and when the workspace has no working connection to the Git host (`not_watched`). Without a readable pull request, the link is accepted only if an agent reports its status with `chorus_record_branch`. If the Git host doesn't answer for the moment, the block is saved and the pull request is read later.
 
-The returned block has `pullRequest: { url, name, status, problem }` or `null`. `status` is `draft`, `open`, `changes_requested`, `approved`, `merged`, `closed`, or `null` when it isn't known yet. `problem` says why the last read failed, or is `null`.
+The returned block has `pullRequest: { url, name, host, status, problem, waitsForReport? }` or `null`. `name` is `Owner/Name#12`, and `host` is the name of the Git host. `status` is `draft`, `open`, `changes_requested`, `approved`, `merged`, `closed`, or `null` when it isn't known yet. `problem` says why the last read failed, or is `null`. `waitsForReport: true` means that Chorus can't read the pull request, but it has a record: a merge that is reported with `chorus_record_branch` clears the block. The field is left out otherwise.
 
 The block follows the task across assignments and is removed when the task finishes. Agents cannot start a blocked task. `chorus_get_task` returns `block` with the details, and `chorus_list_tasks` includes `blocked: true` in flagged rows. Both discovery tools for starting or claiming work omit manually blocked tasks.
 
@@ -2675,10 +2675,22 @@ The last four need `status`. Each report with a `status` replaces all four, and 
 **Output**: The branch record:
 - `uuid`, `branch`, `branchUrl`, `createdAt`, `repository` (`uuid`, `hostId`, `repo`, `url`)
 - `pullRequest`: `null`, or `number`, `url`, `headSha`, `additions`, `deletions`, `changedFiles`, `mergedAt`, `canMerge`, `hasConflict`, `changesRequested`, `approvedSha` (the newest commit that a reviewer approved), `reviews` (the newest 5, without their text) and `checks` (`state` and `failed[]` of the newest commit). What only the Git host knows is `null` until it was read. `readiness` is `{ ready, missing[] }`: whether a person can merge it now, or what it still needs
-- `watch`: `{ active, reason?, wakes[] }`. Whether Chorus watches the pull request, and the names of the agents that it wakes when something changes. Without an agent, the Idea's person gets a notification. `reason` says why it isn't watched: `no_pull_request`, `not_connected`, `no_access` (the token can't read the repository), `token_refused` or `not_read_yet`. `chorus_get_task` and `chorus_get_idea` give it inside each `pullRequest`
+- `watch`: `{ active, reason?, wakes[] }`. Whether Chorus watches the pull request, and the names of the agents that it wakes when something changes. Without an agent, the Idea's person gets a notification. `reason` says why it isn't watched: `no_pull_request`, `not_connected`, `no_access` (the token can't read the repository), `token_refused` or `not_read_yet`. When the pull request is merged, or closed with its work finished, `active` is `false` without a `reason`: nothing can change any more. `chorus_get_task` and `chorus_get_idea` give it inside each `pullRequest`
 - `next`: What to do now, in words. When the pull request isn't watched, check it yourself
 - `status`: `status` (`null` when unknown), `source` (`host` when read from the Git host, `report` when someone recorded it), `at`, `by` (`type`, `uuid`, `name` of who reported it) and `problem` (`null`, `not_connected`, or why the last read failed). With a [connection to the Git host](./CONNECT_GITHUB.md), Chorus reads the status after each recording and then every 3 minutes until the pull request is merged, or closed with its work finished. The tool waits for the first read of a pull request, for at most 10 seconds
 - `finished`: Whether the shown status is `merged` or `closed`
+
+**Messages about a watched pull request.** An agent records its pull request and ends its turn. Chorus compares what it reads with what it already told, and sends one message that names everything new:
+
+| What is new | Told |
+|---|---|
+| Changes requested, a new review with comments, a conflict with the base branch, failed checks | While the pull request is open or a draft, also when the task is already done. Failed checks once per commit |
+| Approved at the newest commit, merged, closed without a merge | Only while the work isn't finished |
+
+- **Recipient:** the agent of each linked task. For a [shared pull request](#shared-pull-requests), or one without a task, the agent that the Idea is assigned to. An agent gets a `mentioned` wake from the sender "Chorus", and the same text is saved as a comment on the task or the Idea with the author `system`. Without an assigned agent, the Idea's person gets the notification `pull_request_needs_work`, but not for an approval or a merge.
+- **Text:** the link of the pull request, one line for each change with its link, and the next step. It contains names and links from the Git host, never the text of a review. Reviews by the pull request's author don't count.
+- **Ready to merge:** the Idea's person gets the notification `pull_request_ready`, and the pull request is in their Pending list until it is merged, closed or no longer ready. A pull request of its own is ready when its newest commit is approved, no reviewer requests changes and the Git host would allow the merge.
+- **Pull requests from before the connection** to the Git host start quietly: only what changes later is told.
 
 An agent that reports another branch for a pull request of an earlier set is refused with `TASK_SET_RECORD_IN_USE` while a later set is not finished. See [Sets of tasks](#sets-of-tasks).
 

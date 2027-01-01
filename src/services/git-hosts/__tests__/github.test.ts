@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const logLines = vi.hoisted(() => [] as unknown[][]);
@@ -71,6 +73,14 @@ describe("links", () => {
 
   it("escapes a branch name but keeps its slashes", () => {
     expect(github.branchUrl("Acme/app", "idea/a#b?c")).toBe("https://github.com/Acme/app/tree/idea/a%23b%3Fc");
+  });
+});
+
+describe("help", () => {
+  it("links to the section about adding a permission", () => {
+    const [file, anchor] = github.permissionsHelpUrl!.split("/docs/")[1].split("#");
+    const headings = [...readFileSync(path.resolve(__dirname, "../../../../docs", file), "utf8").matchAll(/^#+ (.+)$/gm)].map(([, title]) => title);
+    expect(headings.map((title) => title.toLowerCase().replaceAll(" ", "-"))).toContain(anchor);
   });
 });
 
