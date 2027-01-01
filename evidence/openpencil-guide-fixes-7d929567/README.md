@@ -20,6 +20,7 @@ Each client then ran with one certificate file and with a combined file.
 | Claude Code 2.1.358 | `t2-claude.sh`, `t2.log` | `claude mcp list` connects to both servers only with the combined file in `NODE_EXTRA_CA_CERTS`. |
 | Codex 0.174.0 | `t3-codex.sh`, `t3.log` | With the combined file in `CODEX_CA_CERTIFICATE`, the `initialize` request reaches both MCP servers. With one certificate, it reaches only that server. |
 | Chrome 156 with the `certutil` calls of `chorus design-tab` | `t4-chrome.sh`, `t4.log` | Chrome trusts only the first certificate of the file. A combined file that starts with the Chorus certificate leaves OpenPencil untrusted. With the OpenPencil CA first, as in the guide's example, OpenPencil is reached. |
+| Public servers with the combined file | `t5-public-roots.sh`, `t5.log` | Claude Code and Codex still reach a public HTTPS server (an HTTP status comes back). curl's `--cacert` replaces its default CA file: with the default CA directory switched off, the public server is refused. |
 
 ## Preview messages
 

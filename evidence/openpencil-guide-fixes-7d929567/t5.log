@@ -1,0 +1,9 @@
+== curl 8.5.0: --cacert replaces the default CA file
+  default trust, public server: 200
+  --cacert both-cas.pem, public server, default CA directory switched off (--capath of an empty folder): 000
+  --cacert both-cas.pem, public server, this build's default CA directory: 200
+== Claude Code 2.1.358 (Claude Code): NODE_EXTRA_CA_CERTS = both-cas.pem, a public HTTPS server as MCP server
+  public-server: https://example.com/mcp (HTTP) - ✘ Failed to connect — HTTP 405: Error POSTing to endpoint (the page of the public server follows)
+== Codex codex-cli 0.174.0: CODEX_CA_CERTIFICATE = both-cas.pem, model provider on a public HTTPS server
+  ERROR: unexpected status 405 Method Not Allowed (the page of the public server follows)
+  (an HTTP status from the public server means the TLS connection was accepted)
