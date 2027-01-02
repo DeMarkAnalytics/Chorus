@@ -45,14 +45,14 @@ export function TeamMemberChip({ member, removeLabel, onRemove, readOnly, disabl
           {member.presenceLabel && <span className="sr-only">{member.presenceLabel}</span>}
         </span>
       )}
-      {member.ineligibleReason && <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />}
+      {member.ineligibleReason && <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0 text-error-text" />}
     </span>
   );
 
   return (
     <span className={cn(
       "inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-secondary/50 px-2 py-1 text-xs text-foreground",
-      member.ineligibleReason && "border-destructive/40 bg-destructive/5 dark:border-destructive/60 dark:bg-destructive/10",
+      member.ineligibleReason && "border-error-border bg-error-surface",
     )}>
       {hint ? <TapTooltip content={hint}>{identity}</TapTooltip> : identity}
       {member.ineligibleReason && <span id={reasonId} className="sr-only">{member.ineligibleReason}</span>}

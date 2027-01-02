@@ -55,7 +55,7 @@ describe("TeamMemberChip", () => {
     const identity = screen.getByText("Leo").parentElement!;
     expect(identity.tabIndex).toBe(0);
     expect(document.getElementById(identity.getAttribute("aria-describedby")!)?.textContent).toBe("Missing task permission");
-    expect(identity.closest(".border-destructive\\/40")?.className).toContain("dark:border-destructive/60");
+    expect(identity.closest(".border-error-border")?.className).toContain("bg-error-surface");
     expect(screen.getByText("Offline")).toBeTruthy();
     await userEvent.tab();
     expect((await screen.findByRole("tooltip")).textContent).toBe("Missing task permissionOffline");

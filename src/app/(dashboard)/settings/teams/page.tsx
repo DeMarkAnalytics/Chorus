@@ -130,7 +130,7 @@ function TeamEditor({ team, onClose, onSaved }: {
       footer={<><Button variant="outline" onClick={onClose} disabled={saving}>{t("cancel")}</Button><Button type="submit" form="team-form" disabled={saving || loading || loadFailed || !name.trim()}>{t(saving ? "saving" : "save")}</Button></>}
     >
       {loading && <p role="status" className="py-4 text-muted-foreground">{t("loadingEditor")}</p>}
-      {error != null && <div role="alert" className="mb-4 space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+      {error != null && <div role="alert" className="mb-4 space-y-2 rounded-md border border-error-border bg-error-surface p-3 text-sm text-error-text">
         <p>{errorMessage(error)}</p>
         {Array.isArray(memberErrors) && memberErrors.map((member) => <p key={`${member.role}-${member.agentUuid}`}>
           {candidates.find((candidate) => candidate.uuid === member.agentUuid)?.name ?? member.agentUuid} · {t(`roles.${member.role}.name`)}: {t("missingPermissions", { permissions: member.missingPermissions.join(", ") })}
