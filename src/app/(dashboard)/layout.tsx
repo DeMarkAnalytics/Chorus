@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useRouter } from "@/hooks/use-progress-router";
@@ -100,27 +100,18 @@ function extractGroupUuid(pathname: string): string | null {
   return match ? match[1] : null;
 }
 
-// Records a project visit once per distinct project UUID entered, so the visited
-// project floats to the top of the sidebar's recent list. Mounted inside the
-// ProjectQuickAccessProvider (it consumes the shared aggregate). A ref guards
-// against re-render spam within the same project; the record call is
-// fire-and-forget (the provider swallows failures). Rendered separately from the
-// layout shell so it can sit under the provider without the layout itself needing
-// to consume it.
+// Records a visit each time a project is entered, but not for moves between its pages.
+// A component of its own, because it has to be inside the ProjectQuickAccessProvider.
 function ProjectVisitRecorder({
   currentProjectUuid,
 }: {
   currentProjectUuid: string | null;
 }) {
   const { recordVisit } = useProjectQuickAccess();
-  const lastRecordedRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!currentProjectUuid) return;
-    if (lastRecordedRef.current === currentProjectUuid) return;
-    lastRecordedRef.current = currentProjectUuid;
     // Fire-and-forget; the provider swallows failures (best-effort).
-    void recordVisit(currentProjectUuid);
+    if (currentProjectUuid) void recordVisit(currentProjectUuid);
   }, [currentProjectUuid, recordVisit]);
 
   return null;
@@ -162,6 +153,11 @@ export default function DashboardLayout({
 
   // Get current project UUID from URL (stateful URL)
   const currentProjectUuid = extractProjectUuid(pathname);
+
+  // Close the list under the project name when the project changes
+  useEffect(() => {
+    setProjectMenuOpen(false);
+  }, [currentProjectUuid]);
 
   // Get current group UUID from URL
   const currentGroupUuid = extractGroupUuid(pathname);
@@ -416,7 +412,7 @@ export default function DashboardLayout({
         {!mobile && (
           <GlobalSearch
             currentProjectUuid={currentProjectUuid || undefined}
-            currentProjectName={currentProject?.name}
+            currentProjectName={loadedProject?.name}
             currentGroupUuid={currentGroupUuid || undefined}
             currentGroupName={currentGroupName || undefined}
           />
@@ -571,9 +567,6 @@ export default function DashboardLayout({
     <UnsentTextProvider>
     {/* One state for the pinned and recent projects, shared by the sidebar and the /projects cards. */}
     <ProjectQuickAccessProvider>
-    {/* Records a visit once per distinct project entered so it floats to the top
-        of the sidebar recent list (best-effort, ref-guarded). Under the provider
-        so it can consume the shared aggregate. */}
     <ProjectVisitRecorder currentProjectUuid={currentProjectUuid} />
     {/* AgentPresenceProvider is the shell-level domain state for the
         bottom-right daemon-presence entry + its roster popover + the chat modal.
@@ -616,7 +609,7 @@ export default function DashboardLayout({
           <div className="flex items-center gap-2">
             <GlobalSearch
               currentProjectUuid={currentProjectUuid || undefined}
-              currentProjectName={currentProject?.name}
+              currentProjectName={loadedProject?.name}
               currentGroupUuid={currentGroupUuid || undefined}
               currentGroupName={currentGroupName || undefined}
             />
