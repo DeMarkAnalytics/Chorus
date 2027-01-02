@@ -4,15 +4,17 @@
 
 import { insertActivities, insertActivity } from "@/lib/activity-write";
 import { confirmDescriptionVisible } from "./description-mention-revision";
+import { oneLine } from "@/lib/one-line";
 import { prisma, TransactionClient } from "@/lib/prisma";
 import { taskBlockSelect, type TaskBlockFields } from "./task-block-fields";
+import { commitTaskBlockNotification, taskBlockNotification } from "./task-block-notification";
 import { loadTaskBlocks } from "./task-block-view.service";
 import type { TaskBlock } from "@/lib/task-block";
 import { completionPatch, FINISHED_TASK_STATUSES, TASK_STATUS_TRANSITIONS } from "./task-completion";
 import { lockProposalForLinkedWrite } from "./proposal-write-lock";
 import { hasTaskStarted, lockResearchProject, EXECUTED_TASK_STATUSES, type ResearchDb } from "@/services/research-eligibility.service";
 import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchResolveAssignmentActors, resolveAssigneeAgentUuid, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
-import type { Prisma } from "@/generated/prisma/client";
+import type { Prisma, Task } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
@@ -1198,11 +1200,46 @@ export async function forceUpdateTask(
   actorContext: TaskActorContext,
   readStatus: string,
 ): Promise<TaskResponse> {
-  try {
-    return await applyTaskUpdate(uuid, data, actorContext, readStatus, true);
-  } catch (error) {
-    throw error instanceof StartBlocked ? await startRefusal(error, actorContext.auth ?? null) : error;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await applyTaskUpdate(uuid, data, actorContext, readStatus, true);
+    } catch (error) {
+      if (error instanceof StartBlocked) throw await startRefusal(error, actorContext.auth ?? null);
+      if (!(error instanceof ForcedStartWakeChanged)) throw error;
+      if (attempt === 3) throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
+    }
   }
+}
+
+class ForcedStartWakeChanged extends Error {}
+
+async function prepareForcedStartWake(uuid: string, actor: TaskActorContext) {
+  const task = await prisma.task.findUnique({ where: { uuid } });
+  if (!task?.blockedAt || !["open", "assigned"].includes(task.status)) return null;
+  const owner = await liveAssigneeOf(task);
+  if (owner?.type !== "agent") return null;
+  const notice = await taskBlockNotification(task, owner, { type: actor.actorType, uuid: actor.actorUuid }, {
+    ownerWake: true,
+    message: (name) => [
+      `${name} started "${oneLine(task.title)}" although it is blocked.`,
+      `Reason: ${oneLine(task.blockedReason ?? "")}`,
+      ...(task.blockedUntil ? [`End time: ${task.blockedUntil.toISOString()}`] : []),
+      "The blocked flag is still set.",
+      "You can work on it now.",
+    ].join("\n"),
+  });
+  return { task, notice };
+}
+
+/** Values used to build and route the wake before taking the task lock. */
+function sameForcedStartWake(before: Task, current: Task): boolean {
+  return sameAssignee(before, current) && before.status === current.status
+    && before.projectUuid === current.projectUuid && before.title === current.title
+    && before.blockedReason === current.blockedReason
+    && before.blockedUntil?.getTime() === current.blockedUntil?.getTime()
+    && before.ideaUuid === current.ideaUuid && before.proposalUuid === current.proposalUuid
+    && before.cwdHost === current.cwdHost && before.runtimeCwd === current.runtimeCwd
+    && before.assignmentActivityUuid === current.assignmentActivityUuid;
 }
 
 type TaskActorContext = {
@@ -1275,7 +1312,10 @@ async function applyTaskUpdate(
   let refreshWaitingTasks: (() => void) | undefined;
   let reviewWarning: ReviewWarning | undefined;
   const publishFixedIdeas: (() => void)[] = [];
-  const task = await prisma.$transaction(async (tx) => {
+  const forcedStartWake = force && data.status === "in_progress" && actorContext
+    ? await prepareForcedStartWake(uuid, actorContext)
+    : null;
+  const task = await commitTaskBlockNotification(uuid, forcedStartWake?.notice ?? null, async (tx, markForDelivery) => {
     const anchor = locks
       ? await tx.task.findUnique({
           where: { uuid },
@@ -1357,6 +1397,7 @@ async function applyTaskUpdate(
     }
     let status = data.status;
     let clearAssignee = false;
+    let wakesAssignee = false;
     if (status && current && anchor) {
       if (returnsToWork(current.status)) {
         if (!returnsToWork(anchor.status) || !sameAssignee(anchor, current)) {
@@ -1418,6 +1459,15 @@ async function applyTaskUpdate(
               ...(block && { block }),
             }),
           }));
+          if (status === "in_progress" && block && !dependencies.length && actorContext) {
+            // Resolve the owner from the locked row so a concurrent handoff can't wake the old owner.
+            const owner = await liveAssigneeOf(current, tx);
+            if (owner?.type === "agent") {
+              if (!forcedStartWake || forcedStartWake.notice.recipientUuid !== owner.uuid
+                || !sameForcedStartWake(forcedStartWake.task, current)) throw new ForcedStartWakeChanged();
+              wakesAssignee = true;
+            }
+          }
         }
       }
       // Route activity writes happen later: persist history atomically with execution.
@@ -1506,8 +1556,8 @@ async function applyTaskUpdate(
       if (current.assigneeUuid && actorContext) publishRelease = await recordQuietTaskRelease(tx, current, actorContext);
     }
 
-    // Returning to Assigned must not make a pending delivery from an earlier assignment wake again.
-    const endAssignmentDelivery = moveToTodo && status === "assigned";
+    // Cancel a pending assignment when this start supplies its wake or the task returns to Assigned.
+    const endAssignmentDelivery = wakesAssignee || (moveToTodo && status === "assigned");
     // A project move can put concurrent status changes under a different project lock.
     try {
       const updated = await tx.task.update({
@@ -1527,6 +1577,7 @@ async function applyTaskUpdate(
       if (finishedChanged || (!finished && data.title !== undefined && data.title !== current?.title)) {
         refreshWaitingTasks = await prepareWaitingTaskRefresh(tx, updated.companyUuid, [uuid]);
       }
+      if (wakesAssignee) markForDelivery();
       return updated;
     } catch (error) {
       if (previous && isPrismaNotFound(error)) {

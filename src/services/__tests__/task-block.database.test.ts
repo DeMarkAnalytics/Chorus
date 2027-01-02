@@ -23,7 +23,7 @@ import { handleActivity, recoverTaskAssignments } from "@/services/notification-
 import { closeProposal } from "@/services/proposal.service";
 import { handoffTask } from "@/services/task-handoff.service";
 import { clearTaskBlock, pollTaskBlocks, setTaskBlock } from "@/services/task-block.service";
-import { claimTaskWithAssignmentActivity, getTask, updateTask } from "@/services/task.service";
+import { claimTaskWithAssignmentActivity, forceUpdateTask, getTask, updateTask } from "@/services/task.service";
 import { callRoute, createWorld, mcpTools, migrationSql, isOperation, pauseAtQuery, startDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
 
 const REASON = "Waiting for the sample files";
@@ -161,6 +161,7 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
   });
 
   it("refuses both agent starts and gives a person both blockers before a forced start", async () => {
+    await online("/samples");
     const uuid = await newTask({ status: "assigned", ...owned });
     const waitingOn = { type: "agent" as const, uuid: helper.actorUuid };
     const until = endTime();
@@ -183,6 +184,8 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
     expect((await read(uuid))?.block?.reason).toBe(REASON);
     const audit = (await activities(uuid)).find(a => a.action === "force_status_change");
     expect(JSON.parse(audit?.value as string)).toMatchObject({ block: { reason: REASON } });
+    expect(await notices(uuid)).toMatchObject([{ recipientUuid: helper.actorUuid }]);
+    expect(await turns(uuid)).toEqual([]);
   });
 
   it.each([false, true])("rejects starting an unassigned open task through PATCH (blocked %s)", async (blocked) => {
@@ -202,6 +205,136 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
       .toMatchObject({ success: false, blocked: true, blockers: [], block: { reason: REASON } });
     expect(await forceMoveTaskToColumnAction(uuid, "in_progress")).toMatchObject({ success: true });
     expect(await row(uuid)).toMatchObject({ status: "in_progress", assigneeUuid: null, blockedReason: REASON });
+  });
+
+  it.each(["PATCH", "board"])("wakes the assigned agent once on Start anyway through %s, then again on clear", async (entry) => {
+    await online("/first");
+    const pinned = await online("/samples");
+    const uuid = await newTask({ ideaUuid: await world.newIdea() });
+    const until = entry === "PATCH" ? endTime() : undefined;
+    await setTaskBlock(world.person, uuid, { reason: REASON, until });
+    await assign(uuid, { instanceUuid: pinned.instanceUuid });
+    const pending = (await row(uuid)).assignmentActivityUuid;
+    expect(pending).toBeTruthy();
+
+    if (entry === "PATCH") {
+      expect(await callRoute(PATCH, { uuid }, { status: "in_progress", force: true }, "PATCH"))
+        .toMatchObject({ status: 200, body: { data: { status: "in_progress" } } });
+    } else {
+      expect(await forceMoveTaskToColumnAction(uuid, "in_progress")).toMatchObject({ success: true });
+    }
+
+    // Process the delayed delivery through the durable assignment listener.
+    await recoverTaskAssignments();
+    expect(await db.taskAssignmentDelivery.findUnique({ where: { activityUuid: pending! } }))
+      .toMatchObject({ deliveredAt: expect.any(Date), notificationUuid: null });
+    expect(await row(uuid)).toMatchObject({ status: "in_progress", blockedReason: REASON, assignmentActivityUuid: null });
+    const [notice] = await notices(uuid);
+    const person = await db.user.findUniqueOrThrow({ where: { uuid: world.person.actorUuid } });
+    expect(notice).toMatchObject({ action: "mentioned", recipientUuid: worker.actorUuid });
+    expect(notice.message?.split("\n")).toEqual([
+      `${person.name} started "Prepare samples" although it is blocked.`,
+      `Reason: ${REASON}`,
+      ...(until ? [`End time: ${until}`] : []),
+      "The blocked flag is still set.",
+      "You can work on it now.",
+    ]);
+    const [start] = await turns(uuid);
+    expect(start).toMatchObject({
+      trigger: "mentioned",
+      session: { sessionId: `task:${uuid}`, originConnectionUuid: pinned.connectionUuid, runtimeCwd: "/samples" },
+    });
+    expect(await notices(uuid)).toHaveLength(1);
+    expect(await turns(uuid)).toHaveLength(1);
+
+    await clearTaskBlock(world.person, uuid);
+    await recoverTaskAssignments();
+    expect(await notices(uuid)).toMatchObject([
+      { uuid: notice.uuid },
+      { action: "mentioned", message: expect.stringContaining('unblocked "Prepare samples"') },
+    ]);
+    expect(await turns(uuid)).toHaveLength(2);
+    expect((await read(uuid))?.block).toBeNull();
+  });
+
+  it.each(["unfinished dependency only", "unassigned", "person"])("does not wake anyone on Start anyway with %s", async (mode) => {
+    await online("/samples");
+    const assignee = mode === "unassigned" ? {} : mode === "person"
+      ? { status: "assigned", assigneeType: "user", assigneeUuid: world.person.actorUuid }
+      : { status: "assigned", ...owned };
+    const uuid = await newTask(assignee);
+    if (mode === "unfinished dependency only") {
+      await db.taskDependency.create({ data: { taskUuid: uuid, dependsOnUuid: await newTask() } });
+    } else {
+      await setTaskBlock(world.person, uuid, { reason: REASON });
+    }
+    expect(await forceMoveTaskToColumnAction(uuid, "in_progress")).toMatchObject({ success: true });
+    expect(await notices(uuid)).toEqual([]);
+    expect(await turns(uuid)).toEqual([]);
+  });
+
+  it("retries the forced start with the new owner if it changed before the lock", async () => {
+    const uuid = await newTask({ status: "assigned", ...owned });
+    await setTaskBlock(world.person, uuid, { reason: REASON });
+    const pause = pauseAtQuery(db, { after: isOperation("Task", "findUnique") });
+    state.db = pause.client;
+    const starting = forceUpdateTask(uuid, { status: "in_progress" }, actor(), "assigned");
+    await pause.reached;
+    try {
+      state.db = db;
+      await assign(uuid, { assigneeUuid: helper.actorUuid });
+    } finally {
+      pause.resume();
+    }
+    expect(await starting).toMatchObject({ status: "in_progress" });
+    await recoverTaskAssignments();
+    expect(await notices(uuid)).toMatchObject([{ action: "mentioned", recipientUuid: helper.actorUuid }]);
+    expect((await activities(uuid)).filter(activity => activity.action === "force_status_change")).toHaveLength(1);
+  });
+
+  it("rolls back the task, notification and pending assignment marker if saving the wake fails", async () => {
+    await online("/samples");
+    const uuid = await newTask();
+    await setTaskBlock(world.person, uuid, { reason: REASON });
+    await assign(uuid);
+    const { assignmentActivityUuid } = await row(uuid);
+    state.db = db.$extends({ query: { notification: {
+      async create({ args, query }) {
+        await query(args);
+        throw new Error("Failed to save wake");
+      },
+    } } });
+    try {
+      await expect(forceUpdateTask(uuid, { status: "in_progress" }, actor(), "assigned")).rejects.toThrow("Failed to save wake");
+    } finally {
+      state.db = db;
+    }
+    expect(await row(uuid)).toMatchObject({ status: "assigned", assignmentActivityUuid });
+    expect((await activities(uuid)).some(activity => activity.action === "force_status_change")).toBe(false);
+    expect(await notices(uuid)).toEqual([]);
+    expect(await turns(uuid)).toEqual([]);
+  });
+
+  it("keeps the start and wake when live publication fails after commit", async () => {
+    await online("/samples");
+    const uuid = await newTask({ status: "assigned", ...owned });
+    await setTaskBlock(world.person, uuid, { reason: REASON });
+    const publicationFailed = vi.fn();
+    state.db = db.$extends({ query: { notification: {
+      count() {
+        publicationFailed();
+        throw new Error("Live publication failed");
+      },
+    } } });
+    try {
+      await expect(forceUpdateTask(uuid, { status: "in_progress" }, actor(), "assigned"))
+        .resolves.toMatchObject({ status: "in_progress" });
+    } finally {
+      state.db = db;
+    }
+    expect(publicationFailed).toHaveBeenCalledOnce();
+    expect(await notices(uuid)).toMatchObject([{ action: "mentioned", recipientUuid: worker.actorUuid }]);
+    expect(await turns(uuid)).toHaveLength(1);
   });
 
   it("prints the flag without an empty dependency heading for an agent start", async () => {
@@ -476,6 +609,11 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
     await newTask({ ideaUuid, proposalUuid, taskSetUuid: first.uuid });
     const uuid = await newTask({ ideaUuid, proposalUuid, taskSetUuid: second.uuid, status: "assigned", ...owned });
     await setTaskBlock(world.person, uuid, { reason: REASON });
+    await online("/samples");
+    await expect(forceUpdateTask(uuid, { status: "in_progress" }, actor(), "assigned"))
+      .rejects.toMatchObject({ code: "TASK_SET_WAITING" });
+    expect(await notices(uuid)).toEqual([]);
+    expect(await turns(uuid)).toEqual([]);
     await clearTaskBlock(world.person, uuid);
     const [notice] = await notices(uuid);
     expect(notice.action).toBe("mentioned");

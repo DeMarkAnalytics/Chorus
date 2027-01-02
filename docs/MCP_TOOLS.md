@@ -2523,7 +2523,7 @@ The link is refused, with the reason in the message (and as `details.reason` in 
 
 The returned block has `pullRequest: { url, name, host, status, problem, waitsForReport? }` or `null`. `name` is `Owner/Name#12`, and `host` is the name of the Git host. `status` is `draft`, `open`, `changes_requested`, `approved`, `merged`, `closed`, or `null` when it isn't known yet. `problem` says why the last read failed, or is `null`. `waitsForReport: true` means that Chorus can't read the pull request, but it has a record: a merge that is reported with `chorus_record_branch` clears the block. The field is left out otherwise.
 
-The block follows the task across assignments and is removed when the task finishes. Agents cannot start a blocked task. `chorus_get_task` returns `block` with the details, and `chorus_list_tasks` includes `blocked: true` in flagged rows. Both discovery tools for starting or claiming work omit manually blocked tasks.
+The block follows the task across assignments and is removed when the task finishes. Agents cannot start a blocked task. If a person chooses **Start anyway** when only the flag blocks the task, Chorus wakes the assigned agent and leaves the flag in place. `chorus_get_task` returns `block` with the details, and `chorus_list_tasks` includes `blocked: true` in flagged rows. Both discovery tools for starting or claiming work omit manually blocked tasks.
 
 ### chorus_update_task
 
