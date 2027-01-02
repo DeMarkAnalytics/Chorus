@@ -135,6 +135,14 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
       expect(await delivery(await newTask({ proposalUuid: await w.newProposal([off, ideaUuid]) }))).toEqual(OWN_PR);
     });
 
+    it("is own_pr for a design task, while the other tasks of the idea and its proposal still deliver to the branch", async () => {
+      const proposalUuid = await w.newProposal([ideaUuid]);
+      for (const link of [{ ideaUuid }, { proposalUuid }]) {
+        expect(await delivery(await newTask({ ...link, isDesign: true }))).toEqual(OWN_PR);
+        expect(await delivery(await newTask(link))).toMatchObject({ mode: "idea_branch", branch });
+      }
+    });
+
     it("keeps the choice that was fixed when work started", async () => {
       await editIdea(ideaUuid, { featureBranchAtStart: true, useFeatureBranch: null, useFeatureBranchSetByType: null });
       expect(await delivery()).toMatchObject({ mode: "idea_branch", branch });
@@ -206,6 +214,15 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
       expect(await repositories()).toEqual([{ repository: WEB, target: "idea_branch", pullRequestUrl: PR(9), status: null }]);
     });
 
+    it("switches to own_pr once the agent of a later task reports a merge that nobody reported, and doesn't link the merged one to that task", async () => {
+      await record({ pullRequestUrl: PR(1), status: "draft" });
+      const later = await newTask({ ideaUuid, ...ownedBy(riker) });
+      expect(await repositories(later)).toEqual([{ repository: WEB, target: "idea_branch", pullRequestUrl: PR(1), status: "draft" }]);
+      await recordBranch(riker, { ideaUuid }, { repository: WEB, branch, pullRequestUrl: PR(1), status: "merged" });
+      expect(await repositories(later)).toEqual([{ repository: WEB, target: "own_pr", pullRequestUrl: PR(1), status: "merged" }]);
+      expect(await db.ideaBranchTask.count({ where: { taskUuid: later } })).toBe(0);
+    });
+
     it("shows the status that the host gave, as the screens do", async () => {
       const { uuid } = await record({ pullRequestUrl: PR(1), status: "open" });
       await db.ideaBranch.update({ where: { uuid }, data: { hostStatus: "merged", hostReadAt: new Date(), hostCheckedAt: new Date() } });
@@ -240,6 +257,11 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
       expect((await getTask(homer, taskUuid)).task.delivery).toEqual(expected);
       // Not only for the agent that has the task: a reader sees where the work goes too.
       expect((await getTask(riker, taskUuid)).task.delivery).toEqual(expected);
+    });
+
+    it("returns own_pr for a design task, and the idea's branch for another task of the same idea", async () => {
+      expect((await getTask(homer, await newTask({ ideaUuid, isDesign: true, ...ownedBy(homer) }))).task.delivery).toEqual(OWN_PR);
+      expect((await getTask(homer, taskUuid)).task.delivery).toMatchObject({ mode: "idea_branch", branch });
     });
 
     it("returns own_pr for a task that does not deliver to an idea's branch", async () => {
@@ -318,6 +340,13 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
       expectNoDelivery(await wake(homer, "mentioned", task(), review));
       // An ordinary mention of the same agent on the same task still has it.
       expect((await wake(homer, "mentioned", task())).listed.delivery).toEqual(await delivery());
+    });
+
+    it.each(["task_assigned", "task_reopened", "mentioned", "questions_answered"])("%s on a design task carries none, and another task of the idea still gets it", async (action) => {
+      const other = await newTask({ ideaUuid, ...ownedBy(homer) });
+      await db.task.update({ where: { uuid: taskUuid }, data: { isDesign: true } });
+      expectNoDelivery(await wake(homer, action, task()));
+      expect((await wake(homer, action, { type: "task", uuid: other })).listed.delivery).toMatchObject({ mode: "idea_branch", branch, taskBranch: taskBranchName(other) });
     });
 
     it("carries none when the task gets a pull request of its own, or is finished", async () => {
@@ -553,7 +582,8 @@ describe.each(backends)("where a task's work goes on $name", { timeout: 30_000 }
     it("is unchanged for a task that gets a pull request of its own", async () => {
       await choose(ideaUuid, false);
       const withoutIdea = await newTask(ownedBy(homer));
-      for (const content of [await handOff(), await handOff(withoutIdea)]) {
+      const design = await newTask({ ideaUuid: await newIdea("With screens", true), isDesign: true, ...ownedBy(homer) });
+      for (const content of [await handOff(), await handOff(withoutIdea), await handOff(design)]) {
         expect(content.endsWith(HANDOFF_AS_BEFORE)).toBe(true);
         expect(content).not.toContain("chorus-task/");
       }
