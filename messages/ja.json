@@ -2136,6 +2136,8 @@
     }
   },
   "notifications": {
+    "taskUnblockedAtEndTime": "期限に達したため、このタスクのブロックが解除されました",
+    "taskSetStillWaiting": "このタスクのセットは、先行するセットの完了を待っています。",
     "title": "通知",
     "markAllRead": "すべて既読にする",
     "noNotifications": "通知はありません",
@@ -2175,6 +2177,8 @@
       "elaboration_answered": "要件詳細化に回答がありました",
       "questions_requested": "質問が届きました",
       "questions_answered": "質問に回答がありました",
+      "task_waits_for_you": "このタスクはあなたの対応を待っています",
+      "task_unblocked": "このタスクのブロックが解除されました",
       "mentioned": "あなたがメンションされました",
       "agent_checkin": "エージェントが正常に接続しました",
       "report_created": "新しいレポート",

@@ -24,9 +24,11 @@ import {
   ArrowRightLeft,
   Undo2,
   CircleHelp,
+  TriangleAlert,
 } from "lucide-react";
 import { authFetch } from "@/lib/auth-client";
 import { ideaNotificationPath } from "@/lib/idea-panel-tab";
+import type { TaskBlockNotice } from "@/lib/task-block-notice";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
 import {
   DashboardEventProvider,
@@ -40,8 +42,11 @@ function getToastIcon(action: string) {
     case "idea_claimed":
       return <UserCheck className="h-4 w-4 text-[#C67A52]" />;
     case "proposal_approved":
+    case "task_unblocked":
     case "task_verified":
       return <CheckCircle2 className="h-4 w-4 text-green-600" />;
+    case "task_waits_for_you":
+      return <TriangleAlert className="h-4 w-4 text-amber-600" />;
     case "proposal_rejected":
     case "task_reopened":
       return <XCircle className="h-4 w-4 text-red-500" />;
@@ -62,6 +67,16 @@ function getToastIcon(action: string) {
     default:
       return <Send className="h-4 w-4 text-muted-foreground" />;
   }
+}
+
+interface NotificationToastEvent {
+  action?: string;
+  actorName?: string;
+  entityTitle?: string;
+  entityType?: string;
+  entityUuid?: string;
+  projectUuid?: string;
+  taskBlock?: TaskBlockNotice;
 }
 
 interface NotificationContextType {
@@ -136,24 +151,26 @@ function NotificationProviderInner({ children }: NotificationProviderProps) {
   }, [fetchUnreadCount, notify]);
 
   const showToast = useCallback(
-    (data: {
-      action?: string;
-      actorName?: string;
-      entityTitle?: string;
-      entityType?: string;
-      entityUuid?: string;
-      projectUuid?: string;
-    }) => {
+    (data: NotificationToastEvent) => {
       if (!data.action || TOAST_HIDDEN_ACTIONS.has(data.action)) return;
       if (!data.entityTitle || !data.actorName) return;
 
-      const actionLabel = t(`types.${data.action}` as Parameters<typeof t>[0]);
+      const actionLabel = data.taskBlock?.expired
+        ? t("taskUnblockedAtEndTime")
+        : t(`types.${data.action}` as Parameters<typeof t>[0]);
       const title = data.entityTitle;
       const description = `${data.actorName} · ${actionLabel}`;
 
       toast(title, {
-        description,
-        icon: getToastIcon(data.action!),
+        description: data.taskBlock ? (
+          <div>
+            <div>{description}</div>
+            <div className="truncate" title={data.taskBlock.reason}>{data.taskBlock.reason}</div>
+            {data.taskBlock.waitingForSet && <div>{t("taskSetStillWaiting")}</div>}
+          </div>
+        ) : description,
+        classNames: data.taskBlock ? { content: "min-w-0" } : undefined,
+        icon: getToastIcon(data.action),
         duration: 5000,
         action:
           data.entityType && data.entityUuid && data.projectUuid
@@ -195,16 +212,7 @@ function NotificationProviderInner({ children }: NotificationProviderProps) {
         data.type === "new_notification" &&
         document.visibilityState === "visible"
       ) {
-        showToast(
-          data as {
-            action?: string;
-            actorName?: string;
-            entityTitle?: string;
-            entityType?: string;
-            entityUuid?: string;
-            projectUuid?: string;
-          },
-        );
+        showToast(data as NotificationToastEvent);
       }
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(notify, 300);

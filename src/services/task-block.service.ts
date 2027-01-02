@@ -7,6 +7,8 @@ import logger from "@/lib/logger";
 import { oneLine } from "@/lib/one-line";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { formatSessionAnchor } from "@/lib/session-anchor";
+import { SYSTEM_ACTOR } from "@/lib/system-actor";
+import type { TaskBlockNotice, TaskBlockNoticeAction } from "@/lib/task-block-notice";
 import { TASK_BLOCK_REASON_MAX, type TaskBlock, type TaskBlockRefusal } from "@/lib/task-block";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { hasPermission, isAgent } from "@/lib/auth";
@@ -17,6 +19,7 @@ import { canActorAccessProject, requireEntityAccess } from "./project-access.ser
 import { CLEAR_TASK_BLOCK, formatTaskBlock, taskBlockActors } from "./task-block-fields";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
 import { liveAssigneeOf } from "./task.service";
+import { findWaitingSet } from "./task-set.service";
 
 export const taskBlockInput = z.object({
   reason: z.string().trim().min(1).max(TASK_BLOCK_REASON_MAX),
@@ -81,19 +84,29 @@ async function lockTask(tx: ExtendedTransactionClient, companyUuid: string, task
   return rows.length ? tx.task.findUnique({ where: { uuid: taskUuid } }) : null;
 }
 
-async function notification(task: Task, recipient: Actor, actor: Actor, message: (actorName: string) => string): Promise<NotificationCreateParams> {
+async function notification(
+  task: Task,
+  recipient: Actor,
+  actor: Actor,
+  action: TaskBlockNoticeAction,
+  notice: TaskBlockNotice,
+  agentMessage: (actorName: string) => string,
+): Promise<NotificationCreateParams> {
   const { companyUuid, projectUuid } = task;
   const [project, names] = await Promise.all([
     prisma.project.findFirst({ where: { uuid: projectUuid, companyUuid }, select: { name: true } }),
-    batchResolveActorIdentities(companyUuid, [actor]),
+    actor.type === SYSTEM_ACTOR.type ? null : batchResolveActorIdentities(companyUuid, [actor]),
   ]);
-  const actorName = oneLine(names.get(`${actor.type}:${actor.uuid}`)?.name ?? "Someone");
+  const actorName = names ? oneLine(names.get(`${actor.type}:${actor.uuid}`)?.name ?? "Someone") : SYSTEM_ACTOR.name;
+  const agent = recipient.type === "agent";
   return {
     companyUuid, projectUuid, projectName: project?.name ?? "",
     entityType: "task", entityUuid: task.uuid, entityTitle: oneLine(task.title),
     recipientType: recipient.type, recipientUuid: recipient.uuid,
     actorType: actor.type, actorUuid: actor.uuid, actorName,
-    action: "mentioned", resumeOwnSession: true, message: message(actorName),
+    action: agent ? "mentioned" : action,
+    resumeOwnSession: agent,
+    message: agent ? agentMessage(actorName) : JSON.stringify(notice),
   };
 }
 
@@ -156,7 +169,7 @@ export async function setTaskBlock(
     const waitingUuid = keepWaitingOn ? task.blockedWaitingUuid : waitingOn?.uuid ?? null;
     const recipientChanged = waitingType !== task.blockedWaitingType || waitingUuid !== task.blockedWaitingUuid;
     const notify = waitingOn && recipientChanged && (waitingOn.type !== actor.type || waitingOn.uuid !== actor.uuid)
-      ? await notification(task, waitingOn, actor, (name) => [
+      ? await notification(task, waitingOn, actor, "task_waits_for_you", { reason }, (name) => [
           `${name} marked "${oneLine(task.title)}" as blocked. This task waits for you.`,
           `Reason: ${oneLine(reason)}`,
           ...(until ? [`End time: ${until.toISOString()}`] : []),
@@ -214,14 +227,17 @@ export async function setTaskBlock(
   });
 }
 
-function stillWaiting(taskUuid: string, db: Pick<typeof prisma, "taskDependency">) {
-  return db.taskDependency.findFirst({
-    where: { taskUuid, dependsOn: { status: { notIn: FINISHED_TASK_STATUSES } } },
-    select: { id: true },
-  }).then(Boolean);
+async function stillWaiting(task: Task, db: ExtendedTransactionClient) {
+  const [dependencies, set] = await Promise.all([
+    db.taskDependency.findFirst({
+      where: { taskUuid: task.uuid, dependsOn: { status: { notIn: FINISHED_TASK_STATUSES } } },
+      select: { id: true },
+    }),
+    findWaitingSet(db, task),
+  ]);
+  return { hasDependencies: Boolean(dependencies), waitingForSet: Boolean(set) };
 }
 
-const SYSTEM_ACTOR = { type: "system", uuid: "" };
 const NOT_CLEARED = { cleared: false };
 
 async function clearBlock(companyUuid: string, taskUuid: string, actor: Actor, options: { dueAt?: Date; projectUuid?: string }): Promise<{ cleared: boolean }> {
@@ -241,14 +257,19 @@ async function clearBlock(companyUuid: string, taskUuid: string, actor: Actor, o
       : null;
     const ownerCleared = owner?.type === actor.type && owner.uuid === actor.uuid;
     const recipient = canNotifyOwner && !ownerCleared ? owner : null;
-    const hasDependencies = recipient ? await stillWaiting(taskUuid, prisma) : false;
-    const notify = recipient
+    const waiting = recipient ? await stillWaiting(task, prisma) : null;
+    const reason = task.blockedReason ?? "";
+    const notify = recipient && waiting
       ? {
-          ...await notification(task, recipient, actor, (name) => [
+          ...await notification(task, recipient, actor, "task_unblocked", {
+            reason, expired: Boolean(dueAt), waitingForSet: waiting.waitingForSet,
+          }, (name) => [
             dueAt ? `"${oneLine(task.title)}" was unblocked because its end time was reached.`
               : `${name} unblocked "${oneLine(task.title)}".`,
-            `Previous reason: ${oneLine(task.blockedReason ?? "")}`,
-            hasDependencies ? "This task still waits for unfinished tasks." : "You can work on it now.",
+            `Previous reason: ${oneLine(reason)}`,
+            ...(waiting.hasDependencies ? ["This task still waits for unfinished tasks."] : []),
+            ...(waiting.waitingForSet ? ["This task’s set still waits for earlier sets."] : []),
+            ...(!waiting.hasDependencies && !waiting.waitingForSet ? ["You can work on it now."] : []),
           ].join("\n")),
           useAssignmentPinOrder: true,
           sessionAnchorHint: formatSessionAnchor("task", "task", taskUuid),
@@ -264,8 +285,14 @@ async function clearBlock(companyUuid: string, taskUuid: string, actor: Actor, o
         || !sameBlock(current, task)
         || (notify && (current.title !== task.title || current.cwdHost !== task.cwdHost || current.runtimeCwd !== task.runtimeCwd
           || current.ideaUuid !== task.ideaUuid || current.proposalUuid !== task.proposalUuid
-          || await stillWaiting(taskUuid, tx) !== hasDependencies))) {
+          || current.taskSetUuid !== task.taskSetUuid))) {
         throw new TaskChanged();
+      }
+      if (waiting) {
+        const lockedWaiting = await stillWaiting(current, tx);
+        if (lockedWaiting.hasDependencies !== waiting.hasDependencies || lockedWaiting.waitingForSet !== waiting.waitingForSet) {
+          throw new TaskChanged();
+        }
       }
       await tx.task.update({
         where: { uuid: taskUuid },

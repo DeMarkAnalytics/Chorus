@@ -2136,6 +2136,8 @@
     }
   },
   "notifications": {
+    "taskUnblockedAtEndTime": "阻塞到期，此任务已解除阻塞",
+    "taskSetStillWaiting": "此任务所在的任务组仍在等待前面的任务组。",
     "title": "通知",
     "markAllRead": "全部标记已读",
     "noNotifications": "暂无通知",
@@ -2175,6 +2177,8 @@
       "elaboration_answered": "需求澄清已回答",
       "questions_requested": "收到提问",
       "questions_answered": "问题已回答",
+      "task_waits_for_you": "此任务正在等待你处理",
+      "task_unblocked": "此任务已解除阻塞",
       "mentioned": "你被提及了",
       "agent_checkin": "Agent 已成功连接",
       "report_created": "新报告",

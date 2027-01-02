@@ -148,6 +148,8 @@ def _comment_note(message: str) -> str:
 
 
 def _mention_guidance(n: Mapping[str, Any], entity_type: str) -> str:
+    if _f(n, "actorType") == "system":
+        return ""
     return (
         "Only if the sender must act on your result (a question, requested decision, or work handoff), "
         f"post a comment on this {entity_type} using chorus_add_comment with @mention: "

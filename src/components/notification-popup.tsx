@@ -31,6 +31,7 @@ import { Badge } from "@/components/ui/badge";
 import { authFetch } from "@/lib/auth-client";
 import { useNotification } from "@/contexts/notification-context";
 import { ideaNotificationPath } from "@/lib/idea-panel-tab";
+import { readTaskBlockNotice } from "@/lib/task-block-notice";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
 import { useSwarmModalOptional } from "@/components/swarm/swarm-modal-context";
 import { fetchSwarmRun } from "@/components/swarm/swarm-client";
@@ -88,11 +89,13 @@ function getTypeIcon(action: string) {
     case "idea_claimed":
       return { Icon: UserCheck, color: "text-primary" }; // terracotta
     case "proposal_approved":
+    case "task_unblocked":
     case "task_verified":
     case "task_set_can_start":
     case "pull_request_ready":
     case "swarm_run_completed":
       return { Icon: CheckCircle2, color: "text-green-600" };
+    case "task_waits_for_you":
     case "pull_request_too_large":
       return { Icon: TriangleAlert, color: "text-amber-600" };
     case "task_set_pr_closed":
@@ -313,6 +316,7 @@ export function NotificationPopup({ onClose }: NotificationPopupProps) {
 
   const renderItem = (notification: Notification) => {
     const { Icon, color } = getTypeIcon(notification.action);
+    const taskBlock = readTaskBlockNotice(notification.action, notification.message);
     const projectColor = hashProjectColor(notification.projectUuid);
     const isUnread = !notification.readAt;
 
@@ -357,8 +361,16 @@ export function NotificationPopup({ onClose }: NotificationPopupProps) {
             {notification.entityTitle}
           </div>
           <div className="text-[12px] text-muted-foreground break-words">
-            {t(`types.${notification.action}` as Parameters<typeof t>[0])}
+            {taskBlock?.expired ? t("taskUnblockedAtEndTime") : t(`types.${notification.action}` as Parameters<typeof t>[0])}
           </div>
+          {taskBlock && (
+            <div className="truncate text-[12px] text-muted-foreground" title={taskBlock.reason}>
+              {taskBlock.reason}
+            </div>
+          )}
+          {taskBlock?.waitingForSet && (
+            <div className="text-[12px] text-muted-foreground break-words">{t("taskSetStillWaiting")}</div>
+          )}
           {notification.stillPending === false && (
             <Badge
               variant="outline"

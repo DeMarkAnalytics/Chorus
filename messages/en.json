@@ -2136,6 +2136,8 @@
     }
   },
   "notifications": {
+    "taskUnblockedAtEndTime": "This task was unblocked when its block expired",
+    "taskSetStillWaiting": "This task’s set still waits for earlier sets.",
     "title": "Notifications",
     "markAllRead": "Mark all as read",
     "noNotifications": "No notifications",
@@ -2175,6 +2177,8 @@
       "elaboration_answered": "Elaboration answered",
       "questions_requested": "Questions requested",
       "questions_answered": "Questions answered",
+      "task_waits_for_you": "This task waits for you",
+      "task_unblocked": "This task was unblocked",
       "mentioned": "You were mentioned",
       "agent_checkin": "Agent connected successfully",
       "report_created": "New report",

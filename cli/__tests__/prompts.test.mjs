@@ -129,6 +129,16 @@ describe("a message from Chorus about a set of tasks", () => {
 });
 
 describe("conditional sender mention guidance", () => {
+  it("shows the expiry reason without a reply target for Chorus", () => {
+    const message = '"Prepare samples" was unblocked because its end time was reached.\nPrevious reason: Waiting for samples';
+    const prompt = buildPrompt(mk({
+      action: "mentioned", actorType: "system", actorUuid: "system", actorName: "Chorus", message,
+    }));
+    expect(prompt).toContain(message.replaceAll("\n", " "));
+    expect(prompt).not.toContain("@[Chorus]");
+    expect(prompt).not.toContain("Only if the sender must act");
+  });
+
   it.each(["user", "agent"])("mentions a %s sender only when they must act, never to acknowledge", (actorType) => {
     const prompt = buildPrompt(mk({ action: "mentioned", actorType }));
     expect(prompt).toContain("Only if the sender must act on your result (a question, requested decision, or work handoff)");
