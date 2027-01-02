@@ -15,7 +15,7 @@ describe("approvedDesignCounts", () => {
     }
   });
 
-  it("counts only numbers above zero, and cuts a fraction off", () => {
+  it("counts only finite numbers above zero, and cuts a fraction off", () => {
     expect(approvedDesignCounts({ designCheck: { changed: "3", added: -2, removed: Number.NaN, missing: Infinity, unchecked: 2.9 } })).toEqual({ changed: 0, unchecked: 2 });
     expect(approvedDesignCounts({ designCheck: { changed: null, added: [1], unchecked: true } })).toBeNull();
   });
