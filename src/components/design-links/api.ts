@@ -1,6 +1,7 @@
 import { authFetch } from "@/lib/auth-client";
 import type { CredentialStatus } from "@/services/design-plugins/credential.service";
 import type { DesignAssetRef } from "@/services/design-plugins/provider";
+import type { DesignCheck } from "@/services/design-plugins/design-check.service";
 import type { DesignSession } from "@/services/design-plugins/session.service";
 import type { DesignLinkDto } from "@/services/design-plugins/link.service";
 import type { DesignSnapshotDto } from "@/services/design-plugins/snapshot.service";
@@ -57,6 +58,8 @@ export const designApi = {
   preview: (linkUuid: string) => designRequest<Pick<DesignSession, "embedUrl" | "embedReason" | "embedOrigin">>(`/api/design/links/${linkUuid}/preview`),
   waive: (proposalUuid: string, reason: string) => designRequest<unknown>(`/api/proposals/${proposalUuid}/design-waiver`, post({ reason })),
   removeWaiver: (proposalUuid: string) => designRequest<unknown>(`/api/proposals/${proposalUuid}/design-waiver`, { method: "DELETE" }),
+  // The check before an approval: which designs of a pending proposal changed since it was submitted.
+  check: (proposalUuid: string) => designRequest<DesignCheck>(`/api/proposals/${proposalUuid}/design-check`, { method: "POST" }),
   session: (linkUuid: string, intent?: "share") => designRequest<DesignSession>(`/api/design/links/${linkUuid}/session`, {
     method: "POST", ...(intent && { headers: { "X-Design-Session": intent } }),
   }),

@@ -28,6 +28,7 @@ import { registerPublicTools } from "@/mcp/tools/public";
 import { getProposal, rejectProposal, submitProposal, validateProposal } from "@/services/proposal.service";
 import { createTranslator } from "next-intl";
 import { deleteIdea, moveIdea } from "../../idea.service";
+import type { DesignCheck, ShownDesigns } from "../design-check.service";
 import { designWaiverControls } from "../design-gate.service";
 import { linkDesign, unlinkDesign } from "../link.service";
 import { listDesignerCandidates } from "../project-design.service";
@@ -202,9 +203,9 @@ describe("design submit check, waiver, project setting and UI mark", () => {
       await db.document.count({ where: { proposalUuid } }), await db.task.count({ where: { proposalUuid } }),
       await db.activity.count({ where: { targetUuid: proposalUuid, action: "approved" } }),
     ];
-    const approveAsPerson = (proposal: string) => { as(w.person); return approveProposalAction(proposal); };
-    const approved = async (proposal: string) => {
-      expect(await approveAsPerson(proposal)).toEqual({ success: true });
+    const approveAsPerson = (proposal: string, designs?: ShownDesigns) => { as(w.person); return approveProposalAction(proposal, undefined, designs); };
+    const approved = async (proposal: string, designs?: ShownDesigns) => {
+      expect(await approveAsPerson(proposal, designs)).toEqual({ success: true });
       expect(await status(proposal)).toBe("approved");
       expect(await created(proposal)).toEqual([1, 1, 1]);
     };
@@ -241,7 +242,11 @@ describe("design submit check, waiver, project setting and UI mark", () => {
       const again = await link(proposal, FRAME);
       await refusedEverywhere(proposal, "E-DESIGN-CAPTURE");
       await refreshLink(w.person, again);
-      await approved(proposal);
+      // The frame was unlinked and linked again after the submission. The approver has to confirm both changes.
+      const refused = await approveAsPerson(proposal) as { designCheck: DesignCheck };
+      expect(refused).toMatchObject({ success: false, designChanged: true, designCheck: { designs: [{ linkUuid: again, result: "added" }, { linkUuid: frame, result: "removed" }] } });
+      const seen = refused.designCheck.designs.map(({ linkUuid, result, current }) => ({ linkUuid, result, snapshotUuid: current?.snapshotUuid ?? null }));
+      await approved(proposal, { seen, confirmed: true });
     });
 
     it("refuses an idea submitted from a project without the setting and moved back", async () => {

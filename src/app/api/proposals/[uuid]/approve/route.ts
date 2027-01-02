@@ -10,6 +10,7 @@ import { getProposalByUuid, approveProposal } from "@/services/proposal.service"
 import { requireEntityAccess } from "@/services/project-access.service";
 import { createActivity } from "@/services/activity.service";
 import { DesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
+import { shownDesignsSchema } from "@/services/design-plugins/design-check.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -45,7 +46,13 @@ export const POST = withErrorHandler<{ uuid: string }>(
 
     const body = await parseBody<{
       reviewNote?: string;
+      // The designs the approver was shown by the design check, and their confirmation of the changed ones.
+      designs?: unknown;
     }>(request);
+    const designs = body.designs === undefined ? undefined : shownDesignsSchema.safeParse(body.designs);
+    if (designs && !designs.success) {
+      return errors.badRequest("designs must be { seen: [{ linkUuid, snapshotUuid, result }], confirmed }");
+    }
 
     const updated = await approveProposal(
       proposal.uuid,
@@ -54,6 +61,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
       body.reviewNote,
       auth.type,
       auth,
+      ...(designs ? [designs.data] : []),
     ).catch(async (error: unknown) => {
       throw error instanceof DesignGateError ? await readableRefusal(auth, uuid, error) : error;
     });
@@ -66,7 +74,10 @@ export const POST = withErrorHandler<{ uuid: string }>(
       actorType: auth.type,
       actorUuid: auth.actorUuid,
       action: "approved",
-      value: body.reviewNote ? { reviewNote: body.reviewNote } : undefined,
+      value: body.reviewNote || updated.designCheck ? {
+        ...(body.reviewNote && { reviewNote: body.reviewNote }),
+        ...(updated.designCheck && { designCheck: updated.designCheck }),
+      } : undefined,
     });
 
     return success(updated);

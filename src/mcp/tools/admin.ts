@@ -16,10 +16,11 @@ import * as activityService from "@/services/activity.service";
 import * as projectGroupService from "@/services/project-group.service";
 import * as groupMemberService from "@/services/project-group-member.service";
 import { DesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
+import { DesignChangedError, shownDesignsSchema } from "@/services/design-plugins/design-check.service";
 import { TaskSetCheckError } from "@/services/task-set-drafts";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error";
-import { zArray } from "./schema-utils";
+import { acceptJsonList, zArray } from "./schema-utils";
 import { MAX_CRITERIA_PER_WRITE, MAX_CRITERION_EVIDENCE_LENGTH } from "@/lib/acceptance-criteria";
 import { registerPermissionedTool, setRefusal } from "./register-helpers";
 import { enforceToolClassification } from "./collection-contract";
@@ -73,13 +74,20 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
     "proposal:admin",
     "chorus_admin_approve_proposal",
     {
-      description: "Approve a Proposal (Admin exclusive, acts on behalf of humans). On approval, documentDrafts and taskDrafts in the Proposal are automatically materialized into real Document and Task entities -- no need to manually call create_document/create_tasks. In a project that requires a design, refused with DESIGN_CHECK_FAILED while the design check returns an error. A proposal with sets is refused with TASK_SET_CHECK_FAILED while the check of its sets returns one.",
+      description: "Approve a Proposal (Admin exclusive, acts on behalf of humans). On approval, documentDrafts and taskDrafts in the Proposal are automatically materialized into real Document and Task entities -- no need to manually call create_document/create_tasks. In a project that requires a design, refused with DESIGN_CHECK_FAILED while the design check returns an error. A proposal with sets is refused with TASK_SET_CHECK_FAILED while the check of its sets returns one. " +
+        "Refused with DESIGN_CHANGED when a linked design does not look as it did at submission: error.details.designs lists every design with its result (changed, added, removed, missing, no_submitted_picture need a confirmation; same and unchecked do not) and its current picture. Look at the pictures (imageUrl), then call again with confirmedDesigns. The approved pictures are the ones you name.",
       inputSchema: z.object({
         proposalUuid: z.string().describe("Proposal UUID"),
         reviewNote: z.string().optional().describe("Review note"),
+        confirmedDesigns: acceptJsonList(shownDesignsSchema.shape.seen).optional().describe(
+          "After a DESIGN_CHANGED refusal: one entry for every design of error.details.designs that needs a confirmation, copied from there: " +
+          "linkUuid, its result, and snapshotUuid = current.snapshotUuid (null for a removed design and for one without a current picture). " +
+          "Designs with the result same or unchecked may be left out. Needs design:read: without it the refusal has no snapshot IDs, and a person has to approve. " +
+          "Refused again when a design changed once more after the refusal.",
+        ),
       }),
     },
-    async ({ proposalUuid, reviewNote }) => {
+    async ({ proposalUuid, reviewNote, confirmedDesigns }) => {
       const proposal = await proposalService.getProposalByUuid(auth.companyUuid, proposalUuid);
       if (!proposal) {
         return { content: [{ type: "text", text: "Proposal not found" }], isError: true };
@@ -98,9 +106,15 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
           reviewNote || null,
           "agent",
           auth,
+          // Only when given: a caller without the list approves as before.
+          ...(confirmedDesigns ? [{ seen: confirmedDesigns, confirmed: true }] : []),
         );
       } catch (caught) {
         const error = caught instanceof DesignGateError ? await readableRefusal(auth, proposalUuid, caught) : caught;
+        if (error instanceof DesignChangedError) {
+          const { code, message, check } = error;
+          return { content: [{ type: "text", text: JSON.stringify({ error: { code, message, details: check } }) }], isError: true };
+        }
         if (!(error instanceof DesignGateError || error instanceof TaskSetCheckError)) throw error;
         const { code, message, issues } = error;
         return { content: [{ type: "text", text: JSON.stringify({ error: { code, message, issues } }) }], isError: true };
@@ -110,6 +124,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
       if (updated.materializedTasks) result.materializedTasks = updated.materializedTasks;
       if (updated.materializedDocuments) result.materializedDocuments = updated.materializedDocuments;
       if (updated.reviewWarning) result.reviewWarning = updated.reviewWarning;
+      if (updated.designCheck) result.designCheck = updated.designCheck;
 
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],

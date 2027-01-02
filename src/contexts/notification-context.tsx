@@ -24,9 +24,12 @@ import {
   ArrowRightLeft,
   Undo2,
   CircleHelp,
+  TriangleAlert,
 } from "lucide-react";
 import { authFetch } from "@/lib/auth-client";
 import { ideaNotificationPath } from "@/lib/idea-panel-tab";
+import { TaskBlockNoticeDetails } from "@/components/task-block-notice-details";
+import type { TaskBlockNotice } from "@/lib/task-block-notice";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
 import { useNotificationText } from "@/hooks/use-notification-text";
 import type { NotificationDetails } from "@/types/notification-details";
@@ -44,6 +47,10 @@ function getToastIcon(action: string) {
     case "proposal_approved":
     case "task_verified":
       return <CheckCircle2 className="h-4 w-4 text-green-600" />;
+    case "task_unblocked":
+      return <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400" />;
+    case "task_waits_for_you":
+      return <TriangleAlert className="h-4 w-4 text-amber-600 dark:text-amber-400" />;
     case "proposal_rejected":
     case "task_reopened":
       return <XCircle className="h-4 w-4 text-red-500" />;
@@ -64,6 +71,17 @@ function getToastIcon(action: string) {
     default:
       return <Send className="h-4 w-4 text-muted-foreground" />;
   }
+}
+
+interface NotificationToastEvent {
+  action?: string;
+  actorName?: string;
+  entityTitle?: string;
+  entityType?: string;
+  entityUuid?: string;
+  projectUuid?: string;
+  details?: NotificationDetails;
+  taskBlock?: TaskBlockNotice;
 }
 
 interface NotificationContextType {
@@ -139,25 +157,25 @@ function NotificationProviderInner({ children }: NotificationProviderProps) {
   }, [fetchUnreadCount, notify]);
 
   const showToast = useCallback(
-    (data: {
-      action?: string;
-      actorName?: string;
-      entityTitle?: string;
-      entityType?: string;
-      entityUuid?: string;
-      projectUuid?: string;
-      details?: NotificationDetails;
-    }) => {
+    (data: NotificationToastEvent) => {
       if (!data.action || TOAST_HIDDEN_ACTIONS.has(data.action)) return;
       if (!data.entityTitle || !data.actorName) return;
 
-      const actionLabel = textOf({ action: data.action, entityType: data.entityType, details: data.details });
+      const actionLabel = data.taskBlock?.expired
+        ? t("taskUnblockedAtEndTime")
+        : textOf({ action: data.action, entityType: data.entityType, details: data.details });
       const title = data.entityTitle;
       const description = `${data.actorName} · ${actionLabel}`;
 
       toast(title, {
-        description,
-        icon: getToastIcon(data.action!),
+        description: data.taskBlock ? (
+          <div>
+            <div>{description}</div>
+            <TaskBlockNoticeDetails notice={data.taskBlock} />
+          </div>
+        ) : description,
+        classNames: data.taskBlock ? { content: "min-w-0" } : undefined,
+        icon: getToastIcon(data.action),
         duration: 5000,
         action:
           data.entityType && data.entityUuid && data.projectUuid
@@ -199,17 +217,7 @@ function NotificationProviderInner({ children }: NotificationProviderProps) {
         data.type === "new_notification" &&
         document.visibilityState === "visible"
       ) {
-        showToast(
-          data as {
-            action?: string;
-            actorName?: string;
-            entityTitle?: string;
-            entityType?: string;
-            entityUuid?: string;
-            projectUuid?: string;
-            details?: NotificationDetails;
-          },
-        );
+        showToast(data as NotificationToastEvent);
       }
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(notify, 300);

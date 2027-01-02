@@ -567,6 +567,11 @@ SAVED="refs/worktree/chorus-saved/$TASK"   # a mark of this worktree: the commit
 
 If `$BRANCH` is the same as `$BASE`, or is another branch that people share, such as the default branch or a release branch, stop and say so on your task. The idea's branch must be a branch of its own.
 
+**A merge that nobody reported.** Chorus can miss a merge when it can't read the Git host. So when `delivery` names a pull request for the repository, read its state from the Git host before step 1 and again right before every push to `$BRANCH`, for example with `gh pr view '<pullRequestUrl>' --json state --jq .state`.
+
+- **It is merged:** do not push to `$BRANCH`, and do not create that branch again. Report the merge with the facts of step 5, on the task's idea (its `ideaUuid`, else the first of its proposal's `inputUuids`) and not on the task: `chorus_record_branch({ ideaUuid: "<idea-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>", pullRequestUrl: "<pullRequestUrl>", status: "merged" })`. Then read `delivery` again and follow it. If it names another pull request, check that one too. If it still gives `idea_branch` with the merged one, treat the repository as `own_pr`. For `own_pr`, start your own branch from the base branch, and take along only those of your commits that the merged pull request does not have.
+- **Its state can't be read:** go on with the steps below, and say so in your work report.
+
 ### 1. Start
 
 ```bash
@@ -642,7 +647,7 @@ When the work is finished and committed:
    ```
 2. If git stops with a conflict, read the other task in Chorus first: its UUID is in the `Chorus-Task` line of the commit that you conflict with. Fix the files, `git add` them, and run `git rebase --continue`. If the two tasks want opposite things, run `git rebase --abort`, stop, and ask the idea's assigned agent.
 3. Run the project's tests.
-4. Push, never with force:
+4. Check again that the pull request is not merged, as described before step 1. Then push, never with force:
    ```bash
    git push origin "HEAD:refs/heads/$BRANCH"
    ```

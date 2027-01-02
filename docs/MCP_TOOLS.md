@@ -2733,7 +2733,8 @@ An agent cannot remove a record of an earlier set while a later set is not finis
 
 1. The task has no Idea, neither its own link nor through its proposal, or that Idea is in another project than the task: `own_pr`. For a proposal with several Ideas, the first one counts.
 2. The Idea does not use one feature branch (`featureBranch.enabled` of `chorus_get_idea` is `false`): `own_pr`.
-3. Otherwise: `idea_branch`.
+3. The task is a design task (`isDesign`), which is planning work without commits for the Idea's branch: `own_pr`.
+4. Otherwise: `idea_branch`.
 
 **Repositories.** `repositories` lists every repository of the Idea, also when another task recorded it. Each one is decided alone, from the pull requests recorded on the Idea's branch there:
 
@@ -2744,7 +2745,7 @@ An agent cannot remove a record of an earlier set while a later set is not finis
 | One merged, and none of the row above | `own_pr` | The merged pull request |
 | Only closed ones | `idea_branch` | `null`: the next delivery opens a new pull request |
 
-A repository that is not in the list yet counts as the first row. `status` is the status of the named pull request as `chorus_record_branch` returns it, or `null`. With `target: "own_pr"`, work in that repository gets a pull request of its own, because a merged branch is not used again.
+A repository that is not in the list yet counts as the first row. `status` is the status of the named pull request as `chorus_record_branch` returns it, or `null`. With `target: "own_pr"`, work in that repository gets a pull request of its own, because a merged branch is not used again. Without a working connection to the Git host, Chorus knows only the reported status, so an agent reads the state of a named pull request itself before it starts and before it pushes, and reports a merge.
 
 **Sets.** The branch of set 1 is the Idea's branch. The branch of set 2 is `<Idea's branch>-set-2`, and so on. `branch` is the branch of the task's set, and `repositories` is decided from the pull requests on that branch only, so a merged pull request of set 1 does not change where the work of set 2 goes. `waiting` is `true` when the task cannot start yet. A task without a set has no `taskSet`, and its delivery is the one described above.
 
@@ -3075,13 +3076,34 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 **Design check**: In a project with `requireDesign`, approval is refused with `DESIGN_CHECK_FAILED` (MCP: `{ error: { code, message, issues } }`; REST: 409, with the issues in `details.issues`) while E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE or E-DESIGN-IDEA-DELETED applies (see [chorus_pm_validate_proposal](#chorus_pm_validate_proposal)). The proposal stays pending and nothing is created. A caller who cannot see every input idea does not get E-UI-MARK, which names the idea, and gets E-DESIGN-MISSING without an idea title; when no other issue remains, they get a not-found error. A deleted input idea does not count as one the caller cannot see.
 
+**Changed designs**: Before a proposal with linked designs is approved, each design is compared with its picture from the submission. The approval is refused with `DESIGN_CHANGED` when a design needs a confirmation (MCP: `{ error: { code, message, details } }`; REST: 409, with the same `details`). The proposal stays pending and nothing is created. `details` is `{ needsConfirmation, submittedAt, designs }`, where `submittedAt` is the time of the submission (null when it was not stored), and each design has `linkUuid`, `title`, `kind`, `providerName` (the name of its design tool, or the ID of a tool that is no longer registered; null for a removed design whose tool was not stored), `result`, `checked`, `failure`, `submitted` and `current`:
+
+| `result` | Meaning | Needs a confirmation |
+|----------|---------|----------------------|
+| `removed` | Linked at the submission, unlinked since | Yes |
+| `missing` | The design tool no longer has the frame or file | Yes |
+| `added` | Linked after the submission | Yes |
+| `changed` | Its picture is not the one from the submission | Yes |
+| `no_submitted_picture` | The submission has no picture of it that can be compared, and it was saved since | Yes |
+| `unchecked` | The design tool gave no answer (`failure` has the error code), and nothing is known to have changed | No |
+| `same` | Looks as it did at the submission | No |
+
+`submitted` and `current` are `{ snapshotUuid, imageUrl, savedAt }` or `null`; `imageUrl` is a REST path such as `/api/design/snapshots/<uuid>/image`. `current` is the picture that an approval would approve. When the design tool gave no answer for a design, `checked` is `false` and `current` is the newest picture that Chorus has stored.
+
+To approve, look at the pictures and call again with `confirmedDesigns`: one entry for every design that needs a confirmation, copied from the refusal. A confirmation covers only what was named. The call is refused again, with `changedSinceShown: true` on each design that differs, when a design's current picture is no longer equal to the named one, when it needs a confirmation with another result, or when a design was linked or unlinked meanwhile. An agent without `design:read` gets the refusal without `submitted` and `current`, so it cannot confirm; a person or an agent with `design:read` has to approve.
+
+After every approval, `pinnedSnapshot` of each linked design is a copy of its `current` picture, with `trigger: "proposal_approve"`. Nothing is drawn after the approval. A design that has no stored picture at all gets none; that is recorded on the proposal as a `design_snapshot_failed` activity.
+
+A proposal that was rejected and submitted again while its designs were checked is refused with `CONFLICT`.
+
 **Input**:
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | proposalUuid | string | Yes | Proposal UUID |
 | reviewNote | string | No | Review note |
+| confirmedDesigns | array | No | After a `DESIGN_CHANGED` refusal: `[{ linkUuid, snapshotUuid, result }]`, one entry for every design of `details.designs` that needs a confirmation. `result` is its result, and `snapshotUuid` is its `current.snapshotUuid`, or `null` for a removed design and for one without a current picture. Designs with the result `same` or `unchecked` may be left out. A JSON string of the list is accepted too. |
 
-**Output**: Updated Proposal JSON. Approval by an agent can also return a [review warning](#review-warnings).
+**Output**: Updated Proposal JSON. Approval by an agent can also return a [review warning](#review-warnings). When a linked design had another result than `same`, `designCheck` has the number of designs per result, for example `{ "changed": 1, "unchecked": 2 }`; the `approved` activity of the proposal has the same counts.
 
 ### chorus_admin_close_proposal
 

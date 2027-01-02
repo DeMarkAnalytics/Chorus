@@ -63,6 +63,7 @@ import {
 } from "@/services/pending-stops";
 import { listReadyPullRequests, PULL_REQUEST_KEY } from "@/services/pull-request-pending.service";
 import { findWaitingTasks } from "@/services/task-set.service";
+import { proposalsWithDesigns } from "@/services/design-plugins/proposal-designs";
 import {
   ideaRequesterUuids, isFinishedGateTarget, latestPendingIdeaRounds, proposalRequesterUuids,
   RESOLVED_TASK_STATUSES, stringArray, submissionTimes, taskVerificationRequesters, type HandlerLookups,
@@ -136,6 +137,8 @@ export interface PendingItem {
   pullRequest?: { number: number; repository: string; url: string | null };
   /** Set on `exec_interrupted` and `exec_failed_turn` items only. */
   wake?: PendingWake;
+  /** `proposal_pending` only: a design is linked, or was linked at submission, so the approve window checks the designs. */
+  hasDesigns?: boolean;
   /** swarm_plan_pending only: the run to confirm / cancel. */
   swarmRun?: { uuid: string; planVersion: number; mode: string; goal: string };
 }
@@ -444,6 +447,7 @@ async function buildList(
           select: {
             uuid: true, projectUuid: true, title: true, inputType: true, inputUuids: true,
             documentDrafts: true, taskDrafts: true, createdByUuid: true, createdByType: true, updatedAt: true,
+            submittedDesigns: true,
           },
         })
       : Promise.resolve([]),
@@ -672,7 +676,7 @@ async function buildList(
   const instanceAssignees = [...new Set(assignees.flatMap(({ type, uuid }) => (type === "agent_instance" && uuid) || []))];
 
   // ---- Phase 3: referenced entities, impact, waitingSince ----
-  const [ideas, documents, execTasks, execProposals, dependents, activities, criteria, stalledTasks, stalledIdeas, assigneeInstances] = await Promise.all([
+  const [ideas, documents, execTasks, execProposals, dependents, activities, criteria, stalledTasks, stalledIdeas, assigneeInstances, designProposals] = await Promise.all([
     ideaUuids.size > 0
       ? prisma.idea.findMany({
           where: { companyUuid, uuid: { in: [...ideaUuids] } },
@@ -750,6 +754,8 @@ async function buildList(
           select: { uuid: true, agentUuid: true },
         })
       : Promise.resolve([]),
+    // Which waiting proposals have a design: only for those the approve window asks for the design check.
+    proposals.length > 0 ? proposalsWithDesigns(companyUuid, proposals) : Promise.resolve(new Set<string>()),
   ]);
 
   const ideaByUuid = new Map(ideas.map((i) => [i.uuid, i]));
@@ -918,6 +924,7 @@ async function buildList(
           : []),
       ],
       impact: { tasks: jsonLength(p.taskDrafts), documents: jsonLength(p.documentDrafts) },
+      hasDesigns: designProposals.has(p.uuid),
       mutating: ["approve_proposal", "reject_proposal"],
       passive: ["open"],
     });

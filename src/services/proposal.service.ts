@@ -10,6 +10,7 @@ import { isIdeaTeamProductDelegate, type IdeaTeamActor } from "./idea-team.servi
 import { createActivityInTx } from "./activity.service";
 import { assertDesignGate, designGateIssues, validationFailureMessage } from "./design-plugins/design-gate.service";
 import { pinForProposalInBackground, unpinForProposalInTx } from "./design-plugins/snapshot.service";
+import { DesignChangedError, prepareDesignApproval, submittedDesignsFor, type DesignCheckResult, type ShownDesigns } from "./design-plugins/design-check.service";
 import { Prisma } from "@/generated/prisma/client";
 import { formatCreatedBy, formatReview, resolveAssigneeAgentUuid, batchResolveActorIdentities, type ActorIdentityMap } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
@@ -1057,6 +1058,8 @@ export interface ApprovalResult extends ProposalResponse {
   project: { uuid: string; name: string };
   materializedTasks?: Array<{ draftUuid: string; taskUuid: string; title: string; isDeploy: boolean }>;
   materializedDocuments?: Array<{ draftUuid: string; documentUuid: string; title: string }>;
+  /** How many linked designs had each result of the check before the approval, without `same`. */
+  designCheck?: Partial<Record<DesignCheckResult, number>>;
 }
 
 export interface RevokeResult {
@@ -1098,6 +1101,7 @@ export async function approveProposal(
   reviewNote?: string | null,
   reviewerType?: string,
   reviewerAuth?: AuthContext,
+  shownDesigns?: ShownDesigns,
 ): Promise<ApprovalResult> {
   const proposal = await prisma.proposal.findFirst({
     where: { uuid: proposalUuid, companyUuid },
@@ -1106,6 +1110,23 @@ export async function approveProposal(
   if (!proposal) {
     throw new Error("Proposal not found");
   }
+
+  // The check for missing designs comes first, as the transaction repeats it: the check below can draw a picture
+  // that this one asks for, and its refusal would cover this one.
+  if (proposal.status === "pending") await assertDesignGate(proposal, prisma);
+
+  // Before the transaction: the check can wait for the design tool, and the pictures it approves are large.
+  const designs = await prepareDesignApproval(
+    proposal, { actorType: reviewerType === "agent" ? "agent" : "user", actorUuid: reviewedByUuid }, reviewerAuth, shownDesigns,
+  ).catch(async (error: unknown) => {
+    // Rejected and submitted again during the check: the refusal would show the designs of a submission that is gone.
+    if (error instanceof DesignChangedError) {
+      const { submittedAt, reviewedAt } = proposal;
+      await prisma.proposal.findFirstOrThrow({ where: { uuid: proposalUuid, companyUuid, status: "pending", submittedAt, reviewedAt }, select: { uuid: true } })
+        .catch(pendingProposalConflict);
+    }
+    throw error;
+  });
 
   const {
     updatedProposal, materializedTasks, materializedDocuments, changedIdeaUuid, reviewWarning, approvalActivity,
@@ -1120,8 +1141,9 @@ export async function approveProposal(
       : undefined;
 
     // 1. Update Proposal status. Callers check for pending before this lock, so the row must still be pending.
+    // It must also be the submission whose designs were checked: a reject and a new submission change these two.
     const updated = await tx.proposal.update({
-      where: { uuid: proposalUuid, status: "pending" },
+      where: { uuid: proposalUuid, status: "pending", submittedAt: proposal.submittedAt, reviewedAt: proposal.reviewedAt },
       data: {
         status: "approved",
         reviewedByUuid,
@@ -1135,6 +1157,7 @@ export async function approveProposal(
 
     // Uses the row just locked, so the proposal stays in the project that is checked until the commit.
     await assertDesignGate(updated, tx);
+    await designs.pinInTx(tx);
 
     const documentDrafts = updated.documentDrafts as DocumentDraft[] | null;
     const taskDrafts = updated.taskDrafts as TaskDraft[] | null;
@@ -1245,19 +1268,22 @@ export async function approveProposal(
     const approvalActivity = agentApproval ? await createActivityInTx(tx, {
       companyUuid, projectUuid, targetType: "proposal", targetUuid: proposalUuid,
       actorType: "agent", actorUuid: reviewedByUuid, action: "approved",
-      value: reviewNote || reviewWarning ? {
+      value: reviewNote || reviewWarning || designs.counts ? {
         ...(reviewNote && { reviewNote }),
         ...(reviewWarning && { reviewWarning: reviewWarning.code }),
+        ...(designs.counts && { designCheck: designs.counts }),
       } : undefined,
     }) : undefined;
     return { updatedProposal: updated, materializedTasks: matTasks, materializedDocuments: matDocs, changedIdeaUuid, reviewWarning, approvalActivity };
+  }).catch(async (error: unknown) => {
+    throw await designs.fail(error);
   });
 
   eventBus.emitChange({ companyUuid: updatedProposal.companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
   if (changedIdeaUuid) eventBus.emitChange({ companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "idea", entityUuid: changedIdeaUuid, action: "updated" });
   approvalActivity?.publish();
   if (materializedTasks.length) refreshReviewsOfProposal(updatedProposal);
-  pinForProposalInBackground(proposalUuid, "proposal_approve", { actorType: reviewerType, actorUuid: reviewedByUuid });
+  await designs.recordMissingPictures(updatedProposal.projectUuid);
 
   // Note: We do NOT auto-complete input Ideas here.
   // The Idea's derived status is computed from its linked Tasks' progress:
@@ -1273,6 +1299,7 @@ export async function approveProposal(
   if (reviewWarning) response.reviewWarning = reviewWarning;
   if (materializedTasks.length > 0) response.materializedTasks = materializedTasks;
   if (materializedDocuments.length > 0) response.materializedDocuments = materializedDocuments;
+  if (designs.counts) response.designCheck = designs.counts;
   return response;
 }
 
@@ -1567,9 +1594,14 @@ export async function submitProposal(
   // Re-checked in the same transaction as the status-guarded write, so a round opened during validation still refuses.
   const { updated, submission } = await prisma.$transaction(async (tx) => {
     await assertNoOpenRound("proposal", proposalUuid, companyUuid, tx);
+    // After the row is locked, so no link is added until the commit: linking takes the same lock.
+    await tx.$queryRaw`SELECT "uuid" FROM "Proposal" WHERE "uuid" = ${proposalUuid} FOR UPDATE`;
+    const links = await tx.$queryRaw<{ uuid: string; title: string | null; kind: string; providerId: string }[]>`SELECT "uuid", "title", "kind", "providerId" FROM "DesignLink"
+      WHERE "companyUuid" = ${companyUuid} AND "proposalUuid" = ${proposalUuid} ORDER BY "createdAt", "uuid"`;
     const updated = await tx.proposal.update({
       where: { uuid: proposalUuid, status: "draft" },
-      data: { status: "pending" },
+      // What a check before the approval compares with: the designs linked now, and their pictures of this moment.
+      data: { status: "pending", submittedAt: new Date(), submittedDesigns: submittedDesignsFor(links) },
       include: { project: { select: { uuid: true, name: true } } },
     }).catch((error: unknown) => {
       if (isPrismaNotFound(error)) throw new Error("Only draft proposals can be submitted for review");
@@ -1585,7 +1617,7 @@ export async function submitProposal(
   });
 
   eventBus.emitChange({ companyUuid: updated.companyUuid, projectUuid: updated.projectUuid, entityType: "proposal", entityUuid: updated.uuid, action: "updated" });
-  pinForProposalInBackground(updated.uuid, "proposal_submit", actorContext);
+  pinForProposalInBackground(updated.uuid, actorContext);
 
   // Publish after commit so dashboard notifications and Team handoff can read
   // the submitted proposal and its activity together.

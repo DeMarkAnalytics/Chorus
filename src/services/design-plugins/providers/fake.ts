@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   DESIGN_ASSET_KINDS,
   DesignProviderError,
+  type DesignProviderErrorCode,
   type AgentConnectionHint,
   type DesignAssetKind,
   type DesignAssetRef,
@@ -11,7 +12,7 @@ import {
   type SnapshotArtifacts,
 } from "../provider";
 
-export type FakeFailureMode = "auth" | "timeout" | "editor_not_open";
+export type FakeFailureMode = DesignProviderErrorCode;
 
 export const FAKE_PROVIDER_ID = "fake";
 const DEFAULT_BASE_URL = "https://fake-design.example";
@@ -21,9 +22,22 @@ const PNG_1X1 = Buffer.from(
   "base64",
 );
 
+/** What the fake design tool holds for one file. `savedAt` is null when the tool does not tell the save time. */
+export interface FakeFileState { revision: string; savedAt: Date | null }
+
 export type FakeDesignProvider = DesignProvider & {
   setFailureMode(mode: FakeFailureMode | null): void;
+  /**
+   * Saves a file again: a new revision and save time for the file and all its frames. The file of an asset is the
+   * part of its ID before the first "/". Null deletes the file, so it and its frames are not found.
+   */
+  setFile(file: string, state: Partial<FakeFileState> | null): void;
+  /** What one asset looks like. Null deletes it from its file, so it is not found while the file still answers. */
+  setPicture(externalId: string, bytes: Buffer | null): void;
 };
+
+const fileOf = (externalId: string) => externalId.split("/")[0];
+const FIRST_SAVE: FakeFileState = { revision: "fake-v1", savedAt: new Date("2026-01-01T00:00:00Z") };
 
 function baseUrl(config: Record<string, unknown>) {
   return safeUrl(config.baseUrl) ?? DEFAULT_BASE_URL;
@@ -39,13 +53,24 @@ export function createFakeProvider(): FakeDesignProvider {
   const grants = new Map<string, string>();
   const expiry = () => new Date(Date.now() + 90 * 86_400_000);
 
-  // auth and timeout hit every call; editor_not_open only the calls that need an open editor.
+  const files = new Map<string, FakeFileState | null>();
+  const pictures = new Map<string, Buffer | null>();
+
+  // editor_not_open hits only the calls that need an open editor; every other failure hits every call.
   function guard(ctx: Pick<ProviderContext, "signal">, needsEditor = false) {
     if (ctx.signal.aborted || failure === "timeout") throw new DesignProviderError("timeout", "Fake provider timed out");
     if (failure === "auth") throw new DesignProviderError("auth", "Fake provider rejected the credential");
-    if (needsEditor && failure === "editor_not_open") {
-      throw new DesignProviderError("editor_not_open", "Open the document in a signed-in editor first");
+    if (failure === "editor_not_open") {
+      if (needsEditor) throw new DesignProviderError("editor_not_open", "Open the document in a signed-in editor first");
+    } else if (failure) {
+      throw new DesignProviderError(failure, `Fake provider failed: ${failure}`);
     }
+  }
+
+  function savedFile(asset: DesignAssetRef): FakeFileState {
+    const file = files.get(fileOf(asset.externalId));
+    if (file === null) throw new DesignProviderError("not_found", "No such fake design file");
+    return file ?? FIRST_SAVE;
   }
 
   function ref(ctx: ProviderContext, kind: DesignAssetKind, externalId: string, title?: string): DesignAssetRef {
@@ -58,6 +83,12 @@ export function createFakeProvider(): FakeDesignProvider {
     capabilities: { embed: true, liveSession: true, snapshot: ["image", "tokens", "code"], create: true },
     setFailureMode(mode) {
       failure = mode;
+    },
+    setFile(file, state) {
+      files.set(file, state && { ...(files.get(file) ?? FIRST_SAVE), ...state });
+    },
+    setPicture(externalId, bytes) {
+      pictures.set(externalId, bytes);
     },
 
     validateConfig(config) {
@@ -113,11 +144,19 @@ export function createFakeProvider(): FakeDesignProvider {
       return ref(ctx, "file", `fake-file-${created}`, title);
     },
 
+    async currentRevision(ctx, asset) {
+      guard(ctx);
+      return savedFile(asset).revision;
+    },
+
     async snapshot(ctx, asset): Promise<SnapshotArtifacts> {
       guard(ctx, true);
+      const { revision, savedAt } = savedFile(asset);
+      const picture = pictures.get(asset.externalId);
+      if (picture === null) throw new DesignProviderError("not_found", "No such fake design asset");
       return {
-        source: { revision: "fake-v1", savedAt: new Date("2026-01-01T00:00:00Z") },
-        image: { mime: "image/png", bytes: Buffer.from(PNG_1X1) },
+        source: { revision, savedAt },
+        image: { mime: "image/png", bytes: Buffer.from(picture ?? PNG_1X1) },
         tokens: { source: asset.externalId, color: { primary: "#336699" }, space: { md: 16 } },
         code: { lang: "tsx", text: `export const Design = () => <div data-design={${JSON.stringify(asset.externalId)}} />;\n` },
       };

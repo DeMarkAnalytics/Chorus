@@ -10,6 +10,8 @@ export function useNotificationText() {
     if (!details?.pullRequest) return plain();
     const { news = [], failedChecks = 0, pullRequest: { repository, number } } = details;
     const pullRequest = { number: String(number), repository };
+    if (action === "task_waits_for_you") return t("pullRequest.awaitedWaitingOn", pullRequest);
+    if (action === "task_unblocked") return t("pullRequest.awaitedMerged", pullRequest);
     if (action === "pull_request_ready") return t("pullRequest.ready", pullRequest);
     if (action === "pull_request_too_large") return t("pullRequest.tooLarge", pullRequest);
     if (action !== "pull_request_needs_work" || !news.length) return plain();

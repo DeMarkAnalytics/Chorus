@@ -87,6 +87,9 @@ export interface DesignProvider {
   resolve(ctx: ProviderContext, urlOrId: string): Promise<DesignAssetRef>;
   createFile?(ctx: ProviderContext, title: string): Promise<DesignAssetRef>;
   snapshot(ctx: ProviderContext, ref: DesignAssetRef): Promise<SnapshotArtifacts>;
+  // The saved version that a snapshot taken now would have as `source.revision`, without drawing anything. Null
+  // when nothing was saved yet. Without this method, a check before an approval draws the picture each time.
+  currentRevision?(ctx: ProviderContext, ref: DesignAssetRef): Promise<string | null>;
   snapshotBatch?: {
     groupKey(ref: DesignAssetRef): string;
     capture(ctx: ProviderContext, refs: DesignAssetRef[]): Promise<SnapshotBatch>;
