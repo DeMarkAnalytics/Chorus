@@ -4,7 +4,7 @@
 
 - **Same as approved:** each copied frame, drawn from the saved official file, is equal in every pixel to the approved draft frame drawn by the same renderer: 49 of 49.
 - **Colors:** 6187 paints in the copied frames and the six notes, every one linked to a role of the UI Kit, none typed.
-- **Nothing else drawn differently:** all 356 older top-level layers on the pages a person sees were drawn from the file before and the file after. 356 are equal in every pixel, and their stored descriptions are equal as text. The lists are in the `others-…md` files. The hidden pages (library definitions) are not drawn here.
+- **Nothing else drawn differently:** 356 of the 357 older top-level layers on the pages a person sees were drawn from the file before and the file after. All 356 are equal in every pixel, and their stored descriptions are equal as text. The one not drawn is the hidden layer `1:1087` ("NOTE Screen 4 — Ad-hoc send, live…") on the page "Agents": a hidden layer draws nothing. The layer compare covers it and found no difference. The lists are in the `others-…md` files. The hidden pages (library definitions) are not drawn here.
 - **Not on this page:** differences in stored records that are not drawn (entry order and text-direction entries on older text layers, the library record at the document root). The work report on the task lists them with counts.
 
 | Document | Frames | Named version | Revision | Older top-level layers, equal before and after | Page before | Page after | NOTE |
@@ -14,7 +14,7 @@
 | Tasks (`928f6e13`) | 1 | `f0270ca8-256d-42bf-af3a-82b56e9388bc` | `5d7962e7`, document version 27 | 83 of 83 ([list](others-tasks.md)) | [picture](tasks/page-before.png) | [picture](tasks/page-after.png) | [picture](tasks/note.png) |
 | Proposals and Documents (`67cc7f83`) | 1 | `1919f572-7735-4459-b942-7a487fe676b8` | `471664e7`, document version 15 | 50 of 50 ([list](others-propdocs.md)) | [picture](propdocs/page-before.png) | [picture](propdocs/page-after.png) | [picture](propdocs/note.png) |
 | Notifications and Questions (`33f80c75`) | 8 | `c30eb0f6-ddd5-4b9f-b818-76852921b3ee` | `b04d1671`, document version 20 | 52 of 52 ([list](others-notif.md)) | [picture](notif/page-before.png) | [picture](notif/page-after.png) | [picture](notif/note.png) |
-| Agents (`c0fa545a`) | 1 | `63059a8c-bc1b-41a2-891d-d8ce1a86c129` | `0ed51623`, document version 31 | 90 of 90 ([list](others-agents.md)) | [picture](agents/page-before.png) | [picture](agents/page-after.png) | [picture](agents/note.png) |
+| Agents (`c0fa545a`) | 1 | `63059a8c-bc1b-41a2-891d-d8ce1a86c129` | `0ed51623`, document version 31 | 90 of 91, one is hidden ([list](others-agents.md)) | [picture](agents/page-before.png) | [picture](agents/page-after.png) | [picture](agents/note.png) |
 
 The named version of each document is "Swarm screens copied from the approved draft (task d0b88ff8), 2027-01-02".
 
