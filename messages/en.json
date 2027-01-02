@@ -2414,7 +2414,7 @@
     "button": "Yolo",
     "cancel": "Cancel",
     "confirmTitle": "Run Yolo on this idea?",
-    "confirmDescription": "Yolo wakes the assigned agent to drive this idea all the way to done automatically — elaboration, proposal, execution, and verification — following the yolo skill. It won't merge without your approval. It pushes without asking only when this idea uses one feature branch: then it pushes to that branch and to a temporary branch for each task, and opens a draft pull request. Continue?",
+    "confirmDescription": "Yolo wakes the assigned agent to drive this idea all the way to done automatically — elaboration, proposal, execution, and verification — following the yolo skill. It won't merge without your approval. It pushes without asking only when this idea uses one feature branch: then it pushes to that branch and to a temporary branch for each task, and opens a draft pull request. After a passed final review, the idea's assigned agent may also take the shared pull requests out of draft. Continue?",
     "confirmCta": "Run Yolo",
     "starting": "Starting...",
     "startedHint": "Yolo started — the agent is driving this idea to done",
