@@ -12,15 +12,22 @@ import { useReplyOrder } from "@/hooks/use-reply-order";
 import { authFetch } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import type { BranchView, IdeaRepositoryView, RepositoryRef } from "@/services/idea-branches/view.service";
+import { shownPullRequest } from "@/services/idea-branches/shown-pull-request";
+import type { PullRequestWatchView } from "@/services/pull-request-watch.service";
 import type { IdeaReviewView, PullRequestReviewView, PullRequestStateView, ReviewSection } from "@/services/pull-request-review-view.service";
 import { COMBINE_MS, SetLabel } from "@/components/task-sets/set-parts";
 import { CopyBranchButton } from "./copy-branch-button";
 import { gitHost } from "./git-hosts";
-import { badgeClass, NoPullRequestBadge, PullRequestLink, PullRequestStatusBadge, ReviewStateBadge, rowProblem, SourceLine, Warning } from "./record-parts";
+import { PullRequestLines, WatchNote } from "./pull-request-lines";
+import { badgeClass, NoPullRequestBadge, PullRequestLabelBadge, PullRequestLink, ReviewStateBadge, rowProblem, SourceLine, Warning } from "./record-parts";
 import { RecordDialog, RemoveDialog } from "./record-dialogs";
 import { ReviewLines } from "./review-lines";
 
-export type RecordView = BranchView & { tasks?: IdeaRepositoryView["branches"][number]["tasks"] };
+export type RecordView = Omit<BranchView, "pullRequest"> & {
+  tasks?: IdeaRepositoryView["branches"][number]["tasks"];
+  /** `watch`: only on a task's page. */
+  pullRequest: (NonNullable<BranchView["pullRequest"]> & Partial<PullRequestWatchView>) | null;
+};
 type RepositoryView = RepositoryRef & { branches: RecordView[] };
 type Problem = NonNullable<BranchView["status"]["problem"]>;
 /** What the server says about shared pull requests. A task's page gets only the states of its own ones. */
@@ -40,7 +47,7 @@ interface RecordRowProps {
   /** Its state on a shared branch, instead of the plain status. */
   review?: PullRequestStateView | PullRequestReviewView;
   sizeLimits?: IdeaReviewView["sizeLimits"];
-  /** Marks a record in use. */
+  /** Marks a record in use. A pull request of its own has a label that says so. */
   showCurrent: boolean;
   now: number;
   onEdit?: (event: MouseEvent<HTMLElement>) => void;
@@ -53,6 +60,7 @@ function RecordRow({ record, hostId, review, sizeLimits, showCurrent, now, onEdi
   const finished = review ? review.state === "merged" || review.state === "closed" : record.finished;
   const name = pullRequest ? t("pullRequestName", { number: String(pullRequest.number) }) : branch;
   const problem = rowProblem(status);
+  const { label, lines } = shownPullRequest(record, review?.state);
   return (
     <li className="flex flex-col gap-1.5 border-t border-border p-3">
       <div className="flex items-start gap-2">
@@ -66,12 +74,14 @@ function RecordRow({ record, hostId, review, sizeLimits, showCurrent, now, onEdi
         )}
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {review ? <ReviewStateBadge state={review.state} /> : status.status ? <PullRequestStatusBadge status={status.status} /> : !pullRequest && <NoPullRequestBadge />}
+        {review ? <ReviewStateBadge state={review.state} /> : label ? <PullRequestLabelBadge label={label} /> : !pullRequest && <NoPullRequestBadge />}
         {pullRequest && <PullRequestLink pullRequest={pullRequest} muted={finished} />}
-        {showCurrent && !finished && <Badge variant="outline" className={cn(badgeClass, "text-foreground")}>{t("current")}</Badge>}
+        {showCurrent && !finished && (review || !pullRequest) && <Badge variant="outline" className={cn(badgeClass, "text-foreground")}>{t("current")}</Badge>}
       </div>
+      {pullRequest && <PullRequestLines lines={lines} url={pullRequest.url} host={gitHost(hostId).name} />}
       {review && sizeLimits && "group" in review && <ReviewLines review={review} sizeLimits={sizeLimits} host={gitHost(hostId).name} />}
       {review?.state !== "unknown" && <SourceLine status={review ?? status} hostId={hostId} now={now} />}
+      {pullRequest?.watch && !finished && <WatchNote watch={pullRequest.watch} host={gitHost(hostId).name} />}
       {!!tasks?.length && (
         <p className="flex items-start gap-1.5 text-[11px] leading-[17px] text-muted-foreground">
           <ListChecks aria-hidden="true" className="mt-[2.5px] size-3 shrink-0" />
@@ -205,6 +215,7 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
   const repositoryCard = (repository: RepositoryView) => {
     const { uuid, hostId, repo, url, branches } = repository;
     const { name: host, icon: HostIcon } = gitHost(hostId);
+    const [unread] = isIdea ? [] : connectionProblems([repository]);
     return (
       <section key={uuid} aria-label={repo} className="overflow-hidden rounded-lg border border-border bg-background">
         <div className={cn("flex items-center gap-2 px-3", canEdit && !branches.length ? "h-[41px]" : "h-[35px]")}>
@@ -219,6 +230,7 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
             </Button>
           )}
         </div>
+        {unread && <div role="note" className="px-3 pb-2"><Warning>{t(`problems.${unread.problem}`, { host, count: unread.count })}</Warning></div>}
         {branches.length ? (
           <ul>
             {branches.map((record) => (
@@ -246,7 +258,7 @@ function Section({ targetType, targetUuid }: BranchesSectionProps) {
           </div>
         </div>
       ) : <p className="text-[13px] italic text-muted-foreground">{t(isIdea ? "emptyIdea" : "emptyTask")}</p>)}
-      {connectionProblems(repositories).map(({ hostId, problem, count }) => (
+      {isIdea && connectionProblems(repositories).map(({ hostId, problem, count }) => (
         <div key={hostId} role="note" className={noticeClass}>
           <Warning>{t(`problems.${problem}`, { host: gitHost(hostId).name, count })}</Warning>
         </div>

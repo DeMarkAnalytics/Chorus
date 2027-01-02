@@ -903,7 +903,7 @@ function CommentItem({
     ((c.author.type === "user" && c.author.uuid === currentUserUuid) ||
       (c.author.type === "agent" &&
         c.author.owner?.uuid === currentUserUuid));
-  const shouldCollapse = c.content.length > COLLAPSE_THRESHOLD;
+  const shouldCollapse = !isSystem && c.content.length > COLLAPSE_THRESHOLD;
 
   return (
     <div className={`flex ${gap} py-3 border-b border-border last:border-b-0`}>

@@ -27,6 +27,7 @@ describe("the color of a notification's icon", () => {
     ["task_set_can_start", "text-info-text"],
     ["pull_request_ready", "text-success-text"],
     ["pull_request_too_large", "text-warning-text"],
+    ["pull_request_needs_work", "text-warning-text"],
     ["pending_digest", "text-primary"],
     ["not_a_notification", "text-muted-foreground"],
     ["constructor", "text-muted-foreground"],

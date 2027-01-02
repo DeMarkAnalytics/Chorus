@@ -35,6 +35,7 @@ const record = (branch: string, number: number | null, status: Status, over: Par
   uuid: `r-${branch}-${number}`, branch, branchUrl: null, status, finished: status.status === "merged" || status.status === "closed", createdAt: "2026-12-20T10:00:00.000Z",
   pullRequest: number === null ? null : {
     number, url: `https://github.com/acme/web/pull/${number}`, headSha: null, additions: null, deletions: null, changedFiles: null, mergedAt: null, canMerge: null,
+    hasConflict: null, changesRequested: null, approvedSha: null, reviews: [], checks: null, checksError: null, readySha: null,
   },
   tasks: [], ...over,
 });
@@ -103,7 +104,7 @@ describe("what it shows", () => {
     const web = rows("acme/web");
     expect(web.map((row) => row.textContent)).toEqual([
       "feat/aMergedPR #1GitHub · 2 min agoTasks: First, Second", "feat/bClosedPR #2GitHub · 2 min ago",
-      "feat/aApprovedPR #3CurrentGitHub · 2 min ago", "docs/cNo PR yetCurrent",
+      "feat/aApprovedPR #3GitHub · 2 min ago", "docs/cNo PR yetCurrent",
     ]);
     expect(within(web[0]).getByText("feat/a")).toHaveClass("text-muted-foreground");
     expect(within(web[2]).getByText("feat/a")).toHaveClass("text-foreground");
@@ -169,7 +170,7 @@ describe("what it shows", () => {
     const records = (["rate_limited", "auth"] as const).map((problem, index) => record(problem, index + 1, github("open", { problem })));
     await show([repository("acme/web", records)]);
     expect(screen.getByRole("note")).toHaveTextContent(/^GitHub can't be read, because it refused the token/);
-    expect(rows("acme/web").map((row) => row.textContent)).toEqual(["rate_limitedOpenPR #1CurrentGitHub · 2 min ago", "authOpenPR #2CurrentGitHub · 2 min ago"]);
+    expect(rows("acme/web").map((row) => row.textContent)).toEqual(["rate_limitedWaiting for reviewPR #1GitHub · 2 min ago", "authWaiting for reviewPR #2GitHub · 2 min ago"]);
   });
 
   it("shows no notice when nothing has a problem", async () => {
@@ -188,7 +189,8 @@ describe("what it shows", () => {
     const problems = (["timeout", "upstream", "no_access", "rate_limited"] as const).map((problem, index) => record(problem, index + 10, reported("open", { problem })));
     await show([repository("acme/web", [...statuses, ...problems, record("none", null, NONE)]), repository("acme/api")], { locale: [locale, messages] });
     const text = document.body.textContent!;
-    for (const status of Object.values(messages.branches.status)) expect(text).toContain(status);
+    const { draft, waiting_for_review, approved, merged, closed } = messages.branches.label;
+    for (const label of [draft, waiting_for_review, approved, merged, closed]) expect(text).toContain(label);
     expect(text).toContain(messages.branches.current);
     expect(text).toContain(messages.branches.noBranch);
     for (const problem of ["timeout", "upstream", "no_access"] as const) expect(text).toContain(messages.branches.problems[problem].replace("{host}", "GitHub"));
@@ -236,7 +238,7 @@ describe("staying current", () => {
     const usual = mocks.fetch.getMockImplementation()!;
     mocks.fetch.mockImplementation((url: string, init?: RequestInit) => url.endsWith("/refresh") ? Promise.reject(new Error("offline")) : usual(url, init));
     await show([repository("acme/web", [record("a", 1, github("open"))])]);
-    expect(rows("acme/web")[0]).toHaveTextContent("Open");
+    expect(rows("acme/web")[0]).toHaveTextContent("Waiting for review");
   });
 
   it("a live update shows the new status", async () => {

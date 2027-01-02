@@ -48,6 +48,9 @@ describe("completionPatch", () => {
       "services/proposal.service.ts deleteProposal updateMany", // unlink
       "services/proposal.service.ts revokeProposal updateMany", // preserve
       "services/proposal.service.ts revokeProposal updateMany", // stamp
+      "services/pull-request-wait-settle.service.ts settleTask updateMany", // told mark only
+      "services/pull-request-wait-settle.service.ts tellClosed update", // told mark only
+      "services/pull-request-wait-settle.service.ts tellClosed updateMany", // told mark only
       "services/task-block.service.ts clearBlock update",
       "services/task-block.service.ts setTaskBlock update",
       "services/task-handoff.service.ts handoffTask update", // active only: in_progress to assigned

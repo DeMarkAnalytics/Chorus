@@ -299,7 +299,7 @@ describe("KanbanBoard — refused move", () => {
 
   it("shows the flag and the unfinished tasks of a refused start in one dialog", async () => {
     const blocker = { uuid: "b1", title: "Visible blocker", status: "open", assignee: null, sessionCheckin: null };
-    const block = { reason: "Waiting for the logo", waitingOn: null, until: null, since: "2030-01-02T08:00:00.000Z", setBy: null };
+    const block = { reason: "Waiting for the logo", waitingOn: null, until: null, pullRequest: null, since: "2030-01-02T08:00:00.000Z", setBy: null };
     mocks.move.mockResolvedValue({ success: false, error: "TASK_BLOCKED", blocked: true, blockers: [blocker], block });
     await drag("todo");
     expect(screen.getAllByRole("dialog")).toHaveLength(1);

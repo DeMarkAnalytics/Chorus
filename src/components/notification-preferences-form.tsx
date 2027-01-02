@@ -35,7 +35,7 @@ type PreferenceKey = keyof NotificationPreferences;
 
 interface PreferenceGroup {
   labelKey: string;
-  items: { key: PreferenceKey; labelKey: string }[];
+  items: { key: PreferenceKey; labelKey: string; helpKey?: string }[];
 }
 
 const PREFERENCE_GROUPS: PreferenceGroup[] = [
@@ -60,7 +60,7 @@ const PREFERENCE_GROUPS: PreferenceGroup[] = [
     labelKey: "ideaEvents",
     items: [
       { key: "ideaClaimed", labelKey: "ideaClaimed" },
-      { key: "pullRequests", labelKey: "pullRequests" },
+      { key: "pullRequests", labelKey: "pullRequests", helpKey: "pullRequestsHelp" },
     ],
   },
   {
@@ -199,23 +199,24 @@ export function NotificationPreferencesForm() {
           </h3>
           <div className="space-y-3">
             {group.items.map((item) => (
-              <div
-                key={item.key}
-                className="flex items-center justify-between"
-              >
-                <Label
-                  htmlFor={item.key}
-                  className="text-sm text-muted-foreground cursor-pointer"
-                >
-                  {t(item.labelKey)}
-                </Label>
-                <Switch
-                  id={item.key}
-                  checked={preferences[item.key]}
-                  onCheckedChange={(checked) =>
-                    handleToggle(item.key, checked)
-                  }
-                />
+              <div key={item.key}>
+                <div className="flex items-center justify-between">
+                  <Label
+                    htmlFor={item.key}
+                    className="text-sm text-muted-foreground cursor-pointer"
+                  >
+                    {t(item.labelKey)}
+                  </Label>
+                  <Switch
+                    id={item.key}
+                    checked={preferences[item.key]}
+                    onCheckedChange={(checked) =>
+                      handleToggle(item.key, checked)
+                    }
+                    aria-describedby={item.helpKey && `${item.key}-help`}
+                  />
+                </div>
+                {item.helpKey && <p id={`${item.key}-help`} className="mt-1 text-xs text-muted-foreground">{t(item.helpKey)}</p>}
               </div>
             ))}
           </div>

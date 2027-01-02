@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime } from "@/lib/format-date";
 import { clientLogger } from "@/lib/logger-client";
-import { TASK_BLOCK_REASON_MAX, type TaskBlock, type TaskBlockActor } from "@/lib/task-block";
+import { TASK_BLOCK_LINK_MAX, TASK_BLOCK_REASON_MAX, type PullRequestRefusal, type TaskBlock, type TaskBlockActor } from "@/lib/task-block";
 import type { Mentionable } from "@/services/mention.service";
 import { BlockActorAvatar } from "./task-block-facts";
 
@@ -18,6 +18,8 @@ export interface TaskBlockInput {
   reason: string;
   waitingOn: { type: "user" | "agent"; uuid: string } | "unchanged" | null;
   until: string | null;
+  /** The link to the pull request whose merge clears the block. */
+  pullRequest: string | null;
 }
 
 /** The value of a datetime-local field: the reader's own time, to the minute. */
@@ -34,11 +36,15 @@ function FieldError({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-export function TaskBlockForm({ taskUuid, block, saving, onSave, onCancel }: {
+export function TaskBlockForm({ taskUuid, block, saving, refused, onPullRequestChange, onSave, onCancel }: {
   taskUuid: string;
   /** The block to change, or null to set a new one. */
   block: TaskBlock | null;
   saving: boolean;
+  /** Why the server refused the pull request. A new object for each answer. */
+  refused: { reason: PullRequestRefusal; host: string } | null;
+  /** Another link was entered, so the refusal no longer applies. */
+  onPullRequestChange: () => void;
   onSave: (input: TaskBlockInput) => void;
   onCancel: () => void;
 }) {
@@ -49,13 +55,16 @@ export function TaskBlockForm({ taskUuid, block, saving, onSave, onCancel }: {
   const [waitingOn, setWaitingOn] = useState<TaskBlockActor | "unchanged" | null>(
     block?.waitingOnUnavailable ? "unchanged" : block?.waitingOn ?? null,
   );
+  const [pullRequest, setPullRequest] = useState(block?.pullRequest?.url ?? "");
   const [endTime, setEndTime] = useState(loaded.field);
   const [reasonMissing, setReasonMissing] = useState(false);
   const [endTimeInvalid, setEndTimeInvalid] = useState(false);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
+  const pullRequestRef = useRef<HTMLInputElement>(null);
   const endTimeRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { reasonRef.current?.focus(); }, []);
+  useEffect(() => { if (refused) pullRequestRef.current?.focus(); }, [refused]);
 
   const submit = () => {
     const text = reason.trim();
@@ -71,6 +80,7 @@ export function TaskBlockForm({ taskUuid, block, saving, onSave, onCancel }: {
       reason: text,
       waitingOn: waitingOn && waitingOn !== "unchanged" ? { type: waitingOn.type, uuid: waitingOn.uuid } : waitingOn,
       until,
+      pullRequest: pullRequest.trim() || null,
     });
   };
 
@@ -96,6 +106,25 @@ export function TaskBlockForm({ taskUuid, block, saving, onSave, onCancel }: {
       <Label id={`${id}-waiting`} className="mt-3 text-[13px] font-medium text-foreground">{t("tasks.block.waitingOn")}{optional}</Label>
       <WaitingOnField taskUuid={taskUuid} labelId={`${id}-waiting`} value={waitingOn} onChange={setWaitingOn} />
       <p className="mt-1.5 text-xs text-muted-foreground">{t("tasks.block.waitingOnHint")}</p>
+
+      <Label htmlFor={`${id}-pr`} className="mt-4 text-[13px] font-medium text-foreground">{t("tasks.block.pullRequest")}{optional}</Label>
+      <Input
+        ref={pullRequestRef}
+        id={`${id}-pr`}
+        inputMode="url"
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={TASK_BLOCK_LINK_MAX}
+        value={pullRequest}
+        // The first read can take seconds, and its refusal is about this link.
+        readOnly={saving}
+        aria-invalid={!!refused}
+        aria-describedby={`${refused ? `${id}-pr-error ` : ""}${id}-pr-hint`}
+        onChange={(event) => { setPullRequest(event.target.value); onPullRequestChange(); }}
+        className="mt-1.5 border-border max-sm:h-11 md:text-[13px]"
+      />
+      {refused && <FieldError id={`${id}-pr-error`}>{t(`tasks.block.${refused.reason}`, { host: refused.host })}</FieldError>}
+      <p id={`${id}-pr-hint`} className="mt-1.5 text-xs text-muted-foreground">{t("tasks.block.pullRequestHint")}</p>
 
       <Label htmlFor={`${id}-end`} className="mt-4 text-[13px] font-medium text-foreground">{t("tasks.block.endTime")}{optional}</Label>
       <Input

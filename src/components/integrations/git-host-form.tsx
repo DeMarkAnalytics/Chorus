@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { GitPullRequest, KeyRound, Unplug } from "lucide-react";
+import { CircleX, ExternalLink, GitPullRequest, KeyRound, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { authFetch } from "@/lib/auth-client";
 import {
@@ -94,6 +94,30 @@ export function GitHostForm({ name, view, onChanged }: { name: string; view: Git
           : <Notice tone="error" title={ti("notSaved")}><p>{failure.message}</p>{view.connected && <p>{t("unchanged")}</p>}</Notice>)}
         {view.problem && <Notice tone="warning" title={t("problemTitle", { name })}><p>{t(`problems.${problem}`, { name, variable: view.envVar ?? "" })}</p></Notice>}
         {!view.secretsWritable && !view.envVar && <Notice tone="warning" title={ti("secretsDisabledTitle")}><p>{t("errors.SECRETS_UNAVAILABLE")}</p></Notice>}
+
+        {view.missingPermissions.length > 0 && (
+          <Notice tone="warning" title={t("missing.title")}>
+            <div className="space-y-1.5">
+              <p>{t("missing.text", { count: view.missingPermissions.length })}</p>
+              <ul className="space-y-1">
+                {view.missingPermissions.map(id => (
+                  <li key={id} className="flex items-start gap-1.5">
+                    <CircleX className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                    <span>{t.has(`${view.hostId}.permissions.${id}`) ? t.rich(`${view.hostId}.permissions.${id}`, { b: name => <strong className="font-semibold">{name}</strong> }) : id}</span>
+                  </li>
+                ))}
+              </ul>
+              <p>
+                {t("missing.next", { name, count: view.missingPermissions.length })}{" "}
+                {view.permissionsHelpUrl && (
+                  <a href={view.permissionsHelpUrl} target="_blank" rel="noopener noreferrer" className="font-semibold max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">
+                    <span className="underline underline-offset-2">{t("missing.help")}</span><ExternalLink className="ml-1 inline size-3" aria-hidden="true" />
+                  </a>
+                )}
+              </p>
+            </div>
+          </Notice>
+        )}
 
         {facts.length > 0 && (
           <dl className="grid gap-x-5 gap-y-3 border-t border-border pt-5 sm:grid-cols-3">

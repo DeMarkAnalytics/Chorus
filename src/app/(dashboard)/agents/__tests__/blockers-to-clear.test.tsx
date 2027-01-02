@@ -20,7 +20,7 @@ const asOf = "2026-12-29T12:00:00Z";
 
 function blocker(key: string, extra: Partial<BlockerToClear> = {}): BlockerToClear {
   return { key, kind: "task", item: { type: "task", uuid: key, projectUuid: "project", title: key }, taskState: "ready",
-    actors: [], unassigned: false, reason: null, until: null, setBy: null, questionCount: null, since, holdsUp: [], highestPriority: null,
+    actors: [], unassigned: false, reason: null, until: null, pullRequest: null, setBy: null, questionCount: null, since, holdsUp: [], highestPriority: null,
     ...extra };
 }
 
@@ -94,4 +94,13 @@ describe("BlockersToClear", () => {
       expect(Object.keys(messages.blockersToClear.open)).toEqual(Object.keys(en.blockersToClear.open));
     }
   });
+});
+
+it("names the pull request that a flagged task waits for", () => {
+  const pullRequest = { url: "https://github.com/acme/mail-kit/pull/32", name: "acme/mail-kit#32", host: "GitHub", status: "approved" as const, problem: null };
+  show([{ who: "outside", actors: [], blockers: [
+    blocker("Waits", { kind: "manual_block", reason: "Needs the new API", pullRequest }), blocker("Other", { kind: "manual_block", reason: "Vendor reply" }),
+  ] }]);
+  expect(screen.getByRole("link", { name: "acme/mail-kit #32" })).toHaveAttribute("href", pullRequest.url);
+  expect(screen.getAllByText("Approved")).toHaveLength(1);
 });

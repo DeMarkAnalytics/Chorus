@@ -33,7 +33,7 @@ type Status = AwaitedPullRequestView["status"];
 const reported = (status: Status["status"], over: Partial<Status> = {}): Status =>
   ({ status, source: "report", at: ago(3 * HOUR), by: { type: "agent", uuid: "a1", name: "Homer" }, problem: null, ...over });
 const pullRequest = (number: number | null, status: Status, over: Partial<AwaitedPullRequestView> = {}): AwaitedPullRequestView => ({
-  uuid: `r-${number}`, hostId: "github", repository: "acme/web", branch: "idea/csv-export", setPosition: 1, status, closed: status.status === "closed",
+  uuid: `r-${number}`, hostId: "github", repository: "acme/web", branch: "idea/csv-export", setPosition: 1, status, label: null, closed: status.status === "closed",
   pullRequest: number === null ? null : { number, url: `https://github.com/acme/web/pull/${number}` }, ...over,
 });
 const NO_STATUS: Status = { status: null, source: null, at: null, by: null, problem: null };
@@ -136,6 +136,11 @@ describe("the sets of an idea", () => {
     // Every awaited item is in set 1, so the rows don't repeat it.
     expect(rows[0]).not.toHaveTextContent("Set 1");
     expect(card(1)).not.toHaveTextContent("Waits for");
+  });
+
+  it("shows a task's own pull request with its label, and a shared one with its status", async () => {
+    await show([WAITING[0], set(2, { waitingFor: { tasks: [], pullRequests: [pullRequest(7, reported("open")), pullRequest(8, reported("open"), { label: "waiting_for_review" })] } })]);
+    expect([screen.getAllByText("Open").length, screen.getAllByText("Waiting for review").length]).toEqual([1, 1]);
   });
 
   it("shows who reported a pull request's status and when", async () => {

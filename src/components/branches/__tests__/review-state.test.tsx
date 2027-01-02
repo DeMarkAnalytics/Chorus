@@ -33,6 +33,7 @@ const record = (number: number | null, over: Partial<RecordView> = {}): RecordVi
   status: { status: number === null ? null : "open", source: number === null ? null : "host", at: ago(2), by: null, problem: null },
   pullRequest: number === null ? null : {
     number, url: `https://github.com/acme/web/pull/${number}`, headSha: null, additions: null, deletions: null, changedFiles: null, mergedAt: null, canMerge: null,
+    hasConflict: null, changesRequested: null, approvedSha: null, reviews: [], checks: null, checksError: null, readySha: null,
   }, ...over,
 });
 const repository = (repo: string, branches: RecordView[]) => ({ uuid: `repo-${repo}`, hostId: "github", repo, url: `https://github.com/${repo}`, branches });
@@ -116,6 +117,30 @@ describe("the state of a pull request", () => {
     const row = await showOne(state);
     expect(within(row).getByText("idea/3f9c2a1b-csv")).toHaveClass(finished ? "text-muted-foreground" : "text-foreground");
     expect(within(row).queryByText("Current") === null).toBe(finished);
+  });
+});
+
+describe("the \"Current\" badge", () => {
+  const rowsOf = async (...records: RecordView[]) => {
+    await show(ideaData([review("in_review")], {}, [repository("acme/web", [record(1), ...records])]));
+    return rows();
+  };
+
+  it("is not on a pull request of its own, whose label says the same", async () => {
+    const [, own] = await rowsOf(record(2));
+    expect(own).toHaveTextContent("Waiting for review");
+    expect(within(own).queryByText("Current")).toBeNull();
+  });
+
+  it("is on a shared pull request in use", async () => {
+    const [shared] = await rowsOf(record(2));
+    expect(within(shared).getByText("Current")).toBeInTheDocument();
+  });
+
+  it("is on a branch without a pull request", async () => {
+    const [, branch] = await rowsOf(record(null));
+    expect(branch).toHaveTextContent("No PR yet");
+    expect(within(branch).getByText("Current")).toBeInTheDocument();
   });
 });
 
@@ -207,8 +232,8 @@ describe("an idea's sections", () => {
     expect(sections).toEqual([
       ["Set 1Library", ["acme/web: PR #1"]], ["Set 2App", ["acme/web: PR #2", "acme/api: PR #4"]], ["Other PRs", ["acme/web: PR #3"]],
     ]);
-    // It is on no shared branch, so it keeps its plain status.
-    expect(within(screen.getByRole("group", { name: "Other PRs" })).getByText("Open")).toBeInTheDocument();
+    // It is on no shared branch, so it has the label of a pull request of its own.
+    expect(within(screen.getByRole("group", { name: "Other PRs" })).getByText("Waiting for review")).toBeInTheDocument();
   });
 
   it("without sets there is no heading", async () => {

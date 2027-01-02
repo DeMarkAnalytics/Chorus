@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { createRequest } from "@/services/approval-request.service";
 import { createComment } from "@/services/comment.service";
 import { startPostgresDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
+import { refreshPullRequestWatch } from "@/services/pull-request-watch.service";
 import type { AgentAuthContext } from "@/types/auth";
 import { drainAdminRelays } from "../admin-relay";
 import { deliveryProvider, workspaceProviders } from "../delivery";
@@ -160,6 +161,73 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
     where: { companyUuid, content: { contains: "~~~external-comms" } }, orderBy: { createdAt: "asc" },
   }));
   const eligible = (content: string) => content.includes('"approvalEligible":true');
+
+  describe("a pull request that can be merged", () => {
+    const sha = "a".repeat(40);
+    let ideaUuid: string;
+    let branchUuid: string;
+    beforeEach(async () => {
+      vi.stubEnv("CHORUS_USE_PGLITE", "");
+      ideaUuid = (await db.idea.create({ data: { companyUuid, projectUuid, title: "CSV export", createdByUuid: adminUuid } })).uuid;
+      await db.task.update({ where: { uuid: taskUuid }, data: { ideaUuid } });
+      const repository = { companyUuid, ideaUuid, hostId: "github", repoKey: "acme/web", repo: "acme/web", url: "https://github.com/acme/web", addedByType: "user", addedByUuid: adminUuid };
+      branchUuid = (await db.ideaBranch.create({ data: {
+        companyUuid, repositoryUuid: (await db.ideaRepository.create({ data: repository })).uuid, branch: "csv", prNumber: 418, prUrl: "https://github.com/acme/web/pull/418",
+        hostStatus: "approved", hostReadAt: new Date(), headSha: sha, approvedSha: sha, canMerge: true,
+        tasks: { create: { taskUuid } }, watches: { create: { startedAt: new Date(), approvedToldSha: sha } },
+      } })).uuid;
+    });
+    const editWatch = (data: object) => db.pullRequestWatch.update({ where: { branchUuid }, data });
+    const isSent = async () => {
+      await drainNotices();
+      expect(await notices()).toMatchObject([{ nextAttemptAt: null }]);
+      return texts().length > 0;
+    };
+
+    it("is one message with the link to it, once for each commit", async () => {
+      await refreshPullRequestWatch(ideaUuid);
+      await refreshPullRequestWatch(ideaUuid);
+      expect(await notices()).toMatchObject([{ kind: "pull_request_ready", refKey: `${branchUuid}:${sha}`, userUuid: adminUuid, provider: PLAIN }]);
+      await drainNotices();
+      await drainNotices();
+      expect(texts()).toEqual([
+        "PR #418 in acme/web (https://github.com/acme/web/pull/418) can be merged.\n\n"
+          + `Idea: CSV export (https://chorus.example.test/projects/${projectUuid}/dashboard/${ideaUuid})\n\nOpen the Pending page (https://chorus.example.test/pending)`,
+      ]);
+      const [notice] = await notices();
+      await receive("Merge it", notice.ts!);
+      expect((await inboundComments())[0].content).toContain("Reply to the Plain Chat message about a pull request that can be merged. It does not approve or merge anything.");
+      const next = "b".repeat(40);
+      await db.ideaBranch.update({ where: { uuid: branchUuid }, data: { headSha: next, approvedSha: next } });
+      await refreshPullRequestWatch(ideaUuid);
+      expect(await notices()).toHaveLength(2);
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      ["it was merged", () => editWatch({ readySha: null, readySince: null })],
+      ["a newer commit is ready", () => editWatch({ readySha: "b".repeat(40) })],
+      ['"Not now" was chosen', () => editWatch({ hiddenSha: sha, hiddenByUuid: adminUuid })],
+      ["the person turned the setting off", () => db.notificationPreference.create({ data: { companyUuid, ownerType: "user", ownerUuid: adminUuid, pullRequests: false } })],
+      ["the record was removed", () => db.ideaBranch.delete({ where: { uuid: branchUuid } })],
+    ])("isn't sent any more when %s in the meantime", async (_name, change) => {
+      await refreshPullRequestWatch(ideaUuid);
+      await change();
+      expect(await isSent()).toBe(false);
+    });
+
+    it('is still sent when somebody else chose "Not now" before', async () => {
+      await refreshPullRequestWatch(ideaUuid);
+      await editWatch({ hiddenSha: sha, hiddenByUuid: randomUUID() });
+      expect(await isSent()).toBe(true);
+    });
+
+    it("isn't queued when the setting is off already", async () => {
+      await db.notificationPreference.create({ data: { companyUuid, ownerType: "user", ownerUuid: adminUuid, pullRequests: false } });
+      await refreshPullRequestWatch(ideaUuid);
+      expect(await notices()).toEqual([]);
+      expect(await db.pullRequestWatch.findUnique({ where: { branchUuid } })).toMatchObject({ readySha: sha, readyToldSha: sha });
+    });
+  });
 
   describe("which provider reaches a person", () => {
     it("is the first one that is enabled, serves the workspace and is linked", async () => {

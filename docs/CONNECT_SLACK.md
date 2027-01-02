@@ -32,7 +32,7 @@ them if you enter all settings [in the server's environment](#in-the-servers-env
 | Works for everyone | Needs a linked workspace admin |
 |---|---|
 | Agents post and read in channels that the app was invited to | A mention in Chorus arrives as a direct message |
-| Agents send a direct message to a Slack member ID | Approval requests and the daily summary arrive as direct messages |
+| Agents send a direct message to a Slack member ID | Approval requests, pull requests that can be merged, and the daily summary arrive as direct messages |
 | Direct messages to the app become comments on the default task or idea | An agent can take an answer in its thread as an approval, except for a deploy |
 | Answers in an agent's thread become comments, if the agent linked its message to a task or idea | `<agent name>: <text>` sends a direct message to that agent |
 
@@ -222,8 +222,8 @@ This is possible only in **Settings → Integrations**, also when everything els
 2. In the **Slack** settings, click **Add mapping** under **Identity mapping**. Enter the **Slack user ID** and choose the **Chorus user**.
 3. Click **Save changes**.
 
-Link at least the person whose member ID is the **Admin Slack user**. Other people can be linked too, so that their comments carry their name. Mentions, approval requests
-and daily summaries go only to linked people who are active workspace admins and can see the project.
+Link at least the person whose member ID is the **Admin Slack user**. Other people can be linked too, so that their comments carry their name. Mentions, approval requests,
+pull requests that can be merged and daily summaries go only to linked people who are active workspace admins and can see the project.
 
 The daily summary is sent only when an approval request was already waiting at that hour.
 

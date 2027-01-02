@@ -1,5 +1,6 @@
 import { Ban, Lock } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { AwaitedPullRequest } from "@/components/branches/record-parts";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { BLOCKED_OUTLINE, BLOCKED_SURFACE, BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
 import type { TaskDependencyInfo } from "@/services/task.service";
@@ -39,6 +40,7 @@ export function TaskBlockerLines({ block, unfinished, variant }: TaskBlockerLine
           </Tooltip>
         </TooltipProvider>
       ) : reason}
+      {block?.pullRequest && <AwaitedPullRequest pullRequest={block.pullRequest} as="text" className="py-0.5" />}
       {unfinished.length > 0 && (
         <div className={row}>
           <Lock className={icon} />

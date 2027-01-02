@@ -29,6 +29,7 @@ const OTHERS: Record<string, string> = {
   task_set_can_start: "text-info-text", // the set's state "Can start"
   pull_request_ready: "text-success-text", // the review state "Ready"
   pull_request_too_large: PERSON_ACTS,
+  pull_request_needs_work: PERSON_ACTS,
   swarm_requested: PERSON_ACTS,
   swarm_request_cancelled: ENDED,
   swarm_run_auto_finalized: ENDED, // a normal end, not a failure

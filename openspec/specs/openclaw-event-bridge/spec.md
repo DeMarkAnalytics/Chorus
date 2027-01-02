@@ -146,7 +146,7 @@ The OpenClaw plugin's event router SHALL handle the three human-initiated stage-
 
 - `elaboration_verified` SHALL instruct the agent that the idea is now elaborated, that it MUST NOT answer elaboration questions, and that it SHALL write the proposal via the existing proposal flow.
 - `start_development` SHALL instruct the agent to claim and execute ALL remaining tasks of the idea's approved proposal in dependency order, looping until no claimable task remains, and SHALL NOT instruct it to stop after a single task.
-- `yolo_requested` SHALL instruct the agent to drive the whole idea to done via the yolo skill, resuming from the idea's current phase, and SHALL instruct it NOT to merge or push a pull request without explicit human approval. It SHALL give the one exception in the daemon's words: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval to push to that branch and to the task's temporary branch, and to open the draft pull request, and it never covers a merge.
+- `yolo_requested` SHALL instruct the agent to drive the whole idea to done via the yolo skill, resuming from the idea's current phase, and SHALL instruct it NOT to merge or push a pull request without explicit human approval. It SHALL give the one exception in the daemon's words: when a task's `delivery` sends its work to the idea's branch, that option being on is the approval to push to that branch and to the task's temporary branch, and to open the draft pull request, also when the project started with the option on, and it never covers a merge.
 
 #### Scenario: elaboration_verified wakes the agent to write the proposal
 

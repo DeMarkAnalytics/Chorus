@@ -291,7 +291,7 @@ Chorus renders the link as a compact citation: hover or keyboard focus reveals t
 | `chorus_get_task` | Get a single Task's details and context |
 | `chorus_get_available_tasks` | Get claimable Tasks (status=open, optional proposalUuids filter) |
 | `chorus_get_unblocked_tasks` | Get tasks ready to start. Dependencies must be `done` or `closed`. Leaves out tasks with an open question or approval request. |
-| `chorus_set_task_block` | Flag a task as blocked by something outside Chorus (`block: { reason, waitingOn?, until? }`), or clear the flag (`block: null`). Needs `task:write`. When to use it: see the develop skill |
+| `chorus_set_task_block` | Flag a task as blocked by something outside Chorus (`block: { reason, waitingOn?, until?, pullRequest? }`), or clear the flag (`block: null`). Needs `task:write`. When to use it: see the develop skill |
 
 **Proposal filtering** — `chorus_list_tasks`, `chorus_get_available_tasks`, and `chorus_get_unblocked_tasks` all accept an optional `proposalUuids` parameter.
 

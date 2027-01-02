@@ -398,6 +398,7 @@
     "taskBlockChanged": "{actor} 更改了阻塞信息",
     "taskUnblocked": "{actor} 解除了此任务的阻塞",
     "taskUnblockedAtEndTime": "已到结束时间，阻塞已解除",
+    "taskUnblockedByMerge": "{pullRequest} 已合并，阻塞已解除",
     "taskBlockWaitingOn": "等待 {name}",
     "taskBlockUntil": "截止于 {time}",
     "taskStatusChanged": "{actor} 更改了任务状态",
@@ -1284,7 +1285,17 @@
       "endTimePast": "请选择将来的时间。",
       "finished": "已完成的任务无法标记为阻塞。",
       "recipientWithoutAccess": "此人或智能体无法查看此项目。请选择其他人。",
-      "changedMeanwhile": "打开此表单期间，阻塞信息已更改。取消可查看新内容，再次保存则会将其替换。"
+      "changedMeanwhile": "打开此表单期间，阻塞信息已更改。取消可查看新内容，再次保存则会将其替换。",
+      "pullRequest": "拉取请求",
+      "pullRequestHint": "PR 的链接。PR 合并后，Chorus 会解除任务的阻塞。",
+      "already_merged": "此 PR 已经合并，任务无需等待它。",
+      "not_a_pull_request": "这不是拉取请求的链接。",
+      "not_watched": "Chorus 无法关注此 PR，因为与 {host} 的连接不可用。",
+      "no_access": "{host} 找不到此 PR，或者令牌无法读取其仓库。",
+      "unblocksOnMerge": "此 PR 合并后，Chorus 会解除任务的阻塞。",
+      "unblocksOnReport": "Chorus 无法在 {host} 上读取此 PR。智能体或用户报告合并后，Chorus 会解除任务的阻塞。",
+      "pullRequestClosed": "此 PR 未合并就已关闭。",
+      "pullRequestClosedNext": "任务仍处于阻塞状态。请通过“更改”指定另一个 PR，或解除任务的阻塞。"
     },
     "dependencyBlocked": "依赖未完成",
     "blockerList": "阻塞任务",
@@ -1745,6 +1756,39 @@
         "summary": "此拉取请求已有记录。",
         "field": "请改为编辑或移除那条记录。"
       }
+    },
+    "label": {
+      "draft": "草稿",
+      "waiting_for_review": "等待审查",
+      "changes_requested": "要求修改",
+      "approved": "已批准",
+      "ready": "可以合并",
+      "merged": "已合并",
+      "closed": "已关闭"
+    },
+    "lines": {
+      "changesRequestedBy": "{name} 要求修改。",
+      "changesRequested": "有审查者要求修改。",
+      "openReview": "打开审查",
+      "checksFailed": "{count, plural, other {# 项检查}}失败：",
+      "more": "另外 {count} 项",
+      "separator": "、",
+      "checksRunning": "检查仍在运行。",
+      "checksUnreadable": "Chorus 无法读取此仓库的检查。",
+      "conflict": "与基础分支有冲突。",
+      "olderApproval": "已在 {commit} 获得批准。较新的提交尚未获得批准。"
+    },
+    "watch": {
+      "active": "Chorus 正在关注此 PR。PR 需要处理时会唤醒 {names}。",
+      "activeForPerson": "Chorus 正在关注此 PR。没有分配智能体，因此 PR 需要处理时会通知想法的负责人。",
+      "title": "Chorus 没有关注此 PR",
+      "reason": {
+        "not_connected": "{host} 未连接。",
+        "no_access": "{host} 找不到此 PR，或者令牌无法读取其仓库。",
+        "token_refused": "{host} 拒绝了令牌，或者已保存的令牌无法使用。"
+      },
+      "notWoken": "{count, plural, other {PR 有变化时不会唤醒 {names}，需要自行查看。}}",
+      "nobodyTold": "PR 有变化时不会通知任何人。"
     }
   },
   "references": {
@@ -2187,6 +2231,7 @@
       "task_set_can_start": "一个任务组可以开始了",
       "task_set_pr_closed": "某个任务组等待的拉取请求已关闭，未合并",
       "pull_request_ready": "有拉取请求可以合并了",
+      "pull_request_needs_work": "有拉取请求需要处理",
       "pull_request_too_large": "有拉取请求过大"
     },
     "preferences": {
@@ -2217,7 +2262,22 @@
       "approvalEvents": "审批请求事件",
       "approvalRequested": "收到决定请求",
       "digestEvents": "每日摘要",
-      "pendingDigest": "每日推送等待你处理的事项摘要"
+      "pendingDigest": "每日推送等待你处理的事项摘要",
+      "pullRequestsHelp": "关闭后，你不会收到通知，也不会在即时通讯工具中收到消息。可以合并的 PR 仍会显示在“待处理”中。"
+    },
+    "pullRequest": {
+      "ready": "{repository} 中的 PR #{number} 可以合并了。",
+      "tooLarge": "{repository} 中的 PR #{number} 过大。",
+      "needsWork": "{repository} 中的 PR #{number} 需要处理：{news}。没有分配智能体，因此通知你。",
+      "awaitedClosed": "{repository} 中的 PR #{number} 未合并就已关闭。任务仍处于阻塞状态。",
+      "separator": "、",
+      "news": {
+        "changes_requested": "要求修改",
+        "review": "有带评论的审查",
+        "conflict": "与基础分支有冲突",
+        "checks_failed": "{count, plural, other {# 项检查}}失败",
+        "closed": "未合并就已关闭"
+      }
     }
   },
   "elaboration": {
@@ -3666,6 +3726,7 @@
       "elaboration_pending": "需求澄清",
       "questions_pending": "待答问题",
       "approval_requested": "审批请求",
+      "pull_request_ready": "拉取请求",
       "exec_interrupted": "运行中断",
       "exec_failed_turn": "唤醒失败",
       "agent_offline": "Agent 离线",
@@ -3683,6 +3744,8 @@
       "elaborationPending": "第 {roundNumber} 轮需求澄清问题等待你回答",
       "questionsPending": "此{targetType, select, task {任务} proposal {提案} other {文档}}的第 {roundNumber} 轮问题正等待你的回答{targetType, select, document {} other {，解决前无法提交}}",
       "approvalRequested": "需要你决定：{question}",
+      "pullRequestApproved": "{repo} 中的 PR #{number} 已获批准，{host} 允许合并。",
+      "pullRequestReviewed": "{repo} 中的 PR #{number} 可以合并：最新提交已通过评审，{host} 允许合并。",
       "execInterrupted": "{agentName} 的运行已中断（{interruptedReason, select, user {被用户停止} crash {Agent 崩溃} other {原因未知}}）",
       "execFailedTurn": "唤醒 {agentName} 失败",
       "agentOffline": "{agentName} 已离线，仍有 {stalledItems} 项已分配的工作未完成",
@@ -3756,7 +3819,9 @@
       "waking": "正在唤醒…",
       "cancelWake": "取消唤醒",
       "dismiss": "忽略",
-      "dismissHint": "隐藏此事项。工作和 Agent 保持原样。"
+      "dismissHint": "隐藏此事项。工作和 Agent 保持原样。",
+      "openPullRequest": "打开 PR",
+      "notNow": "暂不处理"
     },
     "dialog": {
       "approveTitle": "批准提案",
@@ -3790,6 +3855,7 @@
       "dismissed": "已从待处理中隐藏",
       "dismissedBody": "工作和 Agent 保持原样。",
       "dismissedWakeStopped": "等待中的唤醒已停止。",
+      "notNowBody": "有更新的提交可以合并时，它会再次出现。",
       "wakeAtReset": "将在重置后唤醒 {agentName}",
       "wakeAtResetBody": "{time}。在此之前该事项保持隐藏。",
       "wakeSent": "已向 {agentName} 发送唤醒",
@@ -4716,8 +4782,19 @@
         "UPSTREAM": "{name} 无法检查该令牌。请重试。"
       },
       "github": {
-        "tokenHelp": "在 GitHub 上创建细粒度个人访问令牌（fine-grained token）。选择仓库，并只授予一项权限：Pull requests，只读。组织可能需要先批准该令牌。",
-        "tokenFormat": "请使用以 github_pat_ 开头的细粒度令牌。能够读取私有仓库的经典令牌同时也能写入这些仓库。"
+        "tokenHelp": "在 GitHub 上创建细粒度个人访问令牌（fine-grained token）。选择仓库，并授予三项权限，均为只读：Pull requests、Actions 和 Commit statuses。组织可能需要先批准该令牌。",
+        "tokenFormat": "请使用以 github_pat_ 开头的细粒度令牌。能够读取私有仓库的经典令牌同时也能写入这些仓库。",
+        "permissions": {
+          "actions": "<b>Actions</b>：读取。用于提交的工作流运行。",
+          "commit_statuses": "<b>Commit statuses</b>：读取。用于其他服务为提交设置的状态。"
+        }
+      },
+      "checksUnreadable": "无法读取检查",
+      "missing": {
+        "title": "Chorus 无法读取检查",
+        "text": "令牌缺少 {count, plural, other {# 项权限}}。其他功能正常：Chorus 仍会读取每个 PR 的状态、审查和冲突。",
+        "next": "请在 {name} 上为令牌添加{count, plural, other {这些权限}}。大约 3 分钟后，Chorus 会读取检查。",
+        "help": "如何添加权限"
       }
     },
     "teams": {

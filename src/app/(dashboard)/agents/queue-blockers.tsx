@@ -4,6 +4,7 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { Ban, Eye, ListTodo, MessageCircle, MessageCircleQuestionMark, ThumbsUp } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { AwaitedPullRequest } from "@/components/branches/record-parts";
 import { BLOCKED_TEXT } from "@/lib/task-block";
 import type { QueueBlocker, QueueEntry } from "@/services/agent-queue.service";
 import type { BlockingTask } from "@/services/dependency-blockers.service";
@@ -84,7 +85,7 @@ export function QueueBlockers({ entry, viewerUuid }: { entry: QueueEntry; viewer
       }
       case "manual_block": {
         if (!("block" in blocker) || entry.title === null) return null;
-        const { reason, waitingOn, waitingOnUnavailable, until, setBy } = blocker.block;
+        const { reason, waitingOn, waitingOnUnavailable, until, setBy, pullRequest } = blocker.block;
         const recipient = waitingOn && nameOf(waitingOn);
         const setter = setBy && nameOf(setBy);
         const details = [
@@ -94,7 +95,7 @@ export function QueueBlockers({ entry, viewerUuid }: { entry: QueueEntry; viewer
           setter && t("setBy", { name: setter }),
         ].filter(Boolean).join(t("detailSeparator"));
         const punctuated = /[.!?。！？…][\p{Pe}\p{Pf}"']*$/u.test(reason.trimEnd()) ? "yes" : "no";
-        return { Icon: Ban, text: <>{t("manual", { reason, details, punctuated })} {openEntry(t("openTask"))}</> };
+        return { Icon: Ban, text: <>{t("manual", { reason, details, punctuated })} {openEntry(t("openTask"))}</>, pullRequest };
       }
       default:
         return null;
@@ -109,10 +110,13 @@ export function QueueBlockers({ entry, viewerUuid }: { entry: QueueEntry; viewer
         if (!line) return null;
         const { Icon, text } = line;
         return (
-          <p key={index} className="flex min-w-0 items-start gap-1.5">
+          <div key={index} className="flex min-w-0 items-start gap-1.5">
             <Icon aria-hidden="true" className={`mt-0.5 size-3 shrink-0 ${BLOCKED_TEXT}`} />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
-          </p>
+            <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+              <p>{text}</p>
+              {"pullRequest" in line && line.pullRequest && <AwaitedPullRequest pullRequest={line.pullRequest} as="link" />}
+            </div>
+          </div>
         );
       })}
     </div>

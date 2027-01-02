@@ -34,7 +34,7 @@ vi.mock("next-intl", async () => {
     return typeof node === "string" ? node : fullKey;
   };
   // One stable function, as the real hook returns: the provider's effects depend on it.
-  const t = (key: string) => resolve(`notifications.${key}`);
+  const t = (key: string, values: Record<string, string> = {}) => resolve(`notifications.${key}`).replace(/\{(\w+)\}/g, (_, name) => values[name]);
   return { useTranslations: () => t };
 });
 
@@ -64,7 +64,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function toastDescriptionFor(action: string): Promise<string> {
+async function toastDescriptionFor(action: string, details?: object): Promise<string> {
   const view = render(
     <DashboardEventProvider>
       <NotificationProvider>
@@ -81,6 +81,7 @@ async function toastDescriptionFor(action: string): Promise<string> {
         action,
         actorName: "Riker",
         entityTitle: "SMOKE finish",
+        details,
       }),
     } as MessageEvent);
   });
@@ -97,5 +98,10 @@ describe("NotificationProvider toast wording", () => {
     ["questions_answered", "Riker · Questions answered"],
   ])("%s reads as wording, not a key", async (action, expected) => {
     expect(await toastDescriptionFor(action)).toBe(expected);
+  });
+
+  it("names the pull request that it is about, as the list does", async () => {
+    const details = { pullRequest: { repository: "acme/web", number: 7, url: null } };
+    expect(await toastDescriptionFor("pull_request_ready", details)).toBe("Riker · PR #7 in acme/web can be merged.");
   });
 });

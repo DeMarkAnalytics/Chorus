@@ -57,6 +57,7 @@ function activityDetail(activity: ActivityWithActor, t: Awaited<ReturnType<typeo
     return t("activity.taskHandoffReason", { reason: value.reason });
   }
   if (activity.action === "unblocked") {
+    if (value.reason === "pull_request_merged" && typeof value.pullRequest === "string") return t("activity.taskUnblockedByMerge", { pullRequest: value.pullRequest });
     return value.reason === "end_time" ? t("activity.taskUnblockedAtEndTime") : null;
   }
   // A recorded branch or pull request.

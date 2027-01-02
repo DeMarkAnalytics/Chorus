@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Bot, User, Inbox, Clock, ExternalLink, Check, X, RotateCcw, MessageSquareMore, MonitorPlay, Loader2, Network } from "lucide-react";
+import { Bot, GitPullRequest, User, Inbox, Clock, ExternalLink, Check, X, RotateCcw, MessageSquareMore, MonitorPlay, Loader2, Network } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,7 @@ import {
 import { NoteDialogContent } from "@/components/ui/note-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { PullRequestLabelBadge } from "@/components/branches/record-parts";
 import { ApprovalScope, AcceptanceScope } from "@/components/approval-scope";
 import { SummaryWithReviewNotice } from "@/components/review-notice";
 import { VerifyTaskDialog } from "@/components/verify-task-dialog";
@@ -32,6 +33,7 @@ import { ApprovalAnswerDialog, ApprovalRequestCard, WRAP_ANYWHERE } from "@/comp
 import { AgentErrorText, StopActions, WakeNotices, useResetTime, type StopActionKind } from "./pending-stop-parts";
 import { BlockerList } from "@/app/(dashboard)/projects/[uuid]/tasks/blocker-list";
 import type { TaskBlocker } from "@/services/task.service";
+import { cn } from "@/lib/utils";
 import type { ApprovalScopeData, AcceptanceScopeData } from "@/lib/approval-scope";
 import { elapsedBucket } from "@/lib/pending-time";
 import { withTaskTab } from "@/lib/task-panel-tab";
@@ -70,7 +72,7 @@ export type PendingTab = "all" | "approvals" | "elaboration" | "execution";
 // Mirrors PENDING_TYPE_GROUPS in the service (value import would pull prisma
 // into the client bundle).
 const TAB_TYPES: Record<Exclude<PendingTab, "all">, PendingItemType[]> = {
-  approvals: ["proposal_pending", "task_to_verify", "approval_requested", "swarm_plan_pending"],
+  approvals: ["proposal_pending", "task_to_verify", "approval_requested", "pull_request_ready", "swarm_plan_pending"],
   elaboration: ["elaboration_pending", "questions_pending"],
   execution: ["exec_interrupted", "exec_failed_turn", "agent_offline"],
 };
@@ -95,6 +97,7 @@ export const TYPE_BADGE_CLASS: Record<PendingItemType, string> = {
   elaboration_pending: PERSON_ACTS_PILL,
   questions_pending: PERSON_ACTS_PILL,
   approval_requested: PERSON_ACTS_PILL,
+  pull_request_ready: "border-border bg-secondary text-foreground",
   exec_interrupted: PERSON_ACTS_PILL,
   exec_failed_turn: "border-error-border bg-error-surface text-error-text",
   agent_offline: "border-border bg-secondary text-muted-foreground",
@@ -328,7 +331,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
         if (!result.success) return refuse(result, item);
         leave(item);
         toast.success(t("pending.toast.dismissed"), {
-          description: t(item.wake?.state === "waiting" ? "pending.toast.dismissedWakeStopped" : "pending.toast.dismissedBody"),
+          description: t(item.type === "pull_request_ready" ? "pending.toast.notNowBody" : item.wake?.state === "waiting" ? "pending.toast.dismissedWakeStopped" : "pending.toast.dismissedBody"),
           duration: UNDO_TOAST_MS,
           action: { label: t("pending.toast.undo"), onClick: () => void undo(item, index, undoDismissFromPending) },
         });
@@ -568,6 +571,23 @@ function PendingRow({
         </Button>
       );
     }
+    if (action === "open" && item.pullRequest?.url) {
+      return (
+        <Button key={action} asChild size="sm" variant="outline" className="gap-1.5 max-sm:h-11">
+          <a href={item.pullRequest.url} target="_blank" rel="noopener noreferrer">
+            <ExternalLink className="h-4 w-4" />
+            {t("pending.actions.openPullRequest")}
+          </a>
+        </Button>
+      );
+    }
+    if (action === "dismiss" && item.pullRequest) {
+      return (
+        <Button key={action} size="sm" variant="ghost" className="text-muted-foreground max-sm:h-11" disabled={!!busy} onClick={() => runStop("dismiss")} data-testid="pending-action-not-now">
+          {t("pending.actions.notNow")}
+        </Button>
+      );
+    }
     if (action === "open") {
       return busy ? (
         <Button key={action} size="sm" variant="ghost" className="gap-1.5 text-muted-foreground" disabled>
@@ -672,14 +692,17 @@ function PendingRow({
 function PendingRowHeader({ item, now }: { item: PendingItem; now: number }) {
   const t = useTranslations();
   const waiting = elapsedBucket(item.waitingSince, now);
+  const isPullRequest = item.type === "pull_request_ready";
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs">
       <Badge className={TYPE_BADGE_CLASS[item.type]}>
         {item.type === "swarm_plan_pending" && <Network aria-hidden />}
+        {isPullRequest && <GitPullRequest aria-hidden="true" />}
         {t(`pending.type.${item.type}`)}
       </Badge>
+      {isPullRequest && <PullRequestLabelBadge label="ready" />}
       <span className="truncate text-muted-foreground">{item.projectName}</span>
-      <span className="ml-auto flex items-center gap-1 text-muted-foreground" title={item.waitingSince}>
+      <span className={cn("ml-auto flex items-center gap-1 text-muted-foreground", isPullRequest && "max-sm:ml-0 max-sm:w-full")} title={item.waitingSince}>
         <Clock className="h-3.5 w-3.5" />
         {t(`pending.waiting.${waiting.key}`, waiting.params)}
       </span>

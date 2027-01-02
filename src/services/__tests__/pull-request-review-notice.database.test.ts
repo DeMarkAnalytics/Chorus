@@ -69,7 +69,8 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
     validateToken: () => ({ ok: true }),
     checkConnection: async () => ({ ok: true, account: "reader", tokenExpiresAt: null }),
     readPullRequests: async (_context, refs: PullRequestRef[]) => refs.map(({ number }) => (
-      { ok: true as const, status: "draft" as const, headBranch: branch, headSha: A, additions: 1, deletions: 2, changedFiles: 3, mergedAt: null, canMerge: true, ...answers.get(number) })),
+      { ok: true as const, status: "draft" as const, headBranch: branch, headSha: A, additions: 1, deletions: 2, changedFiles: 3, mergedAt: null, canMerge: true,
+        hasConflict: false, changesRequested: false, approvedSha: null, reviews: [], ...answers.get(number) })),
   };
 
   beforeAll(async () => {
@@ -666,6 +667,24 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
       await tell();
       expect(await messages()).toEqual([READY(PR(1))]);
     });
+
+    it("an earlier one in two groups that is ready in only one of them at the first read is told when it is ready in both", async () => {
+      await inSets();
+      await reopen();
+      const uuid = await open({}, { name: "fix/both", taskUuid: tasks[0] });
+      await db.ideaBranchTask.create({ data: { branchUuid: uuid, taskUuid: tasks[1] } });
+      await reviewed(uuid);
+      await db.ideaBranch.update({ where: { uuid }, data: {
+        createdAt: minutes(-60), prRecordedAt: minutes(-60), hostReadAt: new Date(), hostStatus: "open", headSha: A, canMerge: true,
+      } });
+      await db.gitHostWatchStart.create({ data: { companyUuid: w.companyUuid, hostId: "github", watchedSince: minutes(-30) } });
+      await tell();
+      expect(await db.pullRequestWatch.findUnique({ where: { branchUuid: uuid } })).toMatchObject({ startedAt: expect.any(Date) });
+      expect(await notices()).toEqual([]);
+      await editTask(tasks[1], { status: "done", completedAt: minutes(-60) });
+      await tell();
+      expect(await messages()).toEqual([READY(PR(1))]);
+    });
   });
 
   describe("a pull request that is too large", () => {
@@ -679,6 +698,7 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
       await tell();
       await tick();
       expect(await notices()).toMatchObject([{ recipientType: "user", recipientUuid: w.person.actorUuid, action: "pull_request_too_large", actorName: PRODUCT_NAME }]);
+      expect((await notices())[0].details).toEqual({ pullRequest: { repository: expect.any(String), number: expect.any(Number), url: expect.any(String) } });
       expect((await messages())[0]).toContain(`${PR(1)} has ${size}`);
       expect(await turns()).toEqual([]);
       expect(await comments()).toEqual([]);
@@ -900,7 +920,11 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
   });
 
   describe("the timer of the pull request check", () => {
-    const connect = () => connections.setGitHostConnection({ ...w.person, workspaceAdmin: true } as AuthContext, "forge", { token: "secret-token" }, new AbortController().signal);
+    /** Connects the workspace, which watches its pull requests from now on: records from before that start without a message. */
+    const connect = async () => {
+      await connections.setGitHostConnection({ ...w.person, workspaceAdmin: true } as AuthContext, "forge", { token: "secret-token" }, new AbortController().signal);
+      await connections.noteWatchStart(w.companyUuid, "forge");
+    };
     const onForge = (over: Stored = {}) => seed(1, { reportedStatus: null, reportedAt: null, hostStatus: "draft", hostReadAt: minutes(-10), headSha: A, ...over }, { hostId: "forge" });
 
     it("tells what it has just read", async () => {

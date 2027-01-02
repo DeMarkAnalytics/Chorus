@@ -31,7 +31,7 @@ function gate(kind: HumanGate["kind"], uuid: string, waitingFor: HumanGate["wait
     holdsStart: false, questionCount: kind === "questions" ? 2 : null };
 }
 
-const flag = { since, reason: "Vendor reply", until: null, setBy: other, waitingOn: null };
+const flag = { since, reason: "Vendor reply", until: null, pullRequest: null, setBy: other, waitingOn: null };
 
 function entry(uuid: string, blockers: NextUpEntry["blockers"], priority = "medium"): NextUpEntry {
   return { taskUuid: uuid, title: uuid, projectUuid: "visible", projectName: "Project", ideaUuid: null, ideaTitle: null,
@@ -84,6 +84,14 @@ describe("collectBlockers", () => {
       "questions:ask", "approval_request:yes-no", "approval_request:color", "manual_block:direct",
     ]);
     expect(read({ direct: facts({ owner: agent }) })).toEqual([]);
+  });
+
+  it("names the pull request that a flagged task waits for, and leaves it in the group of who it waits for", () => {
+    const pullRequest = { url: "https://forge.test/acme/web/pull/1", name: "acme/web#1", host: "Forge", status: "open" as const, problem: null };
+    const held = [entry("one", [{ kind: "manual_block", block: { ...flag, pullRequest } }]), entry("two", [{ kind: "manual_block", block: { ...flag, waitingOn: other, pullRequest } }])];
+    const rows = collectBlockers(queue(held), { targets: new Map(), visible: new Set(["visible"]), dependencySince: new Map() });
+    expect(rows.map((row) => row.pullRequest)).toEqual([pullRequest, pullRequest]);
+    expect(rows.map(({ outsideChorus, actors }) => [!!outsideChorus, actors.map(({ name }) => name)])).toEqual([[true, []], [false, ["Dara"]]]);
   });
 
   it("follows both branches, includes a gate on the first task, and ignores hidden ends", () => {
