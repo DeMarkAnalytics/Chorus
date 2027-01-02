@@ -16,6 +16,8 @@ vi.mock("@/lib/prisma", () => ({
 }));
 const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitPresence: vi.fn(), emitProjectAccessChanged: vi.fn(), on: vi.fn(), off: vi.fn() }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus, controlEventName: (id: string) => `control:${id}` }));
+const pause = vi.hoisted(() => ({ delay: vi.fn(async (..._args: unknown[]) => {}) }));
+vi.mock("node:timers/promises", async (original) => ({ ...(await original<object>()), setTimeout: pause.delay }));
 vi.mock("@/lib/auth", async (original) => ({ ...(await original<object>()), getAuthContext: async () => state.auth }));
 
 import { PUT } from "@/app/api/tasks/[uuid]/block/route";
@@ -502,6 +504,42 @@ describe.each(backends)("waiting for a pull request on $name", { timeout: 30_000
       const { uuid } = await record(1, "open");
       await vi.waitFor(async () => expect((await row()).blockedAt).toBeNull());
       expect(await db.ideaBranch.findUnique({ where: { uuid } })).toMatchObject({ hostStatus: "merged" });
+    });
+
+    describe("when the host doesn't know the merge state at the first question", () => {
+      const UNKNOWN = { hasConflict: null, canMerge: null };
+      beforeEach(async () => {
+        await connect();
+        const { uuid } = await record(1, "open");
+        await vi.waitFor(async () => expect((await db.ideaBranch.findUniqueOrThrow({ where: { uuid } })).hostReadAt).not.toBeNull());
+        await wait(taskUuid, { auth: scout });
+      });
+      /** One pass in which the host gives `second` at the second question. */
+      const saysThen = async (second: Answer) => {
+        pause.delay.mockImplementationOnce(async () => void answers.set(1, second));
+        await says(UNKNOWN);
+        expect(pause.delay).toHaveBeenCalledOnce();
+      };
+
+      it("a merge that the second answer names clears the block in the same pass", async () => {
+        await saysThen({ status: "merged" });
+        expect((await row()).blockedAt).toBeNull();
+        await tick();
+        expect((await activities()).filter(({ action }) => action === "unblocked")).toHaveLength(1);
+      });
+
+      it("a close that the second answer names is told in the same pass, also when it is opened again before the next one", async () => {
+        await saysThen({ status: "closed" });
+        await says({});
+        expect((await notices()).filter(({ message }) => message.includes("was closed without a merge"))).toHaveLength(1);
+        expect(await row()).toMatchObject({ blockedAt: expect.any(Date), blockedPullRequestToldAt: null });
+      });
+
+      it("a second question that fails changes nothing about the block", async () => {
+        await saysThen({ error: "timeout" });
+        expect(await awaited()).toMatchObject([{ hostStatus: "open", hostError: null }]);
+        expect(await block()).toMatchObject({ pullRequest: { status: "open", problem: null } });
+      });
     });
 
     it("keeps the pull requests of two workspaces apart", async () => {

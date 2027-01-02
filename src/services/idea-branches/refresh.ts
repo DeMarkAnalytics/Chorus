@@ -151,11 +151,11 @@ async function readFromHost(companyUuid: string, hostId: string, matching: Prism
     [...refs.values()],
   );
   await noteReadResults(companyUuid, hostId, context.secret, results);
-  const resultOf = new Map([...refs.keys()].map((key, index) => [key, results[index]]));
+  const resultOf = new Map([...refs.keys()].map((key, index) => [key, results[index]] as const).filter(([, result]) => !isSecondRead || result.ok));
   await storeAwaited(companyUuid, hostId, readAt, (key) => resultOf.get(key));
   for (const row of rows) {
-    const result = resultOf.get(pullRequestKey(row.repository.repo, row.prNumber!))!;
-    if (isSecondRead && !result.ok) continue;
+    const result = resultOf.get(pullRequestKey(row.repository.repo, row.prNumber!));
+    if (!result) continue;
     // For example an idea that was moved or deleted during the read. The next check reads the record again.
     const isChanged = await store(row, readAt, result).catch((err) => log.warn({ err, branchUuid: row.uuid }, "Could not store a pull request status"));
     if (isChanged) changedIdeas?.add(row.repository.idea.uuid);
@@ -167,13 +167,14 @@ async function readFromHost(companyUuid: string, hostId: string, matching: Prism
   return true;
 }
 
-/** A pull request that was merged can let a later set start, and one that was closed keeps it waiting. */
-async function tellChanges(companyUuid: string, changedIdeas: Set<string>): Promise<void> {
+/** A pull request that was merged can let a later set or a waiting task start, and one that was closed keeps them waiting. */
+async function tellChanges(companyUuid: string, changedIdeas: Set<string>, signal?: AbortSignal): Promise<void> {
   for (const ideaUuid of changedIdeas) {
     await refreshSetsOfIdea(companyUuid, ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell the idea's owner about its sets"));
     await refreshReviewState(ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell what the pull requests of an idea need"));
     await refreshPullRequestWatch(ideaUuid).catch((err) => log.error({ err, ideaUuid }, "Could not tell what is new about the pull requests of an idea"));
   }
+  await settleAwaited({ companyUuid, signal }).catch((err) => log.error({ err, companyUuid }, "Could not update the tasks that wait for a pull request"));
 }
 
 async function readFromHosts(companyUuid: string, matching: Prisma.IdeaBranchWhereInput, options?: ReadOptions) {
@@ -183,7 +184,6 @@ async function readFromHosts(companyUuid: string, matching: Prisma.IdeaBranchWhe
     await readFromHost(companyUuid, hostId, matching, { ...options, changedIdeas });
   }
   await tellChanges(companyUuid, changedIdeas);
-  await settleAwaited({ companyUuid }).catch((err) => log.error({ err, companyUuid }, "Could not update the tasks that wait for a pull request"));
 }
 
 /** Reads these records now. A merge is final, so a merged pull request is not read again. */
@@ -272,7 +272,7 @@ async function readUnknownAgain(signal: AbortSignal, tickStart: Date): Promise<v
     if (signal.aborted) return;
     const changedIdeas = new Set<string>();
     await readFromHost(companyUuid, hostId, matching, { signal, isSecondRead: true, changedIdeas })
-      .then(() => tellChanges(companyUuid, changedIdeas))
+      .then(() => tellChanges(companyUuid, changedIdeas, signal))
       .catch((err) => log.error({ err, companyUuid, hostId }, "Could not read the pull requests of a company again"));
   }
 }
