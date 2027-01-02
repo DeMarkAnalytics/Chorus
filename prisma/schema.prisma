@@ -670,7 +670,7 @@ model Proposal {
   reviewNote     String? // Review note
   reviewedAt     DateTime?
   submittedAt      DateTime? // the latest submission; null for a draft that was never submitted
-  submittedDesigns Json? // design links at that submission [{linkUuid, title, kind}]
+  submittedDesigns Json? // design links at that submission [{linkUuid, title, kind, providerId}]
   designWaivedByUuid String? // User UUID
   designWaivedAt     DateTime?
   designWaiverReason String?

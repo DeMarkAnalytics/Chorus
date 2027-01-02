@@ -716,9 +716,9 @@ describe("approving a proposal with linked designs, on a real database", () => {
       const { proposalUuid, links } = await kit.pending("doc/a", "doc/b");
       kit.save("doc", { "doc/a": picture("a, edited") });
       const blind = { ...agent, permissions: agent.permissions.filter((permission) => !permission.startsWith("design:")) };
-      const expected = { needsConfirmation: true, designs: [
-        { linkUuid: links["doc/a"], title: "Fake frame doc/a", kind: "frame", result: "changed", checked: true, failure: null },
-        { linkUuid: links["doc/b"], title: "Fake frame doc/b", kind: "frame", result: "same", checked: true, failure: null },
+      const expected = { needsConfirmation: true, submittedAt: expect.any(String), designs: [
+        { linkUuid: links["doc/a"], title: "Fake frame doc/a", kind: "frame", providerName: "Fake design provider", result: "changed", checked: true, failure: null },
+        { linkUuid: links["doc/b"], title: "Fake frame doc/b", kind: "frame", providerName: "Fake design provider", result: "same", checked: true, failure: null },
       ] };
 
       const overMcp = await viaMcp(blind, proposalUuid);

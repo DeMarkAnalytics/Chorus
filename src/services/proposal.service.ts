@@ -1596,7 +1596,7 @@ export async function submitProposal(
     await assertNoOpenRound("proposal", proposalUuid, companyUuid, tx);
     // After the row is locked, so no link is added until the commit: linking takes the same lock.
     await tx.$queryRaw`SELECT "uuid" FROM "Proposal" WHERE "uuid" = ${proposalUuid} FOR UPDATE`;
-    const links = await tx.$queryRaw<{ uuid: string; title: string | null; kind: string }[]>`SELECT "uuid", "title", "kind" FROM "DesignLink"
+    const links = await tx.$queryRaw<{ uuid: string; title: string | null; kind: string; providerId: string }[]>`SELECT "uuid", "title", "kind", "providerId" FROM "DesignLink"
       WHERE "companyUuid" = ${companyUuid} AND "proposalUuid" = ${proposalUuid} ORDER BY "createdAt", "uuid"`;
     const updated = await tx.proposal.update({
       where: { uuid: proposalUuid, status: "draft" },

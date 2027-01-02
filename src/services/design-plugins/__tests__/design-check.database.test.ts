@@ -104,7 +104,7 @@ describe("the design check before an approval, on a real database", () => {
       expect(design(found, added)).toMatchObject({ checked: true, submitted: null });
       expect(await kit.bytesOf(design(found, added).current!.snapshotUuid)).toBe("picture new");
       // Its pictures went with the link, so only what the submission stored is left.
-      expect(design(found, links["doc/b"])).toEqual({ linkUuid: links["doc/b"], title: "Fake frame doc/b", kind: "frame", result: "removed", checked: true, failure: null, submitted: null, current: null });
+      expect(design(found, links["doc/b"])).toEqual({ linkUuid: links["doc/b"], title: "Fake frame doc/b", kind: "frame", providerName: "Fake design provider", result: "removed", checked: true, failure: null, submitted: null, current: null });
     });
 
     it("missing: a frame or a file that the design tool no longer has, shown with its last picture", async () => {
@@ -255,7 +255,29 @@ describe("the design check before an approval, on a real database", () => {
         { linkUuid: links["doc/a"], title: "Fake frame doc/a", kind: "frame" }, null, { title: "no link" }, { linkUuid: 5 }, { linkUuid: "gone", title: 7, kind: 9 },
       ] } });
       expect((await kit.check(proposalUuid)).designs).toMatchObject([
-        { linkUuid: links["doc/a"], result: "same" }, { linkUuid: "gone", title: null, kind: "file", result: "removed" },
+        { linkUuid: links["doc/a"], result: "same" }, { linkUuid: "gone", title: null, kind: "file", providerName: null, result: "removed" },
+      ]);
+    });
+
+    it("names the design tool of every design, also of a removed one, and gives the time of the submission", async () => {
+      const { proposalUuid, links } = await kit.pending("doc/a", "doc/b", "doc/c", "doc/d");
+      const { submittedAt, submittedDesigns } = await db.proposal.findUniqueOrThrow({ where: { uuid: proposalUuid } });
+      expect(submittedDesigns).toEqual(["doc/a", "doc/b", "doc/c", "doc/d"].map((frame) => (
+        { linkUuid: links[frame], title: `Fake frame ${frame}`, kind: "frame", providerId: "fake" }
+      )));
+      for (const frame of ["doc/b", "doc/c", "doc/d"]) await kit.unlink(links[frame]);
+      // "doc/c": its tool is no longer installed. "doc/d": submitted before the tool was stored.
+      await db.proposal.update({ where: { uuid: proposalUuid }, data: { submittedDesigns: (submittedDesigns as { linkUuid: string; providerId?: string }[]).map((entry) => {
+        if (entry.linkUuid === links["doc/c"]) return { ...entry, providerId: "retired-tool" };
+        if (entry.linkUuid === links["doc/d"]) return { ...entry, providerId: undefined };
+        return entry;
+      }) } });
+
+      const found = await kit.check(proposalUuid);
+      expect(found.submittedAt).toBe(submittedAt!.toISOString());
+      expect(found.designs.map((one) => [one.linkUuid, one.result, one.providerName])).toEqual([
+        [links["doc/a"], "same", "Fake design provider"], [links["doc/b"], "removed", "Fake design provider"],
+        [links["doc/c"], "removed", "retired-tool"], [links["doc/d"], "removed", null],
       ]);
     });
 
@@ -328,7 +350,7 @@ describe("the design check before an approval, on a real database", () => {
 
       const found = await kit.check(proposalUuid);
       expect(design(found, links["doc/a"])).toMatchObject({ result: "changed", checked: false, failure: "timeout" });
-      expect(design(found, added)).toEqual({ linkUuid: added, title: "Fake frame doc/new", kind: "frame", result: "added", checked: false, failure: "timeout", submitted: null, current: null });
+      expect(design(found, added)).toEqual({ linkUuid: added, title: "Fake frame doc/new", kind: "frame", providerName: "Fake design provider", result: "added", checked: false, failure: "timeout", submitted: null, current: null });
     });
 
     it("an unknown provider counts as a failure, not as missing", async () => {
@@ -516,7 +538,7 @@ describe("the design check before an approval, on a real database", () => {
     it("a proposal without designs asks no design tool", async () => {
       const proposalUuid = await w.newProposal([], { status: "pending" });
       const ask = vi.spyOn(kit.fake, "currentRevision");
-      expect(await kit.check(proposalUuid)).toEqual({ needsConfirmation: false, designs: [] });
+      expect(await kit.check(proposalUuid)).toEqual({ needsConfirmation: false, submittedAt: null, designs: [] });
       expect(ask).not.toHaveBeenCalled();
     });
 
@@ -531,7 +553,7 @@ describe("the design check before an approval, on a real database", () => {
       await db.designLink.updateMany({ where: { uuid: { in: [kept.uuid, dropped.uuid] } }, data: { proposalUuid } });
       await kit.submit(proposalUuid, 0);
       const ask = vi.spyOn(kit.fake, "currentRevision");
-      expect(await kit.check(proposalUuid)).toEqual({ needsConfirmation: false, designs: [] });
+      expect(await kit.check(proposalUuid)).toEqual({ needsConfirmation: false, submittedAt: expect.any(String), designs: [] });
 
       await db.designLink.delete({ where: { uuid: dropped.uuid } });
       const added = await preview("Added");
@@ -539,8 +561,8 @@ describe("the design check before an approval, on a real database", () => {
       const found = await kit.check(proposalUuid);
       expect(found.needsConfirmation).toBe(true);
       expect(found.designs).toEqual([
-        { linkUuid: added.uuid, title: "Added", kind: "file", result: "added", checked: true, failure: null, submitted: null, current: null },
-        { linkUuid: dropped.uuid, title: "Dropped", kind: "file", result: "removed", checked: true, failure: null, submitted: null, current: null },
+        { linkUuid: added.uuid, title: "Added", kind: "file", providerName: "Fake design provider", result: "added", checked: true, failure: null, submitted: null, current: null },
+        { linkUuid: dropped.uuid, title: "Dropped", kind: "file", providerName: "Fake design provider", result: "removed", checked: true, failure: null, submitted: null, current: null },
       ]);
       expect(ask).not.toHaveBeenCalled();
     });

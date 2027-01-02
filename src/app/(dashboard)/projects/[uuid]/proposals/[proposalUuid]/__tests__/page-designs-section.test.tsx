@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   start: vi.fn(),
   waiverControls: vi.fn(),
   canWriteDesign: vi.fn(),
+  hasDesigns: vi.fn(),
+  actions: vi.fn(),
   authFetch: vi.fn(),
   canEditProject: { value: true },
   translator: { t: null as unknown },
@@ -38,11 +40,12 @@ vi.mock("@/types/question-round", () => ({ openRoundNumber: () => null }));
 vi.mock("@/services/design-plugins/design-gate.service", () => ({ designWaiverControls: mocks.waiverControls }));
 vi.mock("@/services/design-plugins/designs-section.service", () => ({ designsSectionStart: mocks.start }));
 vi.mock("@/services/design-plugins/permissions", () => ({ canWriteDesign: mocks.canWriteDesign }));
+vi.mock("@/services/design-plugins/proposal-designs", () => ({ proposalHasDesigns: mocks.hasDesigns }));
 vi.mock("@/services/reference-artifact.service", () => ({ listReferences: async () => [] }));
 vi.mock("@/services/comment.service", () => ({ batchCommentCounts: async () => ({}) }));
 vi.mock("../../../dashboard/panels/utils", () => ({ normalizeNewlines: (text: string) => text }));
 vi.mock("../source-ideas-card", () => ({ SourceIdeasCard: () => null }));
-vi.mock("../proposal-actions", () => ({ ProposalActions: () => null }));
+vi.mock("../proposal-actions", () => ({ ProposalActions: (props: unknown) => { mocks.actions(props); return null; } }));
 vi.mock("../proposal-validation-checklist", () => ({ ProposalValidationChecklist: () => <div data-testid="checklist" /> }));
 vi.mock("../discussion-drawer", () => ({ DiscussionDrawer: () => null }));
 vi.mock("@/components/question-rounds-section", () => ({ QuestionRoundsSection: () => null }));
@@ -116,6 +119,7 @@ beforeEach(() => {
   mocks.translator.t = createTranslator({ locale: "en", messages: en });
   mocks.waiverControls.mockResolvedValue({ canWaive: false, canUndo: false });
   mocks.canWriteDesign.mockReturnValue(true);
+  mocks.hasDesigns.mockResolvedValue(false);
   mocks.authFetch.mockImplementation(async (url: string) => new Response(JSON.stringify({
     success: true, data: String(url).startsWith("/api/design/providers") ? { providers: [] } : { links: [] },
   }), { status: 200 }));
@@ -129,6 +133,28 @@ describe("proposal page: the Repositories card", () => {
     expect(card.getByRole("link", { name: "acme/web" })).toHaveAttribute("href", "https://github.com/acme/web");
     expect(card.queryByRole("button")).toBeNull();
     expect(card.queryByRole("textbox")).toBeNull();
+  });
+});
+
+describe("proposal page: what the approve window is told about designs", () => {
+  // A viewer gets no actions at all.
+  const told = () => mocks.actions.mock.calls.at(-1)?.[0] as { hasDesigns: boolean } | undefined;
+
+  it.each([true, false])("a pending proposal is looked up for an editor, and the answer %s reaches the actions", async (answer) => {
+    mocks.hasDesigns.mockResolvedValue(answer);
+    render(await page({ status: "pending" }));
+    expect(mocks.hasDesigns).toHaveBeenCalledExactlyOnceWith("company", PROPOSAL);
+    expect(told()?.hasDesigns).toBe(answer);
+  });
+
+  it.each([
+    ["a viewer", { status: "pending", viewer: "viewer" }],
+    ...STATUSES.filter((status) => status !== "pending").map((status) => [`status ${status}`, { status }]),
+  ] as [string, Visit][])("nothing is looked up for %s", async (_name, visit) => {
+    mocks.hasDesigns.mockResolvedValue(true);
+    render(await page(visit));
+    expect(mocks.hasDesigns).not.toHaveBeenCalled();
+    expect(told()?.hasDesigns ?? false).toBe(false);
   });
 });
 

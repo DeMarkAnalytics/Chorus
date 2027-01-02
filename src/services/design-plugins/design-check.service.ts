@@ -41,6 +41,8 @@ export interface CheckedDesign {
   linkUuid: string;
   title: string | null;
   kind: string;
+  /** The name of the design tool, as the design cards show it. Null for a design that was removed and whose tool was not stored. */
+  providerName: string | null;
   result: DesignCheckResult;
   /** False when the design tool gave no answer for this design. `failure` then has its error code. */
   checked: boolean;
@@ -54,6 +56,8 @@ export interface CheckedDesign {
 
 export interface DesignCheck {
   needsConfirmation: boolean;
+  /** When the proposal was submitted. Null for a proposal that was submitted before this time was stored. */
+  submittedAt: string | null;
   designs: CheckedDesign[];
 }
 
@@ -86,20 +90,24 @@ export class DesignChangedError extends ApiError {
 }
 
 // A type, not an interface: it is stored as JSON.
-type SubmittedDesign = { linkUuid: string; title: string | null; kind: string };
+type SubmittedDesign = { linkUuid: string; title: string | null; kind: string; providerId: string | null };
 
-/** What a submission stores in `submittedDesigns`. */
-export function submittedDesignsFor(links: { uuid: string; title: string | null; kind: string }[]): SubmittedDesign[] {
-  return links.map(({ uuid, title, kind }) => ({ linkUuid: uuid, title, kind }));
+/** What a submission stores in `submittedDesigns`. The tool is stored to name it for a design that is removed later. */
+export function submittedDesignsFor(links: { uuid: string; title: string | null; kind: string; providerId: string }[]): SubmittedDesign[] {
+  return links.map(({ uuid, title, kind, providerId }) => ({ linkUuid: uuid, title, kind, providerId }));
 }
+
+// As the design cards name a tool: its display name, or its ID when the tool is no longer registered.
+const providerNameOf = (providerId: string | null) => providerId === null ? null : getDesignProvider(providerId)?.displayName ?? providerId;
 
 /** Null for a proposal that was submitted before its links were stored: nothing can count as added or removed. */
 function submittedDesignsOf(value: unknown): SubmittedDesign[] | null {
   if (!Array.isArray(value)) return null;
-  return value.flatMap((entry: { linkUuid?: unknown; title?: unknown; kind?: unknown } | null) => typeof entry?.linkUuid === "string" ? [{
+  return value.flatMap((entry: { linkUuid?: unknown; title?: unknown; kind?: unknown; providerId?: unknown } | null) => typeof entry?.linkUuid === "string" ? [{
     linkUuid: entry.linkUuid,
     title: typeof entry.title === "string" ? entry.title : null,
     kind: typeof entry.kind === "string" ? entry.kind : "file",
+    providerId: typeof entry.providerId === "string" ? entry.providerId : null,
   }] : []);
 }
 
@@ -110,6 +118,8 @@ interface CheckedProposal {
   submittedAt: Date | null;
   submittedDesigns: unknown;
 }
+
+const submittedAtOf = (proposal: CheckedProposal) => proposal.submittedAt?.toISOString() ?? null;
 
 interface Failure { code: DesignProviderErrorCode; message: string }
 
@@ -235,7 +245,7 @@ async function runDesignCheck(proposal: CheckedProposal, by: CredentialActor): P
   const takesPictures = (link: LinkRow) => getDesignProvider(link.providerId)?.capabilities.snapshot.length !== 0;
   const drawable = links.filter(takesPictures);
   if (!drawable.length && !removed.length && !links.some(isAdded)) {
-    return { check: { needsConfirmation: false, designs: [] }, linkUuids, pictures: [] };
+    return { check: { needsConfirmation: false, submittedAt: submittedAtOf(proposal), designs: [] }, linkUuids, pictures: [] };
   }
 
   // The saved version of every file, all at the same time.
@@ -333,7 +343,7 @@ async function runDesignCheck(proposal: CheckedProposal, by: CredentialActor): P
   const pictures: CheckOutcome["pictures"] = [];
   const designs: CheckedDesign[] = [];
   for (const link of links) {
-    const listed = { linkUuid: link.uuid, title: link.title, kind: link.kind };
+    const listed = { linkUuid: link.uuid, title: link.title, kind: link.kind, providerName: providerNameOf(link.providerId) };
     if (!takesPictures(link)) {
       if (isAdded(link)) designs.push({ ...listed, result: "added", checked: true, failure: null, submitted: null, current: null });
       continue;
@@ -354,10 +364,13 @@ async function runDesignCheck(proposal: CheckedProposal, by: CredentialActor): P
     designs.push({ ...listed, result, checked: answeredByTool, failure: answeredByTool ? null : failure.code, submitted, current });
     pictures.push({ link, snapshotUuid: current?.snapshotUuid ?? null, failure });
   }
-  for (const design of removed) {
-    designs.push({ ...design, result: "removed", checked: true, failure: null, submitted: null, current: null });
+  for (const { providerId, ...design } of removed) {
+    designs.push({ ...design, providerName: providerNameOf(providerId), result: "removed", checked: true, failure: null, submitted: null, current: null });
   }
-  return { check: { needsConfirmation: designs.some((design) => NEEDS_CONFIRMATION.has(design.result)), designs }, linkUuids, pictures };
+  return {
+    check: { needsConfirmation: designs.some((design) => NEEDS_CONFIRMATION.has(design.result)), submittedAt: submittedAtOf(proposal), designs },
+    linkUuids, pictures,
+  };
 }
 
 /** Who may approve a proposal: a person, or an agent with proposal:admin. Project access is checked separately. */
@@ -442,7 +455,7 @@ function refusal(outcome: CheckOutcome, verdict: Verdict, auth: AuthContext | un
     ...(verdict.changedSinceShown && { changedSinceShown: verdict.changedSinceShown.get(design.linkUuid) ?? false }),
   }));
   return new DesignChangedError(
-    { needsConfirmation: outcome.check.needsConfirmation, designs } as DesignCheck | DesignCheckSummary,
+    { needsConfirmation: outcome.check.needsConfirmation, submittedAt: outcome.check.submittedAt, designs } as DesignCheck | DesignCheckSummary,
     !readable && outcome.check.needsConfirmation ? CANNOT_CONFIRM_MESSAGE : CHANGED_MESSAGE,
   );
 }

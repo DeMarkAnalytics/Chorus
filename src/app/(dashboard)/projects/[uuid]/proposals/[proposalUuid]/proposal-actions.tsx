@@ -30,6 +30,9 @@ import { SummaryWithReviewNotice } from "@/components/review-notice";
 import { useSwarmAction } from "@/components/swarm/use-swarm-button";
 import type { ApprovalScopeData } from "@/lib/approval-scope";
 import { useReviewNotice } from "@/hooks/use-review-notice";
+import { useDesignCheck } from "@/hooks/use-design-check";
+import { DesignCheckBlock, DesignCheckConfirm, designCheckIsWide } from "@/components/design-links/design-check-block";
+import type { DesignCheck } from "@/services/design-plugins/design-check.service";
 import { approveProposalAction, rejectProposalAction, closeProposalAction, revokeProposalAction, submitProposalAction, deleteProposalAction } from "./actions";
 
 interface MaterializedEntities {
@@ -46,9 +49,11 @@ interface ProposalActionsProps {
   openQuestionRoundNumber?: number | null;
   /** What approval will materialize (D7) — shown in the approve dialog. */
   approvalScope?: ApprovalScopeData | null;
+  /** A design is linked, or was linked at submission: the approve window then checks the designs when it opens. */
+  hasDesigns?: boolean;
 }
 
-export function ProposalActions({ proposalUuid, projectUuid, status, materializedEntities, openQuestionRoundNumber = null, approvalScope }: ProposalActionsProps) {
+export function ProposalActions({ proposalUuid, projectUuid, status, materializedEntities, openQuestionRoundNumber = null, approvalScope, hasDesigns = false }: ProposalActionsProps) {
   const t = useTranslations();
   const openRound = useOpenQuestionRound("proposal", proposalUuid, openQuestionRoundNumber);
   const submitBlockedReason = openRound === null ? null : t("questions.submitBlocked", { number: openRound });
@@ -57,6 +62,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
   const [isPending, startTransition] = useTransition();
   const [approveDialogOpen, setApproveDialogOpen] = useState(false);
   const reviewNotice = useReviewNotice("proposal", proposalUuid, approveDialogOpen);
+  const designCheck = useDesignCheck(proposalUuid, approveDialogOpen, hasDesigns);
   const [approveNote, setApproveNote] = useState("");
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
@@ -96,11 +102,18 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
   // entirely on the server (no cwd picker at this gate — see idea 146a7a9b).
   const runApproveWake = (note: string | undefined) => {
     startTransition(async () => {
-      const result = await approveProposalAction(proposalUuid, note);
+      // What the window showed. Nothing without a list: the server then checks the designs on its own.
+      const designs = designCheck.shown();
+      const result = await approveProposalAction(proposalUuid, note, ...(designs ? [designs] : []));
       if (result.success) {
         setApproveDialogOpen(false);
         setApproveNote("");
         router.refresh();
+      } else if ("designCheck" in result) {
+        // Not approved because of its designs: the window stays open with the new list, and the note is kept.
+        designCheck.refuse(result.designCheck as DesignCheck, designs !== undefined);
+        // Without a list before, no design can have changed "while the window was open": say what was refused.
+        if (!designs) toast.error(result.error);
       } else {
         toast.error("designCheckFailed" in result ? result.error : t("pending.actionFailed"));
       }
@@ -311,11 +324,13 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
 
       <Dialog open={approveDialogOpen} onOpenChange={setApproveDialogOpen}>
         <NoteDialogContent
-          className="sm:max-w-md"
+          // Wide while the check lists designs with their pictures, today's width otherwise.
+          className={designCheckIsWide(designCheck) ? "sm:max-w-2xl" : "sm:max-w-md"}
           confirmRef={approveConfirmRef}
           onCloseAutoFocus={restoreMenuTrigger}
           footer={
             <>
+              <DesignCheckConfirm state={designCheck} busy={isPending} />
               <Button
                 variant="outline"
                 onClick={() => setApproveDialogOpen(false)}
@@ -326,7 +341,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
               <Button
                 ref={approveConfirmRef}
                 onClick={handleApprove}
-                disabled={isPending}
+                disabled={isPending || designCheck.blocksApproval}
                 className="bg-[#5A9E6F] hover:bg-[#4A8E5F] text-white"
               >
                 {isPending ? t("common.processing") : t("common.approve")}
@@ -341,6 +356,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
           <SummaryWithReviewNotice ready notice={reviewNotice} targetType="proposal">
             {approvalScope && <ApprovalScope scope={approvalScope} />}
           </SummaryWithReviewNotice>
+          <DesignCheckBlock state={designCheck} busy={isPending} />
           <Textarea
             value={approveNote}
             onChange={(e) => setApproveNote(e.target.value)}

@@ -22,6 +22,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { NoteDialogContent } from "@/components/ui/note-dialog";
+import { useDesignCheck } from "@/hooks/use-design-check";
+import { DesignCheckBlock, DesignCheckConfirm, designCheckIsWide } from "@/components/design-links/design-check-block";
+import type { DesignCheck } from "@/services/design-plugins/design-check.service";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ApprovalScope, AcceptanceScope } from "@/components/approval-scope";
@@ -801,6 +804,7 @@ export function PendingActionDialog({
   const [acceptanceScope, setAcceptanceScope] = useState<AcceptanceScopeData | null>(null);
   const [scopeError, setScopeError] = useState(false);
   const reviewNotice = useReviewNotice("proposal", item.entity.uuid, kind === "approve_proposal");
+  const designCheck = useDesignCheck(item.entity.uuid, kind === "approve_proposal", item.hasDesigns === true);
   const isProposal = kind === "approve_proposal" || kind === "reject_proposal";
   const noteRequired = kind === "reject_proposal";
 
@@ -829,9 +833,11 @@ export function PendingActionDialog({
     startTransition(async () => {
       let result: PendingActionResult;
       const trimmed = note.trim() || undefined;
+      // What the window showed. Nothing without a list: the server then checks the designs on its own.
+      const designs = designCheck.shown();
       switch (kind) {
         case "approve_proposal":
-          result = await approveProposalFromPending(item.entity.uuid, item.version, trimmed);
+          result = await approveProposalFromPending(item.entity.uuid, item.version, trimmed, ...(designs ? [designs] : []));
           break;
         case "reject_proposal":
           result = await rejectProposalFromPending(item.entity.uuid, item.version, trimmed);
@@ -857,6 +863,13 @@ export function PendingActionDialog({
         setBlockers(result.blockers);
         return;
       }
+      if (result.designCheck) {
+        // Not approved because of its designs: the window stays open with the new list, and the note is kept.
+        designCheck.refuse(result.designCheck as DesignCheck, designs !== undefined);
+        // Without a list before, no design can have changed "while the window was open": say what was refused.
+        if (!designs) setError(result.error || t("pending.actionFailed"));
+        return;
+      }
       setError(result.error || t("pending.actionFailed"));
     });
   };
@@ -867,18 +880,20 @@ export function PendingActionDialog({
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <NoteDialogContent
-        className="sm:max-w-lg"
+        // Wide while the check lists designs with their pictures, today's width otherwise.
+        className={designCheckIsWide(designCheck) ? "sm:max-w-2xl" : "sm:max-w-lg"}
         data-testid="pending-action-dialog"
         confirmRef={confirmRef}
         footer={
           <>
+            <DesignCheckConfirm state={designCheck} busy={isPending} />
             <Button variant="outline" onClick={() => onOpenChange(false)} className="border-border text-muted-foreground">
               {t("pending.dialog.cancel")}
             </Button>
             <Button
               ref={confirmRef}
               onClick={run}
-              disabled={isPending || (noteRequired && !note.trim())}
+              disabled={isPending || (noteRequired && !note.trim()) || designCheck.blocksApproval}
               variant={kind === "reject_proposal" ? "destructive" : "default"}
               className={ACTION_STYLE[kind].variant === "default" ? ACTION_STYLE[kind].className : ""}
               data-testid="pending-dialog-confirm"
@@ -902,6 +917,7 @@ export function PendingActionDialog({
             <AcceptanceScope scope={acceptanceScope} />
           ) : null}
         </SummaryWithReviewNotice>
+        <DesignCheckBlock state={designCheck} busy={isPending} />
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="pending-note" className="text-xs text-muted-foreground">

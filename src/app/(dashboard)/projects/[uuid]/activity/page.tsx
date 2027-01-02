@@ -11,6 +11,7 @@ import { requireProjectPageAccess } from "../access-guard";
 import { prisma } from "@/lib/prisma";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { activityAction, activityEntity } from "@/lib/activity-text";
+import { approvedDesignCounts } from "@/lib/design-check-counts";
 import { AnimatedEmptyState } from "@/components/animated-empty-state";
 
 interface ActivityWithActor {
@@ -58,6 +59,16 @@ function activityDetail(activity: ActivityWithActor, t: Awaited<ReturnType<typeo
   }
   if (activity.action === "unblocked") {
     return value.reason === "end_time" ? t("activity.taskUnblockedAtEndTime") : null;
+  }
+  // An approval whose design check found a change, or could not check a design.
+  if (activity.action === "approved") {
+    const designs = approvedDesignCounts(activity.value);
+    if (designs) {
+      return [
+        designs.changed > 0 && t("activity.approvedDesignsChanged", { count: designs.changed }),
+        designs.unchecked > 0 && t("activity.approvedDesignsUnchecked", { count: designs.unchecked }),
+      ].filter(Boolean).join(" · ");
+    }
   }
   // A recorded branch or pull request.
   if (typeof value.repo === "string") {
