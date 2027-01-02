@@ -161,17 +161,18 @@ export default function DashboardLayout({
 
   // Get current group UUID from URL
   const currentGroupUuid = extractGroupUuid(pathname);
-  const [currentGroupName, setCurrentGroupName] = useState<string | null>(null);
+  const [currentGroup, setCurrentGroup] = useState<{ uuid: string; name: string } | null>(null);
+  // currentGroup still holds the previous group until the next one has loaded.
+  const currentGroupName = currentGroup?.uuid === currentGroupUuid ? currentGroup?.name : undefined;
 
   useEffect(() => {
-    setCurrentGroupName(null);
     if (!currentGroupUuid) return;
 
     let cancelled = false;
     authFetch(`/api/project-groups/${currentGroupUuid}`)
       .then((res) => res.ok ? res.json() : null)
       .then((data) => {
-        if (data?.success && !cancelled) setCurrentGroupName(data.data.name);
+        if (data?.success && !cancelled) setCurrentGroup({ uuid: currentGroupUuid, name: data.data.name });
       })
       .catch(() => {});
     return () => { cancelled = true; };
@@ -415,7 +416,7 @@ export default function DashboardLayout({
             currentProjectUuid={currentProjectUuid || undefined}
             currentProjectName={loadedProject?.name}
             currentGroupUuid={currentGroupUuid || undefined}
-            currentGroupName={currentGroupName || undefined}
+            currentGroupName={currentGroupName}
           />
         )}
 
@@ -612,7 +613,7 @@ export default function DashboardLayout({
               currentProjectUuid={currentProjectUuid || undefined}
               currentProjectName={loadedProject?.name}
               currentGroupUuid={currentGroupUuid || undefined}
-              currentGroupName={currentGroupName || undefined}
+              currentGroupName={currentGroupName}
             />
             <PendingHeaderButton />
             <NotificationBell />

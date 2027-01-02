@@ -295,16 +295,15 @@ describe("the group name in the search", () => {
   });
 
   it("stays right when the group that was left answers last", async () => {
-    let answerLate = (_: Response) => {};
-    const late = new Promise<Response>((resolve) => { answerLate = resolve; });
+    const late = Promise.withResolvers<Response>();
     const answer = mocks.authFetch.getMockImplementation()!;
-    mocks.authFetch.mockImplementation((url: string) => (url === `/api/project-groups/${GROUP_A}` ? late : answer(url)));
+    mocks.authFetch.mockImplementation((url: string) => (url === `/api/project-groups/${GROUP_A}` ? late.promise : answer(url)));
     replies[`/api/project-groups/${GROUP_B}`] = { name: "Research" };
     const { goTo } = await open(`/project-groups/${GROUP_A}`);
 
     goTo(`/project-groups/${GROUP_B}`);
     await vi.waitFor(() => expect(searchNames("group")).toEqual(["Research", "Research"]));
-    await act(async () => answerLate(Response.json({ success: true, data: { name: "Marketing" } })));
+    await act(async () => late.resolve(Response.json({ success: true, data: { name: "Marketing" } })));
 
     expect(searchNames("group")).toEqual(["Research", "Research"]);
   });
