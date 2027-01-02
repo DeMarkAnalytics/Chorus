@@ -19,8 +19,8 @@ const isTest = (file: string) => /\/__(?:tests|mocks|test-utils)__\//.test(file)
 const FORMER_NAMES = ["Chorus"];
 /** The hints on the GitHub and Docs buttons, which open the pages of the project we come from. */
 const FORMER_NAME_MESSAGES = ["resourceLinks.githubAria", "resourceLinks.docsAria"];
-/** Names that work today: headers, and an issue of the project we come from. */
-const FORMER_NAME_IN_USE = /X-Chorus-[\w-]+|https:\/\/github\.com\/Chorus-AIDLC\/Chorus\/issues\/\d+/g;
+/** Names that work today: headers, the line that marks the commits of a task, and an issue of the project we come from. */
+const FORMER_NAME_IN_USE = /X-Chorus-[\w-]+|Chorus-Task: |https:\/\/github\.com\/Chorus-AIDLC\/Chorus\/issues\/\d+/g;
 /** Descriptions of agent tools change together with the names of the tools. */
 const TOOLS = "src/mcp/tools/";
 

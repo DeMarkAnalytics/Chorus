@@ -44,7 +44,7 @@ describe("relayMessage", () => {
     const long = "Text ".repeat(slackPlatform.capabilities.maxTextLength);
     expect(relayMessage("Bob", target, long).split("<" + url + "|")).toHaveLength(3);
     expect(messages.relayMessage(slackPlatform, { agentName: "Bob", target, content: long, inThread: true }))
-      .toContain("<" + url + "|Read the full comment in Chorus>");
+      .toContain("<" + url + `|Read the full comment in ${PRODUCT_NAME}>`);
   });
 
   it.each([

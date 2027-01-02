@@ -12,11 +12,12 @@
  * missing part. The value is left out of the log: it is free text from a settings file.
  */
 import logger from "@/lib/logger";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { httpOrigin } from "@/lib/chorus-link";
 
 export const MALFORMED_NEXTAUTH_URL_MESSAGE =
   "NEXTAUTH_URL must be a full address that begins with http:// or https://, for example https://chorus.example.com. " +
-  "The value that is set now is not such an address. Correct it and restart Chorus.";
+  `The value that is set now is not such an address. Correct it and restart ${PRODUCT_NAME}.`;
 
 /**
  * True when NEXTAUTH_URL is set and is not a full address that begins with http:// or https://.

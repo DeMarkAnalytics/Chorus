@@ -17,11 +17,13 @@ vi.mock("@/contexts/realtime-context", () => ({
 }));
 
 import { ProjectAccessProvider } from "@/contexts/project-access-context";
+import { withProductName } from "@/i18n/product-name";
+import { PRODUCT_NAME } from "@/lib/brand";
 import type { PrState } from "@/services/pull-request-review.service";
 import type { IdeaReviewView, PullRequestReviewView } from "@/services/pull-request-review-view.service";
 import { BranchesSection, type RecordView } from "../branches-section";
 
-const LOCALES = [["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as [string, typeof en][];
+const LOCALES = ([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as [string, typeof en][]).map(([locale, messages]) => [locale, withProductName(messages)] as [string, typeof en]);
 const AT = "2026-12-18T09:02:00.000Z";
 const date = (locale = "en") => new Date(AT).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -51,7 +53,7 @@ let stored: Data;
 const ideaData = (pullRequests: PullRequestReviewView[], over: Partial<IdeaReviewView> = {}, repositories = [repository("acme/web", pullRequests.map((_, index) => record(index + 1)))]): Data =>
   ({ repositories, review: { sections: oneSection(repositories), pullRequests, needsAssignee: false, sizeLimits: SIZE_LIMITS, ...over } });
 
-async function show(data: Data, { type = "idea", locale: [locale, messages] = ["en", en] }: { type?: "idea" | "task"; locale?: [string, object] } = {}) {
+async function show(data: Data, { type = "idea", locale: [locale, messages] = LOCALES[0] }: { type?: "idea" | "task"; locale?: [string, object] } = {}) {
   stored = data;
   const view = render(
     <NextIntlClientProvider locale={locale} messages={messages as typeof en} timeZone="UTC">
@@ -179,7 +181,7 @@ describe("the final review and the source", () => {
 describe("the size", () => {
   it("names both numbers and both limits in words", async () => {
     const row = await showOne("draft", { size: { lines: 12_480, files: 163, tooLarge: true } });
-    expect(row).toHaveTextContent("Large PR: 12,480 changed lines in 163 files. Chorus warns at 10,000 changed lines or 150 files. To split it, ask the idea's assigned agent.");
+    expect(row).toHaveTextContent(`Large PR: 12,480 changed lines in 163 files. ${PRODUCT_NAME} warns at 10,000 changed lines or 150 files. To split it, ask the idea's assigned agent.`);
   });
 
   it("says nothing while the server doesn't call it too large", async () => {

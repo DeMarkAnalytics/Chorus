@@ -777,7 +777,7 @@
     "staleValue": "Stale",
     "effectiveState": "State (worst window)",
     "worstCredential": "Bars show the worst fresh credential",
-    "limitsNote": "Chorus never stops running work. An agent at Stop gets no task hand-offs and is not picked for reviews.",
+    "limitsNote": "%PRODUCT% never stops running work. An agent at Stop gets no task hand-offs and is not picked for reviews.",
     "markerSlow": "Slow at {percent}%",
     "markerStop": "Stop at {percent}%",
     "markerTooltip": "{label} · Source: {source}",
@@ -1686,7 +1686,7 @@
       "passed": "Final review passed · <time>{date}</time> · commit {commit}",
       "waitingForHost": "Waiting for {host} to allow the merge.",
       "approvalNotSeen": "An approval on {host} shows here only when an agent reports again. Connecting {host} to this repository keeps it current.",
-      "large": "Large PR: {lines, number} changed {lines, plural, one {line} other {lines}} in {files, number} {files, plural, one {file} other {files}}. Chorus warns at {maxLines, number} changed lines or {maxFiles, number} files. To split it, ask the idea's assigned agent.",
+      "large": "Large PR: {lines, number} changed {lines, plural, one {line} other {lines}} in {files, number} {files, plural, one {file} other {files}}. %PRODUCT% warns at {maxLines, number} changed lines or {maxFiles, number} files. To split it, ask the idea's assigned agent.",
       "nobodyAssigned": "Nobody is assigned to this idea. Someone must be, because nobody else can record the final review."
     },
     "problems": {
@@ -3894,7 +3894,7 @@
       "cancelled": "Cancelled"
     },
     "attention": {
-      "stalled": "Stopped responding. Chorus retries it automatically if it does not recover.",
+      "stalled": "Stopped responding. %PRODUCT% retries it automatically if it does not recover.",
       "offline": "Its computer went offline. The work resumes when it reconnects.",
       "waiting_daemon": "Waiting for a free agent computer to pick it up.",
       "retrying": "The last try ended early. It is being retried."
@@ -4096,7 +4096,7 @@
     },
     "callout": {
       "attention": {
-        "stalled": "{worker} stopped responding. Chorus retries it automatically.",
+        "stalled": "{worker} stopped responding. %PRODUCT% retries it automatically.",
         "offline": "{worker}'s computer is offline. It resumes when the computer reconnects.",
         "waiting_daemon": "{worker} is waiting for a free agent computer.",
         "retrying": "{worker} ended early and is being retried."

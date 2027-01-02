@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import type { IdeaReviewView, PullRequestReviewView } from "@/services/pull-request-review-view.service";
 import { Warning } from "./record-parts";
 
-const good = "text-green-700 dark:text-[#6FD19A]";
+const good = "text-success-text";
 
 function Line({ icon: Icon, iconClass = "text-muted-foreground", muted, children }: { icon: LucideIcon; iconClass?: string; muted?: boolean; children: ReactNode }) {
   return (

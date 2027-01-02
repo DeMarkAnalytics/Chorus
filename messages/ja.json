@@ -777,7 +777,7 @@
     "staleValue": "古いデータ",
     "effectiveState": "状態（最悪のウィンドウ）",
     "worstCredential": "バーは最悪の最新認証情報を表示",
-    "limitsNote": "Chorus が実行中の作業を止めることはありません。「停止」のエージェントは課題を引き継げず、レビュー担当にも選ばれません。",
+    "limitsNote": "%PRODUCT% が実行中の作業を止めることはありません。「停止」のエージェントは課題を引き継げず、レビュー担当にも選ばれません。",
     "markerSlow": "{percent}% で低速",
     "markerStop": "{percent}% で停止",
     "markerTooltip": "{label} · 設定元: {source}",
@@ -1686,7 +1686,7 @@
       "passed": "最終レビュー合格 · <time>{date}</time> · コミット {commit}",
       "waitingForHost": "{host} がマージを許可するのを待っています。",
       "approvalNotSeen": "{host} での承認は、エージェントが再度報告したときにのみここに表示されます。{host} をこのリポジトリに接続すると、最新の状態に保たれます。",
-      "large": "大きな PR: {files, number} 個のファイルで {lines, number} 行の変更。Chorus は変更が {maxLines, number} 行または {maxFiles, number} ファイルに達すると警告します。分割するには、着想の担当エージェントに依頼してください。",
+      "large": "大きな PR: {files, number} 個のファイルで {lines, number} 行の変更。%PRODUCT% は変更が {maxLines, number} 行または {maxFiles, number} ファイルに達すると警告します。分割するには、着想の担当エージェントに依頼してください。",
       "nobodyAssigned": "この着想には担当者がいません。担当者以外は最終レビューを記録できないため、割り当てが必要です。"
     },
     "problems": {
@@ -3894,7 +3894,7 @@
       "cancelled": "キャンセル済み"
     },
     "attention": {
-      "stalled": "応答が止まりました。回復しない場合、Chorus が自動で再試行します。",
+      "stalled": "応答が止まりました。回復しない場合、%PRODUCT% が自動で再試行します。",
       "offline": "担当のコンピューターがオフラインです。再接続すると作業が再開します。",
       "waiting_daemon": "空いているエージェントのコンピューターが引き受けるのを待っています。",
       "retrying": "前回の試行が途中で終わったため、再試行しています。"
@@ -4096,7 +4096,7 @@
     },
     "callout": {
       "attention": {
-        "stalled": "{worker} の応答が止まりました。Chorus が自動で再試行します。",
+        "stalled": "{worker} の応答が止まりました。%PRODUCT% が自動で再試行します。",
         "offline": "{worker} のコンピューターがオフラインです。再接続すると再開します。",
         "waiting_daemon": "{worker} は空いているエージェントのコンピューターを待っています。",
         "retrying": "{worker} は途中で終わったため、再試行しています。"

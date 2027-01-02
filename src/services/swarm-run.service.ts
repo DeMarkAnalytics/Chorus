@@ -15,6 +15,7 @@
 // (Task 3, no-ops by default).
 
 import crypto, { createHash } from "node:crypto";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { prisma } from "@/lib/prisma";
 import { parseSessionAnchor } from "@/lib/session-anchor";
 import type { Prisma } from "@/generated/prisma/client";
@@ -155,7 +156,7 @@ export interface EventActor {
   actorLabel: string;
 }
 
-export const SYSTEM_ACTOR: EventActor = { actorType: "system", actorUuid: "system", actorLabel: "Chorus" };
+export const SYSTEM_ACTOR: EventActor = { actorType: "system", actorUuid: "system", actorLabel: PRODUCT_NAME };
 
 function actorFromAuth(auth: AuthContext): EventActor {
   const named = auth as AuthContext & { agentName?: string; name?: string; email?: string };

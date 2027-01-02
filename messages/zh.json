@@ -777,7 +777,7 @@
     "staleValue": "已过时",
     "effectiveState": "状态（最差窗口）",
     "worstCredential": "进度条显示最差的最新凭据",
-    "limitsNote": "Chorus 不会停止正在运行的工作。处于“停止”状态的智能体不能接收移交的任务，也不会被选为审查者。",
+    "limitsNote": "%PRODUCT% 不会停止正在运行的工作。处于“停止”状态的智能体不能接收移交的任务，也不会被选为审查者。",
     "markerSlow": "{percent}% 时减速",
     "markerStop": "{percent}% 时停止",
     "markerTooltip": "{label} · 来源：{source}",
@@ -1686,7 +1686,7 @@
       "passed": "最终审查已通过 · <time>{date}</time> · 提交 {commit}",
       "waitingForHost": "等待 {host} 允许合并。",
       "approvalNotSeen": "只有当智能体再次报告时，{host} 上的批准才会显示在这里。将 {host} 连接到此仓库可使其保持最新。",
-      "large": "PR 过大：{files, number} 个文件中有 {lines, number} 行更改。达到 {maxLines, number} 行更改或 {maxFiles, number} 个文件时，Chorus 会发出警告。如需拆分，请联系想法的负责智能体。",
+      "large": "PR 过大：{files, number} 个文件中有 {lines, number} 行更改。达到 {maxLines, number} 行更改或 {maxFiles, number} 个文件时，%PRODUCT% 会发出警告。如需拆分，请联系想法的负责智能体。",
       "nobodyAssigned": "此想法没有负责人。必须指定一位，因为其他人无法记录最终审查。"
     },
     "problems": {
@@ -3894,7 +3894,7 @@
       "cancelled": "已取消"
     },
     "attention": {
-      "stalled": "已停止响应。如果没有恢复，Chorus 会自动重试。",
+      "stalled": "已停止响应。如果没有恢复，%PRODUCT% 会自动重试。",
       "offline": "它所在的电脑已离线。重新连接后会继续工作。",
       "waiting_daemon": "正在等待一台空闲的智能体电脑接手。",
       "retrying": "上一次尝试提前结束，正在重试。"
@@ -4096,7 +4096,7 @@
     },
     "callout": {
       "attention": {
-        "stalled": "{worker} 已停止响应。Chorus 会自动重试。",
+        "stalled": "{worker} 已停止响应。%PRODUCT% 会自动重试。",
         "offline": "{worker} 所在的电脑已离线。电脑重新连接后会继续。",
         "waiting_daemon": "{worker} 正在等待一台空闲的智能体电脑。",
         "retrying": "{worker} 提前结束，正在重试。"

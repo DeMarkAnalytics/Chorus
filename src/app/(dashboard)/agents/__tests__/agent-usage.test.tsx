@@ -240,7 +240,7 @@ describe("session limit markers and state", () => {
 
   it("says beside the overall state what the limits do, but not in the compact list", () => {
     renderLimits([win("five_hour", { state: "stop" }), win("seven_day")], "stop");
-    const note = "Chorus never stops running work. An agent at Stop gets no task hand-offs and is not picked for reviews.";
+    const note = `${PRODUCT_NAME} never stops running work. An agent at Stop gets no task hand-offs and is not picked for reviews.`;
     expect(screen.getByTestId("agent-limits")).toHaveTextContent(note);
     cleanup();
     renderLimits([win("five_hour", { state: "stop" }), win("seven_day")], "stop", true);

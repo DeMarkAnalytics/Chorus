@@ -1,6 +1,5 @@
 [
   "src/app/(dashboard)/agents/agent-usage.tsx",
-  "src/app/(dashboard)/agents/agents-dashboard.tsx",
   "src/app/(dashboard)/pending/pending-list.tsx",
   "src/app/(dashboard)/pending/pending-stop-parts.tsx",
   "src/app/(dashboard)/project-groups/[uuid]/page.tsx",

@@ -777,7 +777,7 @@
     "staleValue": "오래됨",
     "effectiveState": "상태(가장 높은 기간)",
     "worstCredential": "막대는 가장 높은 최신 자격 증명을 표시",
-    "limitsNote": "Chorus는 실행 중인 작업을 중지하지 않습니다. “중지” 상태의 에이전트는 작업을 인계받을 수 없으며 검토 담당으로도 선택되지 않습니다.",
+    "limitsNote": "%PRODUCT%는 실행 중인 작업을 중지하지 않습니다. “중지” 상태의 에이전트는 작업을 인계받을 수 없으며 검토 담당으로도 선택되지 않습니다.",
     "markerSlow": "{percent}%에서 느림",
     "markerStop": "{percent}%에서 중지",
     "markerTooltip": "{label} · 출처: {source}",
@@ -1686,7 +1686,7 @@
       "passed": "최종 검토 통과 · <time>{date}</time> · 커밋 {commit}",
       "waitingForHost": "{host}에서 병합을 허용하기를 기다리는 중입니다.",
       "approvalNotSeen": "{host}의 승인은 에이전트가 다시 보고할 때만 여기에 표시됩니다. {host}를 이 저장소에 연결하면 최신 상태로 유지됩니다.",
-      "large": "큰 PR: 파일 {files, number}개에서 {lines, number}줄 변경. Chorus는 변경이 {maxLines, number}줄 또는 파일 {maxFiles, number}개에 이르면 경고합니다. 나누려면 아이디어의 담당 에이전트에게 요청하세요.",
+      "large": "큰 PR: 파일 {files, number}개에서 {lines, number}줄 변경. %PRODUCT%는 변경이 {maxLines, number}줄 또는 파일 {maxFiles, number}개에 이르면 경고합니다. 나누려면 아이디어의 담당 에이전트에게 요청하세요.",
       "nobodyAssigned": "이 아이디어에는 담당자가 없습니다. 담당자가 아니면 최종 검토를 기록할 수 없으므로 배정이 필요합니다."
     },
     "problems": {
@@ -3894,7 +3894,7 @@
       "cancelled": "취소됨"
     },
     "attention": {
-      "stalled": "응답이 멈췄습니다. 회복되지 않으면 Chorus가 자동으로 다시 시도합니다.",
+      "stalled": "응답이 멈췄습니다. 회복되지 않으면 %PRODUCT%가 자동으로 다시 시도합니다.",
       "offline": "담당 컴퓨터가 오프라인입니다. 다시 연결되면 작업이 재개됩니다.",
       "waiting_daemon": "비어 있는 에이전트 컴퓨터가 맡기를 기다리고 있습니다.",
       "retrying": "이전 시도가 일찍 끝나 다시 시도하고 있습니다."
@@ -4096,7 +4096,7 @@
     },
     "callout": {
       "attention": {
-        "stalled": "{worker}의 응답이 멈췄습니다. Chorus가 자동으로 다시 시도합니다.",
+        "stalled": "{worker}의 응답이 멈췄습니다. %PRODUCT%가 자동으로 다시 시도합니다.",
         "offline": "{worker}의 컴퓨터가 오프라인입니다. 다시 연결되면 재개됩니다.",
         "waiting_daemon": "{worker}이(가) 비어 있는 에이전트 컴퓨터를 기다리고 있습니다.",
         "retrying": "{worker}이(가) 일찍 끝나 다시 시도하고 있습니다."
