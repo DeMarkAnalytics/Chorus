@@ -1,0 +1,104 @@
+[group headings light] 8 found
+    Human Conduct Required: text #14211F fill none outline - radius 0px h20
+    4: text #55625F fill none outline - radius 0px h18
+    In Progress: text #14211F fill none outline - radius 0px h20
+    8: text #55625F fill none outline - radius 0px h18
+    To Do: text #14211F fill none outline - radius 0px h20
+    3: text #55625F fill none outline - radius 0px h18
+    Done: text #14211F fill none outline - radius 0px h20
+    1: text #55625F fill none outline - radius 0px h18
+[group headings dark] 8 found
+    Human Conduct Required: text #E8F0EC fill none outline - radius 0px h20
+    4: text #A3B5B0 fill none outline - radius 0px h18
+    In Progress: text #E8F0EC fill none outline - radius 0px h20
+    8: text #A3B5B0 fill none outline - radius 0px h18
+    To Do: text #E8F0EC fill none outline - radius 0px h20
+    3: text #A3B5B0 fill none outline - radius 0px h18
+    Done: text #E8F0EC fill none outline - radius 0px h20
+    1: text #A3B5B0 fill none outline - radius 0px h18
+[fix-tracker cut] none
+[contrast fix-tracker-headings light] texts 81, lowest 5.02, under the limit 0, faded and left out 0
+[contrast fix-tracker-headings dark] texts 81, lowest 5.52, under the limit 0, faded and left out 0
+[theme panel text] IDEA | Everything for the shop | Planning | 2026-12-31 21:14 | Actions | Overview | Elaboration | Activity | Theme | A theme groups related child ideas and sets shared direction. It can elaborate, but the real work happens in the ideas you derive from it — a theme doesn't write its own proposal. | Feature branch | Default | On | Off | Off, from the project | On: the work of this idea goes on one feature branch, with one PR per repository. | Idea Created | Dana Reyes | Elaboration | Resolved (0 questions) | Proposal | Not created yet | Tasks | No tasks yet | Lineage | No parent | Derived ideas | 3 | 0/3 | Product pages that load fast | Human Conduct Required | Prices in the customer's currency | To Do | Sign in with a customer account | Human Conduct Required | References | Link official docs, a reference implementation, or an issue thread to ground this in evidence. | Add reference | Branches and PRs | No branch or PR is recorded for this idea yet. | Ad
+[derived idea pills light] 3 found
+    Human Conduct Required: text #705D04 fill #EEE3BA outline #AC9118 radius 3.35544e+07px h21
+    To Do: text #55625F fill #E7EEEA outline #DCE5E2 radius 3.35544e+07px h21
+[derived idea pills dark] 3 found
+    Human Conduct Required: text #CBB352 fill #43390F outline #806B04 radius 3.35544e+07px h21
+    To Do: text #A3B5B0 fill #223330 outline #2E403D radius 3.35544e+07px h21
+[header pill light] 1 found
+    Planning: text #025FAC fill #D0E5FE outline #5397E0 radius 3.35544e+07px h22
+[header pill dark] 1 found
+    Planning: text #79B8FE fill #213B57 outline #386FAA radius 3.35544e+07px h22
+[fix-panel-theme cut] none
+[contrast panel-overview-theme light] texts 41, lowest 5.02, under the limit 0, faded and left out 0
+[contrast panel-overview-theme dark] texts 41, lowest 5.52, under the limit 0, faded and left out 0
+[reports text] REPORTS | 1 | · across all approved proposals | Report | Faster images: completion report
+[report type tag light] 1 found
+    Report: text #55625F fill #E7EEEA outline none radius 4px h22
+[report type tag dark] 1 found
+    Report: text #A3B5B0 fill #223330 outline none radius 4px h22
+[fix-reports cut] none
+[contrast panel-overview-reports light] texts 47, lowest 5.02, under the limit 0, faded and left out 0
+[contrast panel-overview-reports dark] texts 47, lowest 5.52, under the limit 0, faded and left out 0
+[document panel tag (report) light] 2 found
+    Verify work: text #705D04 fill #EEE3BA outline #AC9118 radius 3.35544e+07px h22
+    Report: text #55625F fill #E7EEEA outline none radius 4px h21
+[document panel tag (report) dark] 2 found
+    Verify work: text #CBB352 fill #43390F outline #806B04 radius 3.35544e+07px h22
+    Report: text #A3B5B0 fill #223330 outline none radius 4px h21
+[fix-document-report cut] none
+[contrast document-panel-report light] texts 47, lowest 5.02, under the limit 0, faded and left out 0
+[contrast document-panel-report dark] texts 47, lowest 5.52, under the limit 0, faded and left out 0
+[proposal type tags light] 4 found
+    PRD: text #55625F fill #E7EEEA outline none radius 4px h22
+    Tech Design: text #55625F fill #E7EEEA outline none radius 4px h22
+    Design: text #55625F fill #E7EEEA outline none radius 4px h22
+    Other: text #55625F fill #E7EEEA outline none radius 4px h22
+[proposal type tags dark] 4 found
+    PRD: text #A3B5B0 fill #223330 outline none radius 4px h22
+    Tech Design: text #A3B5B0 fill #223330 outline none radius 4px h22
+    Design: text #A3B5B0 fill #223330 outline none radius 4px h22
+    Other: text #A3B5B0 fill #223330 outline none radius 4px h22
+[document row] Tech Design | Picture pipeline
+[document panel tag (proposal) light] 2 found
+    Verify work: text #705D04 fill #EEE3BA outline #AC9118 radius 3.35544e+07px h22
+    Tech Design: text #55625F fill #E7EEEA outline none radius 4px h21
+[document panel tag (proposal) dark] 2 found
+    Verify work: text #CBB352 fill #43390F outline #806B04 radius 3.35544e+07px h22
+    Tech Design: text #A3B5B0 fill #223330 outline none radius 4px h21
+[fix-document-proposal cut] none
+[contrast document-panel-proposal light] texts 40, lowest 5.02, under the limit 0, faded and left out 0
+[contrast document-panel-proposal dark] texts 40, lowest 5.51, under the limit 0, faded and left out 0
+[group handles light] 3 found
+    Drag to reorder Online shop: text #55625F fill none outline - radius 8px h36
+    Drag to reorder Internal too: text #55625F fill none outline - radius 8px h36
+    Drag to reorder Next year: text #55625F fill none outline - radius 8px h36
+[group handles dark] 3 found
+    Drag to reorder Online shop: text #A3B5B0 fill none outline - radius 8px h36
+    Drag to reorder Internal too: text #A3B5B0 fill none outline - radius 8px h36
+    Drag to reorder Next year: text #A3B5B0 fill none outline - radius 8px h36
+[contrast fix-projects-handles light] texts 96, lowest 5, under the limit 0, faded and left out 0
+[contrast fix-projects-handles dark] texts 96, lowest 5.5, under the limit 0, faded and left out 0
+[move warning text] Some assignees don't have access to the target project | Sam Ortiz (1 ideas, 0 tasks) | Idea | A page about the team | Reassign or release these items first, then try the move again.
+[move warning light] 8 found
+    Some assignees don't have ac: text #705D04 fill #EEE3BA outline #AC9118 radius 8px h121
+    Some assignees don't have ac: text #705D04 fill none outline - radius 0px h20
+    Sam Ortiz (1 ideas, 0 tasks): text #705D04 fill none outline - radius 0px h20
+    Sam Ortiz: text #705D04 fill none outline - radius 0px h17
+    (1 ideas, 0 tasks): text #705D04 fill none outline - radius 0px h16
+    Idea: text #705D04 fill none outline #AC9118 radius 3.35544e+07px h17
+    A page about the team: text #705D04 fill none outline - radius 0px h18
+    Reassign or release these it: text #705D04 fill none outline - radius 0px h18
+[move warning dark] 8 found
+    Some assignees don't have ac: text #CBB352 fill #43390F outline #806B04 radius 8px h121
+    Some assignees don't have ac: text #CBB352 fill none outline - radius 0px h20
+    Sam Ortiz (1 ideas, 0 tasks): text #CBB352 fill none outline - radius 0px h20
+    Sam Ortiz: text #CBB352 fill none outline - radius 0px h17
+    (1 ideas, 0 tasks): text #CBB352 fill none outline - radius 0px h16
+    Idea: text #CBB352 fill none outline #806B04 radius 3.35544e+07px h17
+    A page about the team: text #CBB352 fill none outline - radius 0px h18
+    Reassign or release these it: text #CBB352 fill none outline - radius 0px h18
+[fix-move-warning cut] none
+[contrast dialog-move-idea-blocked light] texts 47, lowest 5.02, under the limit 0, faded and left out 2
+[contrast dialog-move-idea-blocked dark] texts 47, lowest 5.52, under the limit 0, faded and left out 2

@@ -391,4 +391,82 @@ if (want("dialogs")) {
   await ctx.close();
 }
 
+// The fix round after review 1: the places that the fix commit changes. Needs seed4.mjs.
+if (want("fix")) {
+  const seed4 = JSON.parse(readFileSync(DIR + "/seed4.json", "utf8"));
+  const { ctx, page } = await open({ width: 1440, height: 1500 });
+  // 1. Headings of the idea groups.
+  await go(page, dash, "A dark version of the site");
+  await page.getByRole("button", { name: "Ideas", exact: true }).click();
+  await page.waitForTimeout(800);
+  await facts(page, "group headings", "main button[data-slot=collapsible-trigger] > span:not([data-testid])");
+  await cut(page, "fix-tracker");
+  await shot(page, "fix-tracker-headings", { clip: { x: 240, y: 0, width: 1200, height: 900 } });
+  // 2. Derived ideas on the panel of a theme.
+  await openPanel(page, "shop", "Everything for the shop", "overview");
+  say("theme panel text", (await page.locator(PANEL).innerText()).slice(0, 900));
+  await facts(page, "derived idea pills", "button [data-slot=badge]", PANEL);
+  await facts(page, "header pill", "h2 + div [data-slot=badge]", PANEL);
+  await cut(page, "fix-panel-theme");
+  await shot(page, "panel-overview-theme");
+  // 3. Reports list, and the document panel that a report opens.
+  await openPanel(page, "images", "Product pages that load fast", "overview");
+  const report = page.locator(PANEL).getByRole("button", { name: /completion report/ });
+  await report.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  say("reports text", await report.locator("xpath=ancestor::div[2]").innerText());
+  await facts(page, "report type tag", "button [data-slot=badge]", PANEL);
+  await cut(page, "fix-reports");
+  await shot(page, "panel-overview-reports");
+  await report.click();
+  await page.getByRole("heading", { level: 2, name: /completion report/ }).waitFor({ timeout: 30000 });
+  await page.waitForTimeout(1200);
+  await facts(page, "document panel tag (report)", "h2 + div [data-slot=badge]");
+  await cut(page, "fix-document-report");
+  await shot(page, "document-panel-report");
+  // 4. The document panel that a document of the proposal opens.
+  await openPanel(page, "images", "Product pages that load fast", "proposal");
+  await facts(page, "proposal type tags", "button [data-slot=badge].rounded-sm", PANEL);
+  const row = page.locator(PANEL).locator("button:visible").filter({ has: page.locator("[data-slot=badge].rounded-sm") }).nth(1);
+  say("document row", await row.innerText());
+  await row.click();
+  await page.waitForTimeout(1500);
+  await facts(page, "document panel tag (proposal)", "h2 + div [data-slot=badge]");
+  await cut(page, "fix-document-proposal");
+  await shot(page, "document-panel-proposal");
+  await ctx.close();
+
+  // 5. The handle that moves a project group.
+  const second = await open({ width: 1440, height: 1300 });
+  await second.ctx.addInitScript((open) => localStorage.setItem("chorus_projects_expanded_groups", JSON.stringify(open)), ["__ungrouped__", ...Object.values(seed2.G)]);
+  await second.ctx.addInitScript(() => localStorage.setItem("chorus_projects_view_mode", "list"));
+  await go(second.page, `${BASE}/projects`, "Online shop");
+  await facts(second.page, "group handles", "[data-testid=group-drag-handle]");
+  await shot(second.page, "fix-projects-handles", { clip: { x: 240, y: 0, width: 1200, height: 700 } });
+  await second.ctx.close();
+
+  // 6. The warning of the move dialog: the counts are small text on the warning fill.
+  const third = await open({ width: 1440, height: 1100 });
+  try {
+    await go(third.page, `${dash}?panel=${seed4.idea}&tab=overview`, "New Idea");
+    await third.page.locator(PANEL).getByText("A page about the team").first().waitFor({ timeout: 60000 });
+    await third.page.locator(PANEL).getByRole("button", { name: "Actions" }).click();
+    await third.page.getByRole("menuitem", { name: "Move to project..." }).click();
+    const box = third.page.getByRole("dialog").last();
+    await box.waitFor({ timeout: 30000 });
+    await box.getByRole("combobox").click();
+    await third.page.getByRole("option", { name: /Lab/ }).click();
+    await third.page.getByTestId("move-blocked-assignees").waitFor({ timeout: 30000 });
+    await third.page.waitForTimeout(800);
+    say("move warning text", await third.page.getByTestId("move-blocked-assignees").innerText());
+    await facts(third.page, "move warning", "[data-testid=move-blocked-assignees], [data-testid=move-blocked-assignees] span, [data-testid=move-blocked-assignees] p");
+    await cut(third.page, "fix-move-warning");
+    await shot(third.page, "dialog-move-idea-blocked");
+  } catch (error) {
+    console.log("[move warning] NOT TAKEN:", String(error).slice(0, 400));
+    await third.page.screenshot({ path: `${OUT}/debug-move-warning.png` });
+  }
+  await third.ctx.close();
+}
+
 await browser.close();

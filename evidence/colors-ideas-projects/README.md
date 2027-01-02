@@ -16,7 +16,7 @@ text is in Geist, as the app loads it (`document.fonts`: Geist and Geist Mono lo
 | Overview on a phone (390 px) | `tracker-phone-light.png` | `tracker-phone-dark.png` |
 | Idea panel, Overview tab: timeline and task bar | `panel-overview-light.png` | `panel-overview-dark.png` |
 | Idea panel, Overview tab of an open idea | `panel-overview-open-light.png` | `panel-overview-open-dark.png` |
-| Idea panel, Overview tab of a theme with three derived ideas | `panel-overview-theme-light.png` | `panel-overview-theme-dark.png` |
+| Idea panel, Overview tab of a theme with three derived ideas (before the fix round, see below) | `panel-overview-theme-before-light.png` | `panel-overview-theme-before-dark.png` |
 | Idea panel, Proposal tab: square type tags with icon (one unknown type: "Other"), task pills with "Closed" | `panel-proposal-light.png` | `panel-proposal-dark.png` |
 | Idea panel, Proposal tab of a draft: six document types | `panel-proposal-draft-light.png` | `panel-proposal-draft-dark.png` |
 | Idea panel, Tasks tab | `panel-tasks-light.png` | `panel-tasks-dark.png` |
@@ -44,6 +44,40 @@ text is in Geist, as the app loads it (`document.fonts`: Geist and Geist Mono lo
 | Window "Set parent idea" | `dialog-set-parent-light.png` | `dialog-set-parent-dark.png` |
 | Window "New Project Group" | `dialog-new-group-light.png` | `dialog-new-group-dark.png` |
 | Window "New Project" | `dialog-new-project-light.png` | `dialog-new-project-dark.png` |
+
+## Fix round after the first review
+
+These pictures are from a production build of the commit `8187ef179`, taken the same way, with `scripts/seed4.mjs`
+on top of the other data. `facts-fix.log` is what `scripts/shots2.mjs fix` read from the page.
+
+| Screen | Light | Dark |
+|---|---|---|
+| Idea panel, Overview tab of a theme: the state pills of the three derived ideas have their outline | `panel-overview-theme-light.png` | `panel-overview-theme-dark.png` |
+| Idea panel, Overview tab: the reports list with the square type tag and its icon | `panel-overview-reports-light.png` | `panel-overview-reports-dark.png` |
+| Document panel of a report, opened from the reports list | `document-panel-report-light.png` | `document-panel-report-dark.png` |
+| Document panel of a tech design, opened from the Proposal tab | `document-panel-proposal-light.png` | `document-panel-proposal-dark.png` |
+| Overview, Ideas view: the headings of the groups in the usual text color | `tracker-headings-light.png` | `tracker-headings-dark.png` |
+| Project list: the handle that moves a project group | `projects-group-handles-light.png` | `projects-group-handles-dark.png` |
+| Window "Move idea" with the warning about a person without access | `dialog-move-idea-blocked-light.png` | `dialog-move-idea-blocked-dark.png` |
+
+Read from the page (light / dark):
+
+- **State pill of a derived idea:** "Human Conduct Required" `#705D04` on `#EEE3BA`, outline `#AC9118` / `#CBB352`
+  on `#43390F`, outline `#806B04`. "To Do" `#55625F` on `#E7EEEA`, outline `#DCE5E2` / `#A3B5B0` on `#223330`,
+  outline `#2E403D`. Before the fix the outline had no width.
+- **Type tag** in the reports list and on the document panel: `#55625F` on `#E7EEEA` / `#A3B5B0` on `#223330`,
+  corner radius 4 px, no outline, one icon.
+- **Heading of an idea group:** `#14211F` / `#E8F0EC`, the usual text color. The number beside it `#55625F` /
+  `#A3B5B0`.
+- **Handle of a project group:** `#55625F` / `#A3B5B0`. Before: 60 % of that gray, 2.5 to 1 in light.
+- **Counts in the warning of the move window:** `#705D04` on `#EEE3BA` / `#CBB352` on `#43390F`, 5.0 and 5.5 to 1.
+  Before: 80 % of that text color, 3.4 and 4.1 to 1.
+- **Contrast:** 14 readings of all text on these screens. The lowest is 5.0. No text is under 4.5.
+- **Text cut with "…":** none.
+
+Not in the pictures: the heading of an empty group of ideas. The idea list leaves a group without ideas out
+(`idea-tracker-list.tsx`: "only show groups with ideas"), so no screen shows that heading. Its class is changed
+and a test renders the group by itself.
 
 ## Read from the page
 
