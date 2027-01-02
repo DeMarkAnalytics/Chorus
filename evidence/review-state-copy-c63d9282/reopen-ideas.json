@@ -1,0 +1,768 @@
+{
+ "note": {
+  "scale": 0.8896,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "wip-light": {
+  "scale": 0.5456,
+  "differ": 19,
+  "insideIconBoxes": 19,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "git-fork",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 5
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   }
+  ]
+ },
+ "wip-dark": {
+  "scale": 0.5456,
+  "differ": 15,
+  "insideIconBoxes": 15,
+  "maxLevel": 15,
+  "icons": [
+   {
+    "name": "git-fork",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 1
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 1
+   }
+  ]
+ },
+ "wip-mobile": {
+  "scale": 0.5267,
+  "differ": 21,
+  "insideIconBoxes": 21,
+  "maxLevel": 19,
+  "icons": [
+   {
+    "name": "git-fork",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 4
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 4
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 4
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   }
+  ]
+ },
+ "done-light": {
+  "scale": 0.5263,
+  "differ": 28,
+  "insideIconBoxes": 28,
+  "maxLevel": 14,
+  "icons": [
+   {
+    "name": "git-fork",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 1
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 4
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 1
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 4
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 4
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   }
+  ]
+ },
+ "done-dark": {
+  "scale": 0.5263,
+  "differ": 33,
+  "insideIconBoxes": 33,
+  "maxLevel": 13,
+  "icons": [
+   {
+    "name": "git-fork",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 4
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 4
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 4
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 4
+   }
+  ]
+ },
+ "done-mobile": {
+  "scale": 0.5077,
+  "differ": 34,
+  "insideIconBoxes": 34,
+  "maxLevel": 19,
+  "icons": [
+   {
+    "name": "git-fork",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 5
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 4
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 5
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 2
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   }
+  ]
+ },
+ "states-light": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "s-draft-missing": {
+  "scale": 1.0,
+  "differ": 34,
+  "insideIconBoxes": 34,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   }
+  ]
+ },
+ "s-unknown": {
+  "scale": 1.0,
+  "differ": 34,
+  "insideIconBoxes": 34,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   }
+  ]
+ },
+ "s-draft-newcommits": {
+  "scale": 1.0,
+  "differ": 17,
+  "insideIconBoxes": 17,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   }
+  ]
+ },
+ "s-draft-canleave": {
+  "scale": 1.0,
+  "differ": 34,
+  "insideIconBoxes": 34,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   }
+  ]
+ },
+ "s-not-finished": {
+  "scale": 1.0,
+  "differ": 17,
+  "insideIconBoxes": 17,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   }
+  ]
+ },
+ "s-new-commits": {
+  "scale": 1.0,
+  "differ": 17,
+  "insideIconBoxes": 17,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   }
+  ]
+ },
+ "s-in-review": {
+  "scale": 1.0,
+  "differ": 17,
+  "insideIconBoxes": 17,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   }
+  ]
+ },
+ "s-ready": {
+  "scale": 1.0,
+  "differ": 17,
+  "insideIconBoxes": 17,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   }
+  ]
+ },
+ "s-merged-closed": {
+  "scale": 1.0,
+  "differ": 34,
+  "insideIconBoxes": 34,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   }
+  ]
+ },
+ "s-size": {
+  "scale": 1.0,
+  "differ": 17,
+  "insideIconBoxes": 17,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   }
+  ]
+ },
+ "s-reported": {
+  "scale": 1.0,
+  "differ": 17,
+  "insideIconBoxes": 17,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   }
+  ]
+ },
+ "s-nobody": {
+  "scale": 1.0,
+  "differ": 17,
+  "insideIconBoxes": 17,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   }
+  ]
+ },
+ "s-outside": {
+  "scale": 1.0,
+  "differ": 34,
+  "insideIconBoxes": 34,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   }
+  ]
+ },
+ "s-other-prs": {
+  "scale": 1.0,
+  "differ": 34,
+  "insideIconBoxes": 34,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 11
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 6
+   }
+  ]
+ },
+ "states-dark": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "list-light": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "list-dark": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "list-mobile": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ }
+}

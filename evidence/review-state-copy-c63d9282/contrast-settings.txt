@@ -1,0 +1,6 @@
+  6.37    4 Light icon #55625FL on #FFFFFFt   e.g. notif-light: "bell" 
+  6.37   39 Light text #55625FL on #FFFFFFt   e.g. notif-light: "Configure which events trigger no 
+  7.23    1 Dark  icon #A3B5B0L on #29231Ft   e.g. notif-dark: "bell" 
+  7.23   18 Dark  text #A3B5B0L on #29231Ft   e.g. notif-dark: "Configure which events trigger no 
+ 13.37   10 Dark  text #E8F0ECL on #29231Ft   e.g. notif-dark: "Notification Preferences" 
+ 16.57   21 Light text #14211FL on #FFFFFFt   e.g. notif-light: "Notification Preferences" 

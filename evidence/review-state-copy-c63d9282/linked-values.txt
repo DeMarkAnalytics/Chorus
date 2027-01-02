@@ -1,0 +1,8 @@
+foreground Light: chorus-foreground #2C2C2C -> app-foreground #14211F
+foreground Dark: chorus-foreground #F2EDE7 -> app-foreground #E8F0EC
+muted-foreground Light: chorus-muted-foreground #6B6B6B -> app-muted-foreground #55625F
+muted-foreground Dark: chorus-muted-foreground #B7ADA3 -> app-muted-foreground #A3B5B0
+primary Light: chorus-primary #C67A52 -> app-primary #0E3B38
+primary Dark: chorus-primary #C47447 -> app-primary #69BFB9
+primary-foreground Light: chorus-primary-foreground #FFFFFF -> app-primary-foreground #F1F6F2
+primary-foreground Dark: chorus-primary-foreground #FFFFFF -> app-primary-foreground #06231F

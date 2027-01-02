@@ -1,0 +1,5 @@
+1:3127 COMPONENT_SET "Logo" | page OpenPencil library definitions | in 1:3127 "Logo" depth 1 | stackReverseZIndex undefined -> undefined | sort key "4" -> "!" | layout mode HORIZONTAL | reader field itemReverseZIndex false -> false
+before hidden page order: 
+before hidden page order: 1:3127 Logo [4]
+after  hidden page order: 
+after  hidden page order: 1:3127 Logo [!]

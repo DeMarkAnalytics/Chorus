@@ -1,0 +1,3 @@
+layers in both files: 11702 older, 0 with the new prefix
+    1 layers | OLD source.orderKey | e.g. "4" -> "!" at 1:3127 COMPONENT_SET "Logo"
+        in: 1 × 1:3127 "Logo" 

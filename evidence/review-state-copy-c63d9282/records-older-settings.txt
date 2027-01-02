@@ -1,0 +1,3 @@
+layers in both files: 2664 older, 0 with the new prefix
+   47 layers | OLD pluginData order | e.g. "textDirection,layoutDirection,boundVariables" -> "layoutDirection,textDirection,boundVariables" at 1532696232:160 TEXT "Username or email"
+        in: 10 × 1532696232:189 "Sign-in, failed, desktop, Light"; 10 × 1532696232:221 "Sign-in, failed, desktop, Dark"; 7 × 1532696232:171 "Sign-in, desktop, Dark"; 7 × 1532696232:251 "Sign-in, phone, Dark"; 6 × 1:3 "Sign-in, phone, Light"; 6 × 1:181 "Sign-in, desktop, Light"; 1 × 1532696232:93 "NOTE Main screens in the new look (task 0f7659a1), 2027-01-0" 
