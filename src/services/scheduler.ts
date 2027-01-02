@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { pollAtJobs } from "@/services/at-job-runner.service";
 import { pollTaskBlocks } from "@/services/task-block.service";
 import { pollStopWakes } from "@/services/pending-wake.service";
+import { pollMissedWakes } from "@/services/missed-wake.service";
 import { MAX_TICK_LATENESS_MS, runDueSchedule } from "@/services/schedule-runner.service";
 
 const POLL_INTERVAL_MS = 30_000;
@@ -128,7 +129,7 @@ async function runOverduePage(cutoff: Date, take: number, pendingUuids: string[]
 export async function pollSchedules(now?: Date): Promise<void> {
   if (fetching) return;
   fetching = true;
-  const started: Promise<void>[] = [pollAtJobs(now), pollStopWakes(now)];
+  const started: Promise<void>[] = [pollAtJobs(now), pollStopWakes(now), pollMissedWakes(now)];
   try {
     const asOf = now ?? new Date();
     if (!pollingTaskBlocks && asOf.getTime() >= taskBlocksReadyAt) {
