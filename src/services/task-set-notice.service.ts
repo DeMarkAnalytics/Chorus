@@ -2,6 +2,7 @@
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { ideaOwner, plain, sendOnce, type NoticeOutcome, type Recipient } from "./idea-notice.service";
+import { lockReviewState } from "./pull-request-review.service";
 import { countCloseAsTold } from "./pull-request-watch.service";
 import type { ResearchDb } from "./research-eligibility.service";
 import { loadNotifiedSets, lockSets, type NotifiedSet } from "./task-set.service";
@@ -118,6 +119,8 @@ const send = (proposalUuid: string, { companyUuid, idea, projectName }: Plan, re
   },
   async (tx, sentAt) => {
     if (kind === "can_start") return tx.taskSet.update({ where: { uuid }, data: { openNotifiedAt: sentAt } });
+    // Before the row, like `startWatches`.
+    await lockReviewState(tx, idea.uuid);
     await tx.ideaBranch.update({ where: { uuid }, data: { closedNotifiedAt: sentAt } });
     return countCloseAsTold(tx, idea.uuid, uuid, recipient);
   },

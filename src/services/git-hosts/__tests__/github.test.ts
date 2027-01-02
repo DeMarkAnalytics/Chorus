@@ -20,7 +20,7 @@ const refs = (count: number): PullRequestRef[] => Array.from({ length: count }, 
 
 const pr = (over: Record<string, unknown> = {}) => ({
   state: "OPEN", isDraft: false, mergedAt: null, additions: 10, deletions: 2, changedFiles: 3, headRefOid: "abc123", headRefName: "feat/x",
-  mergeStateStatus: "BLOCKED", mergeable: "MERGEABLE", repository: { nameWithOwner: "acme/app" }, author: { login: "author" }, reviewDecision: "REVIEW_REQUIRED",
+  mergeStateStatus: "BLOCKED", mergeable: "MERGEABLE", repository: { nameWithOwner: "acme/app", isPrivate: true }, author: { login: "author" }, reviewDecision: "REVIEW_REQUIRED",
   latestOpinionatedReviews: { nodes: [] }, reviews: { nodes: [] }, ...over,
 });
 const reviews = (...states: string[]) => ({ nodes: states.map(state => ({ state, submittedAt: "2026-12-24T10:00:00Z", fullDatabaseId: null })) });
@@ -311,7 +311,7 @@ describe("reviews and conflicts", () => {
   it("asks for the commit of an approval under the current name of a renamed repository", async () => {
     const approval = opinion("APPROVED", "abc123");
     fetchMock.mockImplementation(async (url: string) => (url.includes("/repos/acme-two/app-two/") ? json({ commit_id: "abc123" }) : new Response(null, { status: 301 })));
-    expect((await readOne({ repository: { nameWithOwner: "acme-two/app-two" }, reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes: [approval] } })).approvedSha).toBe("abc123");
+    expect((await readOne({ repository: { nameWithOwner: "acme-two/app-two", isPrivate: true }, reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes: [approval] } })).approvedSha).toBe("abc123");
     expect(fetchMock.mock.calls.slice(1).map(([url]) => url)).toEqual([`https://api.github.com/repos/acme-two/app-two/pulls/1/reviews/${approval.fullDatabaseId}`]);
   });
 
@@ -370,6 +370,31 @@ describe("reviews and conflicts", () => {
     });
   });
 
+  describe("in a public repository", () => {
+    const node = (id: string, authorCanPushToRepository: boolean, type = "User") => ({ id, authorCanPushToRepository, author: { __typename: type } });
+    const PUBLIC = { repository: { nameWithOwner: "acme/app", isPrivate: false } };
+    const read = async (over: Record<string, unknown>, answer: Record<string, unknown>) => {
+      fetchMock.mockResolvedValueOnce(json({ data: { r0: { pullRequest: pr(over) } }, ...answer }));
+      return (await github.readPullRequests(ctx(), refs(1)))[0];
+    };
+
+    it("only the reviews of people with write access and of apps count", async () => {
+      const nodes = ["stranger", "writer", "app", "gone"].map((id) => review({ id, state: "CHANGES_REQUESTED", author: id === "gone" ? null : { login: id } }));
+      const w0 = { pullRequest: { reviews: { nodes: [node("stranger", false), node("writer", true), null, node("app", false, "Bot"), { ...node("gone", false), author: null }] } } };
+      fetchMock.mockResolvedValueOnce(json({ data: { r0: { pullRequest: pr({ ...PUBLIC, reviews: { nodes } }) }, w0 } }));
+      const [result] = await github.readPullRequests(ctx(), refs(1));
+      expect(result.ok && result.reviews.map(({ id }) => id)).toEqual(["writer", "app"]);
+      // Both questions must be about the same reviews.
+      expect(sent().query.match(/ reviews\((.*?)\)/g)).toEqual(Array(2).fill(" reviews(last: 50, states: [APPROVED, CHANGES_REQUESTED, COMMENTED])"));
+    });
+
+    it("the read fails when the host doesn't say who can write, and a private one doesn't need it", async () => {
+      const refused = { errors: [{ type: "FORBIDDEN", path: ["w0", "pullRequest", "reviews"], message: "Resource not accessible by personal access token" }] };
+      expect(await read({ ...PUBLIC, reviews: { nodes: [review()] } }, refused)).toMatchObject({ ok: false, code: "upstream" });
+      expect(await read({ reviews: { nodes: [review()] } }, refused)).toMatchObject({ ok: true, reviews: [{ id: "r1" }] });
+    });
+  });
+
   it.each([["a text", "Looks wrong", 0, true], ["a comment on a line", "", 1, true], ["neither", " \n", 0, false]])(
     "knows whether a review has comments: %s", async (_name, body, totalCount, expected) => {
       const { reviews } = await readOne({ reviews: { nodes: [review({ body, comments: { totalCount } })] } });
@@ -415,7 +440,7 @@ describe("checks", () => {
   it("asks under the current name of a renamed repository, until the old name belongs to another one", async () => {
     const ref = { ...commit(), repo: "Acme/Old" };
     const readPullRequest = async (nameWithOwner: string) => {
-      fetchMock.mockResolvedValueOnce(found(pr({ repository: { nameWithOwner } })));
+      fetchMock.mockResolvedValueOnce(found(pr({ repository: { nameWithOwner, isPrivate: true } })));
       await github.readPullRequests(ctx(), [{ repo: "acme/old", number: 1 }]);
     };
     const askedFor = async () => {

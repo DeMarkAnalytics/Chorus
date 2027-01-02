@@ -1777,6 +1777,7 @@ model PullRequestWatch {
   readySince      DateTime?
   readyToldSha    String?
   hiddenSha       String? // "Not now" was chosen for this commit
+  hiddenByUuid    String? // by this person
 }
 
 // A pull request that blocked tasks wait for. The timer reads it like a recorded one, and deletes it when no task waits any more.

@@ -1289,7 +1289,7 @@
       "pullRequestHint": "PR 링크입니다. PR이 병합되면 Chorus가 작업 차단을 해제합니다.",
       "already_merged": "이 PR은 이미 병합되어 작업이 기다릴 수 없습니다.",
       "not_a_pull_request": "풀 리퀘스트 링크가 아닙니다.",
-      "not_watched": "{host}에 연결되어 있지 않아 Chorus가 이 PR을 지켜볼 수 없습니다.",
+      "not_watched": "{host}에 제대로 연결되어 있지 않아 Chorus가 이 PR을 지켜볼 수 없습니다.",
       "no_access": "{host}에서 이 PR을 찾을 수 없거나 토큰으로 저장소를 읽을 수 없습니다.",
       "unblocksOnMerge": "이 PR이 병합되면 Chorus가 작업 차단을 해제합니다.",
       "unblocksOnReport": "Chorus가 {host}에서 이 PR을 읽을 수 없습니다. 에이전트나 사람이 병합을 보고하면 작업 차단을 해제합니다.",

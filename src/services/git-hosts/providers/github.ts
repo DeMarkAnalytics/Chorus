@@ -226,21 +226,27 @@ const pullRequestSchema = z.object({
   headRefName: z.string(),
   mergeStateStatus: z.string(),
   mergeable: z.string(),
-  repository: z.object({ nameWithOwner: z.string() }),
+  repository: z.object({ nameWithOwner: z.string(), isPrivate: z.boolean() }),
   author: loginSchema,
   reviewDecision: z.string().nullable(),
   latestOpinionatedReviews: z.object({ nodes: z.array(z.object({ state: z.string(), submittedAt: time.nullable(), fullDatabaseId: z.string().nullable() }).nullable()).nullable() }).nullable(),
   reviews: z.object({ nodes: z.array(reviewSchema.nullable()).nullable() }).nullable(),
 });
 type PullRequest = z.infer<typeof pullRequestSchema>;
+const reviewersSchema = z.object({ pullRequest: z.object({ reviews: z.object({
+  nodes: z.array(z.object({ id: z.string(), authorCanPushToRepository: z.boolean(), author: z.object({ __typename: z.string() }).nullable() }).nullable()).nullable(),
+}).nullable() }) });
 
+const LAST_REVIEWS = "last: 50, states: [APPROVED, CHANGES_REQUESTED, COMMENTED]";
+// Asked for under an alias of its own, so that a token that may not read it still gets the pull request.
+const REVIEWERS = `reviews(${LAST_REVIEWS}) { nodes { id authorCanPushToRepository author { __typename } } }`;
 // The author's own reviews are left out only after the answer: each reply of theirs in a thread counts as one, so more than MAX_REVIEWS are read.
 const FIELDS = `fragment PullRequestFields on PullRequest {
   state isDraft mergedAt additions deletions changedFiles headRefOid headRefName mergeStateStatus mergeable reviewDecision
-  repository { nameWithOwner }
+  repository { nameWithOwner isPrivate }
   author { login }
   latestOpinionatedReviews(first: 50, writersOnly: true) { nodes { state submittedAt fullDatabaseId } }
-  reviews(last: 50, states: [APPROVED, CHANGES_REQUESTED, COMMENTED]) { nodes { id state submittedAt url body author { login } comments { totalCount } } }
+  reviews(${LAST_REVIEWS}) { nodes { id state submittedAt url body author { login } comments { totalCount } } }
 }`;
 
 function statusOf(pr: PullRequest): PullRequestStatus {
@@ -312,16 +318,24 @@ async function approvedSha(pr: PullRequest, commitOf: CommitLookup): Promise<str
 
 const REVIEW_STATES: Record<string, PullRequestReview["state"] | undefined> = { APPROVED: "approved", CHANGES_REQUESTED: "changes_requested", COMMENTED: "commented" };
 
-function reviews(pr: PullRequest): PullRequestReview[] {
+/** The reviews of people with write access and of installed apps. undefined: it can't be read now. */
+function trustedReviews(reviewers: unknown): Set<string> | undefined {
+  const found = reviewersSchema.safeParse(reviewers);
+  if (!found.success) return undefined;
+  return new Set((found.data.pullRequest.reviews?.nodes ?? []).flatMap((review) => (review && (review.authorCanPushToRepository || review.author?.__typename === "Bot") ? [review.id] : [])));
+}
+
+/** `trusted`: null when every review counts. */
+function reviews(pr: PullRequest, trusted: Set<string> | null): PullRequestReview[] {
   return submitted(pr.reviews?.nodes ?? []).flatMap(({ id, state, submittedAt, url, body, author, comments }) => {
     const known = REVIEW_STATES[state];
     // Two deleted accounts can't be told apart, so such a review counts as the author's.
-    if (!known || author?.login === pr.author?.login) return [];
+    if (!known || author?.login === pr.author?.login || trusted?.has(id) === false) return [];
     return [{ id, author: author?.login ?? null, state: known, hasComments: body.trim() !== "" || comments.totalCount > 0, submittedAt, url }];
   }).slice(0, MAX_REVIEWS);
 }
 
-async function facts(pr: PullRequest, commitOf: CommitLookup): Promise<GitHostResult<PullRequestFacts>> {
+async function facts(pr: PullRequest, trusted: Set<string> | null, commitOf: CommitLookup): Promise<GitHostResult<PullRequestFacts>> {
   return {
     ok: true,
     status: statusOf(pr),
@@ -335,18 +349,23 @@ async function facts(pr: PullRequest, commitOf: CommitLookup): Promise<GitHostRe
     hasConflict: pr.mergeable === "UNKNOWN" ? null : pr.mergeable === "CONFLICTING",
     changesRequested: pr.reviewDecision === "CHANGES_REQUESTED" || opinions(pr).some(({ state }) => state === "CHANGES_REQUESTED"),
     approvedSha: await approvedSha(pr, commitOf),
-    reviews: reviews(pr),
+    reviews: reviews(pr, trusted),
   };
 }
 
 const isNoAccess = ({ type }: GraphqlError) => type === "NOT_FOUND" || type === "FORBIDDEN";
 
-async function resultFor(alias: string, { data, errors }: Answer, commitsIn: (nameWithOwner: string) => CommitLookup): Promise<GitHostResult<PullRequestFacts>> {
+async function resultFor(index: number, { data, errors }: Answer, commitsIn: (nameWithOwner: string) => CommitLookup): Promise<GitHostResult<PullRequestFacts>> {
+  const alias = `r${index}`;
   // An error on one nested field leaves the others filled in. Such an answer can give a wrong status, so it counts as failed.
   const own = errors.filter(({ path }) => path?.[0] === alias);
   if (own.length) return own.some(isNoAccess) ? noAccess() : upstream();
   const pr = pullRequestSchema.safeParse((data[alias] as { pullRequest?: unknown } | null | undefined)?.pullRequest);
-  if (pr.success) return facts(pr.data, commitsIn(pr.data.repository.nameWithOwner));
+  if (pr.success) {
+    // Everybody can review in a public repository, and a review can wake an agent.
+    const trusted = pr.data.repository.isPrivate ? null : trustedReviews(data[`w${index}`]);
+    return trusted === undefined ? upstream() : facts(pr.data, trusted, commitsIn(pr.data.repository.nameWithOwner));
+  }
   return errors.some(error => !error.path && isNoAccess(error)) ? noAccess() : upstream();
 }
 
@@ -365,7 +384,8 @@ async function readBatch(ctx: GitHostContext, asking: { stopped: boolean }, look
     if (!item) return;
     Object.assign(variables, { [`o${index}`]: item.owner, [`n${index}`]: item.name, [`p${index}`]: item.number });
     declarations.push(`$o${index}: String!, $n${index}: String!, $p${index}: Int!`);
-    selections.push(`r${index}: repository(owner: $o${index}, name: $n${index}) { pullRequest(number: $p${index}) { ...PullRequestFields } }`);
+    const selection = (alias: string, fields: string) => `${alias}${index}: repository(owner: $o${index}, name: $n${index}) { pullRequest(number: $p${index}) { ${fields} } }`;
+    selections.push(selection("r", "...PullRequestFields"), selection("w", REVIEWERS));
   });
   if (!selections.length) return { results: lookups.map(noAccess) };
   const answer = await graphql(ctx, `query(${declarations.join(", ")}) {\n${selections.join("\n")}\n}\n${FIELDS}`, variables);
@@ -373,7 +393,7 @@ async function readBatch(ctx: GitHostContext, asking: { stopped: boolean }, look
   const results: GitHostResult<PullRequestFacts>[] = [];
   while (results.length < lookups.length) {
     results.push(...await Promise.all(lookups.slice(results.length, results.length + PARALLEL_READS).map((item, index) => item
-      ? resultFor(`r${results.length + index}`, answer, name => commitLookup(ctx, asking, { repo: noteCurrentName(`${item.owner}/${item.name}`, name), number: item.number }))
+      ? resultFor(results.length + index, answer, name => commitLookup(ctx, asking, { repo: noteCurrentName(`${item.owner}/${item.name}`, name), number: item.number }))
       : noAccess())));
   }
   return { results };

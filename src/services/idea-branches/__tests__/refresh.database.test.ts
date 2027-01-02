@@ -375,7 +375,7 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
         uuids.push(await seed(number, number > 33 ? { reportedStatus: "merged", reportedAt: minutes(1) } : {}, { hostId: "github" }));
       }
       const pullRequest = {
-        state: "OPEN", isDraft: false, mergedAt: null, additions: 1, deletions: 1, changedFiles: 1, headRefOid: "abc", headRefName: "feat/a", repository: { nameWithOwner: "acme/web" },
+        state: "OPEN", isDraft: false, mergedAt: null, additions: 1, deletions: 1, changedFiles: 1, headRefOid: "abc", headRefName: "feat/a", repository: { nameWithOwner: "acme/web", isPrivate: true },
         mergeStateStatus: "CLEAN", mergeable: "MERGEABLE", author: null, reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes: [] }, reviews: { nodes: [] },
       };
       const github = vi.fn()

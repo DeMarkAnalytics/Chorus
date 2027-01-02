@@ -205,13 +205,19 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
     it.each<[string, () => Promise<unknown>]>([
       ["it was merged", () => editWatch({ readySha: null, readySince: null })],
       ["a newer commit is ready", () => editWatch({ readySha: "b".repeat(40) })],
-      ['"Not now" was chosen', () => editWatch({ hiddenSha: sha })],
+      ['"Not now" was chosen', () => editWatch({ hiddenSha: sha, hiddenByUuid: adminUuid })],
       ["the person turned the setting off", () => db.notificationPreference.create({ data: { companyUuid, ownerType: "user", ownerUuid: adminUuid, pullRequests: false } })],
       ["the record was removed", () => db.ideaBranch.delete({ where: { uuid: branchUuid } })],
     ])("isn't sent any more when %s in the meantime", async (_name, change) => {
       await refreshPullRequestWatch(ideaUuid);
       await change();
       expect(await isSent()).toBe(false);
+    });
+
+    it('is still sent when somebody else chose "Not now" before', async () => {
+      await refreshPullRequestWatch(ideaUuid);
+      await editWatch({ hiddenSha: sha, hiddenByUuid: randomUUID() });
+      expect(await isSent()).toBe(true);
     });
 
     it("isn't queued when the setting is off already", async () => {

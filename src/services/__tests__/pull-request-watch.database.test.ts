@@ -29,6 +29,7 @@ import { listIdeaBranches, listTaskBranches } from "@/services/idea-branches/vie
 import { parseMentions } from "@/services/mention.service";
 import { getPendingActions } from "@/services/pending-actions.service";
 import { hidePullRequest, showPullRequestAgain } from "@/services/pull-request-pending.service";
+import { startWatches } from "@/services/pull-request-watch-marks.service";
 import { refreshPullRequestWatch, refreshWatchedPullRequests, watchNote, withWatch } from "@/services/pull-request-watch.service";
 
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
@@ -641,6 +642,22 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       expect(await notices("pull_request_ready")).toHaveLength(2);
     });
 
+    it('"Not now" counts only for the person who chose it', async () => {
+      const uuid = await seed(1);
+      await says(READY);
+      const key = `pull_request_ready:${uuid}`;
+      expect(await hidePullRequest(w.person, key, A)).toEqual({ ok: true });
+      const next = w.outsider;
+      await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: next.actorUuid, role: "editor" } });
+      await editIdea({ assigneeType: "user", assigneeUuid: next.actorUuid });
+      await tick();
+      expect(await pending()).toEqual([]);
+      expect(await pending(next)).toMatchObject([{ key }]);
+      expect(await showPullRequestAgain(next, key, A)).toEqual({ ok: false, reason: "stale" });
+      expect(await hidePullRequest(next, key, A)).toEqual({ ok: true });
+      expect(await pending(next)).toEqual([]);
+    });
+
     it("with the messages turned off, it is only in the list, and turning them on later brings nothing back", async () => {
       const preference = { companyUuid: w.companyUuid, ownerType: "user", ownerUuid: w.person.actorUuid };
       await db.notificationPreference.create({ data: { ...preference, pullRequests: false } });
@@ -696,6 +713,18 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       // What happens from now on is told.
       await says({ headSha: B, changesRequested: true, hasConflict: true, reviews: [review("changes_requested")] }, 2);
       expect(await notices()).toMatchObject([{ recipientUuid: scout.actorUuid }]);
+    });
+
+    it.skipIf(!concurrent)("its record can be corrected while the watch of an earlier closed one starts", async () => {
+      const uuid = await seed(1, old);
+      await db.gitHostWatchStart.create({ data: { companyUuid: w.companyUuid, hostId: "forge", watchedSince: minutes(-10) } });
+      await db.ideaBranch.updateMany({ data: { hostStatus: "closed", hostReadAt: new Date() } });
+      const results = await overlapCalls(
+        db, APP, (client) => { state.db = client; }, () => startWatches(ideaUuid), { after: isOperation("PullRequestWatch", "upsert") },
+        () => updateBranchRecord(w.person, ideaUuid, uuid, { pullRequestUrl: LINK(2), status: "open" }),
+      ).finally(() => { state.db = db; });
+      expect(results.map(({ error }) => error)).toEqual([undefined, undefined]);
+      expect(await db.ideaBranch.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ prNumber: 2 });
     });
 
     it("an approved draft is quiet too when the commit of its approval can't be read at first, and a first approval later is told", async () => {

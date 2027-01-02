@@ -26,6 +26,10 @@ export function watchedFacts(row: IdeaBranch, options: { connected: boolean }): 
   };
 }
 
+/** "Not now" counts for the person who chose it: the idea can get another one. */
+export const notHiddenBy = (userUuid: string, sha: string) =>
+  ({ OR: [{ hiddenSha: null }, { hiddenSha: { not: sha } }, { hiddenByUuid: null }, { hiddenByUuid: { not: userUuid } }] });
+
 export const saveMarks = (db: ResearchDb, branchUuid: string, marks: Marks) =>
   db.pullRequestWatch.upsert({ where: { branchUuid }, create: { branchUuid, ...marks }, update: marks });
 

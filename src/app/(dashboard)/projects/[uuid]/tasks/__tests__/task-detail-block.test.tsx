@@ -438,7 +438,7 @@ describe("a task that waits for a pull request", () => {
 
   it.each([
     ["not_a_pull_request", "This is not a link to a pull request."],
-    ["not_watched", "Chorus can't watch this PR, because GitHub is not connected."],
+    ["not_watched", "Chorus can't watch this PR, because it has no working connection to GitHub."],
     ["no_access", "GitHub can't find this PR, or the token can't read its repository."],
     ["already_merged", "This PR is already merged, so the task can't wait for it."],
   ] as const)("says the refusal %s at the field, which gets the focus", async (reason, text) => {
@@ -529,7 +529,7 @@ describe("a task that waits for a pull request", () => {
   });
 
   it.each([
-    ["not_connected", "Chorus can't watch this PR, because GitHub is not connected."],
+    ["not_connected", "Chorus can't watch this PR, because it has no working connection to GitHub."],
     ["no_access", "GitHub can't find this PR, or the token can't read its repository."],
     ["auth", "GitHub refused the token, or the stored token can't be used."],
     // These pass by themselves.

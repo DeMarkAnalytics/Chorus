@@ -1289,7 +1289,7 @@
       "pullRequestHint": "PR へのリンク。PR がマージされると、Chorus が課題のブロックを解除します。",
       "already_merged": "この PR はすでにマージされているため、課題はこれを待てません。",
       "not_a_pull_request": "プルリクエストへのリンクではありません。",
-      "not_watched": "{host} に接続されていないため、Chorus はこの PR を見守れません。",
+      "not_watched": "{host} への接続が機能していないため、Chorus はこの PR を見守れません。",
       "no_access": "{host} でこの PR が見つからないか、トークンでそのリポジトリを読み取れません。",
       "unblocksOnMerge": "この PR がマージされると、Chorus が課題のブロックを解除します。",
       "unblocksOnReport": "Chorus は {host} でこの PR を読み取れません。エージェントまたは人がマージを報告すると、課題のブロックを解除します。",

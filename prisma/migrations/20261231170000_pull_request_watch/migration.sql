@@ -34,6 +34,7 @@ CREATE TABLE "PullRequestWatch" (
     "readySince" TIMESTAMP(3),
     "readyToldSha" TEXT,
     "hiddenSha" TEXT,
+    "hiddenByUuid" TEXT,
 
     CONSTRAINT "PullRequestWatch_pkey" PRIMARY KEY ("branchUuid")
 );

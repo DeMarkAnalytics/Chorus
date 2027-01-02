@@ -139,7 +139,7 @@ export class GitHubStandIn {
       mergeStateStatus: mergeStateStatus(),
       reviewDecision: found.approved ? "APPROVED" : repository.approvalRequired ? "REVIEW_REQUIRED" : null,
       mergeable: found.state !== "OPEN" || this.computed.get(`${repo}#${number}`) !== `${base} ${head}` ? "UNKNOWN" : hasConflict ? "CONFLICTING" : "MERGEABLE",
-      repository: { nameWithOwner: repo },
+      repository: { nameWithOwner: repo, isPrivate: true },
       author: { login: "acme-author" },
       latestOpinionatedReviews: { nodes: found.approved ? [{ ...approval, fullDatabaseId: String(parseInt(found.approvedSha!.slice(0, 8), 16)) }] : [] },
       reviews: { nodes: found.approved ? [{ ...approval, id: `review-${number}`, url: `https://github.com/${repo}/pull/${number}#pullrequestreview-1`,

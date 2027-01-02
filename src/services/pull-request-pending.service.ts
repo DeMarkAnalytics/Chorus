@@ -6,6 +6,7 @@ import { workOf } from "@/services/idea-branches/finished-work";
 import { workInclude } from "@/services/idea-branches/work-include";
 import { personsOf, type NoticeTarget } from "@/services/idea-notice.service";
 import { accessibleProjectUuids } from "@/services/project-access.service";
+import { notHiddenBy } from "@/services/pull-request-watch-marks.service";
 import type { UserAuthContext } from "@/types/auth";
 
 export const PULL_REQUEST_KEY = "pull_request_ready:";
@@ -49,7 +50,8 @@ async function readyFor(companyUuid: string, userUuid: string, projectUuids: str
 
 /** What the Pending list of this person shows. */
 export async function listReadyPullRequests(companyUuid: string, userUuid: string, projectUuids: string[]): Promise<ReadyPullRequest[]> {
-  const rows = (await readyFor(companyUuid, userUuid, projectUuids)).filter(({ watches: [{ readySha, hiddenSha }] }) => hiddenSha !== readySha);
+  const rows = (await readyFor(companyUuid, userUuid, projectUuids))
+    .filter(({ watches: [{ readySha, hiddenSha, hiddenByUuid }] }) => hiddenSha !== readySha || hiddenByUuid !== userUuid);
   if (!rows.length) return [];
   const work = await workOf(prisma, companyUuid, rows);
   return rows.map(({ uuid, prNumber, prUrl, approvedSha, repository: { repo, hostId, idea }, watches: [{ readySha, readySince }] }) => {
@@ -68,13 +70,13 @@ export async function listReadyPullRequests(companyUuid: string, userUuid: strin
 
 type HideResult = { ok: true } | { ok: false; reason: "stale" };
 
-/** Changes `hiddenSha` while the pull request is still ready at the commit that the person saw. */
+/** Changes what this person hides while the pull request is still ready at the commit that the person saw. */
 async function setHidden({ companyUuid, ...auth }: UserAuthContext, itemKey: string, sha: string, isHidden: boolean): Promise<HideResult> {
   const branchUuid = itemKey.slice(PULL_REQUEST_KEY.length);
   const isMine = (await readyFor(companyUuid, auth.actorUuid, await accessibleProjectUuids({ companyUuid, ...auth }), branchUuid)).length > 0;
   const changed = isMine && await didUpdate(prisma.pullRequestWatch.update({
-    where: { branchUuid, readySha: sha, ...(isHidden ? { OR: [{ hiddenSha: null }, { hiddenSha: { not: sha } }] } : { hiddenSha: sha }) },
-    data: { hiddenSha: isHidden ? sha : null }, select: { branchUuid: true },
+    where: { branchUuid, readySha: sha, ...(isHidden ? notHiddenBy(auth.actorUuid, sha) : { hiddenSha: sha, hiddenByUuid: auth.actorUuid }) },
+    data: isHidden ? { hiddenSha: sha, hiddenByUuid: auth.actorUuid } : { hiddenSha: null, hiddenByUuid: null }, select: { branchUuid: true },
   }));
   return changed ? { ok: true } : { ok: false, reason: "stale" };
 }

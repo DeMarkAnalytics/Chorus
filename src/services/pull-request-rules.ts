@@ -28,7 +28,7 @@ export type Told = Omit<PullRequestWatch, "branchUuid">;
 export type Marks = Partial<Told>;
 export const NOTHING_TOLD: Told = {
   startedAt: null, reviewToldAt: null, changesToldSha: null, conflictToldSha: null, checksToldSha: null, approvedToldSha: null, finishedTold: null,
-  readySha: null, readySince: null, readyToldSha: null, hiddenSha: null,
+  readySha: null, readySince: null, readyToldSha: null, hiddenSha: null, hiddenByUuid: null,
 };
 
 export const isFinishedStatus = (status: CountedStatus): status is "merged" | "closed" => status === "merged" || status === "closed";

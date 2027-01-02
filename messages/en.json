@@ -1289,7 +1289,7 @@
       "pullRequestHint": "A link to a PR. Chorus unblocks the task when the PR is merged.",
       "already_merged": "This PR is already merged, so the task can't wait for it.",
       "not_a_pull_request": "This is not a link to a pull request.",
-      "not_watched": "Chorus can't watch this PR, because {host} is not connected.",
+      "not_watched": "Chorus can't watch this PR, because it has no working connection to {host}.",
       "no_access": "{host} can't find this PR, or the token can't read its repository.",
       "unblocksOnMerge": "Chorus unblocks the task when this PR is merged.",
       "unblocksOnReport": "Chorus can't read this PR on {host}. It unblocks the task once an agent or a person reports the merge.",

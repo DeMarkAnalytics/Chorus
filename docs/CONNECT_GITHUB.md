@@ -124,7 +124,8 @@ anything on GitHub.
 GitHub works out whether a pull request has a conflict only when it is asked, and often doesn't know yet at the first question. The check
 every 3 minutes then asks once more about 10 seconds later.
 
-Of a review, Chorus stores who wrote it, its result, its time and its link, never its text. The checks are read for at most 55 pull requests
+Of a review, Chorus stores who wrote it, its result, its time and its link, never its text. In a public repository, everybody can review a
+pull request, so Chorus uses only the reviews of people with write access and of installed GitHub Apps. The checks are read for at most 55 pull requests
 at a time, so with more open ones a failed check can take longer than 3 minutes to show.
 
 ## Expiry

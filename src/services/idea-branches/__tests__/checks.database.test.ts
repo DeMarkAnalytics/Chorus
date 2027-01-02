@@ -292,7 +292,7 @@ describe.each(backends)("reading checks on $name", { timeout: 60_000 }, ({ start
       requests.graphql += 1;
       return Response.json({ data: Object.fromEntries(Object.entries(variables).filter(([name]) => name.startsWith("p")).map(([name, number]) => [`r${name.slice(1)}`, { pullRequest: {
         state: "OPEN", isDraft: false, mergedAt: null, additions: 1, deletions: 1, changedFiles: 1, headRefOid: sha(number), headRefName: "feat/a", mergeStateStatus: "CLEAN",
-        mergeable: "MERGEABLE", repository: { nameWithOwner: "acme/renamed" }, author: { login: "author" }, reviewDecision: "APPROVED",
+        mergeable: "MERGEABLE", repository: { nameWithOwner: "acme/renamed", isPrivate: true }, author: { login: "author" }, reviewDecision: "APPROVED",
         latestOpinionatedReviews: { nodes: [{ state: "APPROVED", submittedAt: "2026-12-24T10:00:00Z", fullDatabaseId: "9" }] }, reviews: { nodes: [] },
       } }])) });
     }));

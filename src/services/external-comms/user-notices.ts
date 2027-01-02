@@ -8,6 +8,7 @@ import { approvalTargetKey, loadApprovalTargets } from "@/services/approval-requ
 import { wantsPullRequests } from "@/services/idea-notice.service";
 import { countPendingItems } from "@/services/pending-actions.service";
 import { canActorAccessProject } from "@/services/project-access.service";
+import { notHiddenBy } from "@/services/pull-request-watch-marks.service";
 import { agentIconUrl } from "./agent-icon";
 import { writeExternalAudit } from "./audit";
 import { activeAdmins, linkedUser } from "./delivery";
@@ -61,7 +62,7 @@ async function composeNotice(
   if (notice.kind === "pull_request_ready") {
     const { branchUuid, sha } = pullRequestNoticeKey.read(notice.refKey);
     const row = await prisma.ideaBranch.findFirst({
-      where: { uuid: branchUuid, companyUuid, prNumber: { not: null }, watches: { some: { readySha: sha, OR: [{ hiddenSha: null }, { hiddenSha: { not: sha } }] } } },
+      where: { uuid: branchUuid, companyUuid, prNumber: { not: null }, watches: { some: { readySha: sha, ...notHiddenBy(userUuid, sha) } } },
       select: { prNumber: true, prUrl: true, repository: { select: { repo: true, idea: { select: { uuid: true, title: true, projectUuid: true } } } } },
     });
     if (!row) return;

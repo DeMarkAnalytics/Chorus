@@ -24,7 +24,7 @@ import { PUT } from "@/app/api/tasks/[uuid]/block/route";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { recordBranch, removeBranchRecord } from "@/services/idea-branches/record.service";
 import { settleAwaited } from "@/services/pull-request-wait-settle.service";
-import { removeUnused } from "@/services/pull-request-wait.service";
+import { removeUnused, storeAwaited } from "@/services/pull-request-wait.service";
 import { clearMergedBlock, pollTaskBlocks, setTaskBlock } from "@/services/task-block.service";
 import { getTask } from "@/services/task.service";
 
@@ -41,6 +41,9 @@ const NAME = (number: number) => `${REPO}#${number}`;
 const REASON = "Needs the new export format";
 const [A, B] = ["a", "b"].map((digit) => digit.repeat(40));
 const later = (seconds: number) => new Date(Date.now() + seconds * 1000);
+const FACTS = {
+  headSha: A, additions: 1, deletions: 2, changedFiles: 3, mergedAt: null, canMerge: true, hasConflict: false, changesRequested: false, approvedSha: null, reviews: [],
+};
 type Answer = Partial<PullRequestFacts> & { error?: GitHostErrorCode };
 
 describe.each(backends)("waiting for a pull request on $name", { timeout: 30_000 }, ({ start, embedded, concurrent }) => {
@@ -72,10 +75,7 @@ describe.each(backends)("waiting for a pull request on $name", { timeout: 30_000
       return refs.map(({ number }) => {
         const { error, ...facts } = answers.get(number) ?? {};
         if (error) return { ok: false as const, code: error, message: "No" };
-        return {
-          ok: true as const, status: "open" as const, headBranch: `work-${number}`, headSha: A, additions: 1, deletions: 2, changedFiles: 3, mergedAt: null, canMerge: true,
-          hasConflict: false, changesRequested: false, approvedSha: null, reviews: [], ...facts,
-        };
+        return { ok: true as const, status: "open" as const, headBranch: `work-${number}`, ...FACTS, ...facts };
       });
     },
   };
@@ -504,6 +504,21 @@ describe.each(backends)("waiting for a pull request on $name", { timeout: 30_000
       const { uuid } = await record(1, "open");
       await vi.waitFor(async () => expect((await row()).blockedAt).toBeNull());
       expect(await db.ideaBranch.findUnique({ where: { uuid } })).toMatchObject({ hostStatus: "merged" });
+    });
+
+    it.skipIf(!concurrent)("an older answer never replaces a newer one that is stored at the same moment", async () => {
+      await connect();
+      await wait();
+      const [{ uuid, companyUuid }] = await awaited();
+      let client = db;
+      const results = await overlapCalls(
+        db, APP, (used) => { client = used as PrismaClient; },
+        () => client.$transaction((tx) => tx.awaitedPullRequest.update({ where: { uuid }, data: { hostStatus: "merged", hostReadAt: later(60) } })),
+        { after: isOperation("AwaitedPullRequest", "update") },
+        () => storeAwaited(companyUuid, "forge", later(30), () => ({ ok: true, ...FACTS, headBranch: "work-1", status: "closed" })),
+      );
+      expect(results.map(({ error }) => error)).toEqual([undefined, undefined]);
+      expect(await awaited()).toMatchObject([{ hostStatus: "merged" }]);
     });
 
     describe("when the host doesn't know the merge state at the first question", () => {

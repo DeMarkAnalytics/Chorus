@@ -254,14 +254,14 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
     if (taken && prNumber === null) throw conflict("This branch already has a record", { reason: "branch_taken" });
     if (taken) throw conflict("This pull request already has a record", { reason: "pull_request_taken" });
 
+    // A message about the earlier pull request may be on its way, and would mark this one as told. Before the row, like `startWatches`.
+    if (isOther) await lockReviewState(tx, idea.uuid);
     const row = await tx.ideaBranch.update({
       where: { uuid: branchUuid },
       data: { branch: name, ...pullRequest, ...(isOther && { ...NO_FACTS, prRecordedAt: prNumber === null ? null : new Date() }), ...(status && reportOf(auth, status)) },
       include: { repository: true },
     });
     if (isOther) {
-      // A message about the earlier pull request may be on its way, and would mark this one as told.
-      await lockReviewState(tx, idea.uuid);
       await tx.pullRequestReviewState.deleteMany({ where: { branchUuid } });
       await tx.pullRequestWatch.deleteMany({ where: { branchUuid } });
     }

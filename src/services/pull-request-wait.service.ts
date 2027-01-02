@@ -1,5 +1,6 @@
 // The pull request that a blocked task waits for: its link, its status, and what the block shows of it.
 import type { AwaitedPullRequest, IdeaBranch } from "@/generated/prisma/client";
+import { didUpdate } from "@/lib/conditional-update";
 import { eventBus } from "@/lib/event-bus";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import type { TaskBlockPullRequest } from "@/lib/task-block";
@@ -84,7 +85,11 @@ export async function awaitedStates(db: ResearchDb, companyUuid: string, awaited
   if (!awaited.length) return [];
   const connected = await connectedGitHosts(companyUuid, db);
   const records = await db.ideaBranch.findMany({
-    where: { companyUuid, OR: awaited.map(({ hostId, repoKey, number }) => ({ prNumber: number, repository: { hostId, repoKey } })) },
+    where: {
+      companyUuid, prNumber: { in: awaited.map(({ number }) => number) },
+      // One join. A condition for each pull request would add one each. `stateOf` picks the exact ones.
+      repository: { hostId: { in: awaited.map(({ hostId }) => hostId) }, repoKey: { in: awaited.map(({ repoKey }) => repoKey) } },
+    },
     include: { repository: { select: { hostId: true, repoKey: true } } },
   });
   return awaited.map((one) => stateOf(one, records, connected.has(one.hostId)));
@@ -159,10 +164,10 @@ export async function storeAwaited(
     const result = resultOf(pullRequestKey(row.repo, row.number));
     if (!result) continue;
     const { hostReadAt, ...shown } = factsOf(result, readAt);
-    const { count } = await prisma.awaitedPullRequest.updateMany({
-      where: { uuid: row.uuid, ...unlessReadSince(readAt) }, data: { ...shown, ...(hostReadAt && { hostReadAt }) },
-    });
-    if (count && Object.entries(shown).some(([key, value]) => row[key as keyof typeof shown] !== value)) updateTaskPages(row);
+    const isStored = await didUpdate(prisma.awaitedPullRequest.update({
+      where: { uuid: row.uuid, ...unlessReadSince(readAt) }, data: { ...shown, ...(hostReadAt && { hostReadAt }) }, select: { uuid: true },
+    }));
+    if (isStored && Object.entries(shown).some(([key, value]) => row[key as keyof typeof shown] !== value)) updateTaskPages(row);
   }
 }
 
