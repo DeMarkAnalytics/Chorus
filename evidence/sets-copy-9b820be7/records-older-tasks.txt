@@ -1,0 +1,5 @@
+layers in both files: 12122 older, 0 with the new prefix
+   42 layers | OLD pluginData order | e.g. "textDirection,layoutDirection,boundVariables" -> "layoutDirection,textDirection,boundVariables" at 812128311:26 TEXT "Export endpoint"
+        in: 11 × 812128311:23 "Task panel · State of its PR · Light"; 11 × 812128311:117 "Task panel · State of its PR · Dark"; 11 × 812128311:211 "Task panel · State of its PR · Mobile"; 6 × 812128311:305 "Task panel · State of its PR · Two repositories"; 3 × 812128311:387 "Task panel · A PR outside the shared branch" 
+    1 layers | OLD source.orderKey | e.g. "!" -> ";" at 1:3127 COMPONENT_SET "Logo"
+        in: 1 × 1:3127 "Logo"

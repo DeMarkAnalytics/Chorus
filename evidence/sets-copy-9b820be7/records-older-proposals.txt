@@ -1,0 +1,3 @@
+layers in both files: 10612 older, 0 with the new prefix
+   69 layers | OLD pluginData order | e.g. "textDirection,layoutDirection,boundVariables" -> "layoutDirection,textDirection,boundVariables" at 1821585770:25 TEXT "Not a screen. The two badges d"
+        in: 23 × 1821585770:23 "Legend — review badges and the Reviewer avatar, in colour an"; 21 × 1821585770:277 "Approve dialog on the proposal page — only a self-review — L"; 21 × 1821585770:337 "Approve dialog on the proposal page — only a self-review — D"; 4 × 1821585770:247 "Comment — verdict when the author of the work is unknown — L"

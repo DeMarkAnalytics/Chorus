@@ -1,0 +1,6 @@
+Sets of tasks on the proposal page (proposal c57dc759, built in Chorus#286). The 3 frames below show the card “Task Drafts” with the drafts grouped by set (Light, Dark, a phone at 390 px). They are copied from “Draft: Separate PRs for sets of tasks that depend on an earlier set” at revision d7a6af13, as BillW approved them on 2026-12-25 (request 8795c10c), with one change.
+• Drawn as built, not as approved (decided in the tech design of the proposal on 2026-12-27): the “Cards / DAG” switch stands under the “Task Drafts” title, not at the right end of the title row. The switch itself and every other layer are the approved ones; the card and the frame are 35 px higher.
+• Besides that the frames are copied as they are and not drawn again from the built page. Colors that the draft linked to a setting show the UI Kit's colors of today; typed colors (surfaces, borders, badges) keep the old look.
+• The label “Set n” has a corner radius of 4 px here, as in the app.
+• Parts outside the card “Task Drafts” (header, status, “Actions”, the grey bars, “Details”) are older than the app; don't build from them.
+• The other frames of this proposal: the idea's page, the dialog “Let this set start” and the comments from Chorus are in the document “Ideas”, the task panel and the Kanban dialog are in “Tasks”, and the two notifications are in “Notifications and Questions”.

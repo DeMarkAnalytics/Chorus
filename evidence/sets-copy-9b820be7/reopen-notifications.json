@@ -1,0 +1,23 @@
+{
+ "note": {
+  "scale": 0.8896,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "ntf-light": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "ntf-dark": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ }
+}

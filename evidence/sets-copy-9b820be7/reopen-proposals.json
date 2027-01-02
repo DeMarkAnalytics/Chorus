@@ -1,0 +1,63 @@
+{
+ "note": {
+  "scale": 0.8896,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "prop-light": {
+  "scale": 0.7936,
+  "differ": 15,
+  "insideIconBoxes": 15,
+  "maxLevel": 30,
+  "icons": [
+   {
+    "name": "clipboard-list",
+    "drawn": "by name",
+    "size": 22,
+    "pixels": 9
+   },
+   {
+    "name": "folder-git-2",
+    "drawn": "by name",
+    "size": 16,
+    "pixels": 6
+   }
+  ]
+ },
+ "prop-dark": {
+  "scale": 0.7936,
+  "differ": 16,
+  "insideIconBoxes": 16,
+  "maxLevel": 20,
+  "icons": [
+   {
+    "name": "clipboard-list",
+    "drawn": "by name",
+    "size": 22,
+    "pixels": 9
+   },
+   {
+    "name": "folder-git-2",
+    "drawn": "by name",
+    "size": 16,
+    "pixels": 7
+   }
+  ]
+ },
+ "prop-mobile": {
+  "scale": 0.5691,
+  "differ": 7,
+  "insideIconBoxes": 7,
+  "maxLevel": 10,
+  "icons": [
+   {
+    "name": "clipboard-list",
+    "drawn": "by name",
+    "size": 22,
+    "pixels": 7
+   }
+  ]
+ }
+}

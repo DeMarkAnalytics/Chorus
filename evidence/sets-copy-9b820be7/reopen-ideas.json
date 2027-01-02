@@ -1,0 +1,178 @@
+{
+ "note": {
+  "scale": 0.8896,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "idea-light": {
+  "scale": 0.6625,
+  "differ": 9,
+  "insideIconBoxes": 9,
+  "maxLevel": 18,
+  "icons": [
+   {
+    "name": "git-fork",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   }
+  ]
+ },
+ "idea-dark": {
+  "scale": 0.6625,
+  "differ": 7,
+  "insideIconBoxes": 7,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "git-fork",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 1
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   }
+  ]
+ },
+ "idea-mobile": {
+  "scale": 0.6406,
+  "differ": 7,
+  "insideIconBoxes": 7,
+  "maxLevel": 16,
+  "icons": [
+   {
+    "name": "git-fork",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 1
+   },
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   },
+   {
+    "name": "trash-2",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 3
+   }
+  ]
+ },
+ "idea-canstart": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "idea-allowed": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "idea-finished": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "idea-viewonly": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "idea-closedpr": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "dlg-light": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "dlg-dark": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "dlg-mobile": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "dlg-missing": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "cmt-light": {
+  "scale": 1.0,
+  "differ": 1,
+  "insideIconBoxes": 1,
+  "maxLevel": 2,
+  "icons": [
+   {
+    "name": "bot",
+    "drawn": "by name",
+    "size": 13,
+    "pixels": 1
+   }
+  ]
+ },
+ "cmt-dark": {
+  "scale": 1.0,
+  "differ": 1,
+  "insideIconBoxes": 1,
+  "maxLevel": 3,
+  "icons": [
+   {
+    "name": "bot",
+    "drawn": "by name",
+    "size": 13,
+    "pixels": 1
+   }
+  ]
+ }
+}

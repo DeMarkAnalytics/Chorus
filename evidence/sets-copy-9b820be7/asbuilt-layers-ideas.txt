@@ -1,0 +1,2 @@
+idea-closedpr: badge of set 1 "Set state — In progress" (90x19 at 318,0) against the approved badge of the same name in idea-light (90x19); it replaces "Set state — Done" (59x19 at 349,0) | layers compared 5 | differ: nothing besides the place | typed and equal 4 | linked {}
+as planned

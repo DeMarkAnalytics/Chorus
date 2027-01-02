@@ -1,0 +1,107 @@
+{
+ "note": {
+  "scale": 0.8896,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "task-light": {
+  "scale": 1.0,
+  "differ": 9,
+  "insideIconBoxes": 9,
+  "maxLevel": 12,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 9
+   }
+  ]
+ },
+ "task-dark": {
+  "scale": 1.0,
+  "differ": 10,
+  "insideIconBoxes": 10,
+  "maxLevel": 10,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 10
+   }
+  ]
+ },
+ "task-mobile": {
+  "scale": 1.0,
+  "differ": 9,
+  "insideIconBoxes": 9,
+  "maxLevel": 12,
+  "icons": [
+   {
+    "name": "pencil",
+    "drawn": "by name",
+    "size": 14,
+    "pixels": 9
+   }
+  ]
+ },
+ "task-menu": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "task-refused": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "task-started": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "task-viewonly": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "kan-light": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "kan-dark": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "kan-both": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ },
+ "kan-mobile": {
+  "scale": 1.0,
+  "differ": 0,
+  "insideIconBoxes": 0,
+  "maxLevel": 0,
+  "icons": []
+ }
+}

@@ -1,0 +1,3 @@
+layers in both files: 4847 older, 0 with the new prefix
+   34 layers | OLD pluginData order | e.g. "textDirection,layoutDirection,boundVariables" -> "layoutDirection,textDirection,boundVariables" at 938508378:25 TEXT "Pending page, Approve on a pro"
+        in: 17 × 938508378:23 "Approve dialog on the Pending page — no current PASS — Light"; 17 × 938508378:76 "Approve dialog on the Pending page — no current PASS — Mobil"

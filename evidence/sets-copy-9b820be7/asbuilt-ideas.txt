@@ -1,0 +1,1 @@
+idea-closedpr  960x1474 same size | differing pixels 6573, all inside x 708..887, y 284..321 (2x) ok
