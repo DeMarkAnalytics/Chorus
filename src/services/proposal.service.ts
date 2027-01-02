@@ -1122,7 +1122,7 @@ export async function approveProposal(
     // Rejected and submitted again during the check: the refusal would show the designs of a submission that is gone.
     if (error instanceof DesignChangedError) {
       const { submittedAt, reviewedAt } = proposal;
-      await prisma.proposal.findFirstOrThrow({ where: { uuid: proposalUuid, status: "pending", submittedAt, reviewedAt }, select: { uuid: true } })
+      await prisma.proposal.findFirstOrThrow({ where: { uuid: proposalUuid, companyUuid, status: "pending", submittedAt, reviewedAt }, select: { uuid: true } })
         .catch(pendingProposalConflict);
     }
     throw error;

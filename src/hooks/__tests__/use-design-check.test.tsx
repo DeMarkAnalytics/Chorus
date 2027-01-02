@@ -221,12 +221,17 @@ describe("useDesignCheck", () => {
     expect(drawn.at(-1)).toBe("list of fresh");
   });
 
-  it("an answer after the window is gone changes nothing and throws nothing", async () => {
+  it("a window that is gone stops the timer of the second line, and a late answer logs no error", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const first = pending();
     const { unmount } = open();
+    expect(vi.getTimerCount()).toBe(1);
     unmount();
+    expect(vi.getTimerCount()).toBe(0);
     await first.answer(check(design("a", "changed")));
-    await first.fail();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 
   describe("a refused approval", () => {
