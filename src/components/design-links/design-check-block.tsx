@@ -4,7 +4,7 @@
 // was submitted, with the submitted and the new picture side by side, and the designs that could not be checked.
 // Used by the approve window of the proposal page and of the Pending page.
 
-import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   AlertTriangle, CircleHelp, ExternalLink, ImageOff, Loader2, Maximize2, Minus, PencilLine, Plus, RefreshCw, SearchX, X,
@@ -17,11 +17,12 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { DesignCheckState } from "@/hooks/use-design-check";
+import { DESIGN_RESULTS_TO_CONFIRM } from "@/lib/design-check-counts";
 import { cn } from "@/lib/utils";
 import type { CheckedDesign, DesignCheck, DesignCheckPicture, DesignCheckResult } from "@/services/design-plugins/design-check.service";
 
-// The results that need the approver's confirmation, as the server decides them.
-const NEEDS_CONFIRMATION: ReadonlySet<DesignCheckResult> = new Set(["removed", "missing", "added", "changed", "no_submitted_picture"]);
+// The results that need the approver's confirmation: the list that the server decides by.
+const NEEDS_CONFIRMATION: ReadonlySet<DesignCheckResult> = new Set(DESIGN_RESULTS_TO_CONFIRM);
 // The design tool gave no answer in time or failed. Other failures (no access, no editor open) are no outage.
 const NO_ANSWER: ReadonlySet<string> = new Set(["timeout", "upstream"]);
 
@@ -53,6 +54,8 @@ export function designCheckParts(check: DesignCheck) {
     /** The rows of the second box: designs without an answer whose stored pictures show no change. */
     uncheckedRows: check.designs.filter((design) => design.result === "unchecked"),
     same: check.designs.filter((design) => design.result === "same").length,
+    /** A design that was listed before looks the same as at submission now, so it is no longer in the list. */
+    sameIsNew: check.designs.some((design) => design.result === "same" && !!design.changedSinceShown),
   };
 }
 
@@ -120,12 +123,14 @@ function DesignName({ design }: { design: CheckedDesign }) {
 const sublineOf = (design: CheckedDesign) => [design.providerName, design.kind].filter(Boolean).join(" · ");
 
 /** A picture as on the design card. The whole picture opens the large view. */
-function PictureTile({ picture, label, title, onOpen, className }: {
+function PictureTile({ picture, label, title, onOpen, busy, className }: {
   picture: DesignCheckPicture | null;
   label: string;
   title: string;
   /** Gets the picture's button: the focus goes back to it when the large view closes. */
   onOpen: (opener: HTMLElement) => void;
+  /** The approval runs. Its answer can replace the list, and with it the button that a large view returns to. */
+  busy: boolean;
   className?: string;
 }) {
   const t = useTranslations("designCheck");
@@ -143,12 +148,14 @@ function PictureTile({ picture, label, title, onOpen, className }: {
       type="button"
       variant="ghost"
       onClick={(event) => onOpen(event.currentTarget)}
+      disabled={busy}
       aria-label={t("openLarge", { which: label, title })}
-      className={cn("relative block aspect-video h-auto w-full overflow-hidden rounded-lg border border-border bg-secondary p-0 hover:bg-secondary", className)}
+      className={cn("relative block aspect-video h-auto w-full overflow-hidden rounded-lg border border-border bg-secondary p-0 hover:bg-secondary disabled:opacity-100", className)}
       data-testid="design-check-picture"
     >
+      {/* Lazy as on the design card: a long list loads the pictures that scroll into view. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={picture.imageUrl} alt="" className="h-full w-full object-contain" />
+      <img src={picture.imageUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />
       <span className="absolute right-1.5 bottom-1.5 flex size-6 items-center justify-center rounded-md border border-border bg-background text-foreground">
         <Maximize2 className="size-3.5" aria-hidden />
       </span>
@@ -175,7 +182,7 @@ function EmptyPlace({ text }: { text: string }) {
   );
 }
 
-function ChangedRow({ design, submittedAt, onOpen }: { design: CheckedDesign; submittedAt: string | null; onOpen: OpenLarge }) {
+function ChangedRow({ design, submittedAt, onOpen, busy }: { design: CheckedDesign; submittedAt: string | null; onOpen: OpenLarge; busy: boolean }) {
   const t = useTranslations("designCheck");
   const tCard = useTranslations("designLinks");
   const timeText = useTimeText();
@@ -207,7 +214,7 @@ function ChangedRow({ design, submittedAt, onOpen }: { design: CheckedDesign; su
   const nowColumn = (
     <div className="space-y-1.5">
       <PictureLabel label={nowLabel} time={nowTime} />
-      <PictureTile picture={design.current} label={nowLabel} title={title} onOpen={(opener) => onOpen(large("now"), opener)} />
+      <PictureTile picture={design.current} label={nowLabel} title={title} busy={busy} onOpen={(opener) => onOpen(large("now"), opener)} />
     </div>
   );
   const emptyColumn = emptyText && (
@@ -247,7 +254,7 @@ function ChangedRow({ design, submittedAt, onOpen }: { design: CheckedDesign; su
                 {emptyColumn || (
                   <div className="space-y-1.5">
                     <PictureLabel label={t("submitted")} time={submittedTime} />
-                    <PictureTile picture={design.submitted} label={t("submitted")} title={title} onOpen={(opener) => onOpen(large("submitted"), opener)} />
+                    <PictureTile picture={design.submitted} label={t("submitted")} title={title} busy={busy} onOpen={(opener) => onOpen(large("submitted"), opener)} />
                   </div>
                 )}
                 {nowColumn}
@@ -261,7 +268,7 @@ function ChangedRow({ design, submittedAt, onOpen }: { design: CheckedDesign; su
   );
 }
 
-function UncheckedRow({ design, submittedAt, onOpen }: { design: CheckedDesign; submittedAt: string | null; onOpen: OpenLarge }) {
+function UncheckedRow({ design, submittedAt, onOpen, busy }: { design: CheckedDesign; submittedAt: string | null; onOpen: OpenLarge; busy: boolean }) {
   const t = useTranslations("designCheck");
   const timeText = useTimeText();
   const title = design.title || t("untitled");
@@ -283,7 +290,7 @@ function UncheckedRow({ design, submittedAt, onOpen }: { design: CheckedDesign; 
 
   return (
     <li className="flex items-start gap-3 border-t border-border pt-3" data-testid="design-check-row" data-result={design.result}>
-      <PictureTile picture={design.current} label={label} title={title} onOpen={(opener) => onOpen(large, opener)} className="w-[168px] shrink-0 max-sm:w-28" />
+      <PictureTile picture={design.current} label={label} title={title} busy={busy} onOpen={(opener) => onOpen(large, opener)} className="w-[168px] shrink-0 max-sm:w-28" />
       <div className="flex min-w-0 flex-1 items-start justify-between gap-x-3 gap-y-1.5 max-sm:flex-col">
         <div className="min-w-0 space-y-0.5">
           <DesignName design={design} />
@@ -301,10 +308,13 @@ function UncheckedRow({ design, submittedAt, onOpen }: { design: CheckedDesign; 
 const BOX = "space-y-3 rounded-lg border border-border bg-secondary/50 p-3 text-xs";
 
 /**
- * Between the review notice and the note field of an approve window. Nothing for a proposal without designs, and
- * nothing once the check found no change. `busy` is true while the approval runs.
+ * Between the review notice and the note field of an approve window. Nothing for a proposal without designs. Once
+ * the check found no change, nothing to see: only the line for screen readers, and after a refused approval the
+ * notice that the designs look the same again. `busy` is true while the approval runs.
+ *
+ * Memoized: the state changes only with the check, so typing the note doesn't draw the list again.
  */
-export function DesignCheckBlock({ state, busy }: { state: DesignCheckState; busy: boolean }) {
+export const DesignCheckBlock = memo(function DesignCheckBlock({ state, busy }: { state: DesignCheckState; busy: boolean }) {
   const t = useTranslations("designCheck");
   const [large, setLarge] = useState<{ target: LargeTarget; opener: HTMLElement } | null>(null);
   const openLarge: OpenLarge = (target, opener) => setLarge({ target, opener });
@@ -339,12 +349,12 @@ export function DesignCheckBlock({ state, busy }: { state: DesignCheckState; bus
     );
   } else if (state.check) {
     const { check } = state;
-    const { toConfirm, notChecked, uncheckedRows, same } = designCheckParts(check);
+    const { toConfirm, notChecked, uncheckedRows, same, sameIsNew } = designCheckParts(check);
     const uncompared = toConfirm.length > 0 && toConfirm.every((design) => design.result === "no_submitted_picture");
     const changedTitle = t(uncompared ? "uncomparedTitle" : "changedTitle", { count: toConfirm.length });
     const uncheckedTitle = notChecked.every((design) => NO_ANSWER.has(design.failure ?? "")) ? t("noAnswerTitle") : t("uncheckedTitle");
     const refusal = state.refused && (
-      <div role="alert" className="flex items-start gap-2 rounded-lg border border-[#F3D98B] bg-[#FEF3C7] p-3 text-[#92400E] dark:border-[#5C4A1A] dark:bg-[#33290F] dark:text-[#F2C46D]" data-testid="design-check-refused">
+      <div role="alert" className={cn("flex items-start gap-2 rounded-lg border p-3", AMBER_PILL)} data-testid="design-check-refused">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
         <div className="min-w-0 space-y-0.5 text-[13px] leading-snug">
           <p className="font-semibold">{t("refusedTitle")}</p>
@@ -360,9 +370,15 @@ export function DesignCheckBlock({ state, busy }: { state: DesignCheckState; bus
             {refusal}
             <BoxHead title={changedTitle}>{t(uncompared ? "uncomparedText" : "changedText", { count: toConfirm.length })}</BoxHead>
             <ul className="space-y-3">
-              {toConfirm.map((design) => <ChangedRow key={design.linkUuid} design={design} submittedAt={check.submittedAt} onOpen={openLarge} />)}
+              {toConfirm.map((design) => <ChangedRow key={design.linkUuid} design={design} submittedAt={check.submittedAt} onOpen={openLarge} busy={busy} />)}
             </ul>
-            {same > 0 && <p className="border-t border-border pt-3 text-muted-foreground" data-testid="design-check-same">{t("same", { count: same })}</p>}
+            {same > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-border pt-3" data-testid="design-check-same">
+                <p className="text-muted-foreground">{t("same", { count: same })}</p>
+                {/* After a refused approval: a design of the earlier list is among these now. */}
+                {state.refused && sameIsNew && <Mark kind="fresh" />}
+              </div>
+            )}
           </div>
         ) : refusal}
         {notChecked.length > 0 && (
@@ -370,7 +386,7 @@ export function DesignCheckBlock({ state, busy }: { state: DesignCheckState; bus
             <BoxHead title={uncheckedTitle} action={checkAgain}>{t("uncheckedText", { count: notChecked.length })}</BoxHead>
             {uncheckedRows.length > 0 && (
               <ul className="space-y-3">
-                {uncheckedRows.map((design) => <UncheckedRow key={design.linkUuid} design={design} submittedAt={check.submittedAt} onOpen={openLarge} />)}
+                {uncheckedRows.map((design) => <UncheckedRow key={design.linkUuid} design={design} submittedAt={check.submittedAt} onOpen={openLarge} busy={busy} />)}
               </ul>
             )}
           </div>
@@ -381,13 +397,13 @@ export function DesignCheckBlock({ state, busy }: { state: DesignCheckState; bus
 
   return (
     <>
-      {/* Read out when the check ends. The window never moves the focus for it. */}
+      {/* Read out to screen readers: that the check runs, then its result. The window never moves the focus for it. */}
       <p role="status" className="sr-only" data-testid="design-check-status">{announcement}</p>
       {body}
       {large && <LargePictureView target={large.target} opener={large.opener} onClose={() => setLarge(null)} />}
     </>
   );
-}
+});
 
 /**
  * The confirmation in the footer of the approve window, left of its buttons and above them on a phone. It stays in
@@ -396,7 +412,7 @@ export function DesignCheckBlock({ state, busy }: { state: DesignCheckState; bus
 export function DesignCheckConfirm({ state, busy }: { state: DesignCheckState; busy: boolean }) {
   const t = useTranslations("designCheck");
   const id = useId();
-  if (!state.check?.needsConfirmation) return null;
+  if (!state.check) return null;
   const { toConfirm } = designCheckParts(state.check);
   if (!toConfirm.length) return null;
   const uncompared = toConfirm.every((design) => design.result === "no_submitted_picture");

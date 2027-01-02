@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "@/lib/api-handler";
+import { DESIGN_RESULTS_TO_CONFIRM } from "@/lib/design-check-counts";
 import logger from "@/lib/logger";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { requireEntityAccess } from "@/services/project-access.service";
@@ -22,7 +23,7 @@ const log = logger.child({ module: "design-plugins" });
 export const DESIGN_CHECK_RESULTS = ["removed", "missing", "added", "changed", "no_submitted_picture", "unchecked", "same"] as const;
 export type DesignCheckResult = (typeof DESIGN_CHECK_RESULTS)[number];
 
-const NEEDS_CONFIRMATION: ReadonlySet<DesignCheckResult> = new Set(["removed", "missing", "added", "changed", "no_submitted_picture"]);
+const NEEDS_CONFIRMATION: ReadonlySet<DesignCheckResult> = new Set(DESIGN_RESULTS_TO_CONFIRM);
 
 /**
  * How long a check waits: for the saved versions of all files together, and for everything. A drawing that

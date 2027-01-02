@@ -152,6 +152,23 @@ it("with a change: wide, Approve only after the confirmation; a refusal shows th
   await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Proposal approved"));
 });
 
+it("typing the note does not draw the list again", async () => {
+  check.mockResolvedValue(found(design("a", "changed"), design("b", "changed")));
+  const { user, dialog, note } = await open(row(true));
+  await within(dialog).findByTestId("design-check-changed");
+  // Every row writes its times when it is drawn.
+  const written = vi.spyOn(Date.prototype, "toLocaleString");
+  try {
+    await user.type(note, "Build the phone layout first.");
+    expect(written).not.toHaveBeenCalled();
+    // A list that is drawn does write them: the confirmation changes what the check holds.
+    await user.click(within(dialog).getByRole("checkbox"));
+    expect(written).toHaveBeenCalled();
+  } finally {
+    written.mockRestore();
+  }
+});
+
 it("a failed check request: Approve sends no list, and a refusal brings the list with the reason in the window", async () => {
   check.mockRejectedValueOnce(new Error("offline"));
   const { user, dialog, confirm } = await open(row(true));

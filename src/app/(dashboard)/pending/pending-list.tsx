@@ -24,7 +24,6 @@ import {
 import { NoteDialogContent } from "@/components/ui/note-dialog";
 import { useDesignCheck } from "@/hooks/use-design-check";
 import { DesignCheckBlock, DesignCheckConfirm, designCheckIsWide } from "@/components/design-links/design-check-block";
-import type { DesignCheck } from "@/services/design-plugins/design-check.service";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ApprovalScope, AcceptanceScope } from "@/components/approval-scope";
@@ -835,6 +834,7 @@ export function PendingActionDialog({
       const trimmed = note.trim() || undefined;
       // What the window showed. Nothing without a list: the server then checks the designs on its own.
       const designs = designCheck.shown();
+      // Without a list the approve call has the arguments it had before the design check.
       switch (kind) {
         case "approve_proposal":
           result = await approveProposalFromPending(item.entity.uuid, item.version, trimmed, ...(designs ? [designs] : []));
@@ -865,7 +865,7 @@ export function PendingActionDialog({
       }
       if (result.designCheck) {
         // Not approved because of its designs: the window stays open with the new list, and the note is kept.
-        designCheck.refuse(result.designCheck as DesignCheck, designs !== undefined);
+        designCheck.refuse(result.designCheck, designs !== undefined);
         // Without a list before, no design can have changed "while the window was open": say what was refused.
         if (!designs) setError(result.error || t("pending.actionFailed"));
         return;
@@ -880,7 +880,7 @@ export function PendingActionDialog({
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <NoteDialogContent
-        // Wide while the check lists designs with their pictures, today's width otherwise.
+        // Wide while the check lists designs with their pictures, the width of a window without designs otherwise.
         className={designCheckIsWide(designCheck) ? "sm:max-w-2xl" : "sm:max-w-lg"}
         data-testid="pending-action-dialog"
         confirmRef={confirmRef}

@@ -32,7 +32,6 @@ import type { ApprovalScopeData } from "@/lib/approval-scope";
 import { useReviewNotice } from "@/hooks/use-review-notice";
 import { useDesignCheck } from "@/hooks/use-design-check";
 import { DesignCheckBlock, DesignCheckConfirm, designCheckIsWide } from "@/components/design-links/design-check-block";
-import type { DesignCheck } from "@/services/design-plugins/design-check.service";
 import { approveProposalAction, rejectProposalAction, closeProposalAction, revokeProposalAction, submitProposalAction, deleteProposalAction } from "./actions";
 
 interface MaterializedEntities {
@@ -104,16 +103,18 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
     startTransition(async () => {
       // What the window showed. Nothing without a list: the server then checks the designs on its own.
       const designs = designCheck.shown();
+      // Without a list the call has the arguments it had before the design check.
       const result = await approveProposalAction(proposalUuid, note, ...(designs ? [designs] : []));
       if (result.success) {
         setApproveDialogOpen(false);
         setApproveNote("");
         router.refresh();
-      } else if ("designCheck" in result) {
+      } else if ("designCheck" in result && result.designCheck) {
         // Not approved because of its designs: the window stays open with the new list, and the note is kept.
-        designCheck.refuse(result.designCheck as DesignCheck, designs !== undefined);
+        const listed = designCheck.refuse(result.designCheck, designs !== undefined);
         // Without a list before, no design can have changed "while the window was open": say what was refused.
-        if (!designs) toast.error(result.error);
+        // The same when the window was closed meanwhile, where nothing shows the new list.
+        if (!designs || !listed) toast.error(result.error);
       } else {
         toast.error("designCheckFailed" in result ? result.error : t("pending.actionFailed"));
       }
@@ -324,7 +325,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
 
       <Dialog open={approveDialogOpen} onOpenChange={setApproveDialogOpen}>
         <NoteDialogContent
-          // Wide while the check lists designs with their pictures, today's width otherwise.
+          // Wide while the check lists designs with their pictures, the width of a window without designs otherwise.
           className={designCheckIsWide(designCheck) ? "sm:max-w-2xl" : "sm:max-w-md"}
           confirmRef={approveConfirmRef}
           onCloseAutoFocus={restoreMenuTrigger}

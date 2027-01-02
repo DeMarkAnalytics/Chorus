@@ -38,6 +38,17 @@ function pending() {
 const open = (props: { open: boolean; hasDesigns: boolean } = { open: true, hasDesigns: true }) =>
   renderHook((now) => useDesignCheck(PROPOSAL, now.open, now.hasDesigns), { initialProps: props });
 
+/** The same, and what every render showed: "checking", or the first design of its list. */
+function openRecorded() {
+  const drawn: string[] = [];
+  const hook = renderHook((now) => {
+    const state = useDesignCheck(PROPOSAL, now.open, now.hasDesigns);
+    if (now.open) drawn.push(state.check ? `list of ${state.check.designs[0]?.linkUuid}` : state.status);
+    return state;
+  }, { initialProps: { open: true, hasDesigns: true } });
+  return { ...hook, drawn };
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   mocks.check.mockReset();
@@ -195,6 +206,21 @@ describe("useDesignCheck", () => {
     expect(result.current.shown()).toBeUndefined();
   });
 
+  it("no render of the next opening shows the list of a late answer", async () => {
+    const first = pending();
+    const { rerender, drawn } = openRecorded();
+    rerender({ open: false, hasDesigns: true });
+    await first.answer(check(design("late", "changed")));
+
+    drawn.length = 0;
+    const second = pending();
+    rerender({ open: true, hasDesigns: true });
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(new Set(drawn)).toEqual(new Set(["checking"]));
+    await second.answer(check(design("fresh", "same")));
+    expect(drawn.at(-1)).toBe("list of fresh");
+  });
+
   it("an answer after the window is gone changes nothing and throws nothing", async () => {
     const first = pending();
     const { unmount } = open();
@@ -211,7 +237,9 @@ describe("useDesignCheck", () => {
       act(() => result.current.setConfirmed(true));
 
       const again = check({ ...design("a", "changed", "a-newer"), changedSinceShown: true }, { ...design("b", "same"), changedSinceShown: false });
-      act(() => result.current.refuse(again, true));
+      let listed = false;
+      act(() => { listed = result.current.refuse(again, true); });
+      expect(listed).toBe(true);
       expect(result.current).toMatchObject({ status: "ready", refused: true, confirmed: false, blocksApproval: true, check: again });
       expect(result.current.shown()!.seen[0]).toEqual({ linkUuid: "a", snapshotUuid: "a-newer", result: "changed" });
 
@@ -220,6 +248,25 @@ describe("useDesignCheck", () => {
       act(() => result.current.checkAgain());
       await second.answer(check(design("a", "changed", "a-newer")));
       expect(result.current.refused).toBe(false);
+    });
+
+    it("for a window that was closed meanwhile: says so, keeps no list, and the next opening starts with its own check", async () => {
+      const first = pending();
+      const { result, rerender, drawn } = openRecorded();
+      await first.answer(check(design("a", "changed")));
+      rerender({ open: false, hasDesigns: true });
+
+      let listed = true;
+      act(() => { listed = result.current.refuse(check(design("a", "changed", "a-newer")), true); });
+      expect(listed).toBe(false);
+      expect(result.current).toMatchObject({ status: "off", check: null, refused: false });
+
+      drawn.length = 0;
+      const second = pending();
+      rerender({ open: true, hasDesigns: true });
+      expect(new Set(drawn)).toEqual(new Set(["checking"]));
+      await second.answer(check(design("a", "same")));
+      expect(result.current).toMatchObject({ status: "ready", refused: false, blocksApproval: false });
     });
 
     it("with nothing left to confirm stays refused and lets Approve work", async () => {

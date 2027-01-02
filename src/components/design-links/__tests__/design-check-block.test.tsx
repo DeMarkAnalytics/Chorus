@@ -88,6 +88,13 @@ describe("DesignCheckBlock", () => {
     expect(screen.getByRole("button", { name: "Check again" })).toBeDisabled();
   });
 
+  it("no picture can be opened large while the approval runs: its answer can replace the list", () => {
+    show(state([design("a", "changed"), unchecked("b")]), true);
+    const tiles = screen.getAllByTestId("design-check-picture");
+    expect(tiles).toHaveLength(3);
+    for (const tile of tiles) expect(tile).toBeDisabled();
+  });
+
   it("no change: nothing to see, and the result is read out", () => {
     show(state([design("a", "same"), design("b", "same")]));
     expect(announced()).toHaveTextContent("The designs look the same as at submission.");
@@ -115,7 +122,11 @@ describe("DesignCheckBlock", () => {
     const tiles = within(first).getAllByTestId("design-check-picture");
     expect(tiles.map((tile) => tile.getAttribute("aria-label"))).toEqual(["Submitted, Frame a: open large", "Now, Frame a: open large"]);
     expect(tiles.map((tile) => tile.querySelector("img")!.getAttribute("src"))).toEqual(["/api/design/snapshots/a-submitted/image", "/api/design/snapshots/a-now/image"]);
+    // A long list loads only the pictures that come into view.
+    expect(tiles.map((tile) => tile.querySelector("img")!.getAttribute("loading"))).toEqual(["lazy", "lazy"]);
+    expect(tiles.every((tile) => !(tile as HTMLButtonElement).disabled)).toBe(true);
     expect(screen.getByTestId("design-check-same")).toHaveTextContent("3 other designs look the same as at submission.");
+    expect(within(screen.getByTestId("design-check-same")).queryByTestId("design-mark-fresh")).toBeNull();
     expect(screen.queryByTestId("design-check-unchecked")).toBeNull();
     expect(screen.queryByTestId("design-check-refused")).toBeNull();
   });
@@ -280,6 +291,20 @@ describe("DesignCheckBlock", () => {
       expect(banner).toHaveTextContent("Look at the list again, then set the checkbox.");
       expect(screen.getByTestId("design-check-changed")).toContainElement(banner);
       expect(rows().map(marksOf)).toEqual([["New since you looked", "Changed"], ["Changed"], ["New since you looked", "Not checked"]]);
+    });
+
+    it("a design of the earlier list that looks the same again is not a row: the line that counts it carries the mark", () => {
+      const again = check([design("a", "changed", { changedSinceShown: false }), design("b", "same", { changedSinceShown: true }), design("c", "same")]);
+      const first = show(state({ refused: true, check: again }));
+      expect(rows().map(marksOf)).toEqual([["Changed"]]);
+      const line = screen.getByTestId("design-check-same");
+      expect(line).toHaveTextContent("2 other designs look the same as at submission.");
+      expect(within(line).getByTestId("design-mark-fresh")).toHaveTextContent("New since you looked");
+      first.unmount();
+
+      // Not when the designs that look the same did so before.
+      show(state({ refused: true, check: check([design("a", "changed", { changedSinceShown: true }), design("b", "same", { changedSinceShown: false })]) }));
+      expect(within(screen.getByTestId("design-check-same")).queryByTestId("design-mark-fresh")).toBeNull();
     });
 
     it("with nothing left to confirm: the message alone, no list and no checkbox", () => {
@@ -472,6 +497,10 @@ describe("what the window takes from a check", () => {
     expect(parts.notChecked.map((one) => one.linkUuid)).toEqual(["b", "c"]);
     expect(parts.uncheckedRows.map((one) => one.linkUuid)).toEqual(["c"]);
     expect(parts.same).toBe(2);
+    expect(parts.sameIsNew).toBe(false);
+    expect(designCheckParts(check([design("a", "changed"), design("b", "same", { changedSinceShown: true })])).sameIsNew).toBe(true);
+    // Only a design that looks the same now counts for it.
+    expect(designCheckParts(check([design("a", "changed", { changedSinceShown: true }), design("b", "same")])).sameIsNew).toBe(false);
   });
 
   it("is wide while it lists designs, which show pictures", () => {

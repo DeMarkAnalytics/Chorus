@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { designApi } from "@/components/design-links/api";
-import type { DesignCheck, ShownDesigns } from "@/services/design-plugins/design-check.service";
+import type { DesignCheck, DesignCheckSummary, ShownDesigns } from "@/services/design-plugins/design-check.service";
 
-/** After this long a check is drawing new pictures: the quick part of a check ends within 5 seconds. */
+/**
+ * After this long the window says that new pictures are drawn. The quick part of a check, the question for the saved
+ * versions, ends within 5 seconds on the server (`designCheckLimits.revisionMs`).
+ */
 export const DESIGN_CHECK_SLOW_MS = 5_000;
 
 export type DesignCheckStatus =
@@ -33,9 +36,10 @@ export interface DesignCheckState {
   shown: () => ShownDesigns | undefined;
   /**
    * Takes the check of a refused approval as the new list and clears the confirmation. `named` says whether that
-   * approval had sent a list: only then can the designs have changed since the approver looked.
+   * approval had sent a list: only then can the designs have changed since the approver looked. False when the
+   * window was closed meanwhile: nothing shows the list then, and the caller says what was refused.
    */
-  refuse: (check: DesignCheck, named: boolean) => void;
+  refuse: (check: DesignCheck | DesignCheckSummary, named: boolean) => boolean;
 }
 
 type Result = { kind: "failed" } | { kind: "ready"; check: DesignCheck; refused: boolean };
@@ -53,6 +57,8 @@ export function useDesignCheck(proposalUuid: string, open: boolean, hasDesigns: 
   const [held, setHeld] = useState<Held>(NOTHING);
   // Counts the requests and the closings: an answer is used only while its number is still the newest.
   const run = useRef(0);
+  // Whether the window is open now, for an answer that arrives after a render.
+  const isOpen = useRef(false);
   const slowTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const start = useCallback(() => {
@@ -75,19 +81,25 @@ export function useDesignCheck(proposalUuid: string, open: boolean, hasDesigns: 
 
   useEffect(() => {
     if (!open) return;
+    isOpen.current = true;
     if (hasDesigns) start();
     return () => {
       // Closing the window drops a late answer.
+      isOpen.current = false;
       run.current += 1;
       clearTimeout(slowTimer.current);
       setHeld(NOTHING);
     };
   }, [open, hasDesigns, start]);
 
-  const refuse = useCallback((check: DesignCheck, named: boolean) => {
+  const refuse = useCallback((check: DesignCheck | DesignCheckSummary, named: boolean) => {
+    // A closed window keeps no list: the next opening starts with its own check.
+    if (!isOpen.current) return false;
     run.current += 1;
     clearTimeout(slowTimer.current);
-    setHeld({ ...NOTHING, result: { kind: "ready", check, refused: named } });
+    // An approver has design:read, so the refusal carries the pictures: the full list, not the summary.
+    setHeld({ ...NOTHING, result: { kind: "ready", check: check as DesignCheck, refused: named } });
+    return true;
   }, []);
 
   const setConfirmed = useCallback((confirmed: boolean) => setHeld((now) => ({ ...now, confirmed })), []);

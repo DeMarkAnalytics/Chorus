@@ -57,4 +57,12 @@ describe("proposalHasDesigns", () => {
     expect(await proposalHasDesigns("company", "p")).toBe(false);
     expect(db.designLink.findMany).not.toHaveBeenCalled();
   });
+
+  it("answers yes after a failed read, so the page opens and the approve window asks the server", async () => {
+    db.proposal.findFirst.mockRejectedValue(new Error("database away"));
+    expect(await proposalHasDesigns("company", "p")).toBe(true);
+    db.proposal.findFirst.mockResolvedValue({ uuid: "p", submittedDesigns: null });
+    db.designLink.findMany.mockRejectedValue(new Error("database away"));
+    expect(await proposalHasDesigns("company", "p")).toBe(true);
+  });
 });

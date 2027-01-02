@@ -91,7 +91,7 @@ it("while the check runs Approve is off and the focus is on the window; the end 
   expect(document.activeElement).toBe(note);
   expect(note.value).toBe("Typed while the check ended.");
 
-  // Without a change: no new block, no extra click, today's width.
+  // Without a change: no new block, no extra click, the width of a window without designs.
   expect(within(dialog).queryByTestId("design-check-changed")).toBeNull();
   expect(within(dialog).queryByTestId("design-check-confirm")).toBeNull();
   expect(within(dialog).getByTestId("design-check-status")).toHaveTextContent("The designs look the same as at submission.");
@@ -167,6 +167,54 @@ it("a design that changed while the window was open: the click does not approve,
     seen: [{ linkUuid: "a", snapshotUuid: "a-now", result: "changed" }, { linkUuid: "b", snapshotUuid: "b-newer", result: "changed" }], confirmed: true,
   }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("typing the note does not draw the list again", async () => {
+  mocks.check.mockResolvedValue(found(design("a", "changed"), design("b", "changed")));
+  const { user, dialog, note } = await open();
+  await within(dialog).findByTestId("design-check-changed");
+  // Every row writes its times when it is drawn.
+  const written = vi.spyOn(Date.prototype, "toLocaleString");
+  try {
+    await user.type(note, "Build the phone layout first.");
+    expect(written).not.toHaveBeenCalled();
+    // A list that is drawn does write them: the confirmation changes what the check holds.
+    await user.click(within(dialog).getByRole("checkbox"));
+    expect(written).toHaveBeenCalled();
+  } finally {
+    written.mockRestore();
+  }
+});
+
+it("the window was closed while the approval ran, and the approval is refused: the reason comes as a message, and the next opening checks anew", async () => {
+  mocks.check.mockResolvedValue(found(design("a", "changed")));
+  const { user, dialog, approve } = await open();
+  await user.click(await within(dialog).findByRole("checkbox"));
+  let refuse!: (result: unknown) => void;
+  mocks.approve.mockReturnValueOnce(new Promise((resolve) => { refuse = resolve; }));
+  await user.click(approve);
+  await waitFor(() => expect(mocks.approve).toHaveBeenCalledOnce());
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  const again = found(design("a", "changed", { changedSinceShown: true, current: { snapshotUuid: "a-newer", imageUrl: "/api/design/snapshots/a-newer/image", savedAt: null } }));
+  refuse({ success: false, error: REFUSED, designChanged: true, designCheck: again });
+  // No window shows the new list, so the person is told, as for every approval that fails.
+  await waitFor(() => expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(REFUSED));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(mocks.refresh).not.toHaveBeenCalled();
+
+  // The next opening asks the server itself. It does not start with the list of the refusal.
+  const answer = heldCheck();
+  await user.click(screen.getByRole("button", { name: messages.common.actions }));
+  await user.click(screen.getByRole("menuitem", { name: messages.common.approve }));
+  const reopened = screen.getByRole("dialog");
+  expect(within(reopened).getByTestId("design-check-checking")).toBeInTheDocument();
+  expect(within(reopened).queryByTestId("design-check-refused")).toBeNull();
+  answer(found(design("a", "changed")));
+  await within(reopened).findByTestId("design-check-changed");
+  expect(within(reopened).queryByTestId("design-check-refused")).toBeNull();
+  expect(within(reopened).queryByTestId("design-mark-fresh")).toBeNull();
 });
 
 it("refused, and the designs look as at submission again: the message alone, and Approve works without a checkbox", async () => {
