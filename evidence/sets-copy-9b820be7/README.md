@@ -26,8 +26,8 @@ Note above the block: [note-ideas.txt](note-ideas.txt), picture [ideas/note.png]
 | Idea page · Let this set start · Dialog · Dark | `1035961656:1558` | 640 × 602 | approved, copied unchanged | equal in every pixel | [picture](ideas/pair-dlg-dark.png) | [sheet](ideas/built-dlg-dark.webp) |
 | Idea page · Let this set start · Dialog · Mobile | `1035961656:1615` | 390 × 652 | approved, copied unchanged | equal in every pixel | [picture](ideas/pair-dlg-mobile.png) | [sheet](ideas/built-dlg-mobile.webp) |
 | Idea page · Let this set start · Dialog · Reason missing | `1035961656:1672` | 640 × 628 | approved, copied unchanged | equal in every pixel | [picture](ideas/pair-dlg-missing.png) | [sheet](ideas/built-dlg-missing.webp) |
-| Idea panel — Comments from Chorus about a set — Light | `1035961656:1736` | 480 × 595 | drawn from the built page (no approved picture) | equal in every pixel | no approved picture: [the frame](ideas/frame-cmt-light.png) | [sheet](ideas/built-cmt-light.webp) |
-| Idea panel — Comments from Chorus about a set — Dark | `1035961656:1806` | 480 × 595 | drawn from the built page (no approved picture) | equal in every pixel | no approved picture: [the frame](ideas/frame-cmt-dark.png) | [sheet](ideas/built-cmt-dark.webp) |
+| Idea panel — Comments from Chorus about a set — Light | `1626444362:23` | 480 × 630 | drawn from the built page (no approved picture) | equal in every pixel | no approved picture: [the frame](ideas/frame-cmt-light.png) | [sheet](ideas/built-cmt-light.webp) |
+| Idea panel — Comments from Chorus about a set — Dark | `1626444362:91` | 480 × 630 | drawn from the built page (no approved picture) | equal in every pixel | no approved picture: [the frame](ideas/frame-cmt-dark.png) | [sheet](ideas/built-cmt-dark.webp) |
 
 ### Tasks
 
@@ -79,12 +79,28 @@ Every top-level layer that was in a file before the copy was drawn from the file
 
 | Document | Top-level layers before | Pictures equal in every pixel | Stored descriptions equal | Layers added | Layers removed | List |
 |---|---|---|---|---|---|---|
-| Ideas | 94 | 94 | 94 | 1853 | 0 | [others-ideas.md](others-ideas.md) |
+| Ideas | 94 | 94 | 94 | 1849 | 0 | [others-ideas.md](others-ideas.md) |
 | Tasks | 99 | 99 | 99 | 769 | 0 | [others-tasks.md](others-tasks.md) |
 | Proposals and Documents | 57 | 57 | 57 | 1052 | 0 | [others-proposals.md](others-proposals.md) |
 | Notifications and Questions | 64 | 64 | 64 | 94 | 0 | [others-notifications.md](others-notifications.md) |
 
 The editor's own records of the older layers, before against after: [records-older-ideas.txt](records-older-ideas.txt), [records-older-tasks.txt](records-older-tasks.txt), [records-older-proposals.txt](records-older-proposals.txt), [records-older-notifications.txt](records-older-notifications.txt). The editor's records of the copied frames against the draft: [records-new-ideas.txt](records-new-ideas.txt), [records-new-tasks.txt](records-new-tasks.txt), [records-new-proposals.txt](records-new-proposals.txt), [records-new-notifications.txt](records-new-notifications.txt).
+
+## The second save of “Ideas”
+
+After the first save the app changed (Chorus#361): a comment from Chorus is now shown in full, without “Show more”. So the NOTE of “Ideas” and the two frames “Comments from Chorus” were removed and drawn again in a second save, at the same places. The tables above show “Ideas” after both saves. This part shows what the second save alone did, against the file after the first save.
+
+| What | Count |
+|---|---|
+| Top-level layers removed and drawn again (the NOTE and the two Comments frames) | 3: 142 layers removed, 138 layers added |
+| Other top-level layers on the pages a person sees, the 12 approved frames among them | 106 |
+| … with a picture equal in every pixel before and after | 106 |
+| … with an equal stored description | 106 |
+| Layer by layer, every stored property (the hidden library page included) | 107 top-level layers with 18132 layers, 107 without any difference |
+
+List: [others-ideas-second-save.md](others-ideas-second-save.md). Layer check: [second-save-ideas.txt](second-save-ideas.txt). The two Comments frames as the first save had them: [Light](ideas/first-save-frame-cmt-light.png), [Dark](ideas/first-save-frame-cmt-dark.png).
+
+The built sheet of the Light Comments frame shows two of the builders' pictures, both older than Chorus#361: the list with the long comment cut, and the long comment opened (with “Show less”, which the app no longer draws for a comment from Chorus).
 
 ## Other files
 

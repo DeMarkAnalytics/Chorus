@@ -1,5 +1,7 @@
 # The three rows without an approved picture: facts from the built screens
 
+> **Note of 2027-01-02, second save.** This file was written before Chorus#361 was merged into `demark/main` (`9e8b7522a`). Two things in it are older than the app now: (1) a comment from Chorus is shown in full, however long, without “...”, “Show more” and “Show less” (`unified-comments.tsx`: `shouldCollapse = !isSystem && …`), and the two Comments frames were drawn again that way; (2) in the list of what a set waits for, a PR that belongs to one task shows the label of “Branches and PRs”; a PR that a set shares keeps “Open”. Where the file names the code at `447e2a7d9`, the commit that counts for the task is the one in the NOTE of “Ideas” ([note-ideas.txt](note-ideas.txt)). Row C2 (“Cancel”) holds for every size of the dialog, not only the phone.
+
 Task: collect what the built app shows for (a) a comment from Chorus on an idea, (b) the notification row "A set of tasks can start", (c) the notification row "A pull request that a set waits for was closed without merging".
 
 ## Sources

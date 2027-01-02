@@ -1,0 +1,31 @@
+Layer by layer, the file after the first save against the file after the second save
+
+pages before: Ideas: 105 | Icons: 4 | Internal Only Canvas*: 0 | OpenPencil library definitions*: 1
+pages after:  Ideas: 105 | Icons: 4 | Internal Only Canvas*: 0 | OpenPencil library definitions*: 1
+new   1626444362:21 "NOTE Sets of tasks on the idea page (proposal c57dc759, Chorus#286)" | Ideas 0,31897 1440x578 | layers 2 | texts 1 without outlines: 0 | fonts: Inter 400
+new   1626444362:23 "Idea panel — Comments from Chorus about a set — Light" | Ideas 0,35670 480x630 | layers 68 | texts 20 without outlines: 0 | fonts: IBM Plex Sans 400, IBM Plex Sans 600, IBM Plex Sans 500
+new   1626444362:91 "Idea panel — Comments from Chorus about a set — Dark" | Ideas 560,35670 480x630 | layers 68 | texts 20 without outlines: 0 | fonts: IBM Plex Sans 400, IBM Plex Sans 600, IBM Plex Sans 500
+top-level layers that were there before: 107 (18132 layers), without any difference: 107 | all layers 18279 -> 18275 (added in the new frames: 138) | settings 76 -> 76 same=true
+the new frames are the last layers of the page list
+frames removed on purpose: 3 (142 layers, none left in the file after: true)
+settings gained: none
+hidden page of library copies: new [] grown [] layers added 0
+side effects of the editor's save, listed and not counted as a difference:
+  stored copy of a layer's links to settings written in another order (same links): 0 
+  default direction entries added to the stored editor data of layers that were there before (nothing else in the layer differs): 0
+  same stored editor entries and values written in another order, on layers that were there before (nothing else in the layer differs): 0
+order of the root's page list (pages that were there before) as before: true | new hidden page: none
+no unexpected difference
+
+Document root and pages
+
+document root FRAME "Document" 1002:4024: 179 fields and 2 -> 2 stored entries compared; differences: 0 on the root, 0 pages new, gone or changed
+  page "Ideas" 1002:4065: sort key "!" -> "!" | no field differs
+  page "Icons" 1002:4068: sort key "\"" -> "\"" | no field differs
+  page "Internal Only Canvas" (hidden) 0:2: sort key "P" -> "P" | no field differs
+  page "OpenPencil library definitions" (hidden) 1396843611:34: sort key "g" -> "g" | no field differs
+web addresses in the stored data of all layers: 1 -> 1
+
+The editor's own records of the layers that were there after the first save
+
+layers in both files: 18137 older, 0 with the new prefix
