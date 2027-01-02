@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { buildMentionMarker } from "@/lib/mention-format";
 import type { AgentAuthContext } from "@/types/auth";
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
-import { createWorld, startDatabase, startPostgresDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
+import { countLockWaits, createWorld, startDatabase, startPostgresDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 const state = vi.hoisted(() => ({ db: null as unknown }));
@@ -1015,15 +1015,11 @@ describe.each(backends)("missed messages on $name", { timeout: 30_000 }, ({ star
       let passes = 0;
       state.db = new Proxy(db, { get(target, key) {
         const value = Reflect.get(target, key, target);
-        if (key !== "missedWake") return typeof value === "function" ? value.bind(target) : value;
-        return new Proxy(value, { get(delegate, method) {
-          const call = Reflect.get(delegate, method, delegate);
-          if (method !== "updateMany") return call;
-          return (args: Prisma.MissedWakeUpdateManyArgs) => {
-            if ((args.data as { state?: string }).state === "expired") passes += 1;
-            return call(args);
-          };
-        } });
+        if (key !== "$executeRaw") return typeof value === "function" ? value.bind(target) : value;
+        return (text: TemplateStringsArray, ...values: unknown[]) => {
+          if (values.includes("expired")) passes += 1;
+          return db.$executeRaw(text, ...values);
+        };
       } });
       await Promise.all([missed.pollMissedWakes(), missed.pollMissedWakes()]);
       expect(passes).toBe(1);
@@ -1109,6 +1105,57 @@ describe.each(backends)("missed messages on $name", { timeout: 30_000 }, ({ star
       expect(failed).toBe(1);
       expect((await wakes()).map((wake) => wake.about)).toEqual([fine.uuid]);
       expect(await states()).toEqual(["mentioned:waiting", "mentioned:sent"]);
+    });
+
+    // The pass's write waits for the row that another transaction holds. Once that one has ended the message, the
+    // pass must see it: a count of changed rows taken from an earlier read would say that both were still waiting.
+    it.runIf(overlaps).each(["settled", "sent"])("a message that another pass has %s while this one waited for its row is not sent again", async (ended) => {
+      const task = await newTask();
+      await mention(task, "first");
+      await mention(task, "second");
+      await sentAgo(0, 2 * MINUTE);
+      await sentAgo(1, MINUTE);
+      await setOnline(home);
+      const [first] = await kept();
+      const holds = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const other = db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "uuid" FROM "MissedWake" WHERE "uuid" = ${first.uuid} FOR UPDATE`;
+        holds.resolve();
+        await release.promise;
+        await tx.missedWake.update({ where: { uuid: first.uuid }, data: { state: ended, endedAt: new Date() } });
+      }, { timeout: 20_000 });
+      await holds.promise;
+      const pass = missed.runMissedWakePass();
+      await vi.waitFor(async () => expect(await countLockWaits(db, APP)).toBe(1), { timeout: 8_000, interval: 10 });
+      release.resolve();
+      await Promise.all([other, pass]);
+
+      expect(await wakes()).toEqual([]);
+      expect(await states()).toEqual([`mentioned:${ended}`, "mentioned:waiting"]);
+      await missed.runMissedWakePass();
+      expect((await wakes()).map((wake) => wake.missed.map((one) => one.message))).toEqual([['person mentioned you: "@Ari second"']]);
+    });
+
+    it.runIf(overlaps)("a message that another pass has sent while the settle step waited for its row stays sent", async () => {
+      const task = await newTask();
+      await mention(task);
+      await db.task.update({ where: { uuid: task.uuid }, data: { status: "done" } });
+      const [row] = await kept();
+      const holds = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const other = db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "uuid" FROM "MissedWake" WHERE "uuid" = ${row.uuid} FOR UPDATE`;
+        holds.resolve();
+        await release.promise;
+        await tx.missedWake.update({ where: { uuid: row.uuid }, data: { state: "sent", endedAt: new Date(now - MINUTE) } });
+      }, { timeout: 20_000 });
+      await holds.promise;
+      const pass = missed.runMissedWakePass();
+      await vi.waitFor(async () => expect(await countLockWaits(db, APP)).toBe(1), { timeout: 8_000, interval: 10 });
+      release.resolve();
+      await Promise.all([other, pass]);
+      expect(await kept()).toMatchObject([{ state: "sent", endedAt: new Date(now - MINUTE) }]);
     });
 
     it("a message that was settled between the plan and the write is not sent, and the rest goes out on the next pass", async () => {

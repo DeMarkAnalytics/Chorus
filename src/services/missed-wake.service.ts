@@ -1,6 +1,6 @@
 // Wakes an agent for the messages that found it, or the folder they were meant for, offline. missed-wake-store keeps them.
 
-import type { MissedWake, Notification } from "@/generated/prisma/client";
+import { Prisma, type MissedWake, type Notification } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { formatSessionAnchor } from "@/lib/session-anchor";
@@ -38,14 +38,23 @@ const BLOCK_SETTLES = new Set(["task_assigned", "task_reopened"]);
 type Row = MissedWake & { notification: Notification };
 const pullRequestKey = ({ hostId, repoKey, number }: PullRequestRef) => `${hostId} ${repoKey} ${number}`;
 
+/**
+ * Moves rows out of `waiting` and tells how many it moved. One statement with the state as its condition: after a
+ * wait for a row that another pass holds, the database checks the condition again. The count of `updateMany` can't
+ * tell that, because it reads the rows first (see conditional-update.ts).
+ */
+async function leaveWaiting(
+  db: Pick<Prisma.TransactionClient, "$executeRaw">, state: "sent" | "settled" | "expired", now: Date, which: Prisma.Sql,
+): Promise<number> {
+  return db.$executeRaw`UPDATE "MissedWake" SET "state" = ${state}, "endedAt" = ${now} WHERE "state" = 'waiting' AND ${which}`;
+}
+const rowsIn = (uuids: string[]) => Prisma.sql`"uuid" IN (${Prisma.join(uuids)})`;
+
 // ===== Expire =====
 
 /** After 7 days a message stays in the agent's notifications and wakes nobody. */
 async function expireOld(now: Date): Promise<void> {
-  await prisma.missedWake.updateMany({
-    where: { state: "waiting", sentAt: { lte: new Date(now.getTime() - WAIT_LIMIT_MS) } },
-    data: { state: "expired", endedAt: now },
-  });
+  await leaveWaiting(prisma, "expired", now, Prisma.sql`"sentAt" <= ${new Date(now.getTime() - WAIT_LIMIT_MS)}`);
 }
 
 // ===== Settle =====
@@ -67,9 +76,7 @@ async function settleWaiting(now: Date): Promise<void> {
       const rows = page.filter((row) => row.companyUuid === companyUuid);
       try {
         const settled = await settledOf(companyUuid, rows);
-        if (settled.length) {
-          await prisma.missedWake.updateMany({ where: { uuid: { in: settled }, state: "waiting" }, data: { state: "settled", endedAt: now } });
-        }
+        if (settled.length) await leaveWaiting(prisma, "settled", now, rowsIn(settled));
       } catch (err) {
         log.error({ err, companyUuid }, "Could not settle waiting messages");
       }
@@ -283,8 +290,7 @@ async function sendGroup({ members, lead }: Group, samples: Awaited<ReturnType<t
   let stored: Awaited<ReturnType<typeof writeWake>>;
   try {
     stored = await prisma.$transaction(async (tx) => {
-      const claimed = await tx.missedWake.updateMany({ where: { uuid: { in: uuids }, state: "waiting" }, data: { state: "sent", endedAt: now } });
-      if (claimed.count !== uuids.length) throw new NotWaiting();
+      if (await leaveWaiting(tx, "sent", now, rowsIn(uuids)) !== uuids.length) throw new NotWaiting();
       const wake = await writeWake(tx, wakeContext);
       await tx.missedWake.updateMany({ where: { uuid: { in: uuids } }, data: { turnUuid: wake.turn.uuid } });
       return wake;

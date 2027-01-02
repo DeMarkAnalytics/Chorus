@@ -740,7 +740,7 @@ export function createInAppNotificationInTx(tx: ExtendedTransactionClient, param
 }
 
 type PublishedFields = Pick<NotificationCreateParams,
-  "recipientType" | "recipientUuid" | "action" | "actorName" | "entityTitle" | "entityType" | "entityUuid" | "projectUuid" | "details">;
+  "recipientType" | "recipientUuid" | "action" | "message" | "actorName" | "entityTitle" | "entityType" | "entityUuid" | "projectUuid" | "details">;
 
 /**
  * Whether a client that looks a message up among the recipient's `limit` newest unread ones finds this one. Reads with
