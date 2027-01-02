@@ -196,7 +196,9 @@ describe.each(backends)("missed messages on $name", { timeout: 30_000 }, ({ star
       expect(row).toMatchObject({ state: "sent", turnUuid: wake.uuid, itemType: "task", itemUuid: task.uuid });
       expect(wake.wakeNotificationUuid).toBe(row.notificationUuid);
       expect(wake.missed[0].message).toContain("please check the numbers");
-      expect(wake.missed[0].sentAt).toBe(row.sentAt.toISOString());
+      // The time of the message, not of the wake.
+      expect(row.sentAt).toEqual(row.notification.createdAt);
+      expect(wake.missed[0].sentAt).toBe(row.notification.createdAt.toISOString());
     });
 
     it("a message about a pull request", async () => {
@@ -275,6 +277,31 @@ describe.each(backends)("missed messages on $name", { timeout: 30_000 }, ({ star
       expect(await wakes()).toMatchObject([{ trigger: "mentioned", about: task.uuid }]);
     });
 
+    // The choice of the connection reads outside the sender's transaction, which the one connection of PGlite can't serve.
+    it.runIf(overlaps)("a notification stored in the sender's transaction", async () => {
+      const task = await newTask();
+      const params = { ...base(task), ...person(), action: "mentioned", message: "from another channel" };
+      const stored = await db.$transaction((tx) => notifications.storeNotificationInTx(tx, params, true));
+      await stored?.publish();
+      // Only in the app: such a notification never wakes, so nothing is kept for it.
+      await db.$transaction((tx) => notifications.createInAppNotificationInTx(tx, { ...params, message: "only to read" }));
+      expect(await db.notification.count({ where: { entityUuid: task.uuid } })).toBe(2);
+      expect((await kept()).map((row) => row.notification.message)).toEqual(["from another channel"]);
+      await back();
+      expect(await wakes()).toMatchObject([{ trigger: "mentioned", about: task.uuid, missed: [{ message: "from another channel" }] }]);
+    });
+
+    it.runIf(overlaps)("keeps nothing when the sender's transaction fails", async () => {
+      const task = await newTask();
+      const params = { ...base(task), ...person(), action: "mentioned", message: "never sent" };
+      await expect(db.$transaction(async (tx) => {
+        await notifications.storeNotificationInTx(tx, params, true);
+        throw new Error("the sender failed");
+      })).rejects.toThrow("the sender failed");
+      expect(await db.notification.count({ where: { entityUuid: task.uuid } })).toBe(0);
+      expect(await kept()).toEqual([]);
+    });
+
     it("a notification stored directly, and one of a batch", async () => {
       const [first, second] = [await newTask("One"), await newTask("Two")];
       await notifications.create({ ...base(first), ...person(), action: "task_reopened", message: "reopened" });
@@ -303,6 +330,8 @@ describe.each(backends)("missed messages on $name", { timeout: 30_000 }, ({ star
         ["Chorus", new Date(now - 10 * MINUTE).toISOString(), `task ${task.uuid} Build`, "third, from Chorus"],
       ]);
       expect(await states()).toEqual(["mentioned:sent", "mentioned:sent", "mentioned:sent"]);
+      // Of several messages of a kind, the wake is made from the newest.
+      expect(wake.wakeNotificationUuid).toBe((await kept())[2].notificationUuid);
       expect(new Set((await kept()).map((row) => row.turnUuid))).toEqual(new Set([wake.uuid]));
     });
 
@@ -433,6 +462,43 @@ describe.each(backends)("missed messages on $name", { timeout: 30_000 }, ({ star
       await db.idea.update({ where: { uuid: ideaUuid }, data: { assigneeType: "agent_instance", assigneeUuid: other.instanceUuid } });
       const task = await ideaTask();
       await waitsFor(other, () => mention(task));
+    });
+
+    it("stores every field that the choice of the connection reads, and nothing of the notification", async () => {
+      const task = await ideaTask();
+      const target = {
+        sessionAnchorHint: `task:${task.uuid}`, pinnedHost: HOST, pinnedCwd: "/other",
+        temporaryAgentUuid: agent.actorUuid, temporaryHost: "lake", temporaryRuntimeCwd: "/tmp/run-7",
+        resolvedCwdAgentUuid: agent.actorUuid, resolvedCwdSource: "project_fixed", resolvedCwdHost: "lake",
+        resolvedRuntimeCwd: "/srv/project", resolvedCwdAvailability: "offline" as const,
+        resumeOwnSession: true, useAssignmentPinOrder: true,
+      };
+      await notifications.create({ ...base(task), ...person(), action: "mentioned", message: "all of them", ...target });
+      await notifications.create({ ...base(task), ...person(), action: "mentioned", message: "none of them" });
+      expect((await kept()).map((row) => row.target)).toEqual([target, {
+        sessionAnchorHint: null, pinnedHost: null, pinnedCwd: null, temporaryAgentUuid: null, temporaryHost: null, temporaryRuntimeCwd: null,
+        resolvedCwdAgentUuid: null, resolvedCwdSource: null, resolvedCwdHost: null, resolvedRuntimeCwd: null, resolvedCwdAvailability: null,
+        resumeOwnSession: false, useAssignmentPinOrder: false,
+      }]);
+    });
+
+    it("starts the run in the conversation that the sender named", async () => {
+      const task = await ideaTask();
+      await notifications.create({ ...base(task), ...person(), action: "mentioned", message: "in the task's conversation", sessionAnchorHint: `task:${task.uuid}` });
+      await notifications.create({ ...base(await ideaTask("Other")), ...person(), action: "mentioned", message: "in the idea's conversation" });
+      await sentAgo(0, 2 * MINUTE);
+      await sentAgo(1, MINUTE);
+      await back();
+      expect((await wakes()).map((wake) => wake.session.sessionId)).toEqual([`task:${task.uuid}`, ideaUuid]);
+    });
+
+    it("ignores a typed folder for a message from Chorus, as when the message was new", async () => {
+      const task = await newTask();
+      await notifications.create({
+        ...base(task), ...person(), action: "mentioned", message: "resume", resumeOwnSession: true, pinnedHost: HOST, pinnedCwd: "/other",
+      });
+      await back(home);
+      expect(await wakes()).toMatchObject([{ wakeTargetConnectionUuid: home.connectionUuid }]);
     });
 
     it("doesn't hold back the message of the same task that can be delivered", async () => {
@@ -897,11 +963,26 @@ describe.each(backends)("missed messages on $name", { timeout: 30_000 }, ({ star
       const task = await newTask();
       await mention(task);
       await setOnline(home);
+      // Each pass starts by expiring old messages: one call per pass.
+      let passes = 0;
+      state.db = new Proxy(db, { get(target, key) {
+        const value = Reflect.get(target, key, target);
+        if (key !== "missedWake") return typeof value === "function" ? value.bind(target) : value;
+        return new Proxy(value, { get(delegate, method) {
+          const call = Reflect.get(delegate, method, delegate);
+          if (method !== "updateMany") return call;
+          return (args: Prisma.MissedWakeUpdateManyArgs) => {
+            if ((args.data as { state?: string }).state === "expired") passes += 1;
+            return call(args);
+          };
+        } });
+      } });
       await Promise.all([missed.pollMissedWakes(), missed.pollMissedWakes()]);
-      expect(await wakes()).toHaveLength(1);
+      expect(passes).toBe(1);
+      expect((await wakes()).map((wake) => wake.about)).toEqual([task.uuid]);
       await missed.pollMissedWakes();
+      expect(passes).toBe(2);
       expect(await wakes()).toHaveLength(1);
-      expect(task.uuid).toBe((await wakes())[0].about);
     });
 
     it("a server that stops before the commit sends the wake on the next pass", async () => {
