@@ -46,7 +46,10 @@ SDK only in the provider's own folder.
    needs a text under `integrations.serverErrors.<id>`.
 5. **Add an icon** to `src/components/integrations/provider-icon.ts`. Without one, a general icon is shown. Use
    the ID `teams` or `email` for those services, so that the provider replaces their "Not available" card.
-6. **Document it**: its variables in `.env.example`, and its ID formats and permissions in `MCP_TOOLS.md`.
+6. **Document and pass through its settings.** List its environment variables in `.env.example` and `deploy/self-host/.env.example`, and its ID formats and permissions in `MCP_TOOLS.md`.
+   Pass the variables through in `docker-compose.yml`, `docker-compose.local.yml` and `deploy/self-host/compose.yml`. Clear shell values for those variables before running Compose in both `deploy/self-host/install-local.sh` and `deploy/self-host/deploy-local.sh`.
+   The Compose settings test scans for `EXTERNAL_COMMS_` and `SLACK_` prefixes. For names with those prefixes, also update the `unset` commands in `docs/CONNECT_SLACK.md` and `docs/CONNECT_OPENPENCIL.md` that the test checks.
+   If the provider uses another prefix, extend the test to cover those variables.
 7. **Test it** against the contracts below. `__tests__/provider-fallbacks.database.test.ts` shows how a provider without the
    optional features behaves.
 

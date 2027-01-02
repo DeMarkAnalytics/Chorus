@@ -844,7 +844,7 @@ resources:
 
 ```sh
 kubectl -n "$NAMESPACE" logs -l app.kubernetes.io/instance=chorus,app.kubernetes.io/component=chorus \
-  -c chorus --prefix --tail=-1 | grep -E 'Slack external|Provider configuration|External socket|Connection failed|OpenPencil'
+  -c chorus --prefix --tail=-1 | grep -E 'Slack external|Provider configuration|External socket|Connection failed|receive health notifications|OpenPencil'
 ```
 
 - **Slack:** one copy writes `External socket ownership acquired` and then
@@ -852,8 +852,11 @@ kubectl -n "$NAMESPACE" logs -l app.kubernetes.io/instance=chorus,app.kubernetes
   that this copy cannot reach Slack or that Slack refused a token.
   `Slack external communications cannot start` and
   `Provider configuration is invalid` name a missing or wrong setting.
-  Without `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`, Slack starts, the logs
-  omit the missing setting, and Chorus receives no new direct messages.
+  Without `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`, Slack starts without a
+  warning about the missing setting, and new direct messages have no default
+  destination. If no valid ops entity is configured either, Chorus can later
+  log `Set a valid ops entity or default DM entity to receive health notifications` when it tries
+  to send a health notification.
 - **OpenPencil:** link a design to a proposal and capture a frame, as in
   [Test the connection](CONNECT_OPENPENCIL.md#6-test-the-connection). If that
   fails, the log has a line such as `OpenPencil render failed` with the reason.
@@ -883,9 +886,11 @@ copy to connect to Slack.
 - **One Slack app for each installation.** The lock works only inside one
   database. Two installations with the same tokens take messages from each other.
 
-Older Chorus versions can leave PostgreSQL holding the lost copy's lock for
-about two hours with the default Linux TCP settings. A replacement Pod in a
-single-copy installation also waits for the old lock. If recovery stalls,
+With the current version, a replacement Pod in a single-copy installation
+also waits for PostgreSQL to release the old lock, normally for only tens of
+seconds after a network loss. Older Chorus versions can leave PostgreSQL
+holding the lost copy's lock for about two hours with the default Linux TCP
+settings. If recovery stalls,
 check which copy holds the lock and which machine it runs on. Kubernetes can
 show a lost copy as `Running` for several minutes.
 

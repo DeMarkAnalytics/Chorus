@@ -211,8 +211,7 @@ Set these values as described in [section 2](#change-the-servers-environment), n
 The first four are required while Slack is enabled, whether they come from the environment or from Settings. More about Slack is in
 [MCP tools](MCP_TOOLS.md#slack), and every variable is in [`.env.example`](../.env.example).
 
-After the restart, the log says `External socket connected`. If all tokens come from the environment, the card in Settings shows **Connected · env tokens**. If Slack can't start,
-the log gives the reason, see [When something is wrong](#6-when-something-is-wrong).
+After the restart, look for `External socket connected` in the log of the process that holds the connection lock. If all tokens come from the environment, the card in Settings shows **Connected · env tokens**. For startup errors or a silent log, see [When something is wrong](#6-when-something-is-wrong).
 
 ## 4. Link people
 
@@ -265,7 +264,7 @@ but it is answered on the **Pending** page in Chorus. An answer in its thread on
 
 | What you see | What to do |
 |---|---|
-| Nothing about Slack | Slack is off. Turn on **Enabled** in Settings. If you use the environment, the value of `EXTERNAL_COMMS_SLACK_ENABLED` must be exactly `true`, and it must reach the container: set it in `.env` and not in an `env_file`, and recreate the container |
+| Nothing about Slack | Slack may be off, or another Chorus process using the same database may hold the connection lock. Check that process's log. If Slack is off, turn on **Enabled** in Settings. If you configure Slack through the environment, set `EXTERNAL_COMMS_SLACK_ENABLED=true` and [apply it for your installation](#change-the-servers-environment) |
 | "Slack external communications requires a PostgreSQL server for its dedicated connection lock" | The server uses the built-in database. Use one with PostgreSQL. `docker-compose.yml` has one, but it starts empty: nothing is copied from the built-in database |
 | "Slack external communications cannot start: an admin user ID is required" or "… app and bot tokens are required" | Set the missing value |
 | "Provider configuration is invalid and is ignored" | The names under `fields` have a wrong or missing value |
@@ -282,7 +281,7 @@ but it is answered on the **Pending** page in Chorus. An answer in its thread on
 | Your message gets the answer "Couldn't send that to Chorus." | Chorus found no task or idea for it. Set the default one. If you answered in an old thread, write a new message |
 | A mention doesn't arrive as a direct message | The person must be linked, an active workspace admin, and able to see the project |
 | Nothing arrives from a channel | Invite the app to the channel. Only answers in a thread that an agent started or follows become comments |
-| Some messages are missing | A second server uses the same app. Give each server its own |
+| Some messages are missing | After reconnecting, Chorus only catches up on the Slack admin's direct messages and threads it follows. Direct messages from other people can be missed during a restart. If two installations share the same app, give each installation its own app |
 | Messages have no link to Chorus, or the link opens `localhost` | Set `NEXTAUTH_URL` to the address that people use, with `http://` or `https://` |
 | Messages show an emoji instead of a picture | Slack loads the picture from `NEXTAUTH_URL`, so it needs a public `https://` address |
 

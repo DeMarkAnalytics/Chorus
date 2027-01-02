@@ -9,6 +9,7 @@
 
 ### Changed
 
+- Docker Compose now passes the Slack settings, `NEXTAUTH_URL` and `PENDING_DIGEST_HOUR` into the container. Existing values in `.env` can take effect after an upgrade. Compose overrides values for these names from a service's `env_file`. Move those values to the Compose `.env` file or the self-host installer's private `env` file. In self-host tunnel mode, keep setting the address with `CHORUS_PUBLIC_URL`. Check the address and digest hour even if you leave Slack disabled.
 - The production Docker image runs Chorus and its embedded database as the `node` user (UID 1000) by default. At startup it transfers ownership of `/app/data` and its contents to UID and GID 1000, including files on host bind mounts under that path.
 - The sidebar shows Projects, Pending, Agents and Schedules on every page. Inside a project, its name and options are directly under Projects. The pinned and recent projects are on every page as the same open list, which can no longer be folded inside a project.
 - Every signed-in user can open Agents and sees the agents they own there. Workspace admins and the users in `CHORUS_AGENT_DASHBOARD_ADMINS` see all agents.
