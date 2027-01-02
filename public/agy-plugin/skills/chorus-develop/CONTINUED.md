@@ -577,6 +577,7 @@ What the flag does:
 - It changes neither the status nor the owner of the task. Work in progress can continue, and the task can still be submitted.
 - An agent can't start a flagged task: the move from `open` or `assigned` to `in_progress` is refused with the reason, who the task waits for and the end time.
 - `chorus_get_available_tasks` and `chorus_get_unblocked_tasks` leave flagged tasks out. `chorus_get_task` returns the flag as `block`.
+- If a person uses "Start anyway" on a task blocked only by its flag, Chorus wakes the assigned agent and keeps the flag set. The agent can work on the task.
 - When someone else clears the flag, its end time is reached or its pull request is merged, the agent that has the task is woken if the task is `assigned` or `in_progress`. Clearing the flag of your own task doesn't wake you.
 - A task that is `done` or `closed` can't be flagged, and the flag is removed when a task is finished.
 - The tool needs `task:write` and Editor access to the task's project.

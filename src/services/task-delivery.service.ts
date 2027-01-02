@@ -189,7 +189,12 @@ async function assignmentFilter(companyUuid: string, agentUuid: string, rows: As
  *
  * Never throws. When the answer can't be worked out, the wake goes without it and the agent reads `delivery` from the task.
  */
-export async function wakeDeliveries(companyUuid: string, agentUuid: string, wakes: WakeRef[]): Promise<Map<string, IdeaBranchDelivery>> {
+export async function wakeDeliveries(
+  companyUuid: string,
+  agentUuid: string,
+  wakes: WakeRef[],
+  taskRelink?: { taskUuid: string; ideaUuid: string | null },
+): Promise<Map<string, IdeaBranchDelivery>> {
   const result = new Map<string, IdeaBranchDelivery>();
   const asked = wakes.filter((wake) => !(wake.sessionId && parseSessionAnchor(wake.sessionId).kind === "review"));
   const uuidsOf = (wanted: WakeRef[]) => [...new Set(wanted.map((wake) => wake.entityUuid))];
@@ -208,7 +213,8 @@ export async function wakeDeliveries(companyUuid: string, agentUuid: string, wak
       ideaUuids.length ? prisma.idea.findMany({ where: { companyUuid, uuid: { in: ideaUuids } }, select }) : [],
     ]);
     const isAssigned = await assignmentFilter(companyUuid, agentUuid, [...tasks, ...ideas]);
-    const assignedTasks = tasks.filter(isAssigned);
+    const assignedTasks = tasks.filter(isAssigned).map(task =>
+      task.uuid === taskRelink?.taskUuid ? { ...task, ideaUuid: taskRelink.ideaUuid } : task);
     const assignedIdeas = ideas.filter(isAssigned);
     const directIdeas = await directIdeasOfTasks(prisma, companyUuid, assignedTasks);
     const candidateUuids = [...new Set([...assignedIdeas.map(({ uuid }) => uuid), ...[...directIdeas.values()].filter(uuid => uuid !== null)])];
@@ -258,8 +264,16 @@ export async function wakeDeliveries(companyUuid: string, agentUuid: string, wak
 }
 
 /** `wakeDeliveries` for one wake. */
-export async function wakeDelivery(companyUuid: string, agentUuid: string, wake: Omit<WakeRef, "key">): Promise<IdeaBranchDelivery | null> {
-  return (await wakeDeliveries(companyUuid, agentUuid, [{ ...wake, key: "wake" }])).get("wake") ?? null;
+export async function wakeDelivery(
+  companyUuid: string,
+  agentUuid: string,
+  wake: Omit<WakeRef, "key">,
+  taskIdeaUuid?: string | null,
+): Promise<IdeaBranchDelivery | null> {
+  const taskRelink = wake.entityType === "task" && taskIdeaUuid !== undefined
+    ? { taskUuid: wake.entityUuid, ideaUuid: taskIdeaUuid }
+    : undefined;
+  return (await wakeDeliveries(companyUuid, agentUuid, [{ ...wake, key: "wake" }], taskRelink)).get("wake") ?? null;
 }
 
 type StoredWake = Pick<Notification,

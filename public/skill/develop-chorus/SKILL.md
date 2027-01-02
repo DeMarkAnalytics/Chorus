@@ -218,7 +218,7 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress" })
 
 > **Dependency enforcement**: If this task has unresolved dependencies (dependsOn tasks not in `done` or `closed`), the call will be rejected with detailed blocker info. Use `chorus_get_unblocked_tasks` to find tasks you can start now.
 >
-> **Blocked flag**: The call is also rejected when the task is flagged as blocked, with the reason. Leave the task alone: you are woken when someone else clears the flag, its end time is reached or its pull request is merged. See "Blocked by Something Outside Chorus".
+> **Blocked flag**: The call is also rejected when the task is flagged as blocked, with the reason. Wait for a wake. It can come when the flag clears or when a person uses "Start anyway" on a task blocked only by its flag. See "Blocked by Something Outside Chorus".
 >
 > **Waiting set**: The call is also rejected, with `TASK_SET_WAITING`, when the task's set waits for an earlier set. Do not work around it. See "Sets of tasks".
 
@@ -737,6 +737,7 @@ What the flag does:
 - It changes neither the status nor the owner of the task. Work in progress can continue, and the task can still be submitted.
 - An agent can't start a flagged task: the move from `open` or `assigned` to `in_progress` is refused with the reason, who the task waits for and the end time.
 - `chorus_get_available_tasks` and `chorus_get_unblocked_tasks` leave flagged tasks out. `chorus_get_task` returns the flag as `block`.
+- If a person uses "Start anyway" on a task blocked only by its flag, Chorus wakes the assigned agent and keeps the flag set. The agent can work on the task.
 - When someone else clears the flag, its end time is reached or its pull request is merged, the agent that has the task is woken if the task is `assigned` or `in_progress`. Clearing the flag of your own task doesn't wake you.
 - A task that is `done` or `closed` can't be flagged, and the flag is removed when a task is finished.
 - The tool needs `task:write` and Editor access to the task's project.

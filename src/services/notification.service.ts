@@ -8,7 +8,7 @@ import { RESOURCES } from "@/lib/authz/types";
 import type { Notification, Prisma } from "@/generated/prisma/client";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
 import type { NotificationDetails } from "@/types/notification-details";
-import { createTurnAndResolveTarget, triggerForAction } from "@/services/notification-turn";
+import { createTurnAndResolveTarget, triggerForAction, type WakeNotificationContext } from "@/services/notification-turn";
 import { createWakeContext } from "@/services/daemon-wake-context";
 import { notificationDeliveries, type IdeaBranchDelivery } from "@/services/task-delivery.service";
 import { answerableRequestUuids } from "@/services/approval-request-target";
@@ -72,6 +72,7 @@ export interface NotificationCreateParams {
   // Both undefined/null → no pin (online-first, exactly as before).
   // `pinnedHost` "" = unknown-host instance; `pinnedCwd` null = unknown-path instance.
   sessionAnchorHint?: string | null;
+  taskEdit?: WakeNotificationContext["taskEdit"];
   pinnedHost?: string | null;
   pinnedCwd?: string | null;
   // The agent each folder was chosen for; the folder is used only for that recipient.

@@ -6,21 +6,20 @@ import { eventBus } from "@/lib/event-bus";
 import logger from "@/lib/logger";
 import { oneLine } from "@/lib/one-line";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
-import { formatSessionAnchor } from "@/lib/session-anchor";
 import { SYSTEM_ACTOR } from "@/lib/system-actor";
 import type { TaskBlockNotice, TaskBlockNoticeAction } from "@/lib/task-block-notice";
 import { TASK_BLOCK_LINK_MAX, TASK_BLOCK_REASON_MAX, type TaskBlock, type TaskBlockRefusal } from "@/lib/task-block";
-import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { hasPermission, isAgent } from "@/lib/auth";
 import type { AuthContext } from "@/types/auth";
 import { createActivityInTx } from "./activity.service";
-import { createNotificationInCommit, type CommitNotification, type NotificationCreateParams } from "./notification.service";
+import type { NotificationCreateParams } from "./notification.service";
 import { getGitHost } from "./git-hosts/registry";
 import { gitHostNames } from "./idea-branches/repositories";
 import { canActorAccessProject, requireEntityAccess } from "./project-access.service";
 import {
   checkBeforeWait, isSamePullRequest, parsePullRequestLink, pullRequestName, saveAwaited, type PullRequestLink, type WaitRefusal,
 } from "./pull-request-wait.service";
+import { commitTaskBlockNotification, taskBlockNotification } from "./task-block-notification";
 import { CLEAR_TASK_BLOCK } from "./task-block-fields";
 import { loadTaskBlocks } from "./task-block-view.service";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
@@ -114,7 +113,7 @@ export async function lockTask(tx: ExtendedTransactionClient, companyUuid: strin
   return rows.length ? tx.task.findUnique({ where: { uuid: taskUuid } }) : null;
 }
 
-async function notification(
+function notification(
   task: Task,
   recipient: Actor,
   actor: Actor,
@@ -122,26 +121,17 @@ async function notification(
   notice: TaskBlockNotice,
   agentMessage: (actorName: string) => string,
   pullRequest?: Pick<PullRequestLink, "repo" | "number" | "url">,
+  ownerWake = false,
 ): Promise<NotificationCreateParams> {
-  const { companyUuid, projectUuid } = task;
-  const [project, names] = await Promise.all([
-    prisma.project.findFirst({ where: { uuid: projectUuid, companyUuid }, select: { name: true } }),
-    actor.type === SYSTEM_ACTOR.type ? null : batchResolveActorIdentities(companyUuid, [actor]),
-  ]);
-  const actorName = names ? oneLine(names.get(`${actor.type}:${actor.uuid}`)?.name ?? "Someone") : SYSTEM_ACTOR.name;
   const agent = recipient.type === "agent";
-  return {
-    companyUuid, projectUuid, projectName: project?.name ?? "",
-    entityType: "task", entityUuid: task.uuid, entityTitle: oneLine(task.title),
-    recipientType: recipient.type, recipientUuid: recipient.uuid,
-    actorType: actor.type, actorUuid: actor.uuid, actorName,
-    action: agent ? "mentioned" : action,
-    resumeOwnSession: agent,
-    message: agent ? agentMessage(actorName) : JSON.stringify(notice),
+  return taskBlockNotification(task, recipient, actor, {
+    action: agent ? undefined : action,
+    message: agent ? agentMessage : () => JSON.stringify(notice),
+    ownerWake,
     ...(!agent && pullRequest && {
       details: { pullRequest: { repository: pullRequest.repo, number: pullRequest.number, url: pullRequest.url } },
     }),
-  };
+  });
 }
 
 function activity(tx: ExtendedTransactionClient, task: Task, actor: Actor, action: ActivityAction, value: object) {
@@ -156,23 +146,11 @@ async function commitChange<T>(
   notify: NotificationCreateParams | null,
   change: (tx: ExtendedTransactionClient) => Promise<BlockChange<T>>,
 ): Promise<T> {
-  let committed: BlockChange<T> | undefined;
-  const commit: CommitNotification = async (write) => {
-    const { changed, stored } = await prisma.$transaction(async (tx) => {
-      const changed = await change(tx);
-      return { changed, stored: changed.publish ? await write(tx) : null };
-    });
-    committed = changed;
-    return stored;
-  };
-  try {
-    if (notify) await createNotificationInCommit(notify, commit);
-    else await commit(async () => null);
-  } catch (error) {
-    if (!committed) throw error;
-    logger.error({ err: error, taskUuid: task.uuid }, "Task block saved, but live notification delivery failed");
-  }
-  if (!committed) throw new Error("The task block change was not committed");
+  const committed = await commitTaskBlockNotification(task.uuid, notify, async (tx, markForDelivery) => {
+    const changed = await change(tx);
+    if (changed.publish) markForDelivery();
+    return changed;
+  });
   if (committed.publish) {
     committed.publish();
     eventBus.emitChange({
@@ -314,21 +292,17 @@ async function clearBlock(companyUuid: string, taskUuid: string, actor: Actor, o
     const waiting = recipient ? await stillWaiting(task, prisma) : null;
     const reason = task.blockedReason ?? "";
     const notify = recipient && waiting
-      ? {
-          ...await notification(task, recipient, actor, "task_unblocked", {
-            reason, expired: Boolean(dueAt), ...waiting,
-          }, (name) => [
-            merged ? `"${oneLine(task.title)}" was unblocked because ${pullRequestName(merged)} was merged.`
-              : dueAt ? `"${oneLine(task.title)}" was unblocked because its end time was reached.`
-              : `${name} unblocked "${oneLine(task.title)}".`,
-            `Previous reason: ${oneLine(reason)}`,
-            ...(waiting.hasDependencies ? ["This task still waits for unfinished tasks."] : []),
-            ...(waiting.waitingForSet ? ["This task’s set still waits for earlier sets."] : []),
-            ...(!waiting.hasDependencies && !waiting.waitingForSet ? ["You can work on it now."] : []),
-          ].join("\n"), merged),
-          useAssignmentPinOrder: true,
-          sessionAnchorHint: formatSessionAnchor("task", "task", taskUuid),
-        }
+      ? await notification(task, recipient, actor, "task_unblocked", {
+        reason, expired: Boolean(dueAt), ...waiting,
+      }, (name) => [
+        merged ? `"${oneLine(task.title)}" was unblocked because ${pullRequestName(merged)} was merged.`
+          : dueAt ? `"${oneLine(task.title)}" was unblocked because its end time was reached.`
+          : `${name} unblocked "${oneLine(task.title)}".`,
+        `Previous reason: ${oneLine(reason)}`,
+        ...(waiting.hasDependencies ? ["This task still waits for unfinished tasks."] : []),
+        ...(waiting.waitingForSet ? ["This task’s set still waits for earlier sets."] : []),
+        ...(!waiting.hasDependencies && !waiting.waitingForSet ? ["You can work on it now."] : []),
+      ].join("\n"), merged, true)
       : null;
     const cancelsAssignment = notify !== null || (owner?.type === "agent" && ownerCleared);
     return commitChange(task, notify, async (tx) => {

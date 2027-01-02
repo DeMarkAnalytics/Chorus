@@ -20,7 +20,7 @@ export function claimedTaskAnswer(fullTask: TaskResponse | null, wording: { proc
   const hints: string[] = [];
   if (fullTask?.block) {
     compact.block = fullTask.block;
-    hints.push("This task is blocked. The assignee will be woken when the block is cleared.");
+    hints.push("This task is blocked. Clearing the flag wakes its assigned agent. A person can also wake the agent by choosing Start anyway when only the flag blocks the task.");
   }
   if (fullTask?.dependsOn?.length) {
     const unresolved = visibleUnresolvedLinks(fullTask.dependsOn);

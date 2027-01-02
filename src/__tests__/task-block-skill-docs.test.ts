@@ -30,7 +30,7 @@ const line = (file: string, start: string) => read(file).split("\n").filter((tex
 const canonical = section(surfaces[0][1]);
 
 const TOOL_ROW = "| `chorus_set_task_block` | Flag a task as blocked by something outside Chorus, change the flag, or clear it |";
-const START_NOTE = `> **Blocked flag**: The call is also rejected when the task is flagged as blocked, with the reason. Leave the task alone: you are woken when someone else clears the flag, its end time is reached or its pull request is merged. See "Blocked by Something Outside Chorus".`;
+const START_NOTE = `> **Blocked flag**: The call is also rejected when the task is flagged as blocked, with the reason. Wait for a wake. It can come when the flag clears or when a person uses "Start anyway" on a task blocked only by its flag. See "Blocked by Something Outside Chorus".`;
 const TIP = `- If the task waits for something outside Chorus, flag it as blocked (see "Blocked by Something Outside Chorus"). If you can't complete it, add a comment and consider releasing it`;
 const OVERVIEW_ROW = "| `chorus_set_task_block` | Flag a task as blocked by something outside Chorus (`block: { reason, waitingOn?, until?, pullRequest? }`), or clear the flag (`block: null`). Needs `task:write`. When to use it: see the develop skill |";
 const OVERVIEW_NOTE = "**Blocked flag** — `chorus_get_task` returns a task's flag as `block`, and `chorus_list_tasks` marks a flagged task with `blocked: true`. `chorus_get_available_tasks` and `chorus_get_unblocked_tasks` leave flagged tasks out, and an agent can't start one.";
@@ -45,6 +45,7 @@ describe("blocked flag in the skills", () => {
     "**Clear the flag when the wait is over:**",
     "**After a wake that says the task was unblocked,** check that the wait is really over, and set the flag again if not.",
     "the move from `open` or `assigned` to `in_progress` is refused with the reason, who the task waits for and the end time",
+    "- If a person uses \"Start anyway\" on a task blocked only by its flag, Chorus wakes the assigned agent and keeps the flag set. The agent can work on the task.",
     "the agent that has the task is woken if the task is `assigned` or `in_progress`. Clearing the flag of your own task doesn't wake you.",
     "**When it is merged,** Chorus clears the flag and wakes you.",
     "**When it is closed without a merge,** the flag stays, and Chorus tells you and whoever set the flag first, once.",

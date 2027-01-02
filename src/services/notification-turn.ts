@@ -258,7 +258,8 @@ export async function resolveWakeSessionAnchor(
     const hint = parseSessionAnchor(ctx.sessionAnchorHint, directIdeaUuid);
     if (
       (hint.kind === "task" || hint.kind === "review") &&
-      await resolveDirectIdeaUuid(ctx.companyUuid, hint.entityType, hint.entityUuid) === directIdeaUuid
+      ((ctx.taskEdit?.ideaUuid !== undefined && hint.entityType === "task" && hint.entityUuid === ctx.entityUuid) ||
+        await resolveDirectIdeaUuid(ctx.companyUuid, hint.entityType, hint.entityUuid) === directIdeaUuid)
     ) {
       return hint.sessionId;
     }
@@ -300,6 +301,8 @@ export function triggerForAction(action: string): TurnTrigger | null {
 export interface WakeNotificationContext {
   wakeContext?: WakeContext | null;
   sessionAnchorHint?: string | null;
+  /** Task fields being saved with an atomic wake, validated by the task service before the wake is stored. */
+  taskEdit?: { ideaUuid?: string | null; title?: string };
   companyUuid: string;
   recipientType: string;
   recipientUuid: string;
@@ -510,11 +513,11 @@ async function resolvePinnedTarget(
   }
 
   // (3) Idea pins. For a task, keep the order the assign dialog shows (findPinnedIdea).
-  const { rootIdeaUuid, directIdeaUuid } = await resolveRootIdea(
-    ctx.companyUuid,
-    ctx.entityType as LineageEntityType,
-    ctx.entityUuid,
-  );
+  const taskIdeaUuid = ctx.taskEdit?.ideaUuid;
+  const { rootIdeaUuid, directIdeaUuid } = taskIdeaUuid === undefined
+    ? await resolveRootIdea(ctx.companyUuid, ctx.entityType as LineageEntityType, ctx.entityUuid)
+    : taskIdeaUuid === null ? { rootIdeaUuid: null, directIdeaUuid: null }
+      : await resolveRootIdea(ctx.companyUuid, "idea", taskIdeaUuid);
   let order = [rootIdeaUuid, directIdeaUuid];
   if (ctx.resumeOwnSession && !ctx.useAssignmentPinOrder) order = [directIdeaUuid];
   else if (ctx.entityType === "idea") order = [directIdeaUuid, rootIdeaUuid];
@@ -961,8 +964,8 @@ export async function createTurnAndResolveTarget(
     // uuid for standalone project content (including comment sessions). Resolved
     // BEFORE the elaboration_verified upgrade because that origin
     // is keyed on the idea anchor.
-    let directIdeaUuid: string | null = null;
-    if (LINEAGE_ENTITY_TYPES.has(ctx.entityType)) {
+    let directIdeaUuid = ctx.taskEdit?.ideaUuid ?? null;
+    if (ctx.taskEdit?.ideaUuid === undefined && LINEAGE_ENTITY_TYPES.has(ctx.entityType)) {
       directIdeaUuid = await resolveDirectIdeaUuid(
         ctx.companyUuid,
         ctx.entityType as LineageEntityType,
@@ -1167,7 +1170,9 @@ export async function createTurnAndResolveTarget(
     let title: string | undefined;
     if (anchor.kind === "task" || anchor.kind === "review") {
       const where = { companyUuid: ctx.companyUuid, uuid: anchor.entityUuid };
-      const target = anchor.entityType === "task" ? await prisma.task.findFirst({ where, select: { title: true } })
+      const editedTitle = anchor.entityType === "task" && anchor.entityUuid === ctx.entityUuid ? ctx.taskEdit?.title : undefined;
+      const target = editedTitle !== undefined ? { title: editedTitle }
+        : anchor.entityType === "task" ? await prisma.task.findFirst({ where, select: { title: true } })
         : anchor.entityType === "proposal" ? await prisma.proposal.findFirst({ where, select: { title: true } })
         : await prisma.idea.findFirst({ where, select: { title: true } });
       if (target?.title) title = `${anchor.kind === "task" ? "Task" : "Review"}: ${target.title}`.slice(0, 200);
@@ -1206,7 +1211,7 @@ export async function createTurnAndResolveTarget(
     // Optional delivery enrichment uses the global client, outside the wake write transaction.
     const delivery = await wakeDelivery(ctx.companyUuid, ctx.recipientUuid, {
       action: ctx.action, entityType: ctx.entityType, entityUuid: ctx.entityUuid, projectUuid: ctx.projectUuid ?? null, sessionId,
-    });
+    }, ctx.taskEdit?.ideaUuid);
 
     const writeWake = async (
       db?: ExtendedTransactionClient,
