@@ -211,8 +211,7 @@ Set these values as described in [section 2](#change-the-servers-environment), n
 The first four are required while Slack is enabled, whether they come from the environment or from Settings. More about Slack is in
 [MCP tools](MCP_TOOLS.md#slack), and every variable is in [`.env.example`](../.env.example).
 
-After the restart, the log says `External socket connected`. If all tokens come from the environment, the card in Settings shows **Connected · env tokens**. If Slack can't start,
-the log gives the reason, see [When something is wrong](#6-when-something-is-wrong).
+After the restart, look for `External socket connected` in the log of the process that holds the connection lock. If all tokens come from the environment, the card in Settings shows **Connected · env tokens**. For startup errors or a silent log, see [When something is wrong](#6-when-something-is-wrong).
 
 ## 4. Link people
 
