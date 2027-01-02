@@ -149,7 +149,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   }
 
   // Workers and the main turn of a swarm run advance concurrently, so the Serializable
-  // exact-wake advance can lose a write conflict (P2034). It rolled back, and a repeated
+  // exact-wake advance can lose a write conflict and roll back. A repeated
   // report for the SAME turnUuid is idempotent, so retry it (bounded, with backoff)
   // instead of surfacing a 500. Only retry when the report names its turn: the legacy
   // no-turnUuid path picks "the next pending turn", so a retry after a partial commit

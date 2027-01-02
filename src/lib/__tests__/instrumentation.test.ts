@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const warnOnInsecureNextAuthSecret = vi.fn();
+const warnOnMalformedNextAuthUrl = vi.fn();
 const listenerLoaded = vi.fn();
 const startScheduler = vi.fn();
 const startNotificationListener = vi.fn();
@@ -20,6 +21,7 @@ const startSwarmSweeper = vi.fn();
 vi.mock("@/lib/secret-check", () => ({
   warnOnInsecureNextAuthSecret,
 }));
+vi.mock("@/lib/public-url-check", () => ({ warnOnMalformedNextAuthUrl }));
 
 vi.mock("@/services/notification-listener", () => {
   listenerLoaded();
@@ -71,6 +73,7 @@ describe("instrumentation.register", () => {
     process.env.NEXT_RUNTIME = "nodejs";
     const order: string[] = [];
     warnOnInsecureNextAuthSecret.mockImplementation(() => order.push("warn"));
+    warnOnMalformedNextAuthUrl.mockImplementation(() => order.push("address"));
     startNotificationListener.mockImplementation(() => order.push("listener"));
     startTaskAssignmentRecovery.mockImplementation(() => order.push("assignment recovery"));
     startScheduler.mockImplementation(() => order.push("scheduler"));
@@ -81,13 +84,14 @@ describe("instrumentation.register", () => {
     await register();
 
     expect(warnOnInsecureNextAuthSecret).toHaveBeenCalledTimes(1);
+    expect(warnOnMalformedNextAuthUrl).toHaveBeenCalledTimes(1);
     expect(startNotificationListener).toHaveBeenCalledTimes(1);
     expect(startScheduler).toHaveBeenCalledTimes(1);
     expect(startPendingDigestScheduler).toHaveBeenCalledTimes(1);
     expect(startPullRequestRefresh).toHaveBeenCalledTimes(1);
     expect(reportEnvironmentTokens).toHaveBeenCalledTimes(1);
     expect(startSwarmSweeper).not.toHaveBeenCalled(); // swarm is off
-    expect(order).toEqual(["warn", "listener", "assignment recovery", "scheduler", "digest"]);
+    expect(order).toEqual(["warn", "address", "listener", "assignment recovery", "scheduler", "digest"]);
   });
 
   it("always starts the external comms config sync on Node.js, even without the Slack env flag", async () => {
@@ -122,6 +126,7 @@ describe("instrumentation.register", () => {
     await register();
 
     expect(warnOnInsecureNextAuthSecret).not.toHaveBeenCalled();
+    expect(warnOnMalformedNextAuthUrl).not.toHaveBeenCalled();
     expect(listenerLoaded).not.toHaveBeenCalled();
     expect(startNotificationListener).not.toHaveBeenCalled();
     expect(startTaskAssignmentRecovery).not.toHaveBeenCalled();
@@ -138,6 +143,7 @@ describe("instrumentation.register", () => {
     await register();
 
     expect(warnOnInsecureNextAuthSecret).not.toHaveBeenCalled();
+    expect(warnOnMalformedNextAuthUrl).not.toHaveBeenCalled();
     expect(listenerLoaded).not.toHaveBeenCalled();
     expect(startNotificationListener).not.toHaveBeenCalled();
     expect(startTaskAssignmentRecovery).not.toHaveBeenCalled();

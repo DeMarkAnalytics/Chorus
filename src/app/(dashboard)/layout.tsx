@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useRouter } from "@/hooks/use-progress-router";
@@ -8,7 +8,6 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
-  ArrowLeft,
   ChevronDown,
   LayoutDashboard,
   FileText,
@@ -23,6 +22,7 @@ import {
   Bot,
   CalendarClock,
   Inbox,
+  type LucideIcon,
 } from "lucide-react";
 import { authFetch, logout as authLogout, clearUserManager } from "@/lib/auth-client";
 import { PixelCanvasWidget } from "@/components/pixel-canvas-widget";
@@ -75,6 +75,16 @@ interface Project {
 
 interface CurrentProject extends Project {
   groupUuid: string | null;
+  /** Other projects of the same group. Empty until they have loaded. */
+  siblings: Project[];
+}
+
+interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  /** Shows the number of pending items. */
+  badge?: boolean;
 }
 
 // Extract project UUID from URL
@@ -132,7 +142,6 @@ export default function DashboardLayout({
   const t = useTranslations();
   const [user, setUser] = useState<User | null>(null);
   const [currentProject, setCurrentProject] = useState<CurrentProject | null>(null);
-  const [siblingProjects, setSiblingProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -184,6 +193,9 @@ export default function DashboardLayout({
     pathname === "/agents" ||
     pathname.startsWith("/project-groups");
   const isProjectContext = currentProjectUuid && !isGlobalPage;
+  // currentProject still holds the previous project until the next one has loaded.
+  const loadedProject = currentProject?.uuid === currentProjectUuid ? currentProject : null;
+  const siblingProjects = loadedProject?.siblings ?? [];
   // Pages that opt out of the centered max-w-[1200px] container and use the
   // full main width — they have wide horizontal content (the task kanban
   // board, the resource graph mind-map).
@@ -197,7 +209,6 @@ export default function DashboardLayout({
   useEffect(() => {
     if (!currentProjectUuid || isGlobalPage) {
       setCurrentProject(null);
-      setSiblingProjects([]);
       return;
     }
 
@@ -213,6 +224,7 @@ export default function DashboardLayout({
           uuid: data.data.uuid,
           name: data.data.name,
           groupUuid: data.data.groupUuid ?? null,
+          siblings: [],
         };
         setCurrentProject(proj);
 
@@ -222,14 +234,13 @@ export default function DashboardLayout({
           if (!groupRes.ok || cancelled) return;
           const groupData = await groupRes.json();
           if (groupData.success && !cancelled) {
-            setSiblingProjects(
-              (groupData.data.projects || []).filter(
+            setCurrentProject({
+              ...proj,
+              siblings: (groupData.data.projects || []).filter(
                 (p: Project) => p.uuid !== currentProjectUuid
-              )
-            );
+              ),
+            });
           }
-        } else {
-          setSiblingProjects([]);
         }
       } catch (error) {
         clientLogger.error("Failed to fetch current project:", error);
@@ -310,7 +321,7 @@ export default function DashboardLayout({
   }
 
   // Project navigation items - build URLs using UUIDs
-  const getProjectNavItems = (projectUuid: string) => [
+  const getProjectNavItems = (projectUuid: string): NavItem[] => [
     { href: `/projects/${projectUuid}/dashboard`, label: t("nav.overview"), icon: LayoutDashboard },
     // Ideas list page removed — idea browsing lives in the Dashboard (Overview).
     // The /ideas RESTful URLs are 308-redirected to the Dashboard in middleware.
@@ -335,11 +346,11 @@ export default function DashboardLayout({
 
   // Shared sidebar content used by both desktop aside and mobile Sheet
   const SidebarContent = ({ mobile = false }: { mobile?: boolean }) => {
-    const globalNavItems = [
-      { href: "/projects", label: t("nav.projects"), icon: FolderKanban, badge: false },
+    const projectsNavItem: NavItem = { href: "/projects", label: t("nav.projects"), icon: FolderKanban };
+    const otherGlobalNavItems: NavItem[] = [
       { href: "/pending", label: t("nav.pending"), icon: Inbox, badge: true },
-      { href: "/agents", label: t("nav.agents"), icon: Bot, badge: false },
-      { href: "/schedules", label: t("nav.schedules"), icon: CalendarClock, badge: false },
+      { href: "/agents", label: t("nav.agents"), icon: Bot },
+      { href: "/schedules", label: t("nav.schedules"), icon: CalendarClock },
     ];
 
     // Mobile drawer uses larger text/icons since it has more room (280px vs 220px)
@@ -350,6 +361,40 @@ export default function DashboardLayout({
     const smallTextSize = mobile ? "text-[13px]" : "text-[11px]";
     const profileNameSize = mobile ? "text-[15px]" : "text-[13px]";
     const profileEmailSize = mobile ? "text-[12px]" : "text-[11px]";
+    const projectNameId = useId();
+
+    const renderNavItem = (item: NavItem) => {
+      const isActive = isNavActive(item.href);
+      // Projects keeps the active color inside a project, but only the open page has the background.
+      const hasActiveColor = isActive || (isProjectContext && item === projectsNavItem);
+      const Icon = item.icon;
+      return (
+        <Link key={item.href} href={item.href}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={`relative w-full justify-start gap-2.5 ${navTextSize} ${navItemPy} ${
+              hasActiveColor
+                ? "font-medium text-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {isActive && (
+              <motion.div
+                layoutId="nav-active"
+                className="absolute inset-0 rounded-md bg-secondary"
+                transition={{ type: "spring", stiffness: 500, damping: 30 }}
+              />
+            )}
+            <span className="relative flex items-center gap-2.5">
+              <Icon className={`${navIconSize} ${hasActiveColor ? "text-primary" : ""}`} />
+              {item.label}
+            </span>
+            {item.badge && <PendingNavBadge />}
+          </Button>
+        </Link>
+      );
+    };
 
     return (
     <>
@@ -379,177 +424,75 @@ export default function DashboardLayout({
 
         {/* Navigation */}
         <nav className={`flex flex-col ${navGap}`}>
-          {isProjectContext && currentProjectUuid ? (
-            <>
-              {/* Back to Projects */}
-              <Link href="/projects">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className={`w-full justify-start gap-2.5 text-muted-foreground hover:text-foreground ${navTextSize} ${navItemPy}`}
-                >
-                  <ArrowLeft className={mobile ? "h-4 w-4" : "h-3 w-3"} />
-                  {t("nav.backToProjects")}
-                </Button>
-              </Link>
+          {renderNavItem(projectsNavItem)}
 
-              {/* Pending — always reachable, including inside a project (the
-                  global nav branch below is not rendered in project context). */}
-              <Link href="/pending" data-testid="project-nav-pending">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className={`relative w-full justify-start gap-2.5 text-muted-foreground hover:text-foreground ${navTextSize} ${navItemPy}`}
-                >
-                  <span className="relative flex items-center gap-2.5">
-                    <Inbox className={navIconSize} />
-                    {t("nav.pending")}
-                  </span>
-                  <PendingNavBadge />
-                </Button>
-              </Link>
-
-              {/* Current Project Selector */}
-              {currentProject && (
-                <div className="relative mt-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => siblingProjects.length > 0 && setProjectMenuOpen(!projectMenuOpen)}
-                    className={`w-full justify-between px-3 py-1.5 ${siblingProjects.length === 0 ? "cursor-default" : ""}`}
-                  >
-                    <span className={`truncate font-semibold uppercase tracking-wider text-foreground ${smallTextSize}`}>
-                      {currentProject.name}
-                    </span>
-                    {siblingProjects.length > 0 && (
-                      <ChevronDown
-                        className={`h-3 w-3 text-muted-foreground transition-transform ${projectMenuOpen ? "rotate-180" : ""}`}
-                      />
-                    )}
-                  </Button>
-                  <AnimatePresence>
-                    {projectMenuOpen && siblingProjects.length > 0 && (
-                      <motion.div
-                        variants={dropdownVariants}
-                        initial="initial"
-                        animate="animate"
-                        exit="exit"
-                        className="absolute left-0 right-0 top-full z-10 mt-1 origin-top rounded-lg border border-border bg-card py-1 shadow-lg"
-                      >
-                        {siblingProjects.map((project) => (
-                          <Button
-                            key={project.uuid}
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => selectProject(project)}
-                            className={`w-full justify-start px-3 py-2 ${navTextSize} [&>*]:truncate text-muted-foreground`}
-                          >
-                            <span className="truncate">{project.name}</span>
-                          </Button>
-                        ))}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              )}
-
-              {/* Project Navigation Items */}
-              <div className={`mt-2 flex flex-col ${navGap}`}>
-                {getProjectNavItems(currentProjectUuid).map((item) => {
-                  const isActive = isNavActive(item.href);
-                  const Icon = item.icon;
-                  return (
-                    <Link key={item.href} href={item.href}>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className={`relative w-full justify-start gap-2.5 ${navTextSize} ${navItemPy} ${
-                          isActive
-                            ? "font-medium text-foreground"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {isActive && (
-                          <motion.div
-                            layoutId="nav-active"
-                            className="absolute inset-0 rounded-md bg-secondary"
-                            transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                          />
-                        )}
-                        <span className="relative flex items-center gap-2.5">
-                          <Icon
-                            className={`${navIconSize} ${isActive ? "text-primary" : ""}`}
-                          />
-                          {item.label}
-                        </span>
-                      </Button>
-                    </Link>
-                  );
-                })}
+          {isProjectContext && currentProjectUuid && (
+            <div className={`flex flex-col ${navGap} border-l border-border pl-2`}>
+              {/* Current project. The row keeps its height while the name loads, so the options don't move. */}
+              <div className="relative h-8" data-testid="project-name-row">
+                {loadedProject && (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => siblingProjects.length > 0 && setProjectMenuOpen(!projectMenuOpen)}
+                      className={`w-full justify-between px-3 py-1.5 ${siblingProjects.length === 0 ? "cursor-default" : ""}`}
+                    >
+                      <span id={projectNameId} className={`truncate font-semibold uppercase tracking-wider text-foreground ${smallTextSize}`}>
+                        {loadedProject.name}
+                      </span>
+                      {siblingProjects.length > 0 && (
+                        <ChevronDown
+                          className={`h-3 w-3 text-muted-foreground transition-transform ${projectMenuOpen ? "rotate-180" : ""}`}
+                        />
+                      )}
+                    </Button>
+                    <AnimatePresence>
+                      {projectMenuOpen && siblingProjects.length > 0 && (
+                        <motion.div
+                          variants={dropdownVariants}
+                          initial="initial"
+                          animate="animate"
+                          exit="exit"
+                          className="absolute left-0 right-0 top-full z-10 mt-1 origin-top rounded-lg border border-border bg-card py-1 shadow-lg"
+                        >
+                          {siblingProjects.map((project) => (
+                            <Button
+                              key={project.uuid}
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => selectProject(project)}
+                              className={`w-full justify-start px-3 py-2 ${navTextSize} [&>*]:truncate text-muted-foreground`}
+                            >
+                              <span className="truncate">{project.name}</span>
+                            </Button>
+                          ))}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </>
+                )}
               </div>
-            </>
-          ) : (
-            <>
-              {/* Global Navigation Items */}
-              <div className={`flex flex-col ${navGap}`}>
-                {globalNavItems.map((item) => {
-                  const isActive = isNavActive(item.href);
-                  const Icon = item.icon;
-                  return (
-                    <Link key={item.href} href={item.href}>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className={`relative w-full justify-start gap-2.5 ${navTextSize} ${navItemPy} ${
-                          isActive
-                            ? "font-medium text-foreground"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {isActive && (
-                          <motion.div
-                            layoutId="nav-active"
-                            className="absolute inset-0 rounded-md bg-secondary"
-                            transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                          />
-                        )}
-                        <span className="relative flex items-center gap-2.5">
-                          <Icon className={`${navIconSize} ${isActive ? "text-primary" : ""}`} />
-                          {item.label}
-                        </span>
-                        {item.badge && <PendingNavBadge />}
-                      </Button>
-                    </Link>
-                  );
-                })}
+
+              <div
+                role="group"
+                aria-labelledby={loadedProject ? projectNameId : undefined}
+                className={`flex flex-col ${navGap}`}
+              >
+                {getProjectNavItems(currentProjectUuid).map(renderNavItem)}
               </div>
-            </>
+            </div>
           )}
+
+          {otherGlobalNavItems.map(renderNavItem)}
         </nav>
       </div>
 
-      {/* Project quick-access region — pinned + recently-visited projects.
-          Rendered below the nav block and above the footer in BOTH the desktop
-          aside and the mobile Sheet (SidebarContent is shared). Consumes the
-          shell-level ProjectQuickAccessProvider (single source of truth), so a
-          pin/unpin/visit from any surface is reflected here with no reload.
-          Expanded on global pages; a collapsible header row inside a project. */}
-      <SidebarProjectQuickAccess
-        mobile={mobile}
-        collapsedInProject={Boolean(isProjectContext)}
-      />
+      {/* Pinned and recent projects */}
+      <SidebarProjectQuickAccess mobile={mobile} />
 
-      {/* Bottom-pinned rail footer: Settings + appearance/language utility row
-          above the user-profile block. Grouped into ONE flex child so the rail's
-          justify-between pins the whole footer to the bottom-left. The former
-          agent-presence pill was removed here — daemon presence now lives in the
-          single bottom-right floating DaemonPresenceEntry (mounted at the shell);
-          Settings moved INTO this footer (from the global nav) so it is reachable
-          from every page without backing out to the projects list first. */}
+      {/* Footer. One flex child, so that mt-auto pins all of it to the bottom. */}
       <div className="mt-auto flex flex-col gap-1 px-4 pb-4">
-        {/* Settings — resident footer entry, present on EVERY dashboard page
-            (project + global), so a user deep in a project can reach it without
-            navigating back out. Active-state styling mirrors the nav items. */}
         <Link href="/settings">
           <Button
             variant="ghost"
@@ -626,12 +569,7 @@ export default function DashboardLayout({
     <AuthProvider>
     {/* Knows which comment and chat boxes hold unsent text, so Chorus links can ask before leaving. */}
     <UnsentTextProvider>
-    {/* ProjectQuickAccessProvider — single source of truth for the sidebar's
-        pinned + recently-visited projects. Mounted ONCE here wrapping the whole
-        shell (sidebar + main) so BOTH the persistent sidebar region AND the
-        /projects page cards read/write the SAME { pinned, recent } aggregate; a
-        pin or a visit from either surface updates the shared state and every
-        consumer re-renders with no reload. */}
+    {/* One state for the pinned and recent projects, shared by the sidebar and the /projects cards. */}
     <ProjectQuickAccessProvider>
     {/* Records a visit once per distinct project entered so it floats to the top
         of the sidebar recent list (best-effort, ref-guarded). Under the provider

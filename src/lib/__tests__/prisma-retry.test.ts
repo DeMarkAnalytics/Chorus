@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { isWriteConflict, retryOnWriteConflict } from "@/lib/prisma-retry";
 
 describe("retryOnWriteConflict", () => {
-  it("recognises only P2034", () => {
+  it("recognises P2034 and raw serialization failures", () => {
     expect(isWriteConflict({ code: "P2034" })).toBe(true);
+    expect(isWriteConflict({ code: "P2010", meta: { driverAdapterError: { cause: { originalCode: "40001" } } } })).toBe(true);
+    expect(isWriteConflict({ code: "P2010", meta: { driverAdapterError: { cause: { originalCode: "42601" } } } })).toBe(false);
+    expect(isWriteConflict({ code: "P2010" })).toBe(false);
     expect(isWriteConflict({ code: "P2002" })).toBe(false);
     expect(isWriteConflict(null)).toBe(false);
     expect(isWriteConflict("P2034")).toBe(false);

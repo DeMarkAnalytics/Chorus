@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { isWriteConflict } from "@/lib/prisma-retry";
 import { AGENT_TEAM_ROLES, getAgentTeamRoleEligibility, type AgentTeamRole } from "@/lib/agent-team-roles";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import type { ErrorCodeType } from "@/lib/api-response";
@@ -86,17 +87,6 @@ export async function getProjectAgentTeam(auth: AuthContext, projectUuid: string
 }
 
 /**
- * Whether a serializable transaction lost to another one and can be run again. Prisma reports that as P2034 from a
- * model query, and as P2010 with PostgreSQL's 40001 from a raw one, such as a row lock that waited for a delete.
- */
-export function isTransactionConflict(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("code" in error)) return false;
-  if (error.code === "P2034") return true;
-  const meta = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } } }).meta;
-  return error.code === "P2010" && meta?.driverAdapterError?.cause?.originalCode === "40001";
-}
-
-/**
  * The Team roles each agent holds in `ownerUuid`'s personal Team on the project (empty map when
  * the owner has no Team there). No access checks and no eligibility filter: callers gate who may
  * see the owner-private roster.
@@ -118,7 +108,7 @@ export async function projectTeamTransaction<Result>(work: (client: ProjectTeamC
     try {
       return await prisma.$transaction(work, { isolationLevel: "Serializable", timeout: 20_000 });
     } catch (error) {
-      if (attempt < 3 && isTransactionConflict(error)) continue;
+      if (attempt < 3 && isWriteConflict(error)) continue;
       throw error;
     }
   }

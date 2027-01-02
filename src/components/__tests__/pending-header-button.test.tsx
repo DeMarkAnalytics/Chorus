@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
-// Mobile Pending entry: the sidebar is a drawer below md and, inside project
-// pages, shows project nav only — so the header button + the project-nav link
-// are what keep /pending reachable on phones.
+// Phone header: the sidebar is a closed menu there, so this button shows the pending count.
 
 import React from "react";
 import { readFileSync } from "node:fs";
@@ -51,11 +49,5 @@ describe("dashboard layout wiring", () => {
     const header = src.slice(src.indexOf("Mobile Header"), src.indexOf("Mobile Drawer"));
     expect(header).toContain("<PendingHeaderButton />");
     expect(header.indexOf("<PendingHeaderButton />")).toBeLessThan(header.indexOf("<NotificationBell />"));
-  });
-
-  it("exposes a Pending link with badge in the project-context nav", () => {
-    const projectBranch = src.slice(src.indexOf("Back to Projects"), src.indexOf("Current Project Selector"));
-    expect(projectBranch).toContain('href="/pending"');
-    expect(projectBranch).toContain("<PendingNavBadge />");
   });
 });

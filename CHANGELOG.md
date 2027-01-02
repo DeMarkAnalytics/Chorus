@@ -10,6 +10,7 @@
 ### Changed
 
 - The production Docker image runs Chorus and its embedded database as the `node` user (UID 1000) by default. At startup it transfers ownership of `/app/data` and its contents to UID and GID 1000, including files on host bind mounts under that path.
+- The sidebar shows Projects, Pending, Agents and Schedules on every page. Inside a project, its name and options are directly under Projects. The pinned and recent projects are on every page as the same open list, which can no longer be folded inside a project.
 - Every signed-in user can open Agents and sees the agents they own there. Workspace admins and the users in `CHORUS_AGENT_DASHBOARD_ADMINS` see all agents.
 - Every signed-in user can view Schedules, in the projects they can see. Only the users in `CHORUS_AGENT_DASHBOARD_ADMINS` can change them, in projects they can edit.
 - An agent's own session limits are changed by its owner or a workspace admin. `CHORUS_AGENT_DASHBOARD_ADMINS` alone no longer allows it. Without local accounts, it still covers agents without an owner. The company's default limits are changed by the same people as before.
@@ -22,6 +23,7 @@
 - The busy time of an agent no longer counts the hours or days in which a session was idle. Reading a session no longer counts as activity.
 - The input tokens and the estimated costs of Codex and TRAE sessions are no longer too low. Cached tokens were taken off twice, and writing to the cache was not priced.
 - A company can be deleted when several of its agents have reported their capabilities.
+- A `NEXTAUTH_URL` that doesn't begin with `http://` or `https://` is now reported in one error in the server's log at the start. Chorus doesn't use a value such as `chorus.example.com`, and said nothing about it before.
 
 ## [0.25.0] - 2026-12-18
 
