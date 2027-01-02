@@ -4,21 +4,11 @@
 
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { BadgeCheck, CircleCheck, FileSearch, GitBranch, GitCommitHorizontal, Hourglass, Info, ListChecks, type LucideIcon } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { BadgeCheck, CircleCheck, FileSearch, GitBranch, GitCommitHorizontal, Hourglass, Info, ListChecks } from "lucide-react";
 import type { IdeaReviewView, PullRequestReviewView } from "@/services/pull-request-review-view.service";
-import { Warning } from "./record-parts";
+import { Line, Warning } from "./record-parts";
 
 const good = "text-green-700 dark:text-[#6FD19A]";
-
-function Line({ icon: Icon, iconClass = "text-muted-foreground", muted, children }: { icon: LucideIcon; iconClass?: string; muted?: boolean; children: ReactNode }) {
-  return (
-    <p className={cn("flex items-start gap-1.5 text-xs leading-[18px]", muted ? "text-muted-foreground" : "text-foreground")}>
-      <Icon aria-hidden="true" className={cn("mt-[3px] size-3 shrink-0", iconClass)} />
-      <span className="min-w-0 wrap-anywhere">{children}</span>
-    </p>
-  );
-}
 
 function MissingList({ group: { tasks, missing, missingPullRequests }, isDraft }: { group: PullRequestReviewView["group"]; isDraft: boolean }) {
   const t = useTranslations("branches.review");

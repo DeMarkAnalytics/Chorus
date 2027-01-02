@@ -1,9 +1,10 @@
 // Records which repositories, branches and pull requests the work of an idea goes to.
 import { z } from "zod";
 import { ApiError } from "@/lib/api-handler";
+import logger from "@/lib/logger";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma/client";
-import { connectedGitHosts } from "@/services/git-hosts/connection.service";
+import { Prisma } from "@/generated/prisma/client";
+import { connectedGitHosts, noteWatchStart } from "@/services/git-hosts/connection.service";
 import { PULL_REQUEST_STATUSES, type GitHostProvider } from "@/services/git-hosts/provider";
 import { getGitHost } from "@/services/git-hosts/registry";
 import { ProjectNotFoundError, requireEntityAccess } from "@/services/project-access.service";
@@ -13,7 +14,7 @@ import { commitIdSchema } from "./commit-id";
 import { changedMeanwhile, conflict, lockIdea, noteChange, pageUpdate, withTasks, type Idea, type LinkedTasks } from "./change";
 import { directIdeasOfTasks } from "./direct-idea";
 import { fixFeatureBranchName } from "./feature-branch-name";
-import { startRefresh } from "./refresh";
+import { refreshBranches, startRefresh } from "./refresh";
 import { parseRepository, type RepositoryRefusal } from "./repositories";
 import { isFinished, shownStatus } from "./shown-status";
 import { lockReviewState } from "@/services/pull-request-review.service";
@@ -21,6 +22,8 @@ import { startReviewRefresh } from "@/services/pull-request-review-notice.servic
 import { assertRecordNotInUse } from "@/services/task-set.service";
 import { startIdeaSetRefresh } from "@/services/task-set-notice.service";
 import { branchViews, type TaskBranchView } from "./view.service";
+
+const log = logger.child({ module: "branch-record" });
 
 /** What a database integer holds. */
 const MAX_COUNT = 2_147_483_647;
@@ -118,8 +121,24 @@ const reportOf = (auth: AuthContext, status: string, { headSha, canMerge, change
   reportedHeadSha: headSha ?? null, reportedCanMerge: canMerge ?? null, reportedLines: changedLines ?? null, reportedFiles: changedFiles ?? null,
 });
 
-/** Records a branch, and its pull request once there is one, for a task or an idea. Recording the same one again updates it. */
-export async function recordBranch(auth: AuthContext, target: RecordTarget, input: unknown): Promise<TaskBranchView> {
+const FIRST_READ_LIMIT_MS = 10_000;
+
+/** Waits for the read, but not longer than the limit. The read goes on after that. */
+async function readFirst(companyUuid: string, branchUuid: string): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, FIRST_READ_LIMIT_MS); });
+  const read = refreshBranches(companyUuid, [branchUuid]).catch((err) => log.error({ err, branchUuid }, "Could not read a new pull request"));
+  await Promise.race([read, limit]);
+  clearTimeout(timer);
+}
+
+/**
+ * Records a branch, and its pull request once there is one, for a task or an idea. Recording the same one again updates it.
+ * `waitForFirstRead`: a pull request that was never read is read before the answer, for a few seconds at most.
+ */
+export async function recordBranch(
+  auth: AuthContext, target: RecordTarget, input: unknown, { waitForFirstRead = false }: { waitForFirstRead?: boolean } = {},
+): Promise<TaskBranchView> {
   const { repository: repositoryInput, branch, pullRequestUrl, status, ...facts } = parse(recordBranchSchema, input);
   const { companyUuid } = auth;
   const { taskUuid } = target;
@@ -128,6 +147,8 @@ export async function recordBranch(auth: AuthContext, target: RecordTarget, inpu
   const pullRequest = pullRequestUrl === undefined ? null : parsePullRequest(host, { repo, repoKey }, pullRequestUrl);
   const hasFacts = Object.values(facts).some((fact) => fact !== undefined);
   if ((pullRequest || hasFacts) && !status) throw unprocessable(STATUS_NEEDED);
+  // Before the record exists: one that is older than the start of the watch would start without a message.
+  if ((await connectedGitHosts(companyUuid)).has(host.id)) await noteWatchStart(companyUuid, host.id);
 
   const { row, publish } = await prisma.$transaction(async (tx) => {
     await lockIdea(tx, companyUuid, idea);
@@ -148,7 +169,7 @@ export async function recordBranch(auth: AuthContext, target: RecordTarget, inpu
     if (pullRequest) {
       existing = rows.find((row) => row.prNumber === pullRequest.prNumber) ?? sameBranch.find((row) => row.prNumber === null);
       // The host's own branch name wins over a reported one.
-      change = { ...pullRequest, ...report, ...(!existing?.hostReadAt && { branch }) };
+      change = { ...pullRequest, ...report, ...(!existing?.hostReadAt && { branch }), ...(existing?.prNumber === null && { prRecordedAt: new Date() }) };
       if (existing && !existing.hostReadAt && existing.branch !== branch) await assertRecordNotInUse(tx, auth, idea.uuid, existing.uuid);
     } else if (report) {
       existing = sameBranch[0];
@@ -179,6 +200,12 @@ export async function recordBranch(auth: AuthContext, target: RecordTarget, inpu
 
   publish?.();
   if (publish) startRefreshes(companyUuid, idea.uuid);
+  if (row.prNumber !== null && waitForFirstRead && !row.hostReadAt) {
+    await readFirst(companyUuid, row.uuid);
+    // Someone can have removed the record during the read.
+    const read = await prisma.ideaBranch.findUnique({ where: { uuid: row.uuid }, include: { repository: true } });
+    return (await branchViews(companyUuid, [read ?? row]))[0];
+  }
   if (row.prNumber !== null) startRefresh(companyUuid, [row.uuid]);
   return (await branchViews(companyUuid, [row]))[0];
 }
@@ -189,6 +216,8 @@ const NO_FACTS = {
   reportedHeadSha: null, reportedCanMerge: null, reportedLines: null, reportedFiles: null,
   hostStatus: null, hostReadAt: null, hostCheckedAt: null, hostError: null,
   headSha: null, additions: null, deletions: null, changedFiles: null, mergedAt: null, canMerge: null,
+  hasConflict: null, changesRequested: null, approvedSha: null, approvalUnread: false, reviews: Prisma.DbNull,
+  checksSha: null, checksState: null, checksFailed: Prisma.DbNull, checksReadAt: null, checksError: null,
   closedNotifiedAt: null,
 };
 
@@ -198,6 +227,8 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
   if (branch === undefined && pullRequestUrl === undefined && status === undefined) throw unprocessable("Give branch, pullRequestUrl or status");
   const { companyUuid } = auth;
   const idea = await editableIdea(auth, ideaUuid);
+  // As in recordBranch: before the record gets another pull request.
+  if (pullRequestUrl) for (const hostId of await connectedGitHosts(companyUuid)) await noteWatchStart(companyUuid, hostId);
 
   const { row, publish } = await prisma.$transaction(async (tx) => {
     await lockIdea(tx, companyUuid, idea);
@@ -223,15 +254,16 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
     if (taken && prNumber === null) throw conflict("This branch already has a record", { reason: "branch_taken" });
     if (taken) throw conflict("This pull request already has a record", { reason: "pull_request_taken" });
 
+    // A message about the earlier pull request may be on its way, and would mark this one as told. Before the row, like `startWatches`.
+    if (isOther) await lockReviewState(tx, idea.uuid);
     const row = await tx.ideaBranch.update({
       where: { uuid: branchUuid },
-      data: { branch: name, ...pullRequest, ...(isOther && NO_FACTS), ...(status && reportOf(auth, status)) },
+      data: { branch: name, ...pullRequest, ...(isOther && { ...NO_FACTS, prRecordedAt: prNumber === null ? null : new Date() }), ...(status && reportOf(auth, status)) },
       include: { repository: true },
     });
     if (isOther) {
-      // A message about the earlier pull request may be on its way, and would mark this one as told.
-      await lockReviewState(tx, idea.uuid);
       await tx.pullRequestReviewState.deleteMany({ where: { branchUuid } });
+      await tx.pullRequestWatch.deleteMany({ where: { branchUuid } });
     }
     await fixFeatureBranchName(tx, idea.uuid, row.branch);
     const publish = await noteChange(tx, auth, idea, "branch_record_changed", {

@@ -22,7 +22,7 @@ import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
 import { startReviewRefresh } from "@/services/pull-request-review-notice.service";
 import { unsettled, withoutReplaced } from "@/services/task-set.service";
 
-/** GitHub shows at most 20,000 changed lines and 300 files of a pull request. The warning comes at half of that. */
+/** A host may show no more than 20,000 changed lines and 300 files of a pull request. The warning comes at half of that. */
 export const LARGE_PULL_REQUEST_LINES = 10_000;
 export const LARGE_PULL_REQUEST_FILES = 150;
 

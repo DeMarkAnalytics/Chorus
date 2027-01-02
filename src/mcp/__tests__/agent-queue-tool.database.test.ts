@@ -243,7 +243,7 @@ describe("chorus_get_my_queue", () => {
     const flag = {
       kind: "manual_block",
       block: {
-        reason: `${"界".repeat(61)}...`, waitingOn: null, since: "2026-03-01T10:00:00.000Z", until: null,
+        reason: `${"界".repeat(61)}...`, waitingOn: null, since: "2026-03-01T10:00:00.000Z", until: null, pullRequest: null,
         setBy: { type: "user", uuid: owner.actorUuid, name: "Owner", avatarSeed: expect.any(String) },
       },
     };

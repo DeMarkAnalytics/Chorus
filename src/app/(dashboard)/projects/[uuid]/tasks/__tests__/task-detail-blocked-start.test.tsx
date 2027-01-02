@@ -103,7 +103,7 @@ describe("TaskDetailPanel — start with unresolved dependencies", () => {
     const messages = raw as typeof en;
     const block = {
       reason: "The new logo is missing", since: "2030-01-02T08:00:00.000Z", until: "2030-01-05T08:00:00.000Z",
-      waitingOn: { type: "agent", uuid: "a-1", name: "Marvin" }, setBy: { type: "user", uuid: "u-2", name: "Trillian" },
+      waitingOn: { type: "agent", uuid: "a-1", name: "Marvin" }, pullRequest: null, setBy: { type: "user", uuid: "u-2", name: "Trillian" },
     };
     for (const [listed, key] of [[[], "startBlockedFlag"], [blockers, "startBlockedBoth"]] as const) {
       mocks.updateStatus.mockResolvedValue({ success: false, error: "TASK_BLOCKED", blocked: true, blockers: listed, block });

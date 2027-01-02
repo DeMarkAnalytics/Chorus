@@ -397,6 +397,7 @@
     "taskBlockChanged": "{actor} changed the block",
     "taskUnblocked": "{actor} unblocked this task",
     "taskUnblockedAtEndTime": "Unblocked at the end time",
+    "taskUnblockedByMerge": "Unblocked because {pullRequest} was merged",
     "taskBlockWaitingOn": "Waiting on {name}",
     "taskBlockUntil": "Until {time}",
     "taskStatusChanged": "{actor} changed the task status",
@@ -1283,7 +1284,17 @@
       "endTimePast": "Choose a time in the future.",
       "finished": "A finished task can't be blocked.",
       "recipientWithoutAccess": "This person or agent can't see this project. Choose someone else.",
-      "changedMeanwhile": "The flag changed while this form was open. Cancel to see it, or save again to replace it."
+      "changedMeanwhile": "The flag changed while this form was open. Cancel to see it, or save again to replace it.",
+      "pullRequest": "Pull request",
+      "pullRequestHint": "A link to a PR. Chorus unblocks the task when the PR is merged.",
+      "already_merged": "This PR is already merged, so the task can't wait for it.",
+      "not_a_pull_request": "This is not a link to a pull request.",
+      "not_watched": "Chorus can't watch this PR, because it has no working connection to {host}.",
+      "no_access": "{host} can't find this PR, or the token can't read its repository.",
+      "unblocksOnMerge": "Chorus unblocks the task when this PR is merged.",
+      "unblocksOnReport": "Chorus can't read this PR on {host}. It unblocks the task once an agent or a person reports the merge.",
+      "pullRequestClosed": "This PR was closed without a merge.",
+      "pullRequestClosedNext": "The task stays blocked. Name another PR with “Change”, or unblock the task."
     },
     "dependencyBlocked": "Dependencies Not Resolved",
     "blockerList": "Blocking Tasks",
@@ -1744,6 +1755,39 @@
         "summary": "This pull request already has a record.",
         "field": "Edit or remove that record instead."
       }
+    },
+    "label": {
+      "draft": "Draft",
+      "waiting_for_review": "Waiting for review",
+      "changes_requested": "Changes requested",
+      "approved": "Approved",
+      "ready": "Ready to merge",
+      "merged": "Merged",
+      "closed": "Closed"
+    },
+    "lines": {
+      "changesRequestedBy": "Changes requested by {name}.",
+      "changesRequested": "A reviewer requested changes.",
+      "openReview": "Open the review",
+      "checksFailed": "{count, plural, one {# check} other {# checks}} failed:",
+      "more": "+{count} more",
+      "separator": ", ",
+      "checksRunning": "Checks are still running.",
+      "checksUnreadable": "Chorus can't read the checks of this repository.",
+      "conflict": "Conflict with the base branch.",
+      "olderApproval": "Approved at {commit}. Newer commits aren't approved yet."
+    },
+    "watch": {
+      "active": "Chorus watches this PR. It wakes {names} when the PR needs work.",
+      "activeForPerson": "Chorus watches this PR. No agent is assigned, so it tells the idea's person when the PR needs work.",
+      "title": "Chorus doesn't watch this PR",
+      "reason": {
+        "not_connected": "{host} is not connected.",
+        "no_access": "{host} can't find this PR, or the token can't read its repository.",
+        "token_refused": "{host} refused the token, or the stored token can't be used."
+      },
+      "notWoken": "{count, plural, one {{names} isn't woken when the PR changes, and has to check it itself.} other {{names} aren't woken when the PR changes, and have to check it themselves.}}",
+      "nobodyTold": "Nobody is told when the PR changes."
     }
   },
   "references": {
@@ -2186,6 +2230,7 @@
       "task_set_can_start": "A set of tasks can start",
       "task_set_pr_closed": "A pull request that a set waits for was closed without merging",
       "pull_request_ready": "A pull request can be merged",
+      "pull_request_needs_work": "A pull request needs work",
       "pull_request_too_large": "A pull request is very large"
     },
     "preferences": {
@@ -2216,7 +2261,22 @@
       "approvalEvents": "Approval Request Events",
       "approvalRequested": "Decision requested",
       "digestEvents": "Daily Digest",
-      "pendingDigest": "Daily digest of items waiting on you"
+      "pendingDigest": "Daily digest of items waiting on you",
+      "pullRequestsHelp": "When this is off, you get no notification and no message in the messenger. A PR that is ready to merge stays in Pending."
+    },
+    "pullRequest": {
+      "ready": "PR #{number} in {repository} can be merged.",
+      "tooLarge": "PR #{number} in {repository} is very large.",
+      "needsWork": "PR #{number} in {repository} needs work: {news}. No agent is assigned, so this comes to you.",
+      "awaitedClosed": "PR #{number} in {repository} was closed without a merge. The task stays blocked.",
+      "separator": ", ",
+      "news": {
+        "changes_requested": "changes requested",
+        "review": "a review with comments",
+        "conflict": "conflict with the base branch",
+        "checks_failed": "{count, plural, one {# check} other {# checks}} failed",
+        "closed": "closed without a merge"
+      }
     }
   },
   "elaboration": {
@@ -3683,6 +3743,7 @@
       "elaboration_pending": "Elaboration",
       "questions_pending": "Questions",
       "approval_requested": "Approval request",
+      "pull_request_ready": "Pull request",
       "exec_interrupted": "Run interrupted",
       "exec_failed_turn": "Wake failed",
       "agent_offline": "Agent offline",
@@ -3700,6 +3761,8 @@
       "elaborationPending": "Round {roundNumber} elaboration questions are waiting for your answers",
       "questionsPending": "Round {roundNumber} questions on this {targetType, select, task {task} proposal {proposal} other {document}} are waiting for your answers{targetType, select, document {} other { · submission is blocked until they are resolved}}",
       "approvalRequested": "Decision needed: {question}",
+      "pullRequestApproved": "PR #{number} in {repo} is approved, and {host} allows the merge.",
+      "pullRequestReviewed": "PR #{number} in {repo} can be merged: a review covers its newest commit, and {host} allows the merge.",
       "execInterrupted": "{agentName}'s run was interrupted ({interruptedReason, select, user {stopped by a user} crash {the agent crashed} other {unknown cause}})",
       "execFailedTurn": "Waking {agentName} failed",
       "agentOffline": "{agentName} is offline with {stalledItems, plural, one {# assigned item} other {# assigned items}} unfinished",
@@ -3773,7 +3836,9 @@
       "waking": "Waking…",
       "cancelWake": "Cancel wake",
       "dismiss": "Dismiss",
-      "dismissHint": "Hides this item. The work and the agent stay as they are."
+      "dismissHint": "Hides this item. The work and the agent stay as they are.",
+      "openPullRequest": "Open PR",
+      "notNow": "Not now"
     },
     "dialog": {
       "approveTitle": "Approve proposal",
@@ -3807,6 +3872,7 @@
       "dismissed": "Hidden from Pending",
       "dismissedBody": "The work and the agent stay as they are.",
       "dismissedWakeStopped": "The waiting wake was stopped.",
+      "notNowBody": "It comes back when a newer commit is ready to merge.",
       "wakeAtReset": "{agentName} will be woken at the reset",
       "wakeAtResetBody": "{time}. The item is hidden until then.",
       "wakeSent": "Wake sent to {agentName}",
@@ -4733,8 +4799,19 @@
         "UPSTREAM": "{name} could not check the token. Try again."
       },
       "github": {
-        "tokenHelp": "On GitHub, create a fine-grained personal access token. Choose the repositories, and give it one permission: Pull requests, read-only. An organization may have to approve the token first.",
-        "tokenFormat": "Use a fine-grained token, which starts with github_pat_. A classic token that can read private repositories can also write to them."
+        "tokenHelp": "On GitHub, create a fine-grained personal access token. Choose the repositories, and give it three permissions, all read-only: Pull requests, Actions and Commit statuses. An organization may have to approve the token first.",
+        "tokenFormat": "Use a fine-grained token, which starts with github_pat_. A classic token that can read private repositories can also write to them.",
+        "permissions": {
+          "actions": "<b>Actions</b>: read. For the workflow runs of a commit.",
+          "commit_statuses": "<b>Commit statuses</b>: read. For the statuses that other services set on a commit."
+        }
+      },
+      "checksUnreadable": "Checks can't be read",
+      "missing": {
+        "title": "Chorus can't read the checks",
+        "text": "The token lacks {count, plural, one {one permission} =2 {two permissions} other {# permissions}}. Everything else works: Chorus still reads the status, the reviews and the conflicts of each PR.",
+        "next": "Add {count, plural, one {it} other {them}} to the token on {name}. Chorus reads the checks about 3 minutes later.",
+        "help": "How to add a permission"
       }
     },
     "teams": {

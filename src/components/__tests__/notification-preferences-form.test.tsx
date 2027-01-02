@@ -121,3 +121,15 @@ describe("NotificationPreferencesForm", () => {
     expect(clientLogger.error).toHaveBeenCalledTimes(2);
   });
 });
+
+it.each(["en", "zh", "ja", "ko"] as const)("%s says what turning off the pull request messages does", async (locale) => {
+  vi.stubGlobal("fetch", fetchMock);
+  fetchMock.mockResolvedValue(reply(STORED));
+  renderForm(locale);
+  const { pullRequests, pullRequestsHelp } = MESSAGES[locale].notifications.preferences;
+  const toggle = await screen.findByLabelText(pullRequests);
+  expect(document.getElementById(toggle.getAttribute("aria-describedby")!)!.textContent).toBe(pullRequestsHelp);
+  expect(screen.getAllByRole("switch").filter((one) => one.hasAttribute("aria-describedby"))).toHaveLength(1);
+  cleanup();
+  vi.unstubAllGlobals();
+});

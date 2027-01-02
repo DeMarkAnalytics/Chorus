@@ -145,9 +145,10 @@ that the repository is already merged and gets a pull request of its own, which 
 block's permission does not cover. With no repository it SHALL say that there is
 no pull request yet. The shared-branch block SHALL tell the
 agent to read `delivery` with `chorus_get_task` before it pushes and to follow
-"Deliver to the idea's branch" in the develop skill, and SHALL say that turning the
-option on is the permission to push to that branch and to the task's temporary branch
-and to open the draft pull request. It SHALL end with "Never merge." A wake for an
+"Deliver to the idea's branch" in the develop skill, and SHALL say that the
+option being on is the permission to push to that branch and to the task's temporary
+branch and to open the draft pull request, also when the project started with the
+option on. It SHALL end with "Never merge." A wake for an
 idea (`start_development`, `yolo_requested`) SHALL speak of each task.
 
 A wake without such a `delivery` SHALL have the text it has without the field. A

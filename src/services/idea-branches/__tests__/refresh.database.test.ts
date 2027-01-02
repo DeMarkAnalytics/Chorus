@@ -15,6 +15,8 @@ vi.mock("@/lib/prisma", () => ({
 }));
 const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitProjectAccessChanged: vi.fn(), on: vi.fn(), off: vi.fn() }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus }));
+const pause = vi.hoisted(() => ({ delay: vi.fn(async (..._args: unknown[]) => {}) }));
+vi.mock("node:timers/promises", async (original) => ({ ...(await original<object>()), setTimeout: pause.delay }));
 vi.mock("@/lib/auth", async (original) => ({ ...(await original<object>()), getAuthContext: async () => state.auth }));
 
 const databaseUrl = process.env.RESEARCH_DATABASE_URL;
@@ -24,7 +26,8 @@ const backends = [
   ...(databaseUrl ? [{ name: "PostgreSQL", start: () => startPostgresDatabase(databaseUrl, "idea_refresh", APP), embedded: "" }] : []),
 ];
 
-const FACTS: PullRequestFacts = { status: "open", headBranch: "feat/a", headSha: "abc", additions: 1, deletions: 2, changedFiles: 3, mergedAt: null, canMerge: true };
+const FACTS: PullRequestFacts = { status: "open", headBranch: "feat/a", headSha: "abc", additions: 1, deletions: 2, changedFiles: 3, mergedAt: null, canMerge: true,
+  hasConflict: false, changesRequested: false, approvedSha: null, reviews: [] };
 const failed = (code: GitHostFailure["code"], retryAt?: Date): GitHostFailure => ({ ok: false, code, message: code, retryAt });
 const minutes = (count: number) => new Date(Date.now() + count * 60_000);
 
@@ -123,6 +126,13 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       ...(prNumber !== null && { reportedStatus: "open", reportedAt: minutes(-60), reportedByType: "user", reportedByUuid: world.person.actorUuid }), ...over,
     } })).uuid;
   }
+  /** A stored record whose only task is done. Closed, it isn't read again: nobody needs it any more. */
+  async function seedDone(prNumber: number, over: Stored) {
+    const uuid = await seed(prNumber, over);
+    const task = await db.task.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, title: "Done", status: "done", ideaUuid, createdByUuid: w.person.actorUuid } });
+    await db.ideaBranchTask.create({ data: { branchUuid: uuid, taskUuid: task.uuid } });
+    return uuid;
+  }
   const row = (uuid: string) => db.ideaBranch.findUniqueOrThrow({ where: { uuid } });
   const shown = async () => Object.fromEntries((await views.listIdeaBranches(w.companyUuid, ideaUuid)).flatMap(({ branches }) =>
     branches.map(({ pullRequest, status: { status, source, problem } }) => [pullRequest?.number ?? 0, [status, source, problem]])));
@@ -205,25 +215,27 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       expect(host.asked).toEqual([[1]]);
     });
 
-    it("a tick goes by the host's status: a reported merge is checked, a merge or close on the host is not", async () => {
+    it("a tick goes by the host's status: a reported merge is checked, a merge on the host is not, and a close only while its work isn't finished", async () => {
       await connect();
       await seed(1, { reportedStatus: "merged" });
       await seed(2, { reportedStatus: "closed" });
       await seed(3, { reportedStatus: "open", hostStatus: "merged" });
-      await seed(4, { reportedStatus: "open", hostStatus: "closed" });
+      await seedDone(4, { reportedStatus: "open", hostStatus: "closed" });
       await seed(5, { reportedStatus: "merged", hostStatus: "draft" });
+      await seed(6, { reportedStatus: "open", hostStatus: "closed" });
+      host.answers.set(6, { status: "closed" });
       await refresh.runPullRequestRefresh();
-      expect(host.asked).toEqual([[1, 2, 5]]);
+      expect(host.asked).toEqual([[1, 2, 5, 6]]);
       expect(await shown()).toMatchObject({ 1: ["open", "host", null], 2: ["open", "host", null], 5: ["open", "host", null] });
     });
 
     it("a tick reads a closed pull request that someone reported after the last read, until one read succeeds", async () => {
       await connect();
       const closed = { hostStatus: "closed", hostReadAt: minutes(-60) };
-      await seed(1, { ...closed, reportedStatus: "open", reportedAt: minutes(-5) });
-      await seed(2, { ...closed, reportedStatus: "open", reportedAt: minutes(-90) });
-      await seed(3, { ...closed, hostStatus: "merged", reportedStatus: "open", reportedAt: minutes(-5) });
-      await seed(4, { ...closed, reportedStatus: "open", reportedAt: minutes(-5) });
+      await seedDone(1, { ...closed, reportedStatus: "open", reportedAt: minutes(-5) });
+      await seedDone(2, { ...closed, reportedStatus: "open", reportedAt: minutes(-90) });
+      await seedDone(3, { ...closed, hostStatus: "merged", reportedStatus: "open", reportedAt: minutes(-5) });
+      await seedDone(4, { ...closed, reportedStatus: "open", reportedAt: minutes(-5) });
       expect(await shown()).toMatchObject({ 1: ["closed", "host", null], 4: ["closed", "host", null] });
       host.answers.set(1, { status: "closed" });
       await refresh.runPullRequestRefresh();
@@ -329,7 +341,8 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       const other = await createWorld(db);
       await connect(other);
       const uuid = await seed(2, {}, { world: other, idea: await other.newIdea() });
-      vi.spyOn(forge, "readPullRequests").mockResolvedValueOnce([undefined as never]);
+      const { readPullRequests } = forge;
+      vi.spyOn(forge, "readPullRequests").mockImplementation(async (ctx, refs) => (refs[0].number === 1 ? [undefined as never] : readPullRequests(ctx, refs)));
       await refresh.runPullRequestRefresh();
       expect(await shown()).toEqual({ 1: ["open", "report", null] });
       expect(await row(uuid)).toMatchObject({ hostStatus: "open" });
@@ -356,33 +369,33 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       expect(await connection()).toMatchObject({ lastError: null, pausedUntil: null });
     });
 
-    it("with more than 50 pull requests on GitHub, a limit after the first request marks the rest, and later all that are skipped", async () => {
+    it("with more pull requests than one request holds, a limit after the first request marks the rest, and later all that are skipped", async () => {
       const uuids: string[] = [];
-      for (let number = 1; number <= 60; number++) {
-        uuids.push(await seed(number, number > 58 ? { reportedStatus: "merged", reportedAt: minutes(1) } : {}, { hostId: "github" }));
+      for (let number = 1; number <= 35; number++) {
+        uuids.push(await seed(number, number > 33 ? { reportedStatus: "merged", reportedAt: minutes(1) } : {}, { hostId: "github" }));
       }
       const pullRequest = {
-        state: "OPEN", isDraft: false, mergedAt: null, additions: 1, deletions: 1, changedFiles: 1, headRefOid: "abc", headRefName: "feat/a",
-        mergeStateStatus: "CLEAN", reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes: [] },
+        state: "OPEN", isDraft: false, mergedAt: null, additions: 1, deletions: 1, changedFiles: 1, headRefOid: "abc", headRefName: "feat/a", repository: { nameWithOwner: "acme/web", isPrivate: true },
+        mergeStateStatus: "CLEAN", mergeable: "MERGEABLE", author: null, reviewDecision: "APPROVED", latestOpinionatedReviews: { nodes: [] }, reviews: { nodes: [] },
       };
       const github = vi.fn()
         .mockResolvedValueOnce(Response.json({ data: { viewer: { login: "reader" } } }))
-        .mockResolvedValueOnce(Response.json({ data: Object.fromEntries(Array.from({ length: 50 }, (_, index) => [`r${index}`, { pullRequest }])) }))
+        .mockResolvedValueOnce(Response.json({ data: Object.fromEntries(Array.from({ length: 25 }, (_, index) => [`r${index}`, { pullRequest }])) }))
         .mockResolvedValueOnce(new Response("{}", { status: 429, headers: { "retry-after": "600" } }));
       vi.stubGlobal("fetch", github);
       await connect(w, "github", "github_pat_test");
       await refresh.runPullRequestRefresh();
       expect(github).toHaveBeenCalledTimes(3);
       const counts = async () => ({ limited: await db.ideaBranch.count({ where: { uuid: { in: uuids }, hostError: "rate_limited" } }), read: await db.ideaBranch.count({ where: { uuid: { in: uuids }, hostStatus: "approved" } }) });
-      expect(await counts()).toEqual({ limited: 10, read: 50 });
+      expect(await counts()).toEqual({ limited: 10, read: 25 });
       const { pausedUntil, lastOkAt, lastError } = await connection();
       expect(Math.abs(pausedUntil!.getTime() - minutes(10).getTime())).toBeLessThan(20_000);
       expect({ lastOkAt, lastError }).toEqual({ lastOkAt: expect.any(Date), lastError: "rate_limited" });
 
       await refresh.runPullRequestRefresh();
       expect(github).toHaveBeenCalledTimes(3);
-      expect(await counts()).toEqual({ limited: 60, read: 50 });
-      expect(await shown()).toMatchObject({ 59: ["merged", "report", "rate_limited"], 60: ["merged", "report", "rate_limited"] });
+      expect(await counts()).toEqual({ limited: 35, read: 25 });
+      expect(await shown()).toMatchObject({ 34: ["merged", "report", "rate_limited"], 35: ["merged", "report", "rate_limited"] });
     });
 
     it("a refused token pauses for 30 minutes, shows on the connection and on new records, and a new token ends that", async () => {
@@ -418,9 +431,9 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
     it("a pull request that was closed before a failed check is read again by the timer", async () => {
       await connect();
       const reopened = { hostStatus: "closed", hostReadAt: minutes(-60), reportedStatus: "open", reportedAt: minutes(-5) };
-      await seed(1, { ...reopened, hostError: "rate_limited" });
-      await seed(2, { ...reopened, hostError: "rate_limited", reportedAt: minutes(-90) });
-      await seed(3, { ...reopened, reportedAt: minutes(-90) });
+      await seedDone(1, { ...reopened, hostError: "rate_limited" });
+      await seedDone(2, { ...reopened, hostError: "rate_limited", reportedAt: minutes(-90) });
+      await seedDone(3, { ...reopened, reportedAt: minutes(-90) });
       expect(await shown()).toMatchObject({ 1: ["open", "report", "rate_limited"] });
       host.answers.set(1, { status: "merged" });
       await refresh.runPullRequestRefresh();
@@ -715,9 +728,45 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       expect(await row(uuid)).toMatchObject({ hostStatus: "approved" });
     });
 
-    it("writes an activity only when a pull request becomes merged or closed, and notifies nobody", async () => {
+    it("stores the conflict, the approved commit and the reviews, and updates open pages only when one of them changes", async () => {
+      await connect();
+      const uuid = await seed(1);
+      const review = { id: "r1", author: "reviewer", state: "changes_requested" as const, hasComments: true, submittedAt: new Date("2026-12-24T10:00:00Z"), url: "https://forge.test/r1" };
+      host.answers.set(1, { hasConflict: true, changesRequested: true, approvedSha: "old", reviews: [review] });
+      await refresh.runPullRequestRefresh();
+      expect(await row(uuid)).toMatchObject({ hasConflict: true, changesRequested: true, approvedSha: "old", reviews: [{ ...review, submittedAt: "2026-12-24T10:00:00.000Z" }] });
+      bus.emitChange.mockClear();
+      await refresh.runPullRequestRefresh();
+      expect(updatedPages()).toEqual([]);
+      host.answers.set(1, { hasConflict: null, changesRequested: true, approvedSha: "old", reviews: [{ ...review, id: "r2" }, review] });
+      await refresh.runPullRequestRefresh();
+      expect(updatedPages()).toEqual([`idea:${ideaUuid}`]);
+      expect(await row(uuid)).toMatchObject({ hasConflict: null, reviews: [{ id: "r2" }, { id: "r1" }] });
+    });
+
+    it("keeps a stored approval while its commit can't be read, but not after a new commit or when it was withdrawn", async () => {
+      await connect();
+      const uuid = await seed(1);
+      const approved = async (answer: Partial<PullRequestFacts>) => {
+        host.answers.set(1, answer);
+        await refresh.runPullRequestRefresh();
+        return (await row(uuid)).approvedSha;
+      };
+      expect(await approved({ approvedSha: undefined })).toBeNull();
+      expect(await approved({ approvedSha: "abc" })).toBe("abc");
+      bus.emitChange.mockClear();
+      expect(await approved({ approvedSha: undefined })).toBe("abc");
+      expect(updatedPages()).toEqual([]);
+      expect(await approved({ approvedSha: null })).toBeNull();
+      expect(await approved({ approvedSha: "abc" })).toBe("abc");
+      expect(await approved({ approvedSha: undefined, headSha: "def" })).toBeNull();
+    });
+
+    it("writes an activity only when a pull request becomes merged or closed, and the activity notifies nobody", async () => {
       await connect();
       await db.idea.update({ where: { uuid: ideaUuid }, data: { assigneeType: "user", assigneeUuid: w.person.actorUuid } });
+      // What the watch tells has its own tests. Finished work has no news about its end.
+      await db.task.update({ where: { uuid: taskUuid }, data: { status: "done" } });
       const uuid = await seed(1);
       await db.ideaBranchTask.create({ data: { branchUuid: uuid, taskUuid } });
       const read = async (status: PullRequestFacts["status"]) => {
@@ -777,6 +826,86 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       await refresh.runPullRequestRefresh();
       expect(await row(uuid)).toMatchObject({ hostStatus: "merged" });
       expect(await activities()).toMatchObject([{ action: "pull_request_merged", projectUuid }]);
+    });
+  });
+
+  describe("when the host doesn't know the merge state yet", () => {
+    const UNKNOWN = { hasConflict: null, canMerge: null };
+
+    it("a tick asks once more, ten seconds later, only about the open ones that are unknown", async () => {
+      await connect();
+      const uuid = await seed(1);
+      const draft = await seed(2);
+      await seed(3);
+      await seed(4);
+      host.answers = new Map<number, Partial<PullRequestFacts>>([[1, UNKNOWN], [2, { status: "draft", hasConflict: null, canMerge: false }], [4, { ...UNKNOWN, status: "merged" }]]);
+      pause.delay.mockImplementationOnce(async () => {
+        expect(await row(uuid)).toMatchObject({ hostStatus: "open", hasConflict: null, canMerge: null });
+        host.answers.set(1, { hasConflict: true, canMerge: false }).set(2, { status: "draft", canMerge: false });
+      });
+      await refresh.runPullRequestRefresh();
+      expect(pause.delay.mock.calls).toEqual([[10_000, undefined, { signal: expect.any(AbortSignal) }]]);
+      expect(host.asked).toEqual([[1, 2, 3, 4], [1, 2]]);
+      expect(await row(uuid)).toMatchObject({ hasConflict: true, canMerge: false });
+      expect(await row(draft)).toMatchObject({ hasConflict: false });
+      await refresh.runPullRequestRefresh();
+      expect(pause.delay).toHaveBeenCalledOnce();
+      expect(host.asked).toHaveLength(3);
+    });
+
+    it("one that stays unknown is asked about twice in a tick, and not about more often", async () => {
+      await connect();
+      await seed(1);
+      host.answers.set(1, UNKNOWN);
+      await refresh.runPullRequestRefresh();
+      expect(host.asked).toEqual([[1], [1]]);
+    });
+
+    it.each(["timeout", "rate_limited"] as const)("a second read that fails keeps what the first one stored (%s)", async (code) => {
+      await connect();
+      const uuid = await seed(1);
+      host.answers.set(1, { ...UNKNOWN, changesRequested: true });
+      pause.delay.mockImplementationOnce(async () => void host.answers.set(1, failed(code, minutes(5))));
+      await refresh.runPullRequestRefresh();
+      expect(host.asked).toHaveLength(2);
+      expect(await row(uuid)).toMatchObject({ hostStatus: "open", hostError: null, changesRequested: true, hasConflict: null });
+      expect((await connection()).pausedUntil !== null).toBe(code === "rate_limited");
+    });
+
+    it("a connection that is paused meanwhile isn't asked, and its records show no problem", async () => {
+      await connect();
+      const uuid = await seed(1);
+      host.answers.set(1, UNKNOWN);
+      pause.delay.mockImplementationOnce(async () => void await db.gitHostConnection.updateMany({ data: { lastError: "rate_limited", pausedUntil: minutes(5) } }));
+      await refresh.runPullRequestRefresh();
+      expect(host.asked).toEqual([[1]]);
+      expect(await row(uuid)).toMatchObject({ hostStatus: "open", hostError: null });
+    });
+
+    // Embedded mode has no lock connection.
+    it.skipIf(embedded === "1")("a server that loses its lock during the wait stops waiting and asks nothing more", async () => {
+      await connect();
+      await seed(1);
+      host.answers.set(1, UNKNOWN);
+      pause.delay.mockImplementationOnce(async (...args) => {
+        const { signal } = args[2] as { signal: AbortSignal };
+        const aborted = new Promise<void>((resolve) => { signal.addEventListener("abort", () => resolve(), { once: true }); });
+        await db.$queryRaw`SELECT pg_terminate_backend(pid)::text FROM pg_locks WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
+        await aborted;
+        signal.throwIfAborted();
+      });
+      await refresh.runPullRequestRefresh();
+      expect(pause.delay).toHaveBeenCalledOnce();
+      expect(host.asked).toEqual([[1]]);
+    });
+
+    it("recording a pull request and opening its idea don't wait for the second answer", async () => {
+      await connect();
+      await seed(1);
+      host.answers.set(1, UNKNOWN);
+      await refresh.refreshIdeaBranches(w.companyUuid, ideaUuid);
+      expect(host.asked).toEqual([[1]]);
+      expect(pause.delay).not.toHaveBeenCalled();
     });
   });
 

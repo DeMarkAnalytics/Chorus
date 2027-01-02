@@ -106,6 +106,7 @@ function add(uuid: string, projectUuid: string, overrides: Partial<Notification>
     entityTitle: `${uuid} entity title`,
     action: "task_assigned",
     message: `${uuid} private message`,
+    details: null,
     actorType: "user",
     actorUuid: "admin",
     actorName: "Admin",

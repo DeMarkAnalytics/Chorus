@@ -28,6 +28,8 @@ import {
 import { authFetch } from "@/lib/auth-client";
 import { ideaNotificationPath } from "@/lib/idea-panel-tab";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
+import { useNotificationText } from "@/hooks/use-notification-text";
+import type { NotificationDetails } from "@/types/notification-details";
 import {
   DashboardEventProvider,
   useDashboardEvents,
@@ -110,6 +112,7 @@ function NotificationProviderInner({ children }: NotificationProviderProps) {
   const subscribersRef = useRef<Set<() => void>>(new Set());
   const router = useRouter();
   const t = useTranslations("notifications");
+  const textOf = useNotificationText();
 
   const notify = useCallback(() => {
     subscribersRef.current.forEach((cb) => cb());
@@ -143,11 +146,12 @@ function NotificationProviderInner({ children }: NotificationProviderProps) {
       entityType?: string;
       entityUuid?: string;
       projectUuid?: string;
+      details?: NotificationDetails;
     }) => {
       if (!data.action || TOAST_HIDDEN_ACTIONS.has(data.action)) return;
       if (!data.entityTitle || !data.actorName) return;
 
-      const actionLabel = t(`types.${data.action}` as Parameters<typeof t>[0]);
+      const actionLabel = textOf({ action: data.action, entityType: data.entityType, details: data.details });
       const title = data.entityTitle;
       const description = `${data.actorName} · ${actionLabel}`;
 
@@ -169,7 +173,7 @@ function NotificationProviderInner({ children }: NotificationProviderProps) {
             : undefined,
       });
     },
-    [t, router]
+    [t, textOf, router]
   );
 
   useEffect(() => {
@@ -203,6 +207,7 @@ function NotificationProviderInner({ children }: NotificationProviderProps) {
             entityType?: string;
             entityUuid?: string;
             projectUuid?: string;
+            details?: NotificationDetails;
           },
         );
       }

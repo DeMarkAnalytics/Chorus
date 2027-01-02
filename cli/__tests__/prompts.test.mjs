@@ -762,13 +762,13 @@ describe("where the work goes: the delivery block", () => {
     "PRs so far: `acme/web`: `https://github.com/acme/web/pull/12`; `acme/docs`: none yet; " +
     "`acme/api`: already merged, use a PR of your own there; the permission below does not cover it. " +
     "Before you push, read `delivery` with chorus_get_task and follow \"Deliver to the idea's branch\" in the develop skill. " +
-    "Turning this option on is the permission to push to that branch and to this task's temporary branch, and to open the draft PR. " +
+    "This option being on is the permission to push to that branch and to this task's temporary branch, and to open the draft PR, also when the project started with the option on. " +
     "Never merge.";
   const IDEA_BLOCK =
     "This idea uses one shared branch: `idea/3f9c2a1b-csv-export`. Deliver each task's commits there, not to a PR of its own. " +
     "PRs so far: none yet. " +
     "Before you push for a task, read its `delivery` with chorus_get_task and follow \"Deliver to the idea's branch\" in the develop skill. " +
-    "Turning this option on is the permission to push to that branch and to each task's temporary branch, and to open the draft PR. " +
+    "This option being on is the permission to push to that branch and to each task's temporary branch, and to open the draft PR, also when the project started with the option on. " +
     "Never merge.";
   /** One notification per wake action that a server sends, each with what its body needs. */
   const everyAction = () => [...WAKE_ACTIONS]
@@ -954,8 +954,8 @@ describe("where the work goes: the delivery block", () => {
 
     it("keeps the rule against merging or pushing without a person's approval and adds the one exception", () => {
       expect(PUSH_RULE_EXCEPTION).toBe(
-        "One exception: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval " +
-        "to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.",
+        "One exception: when a task's `delivery` sends its work to the idea's branch, that option being on is the approval " +
+        "to push to that branch and to the task's temporary branch, and to open the draft PR, also when the project started with the option on. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.",
       );
       const prompt = buildPrompt(yolo);
       expect(prompt).toContain(

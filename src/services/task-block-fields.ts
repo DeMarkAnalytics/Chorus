@@ -1,5 +1,5 @@
 import type { Task } from "@/generated/prisma/client";
-import type { TaskBlock, TaskBlockActor } from "@/lib/task-block";
+import type { TaskBlock, TaskBlockActor, TaskBlockPullRequest } from "@/lib/task-block";
 import type { ActorIdentityMap } from "@/lib/uuid-resolver";
 
 export const CLEAR_TASK_BLOCK = {
@@ -10,6 +10,8 @@ export const CLEAR_TASK_BLOCK = {
   blockedWaitingType: null,
   blockedWaitingUuid: null,
   blockedUntil: null,
+  blockedPullRequestUuid: null,
+  blockedPullRequestToldAt: null,
 } as const;
 
 export type TaskBlockFields = Partial<Pick<Task, keyof typeof CLEAR_TASK_BLOCK>>;
@@ -22,6 +24,8 @@ export const taskBlockSelect = {
   blockedWaitingType: true,
   blockedWaitingUuid: true,
   blockedUntil: true,
+  blockedPullRequestUuid: true,
+  blockedPullRequestToldAt: true,
 } as const;
 
 export function taskBlockActors(task: TaskBlockFields): Array<{ type: string; uuid: string }> {
@@ -32,7 +36,9 @@ export function taskBlockActors(task: TaskBlockFields): Array<{ type: string; uu
   return actors;
 }
 
-export function formatTaskBlock(task: TaskBlockFields, identities: ActorIdentityMap): TaskBlock | null {
+export function formatTaskBlock(
+  task: TaskBlockFields, identities: ActorIdentityMap, pullRequests: ReadonlyMap<string, TaskBlockPullRequest>,
+): TaskBlock | null {
   if (!task.blockedAt) return null;
   function actor(type: string | null | undefined, uuid: string | null | undefined): TaskBlockActor | null {
     if ((type !== "user" && type !== "agent") || !uuid) return null;
@@ -46,6 +52,7 @@ export function formatTaskBlock(task: TaskBlockFields, identities: ActorIdentity
     until: task.blockedUntil?.toISOString() ?? null,
     waitingOn,
     ...(!waitingOn && task.blockedWaitingUuid && { waitingOnUnavailable: true }),
+    pullRequest: pullRequests.get(task.blockedPullRequestUuid ?? "") ?? null,
     setBy: actor(task.blockedByType, task.blockedByUuid),
   };
 }
