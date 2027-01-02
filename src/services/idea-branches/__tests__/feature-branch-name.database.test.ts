@@ -361,8 +361,11 @@ describe.each(backends)("feature branch name on $name", { timeout: 30_000 }, ({ 
       expect(await next(taskUuid)).toBeNull();
     });
 
-    it("still shows none for a design task and for a finished task when `delivery` names the branch", async () => {
-      for (const over of [{ isDesign: true }, { status: "done" }, { status: "closed" }]) {
+    it("shows none for a design task, as `delivery` does, and for a finished task when `delivery` names the branch", async () => {
+      const design = await task({ isDesign: true });
+      expect(await getTaskDelivery(w.companyUuid, design)).toEqual({ mode: "own_pr" });
+      expect(await next(design)).toBeNull();
+      for (const over of [{ status: "done" }, { status: "closed" }]) {
         const taskUuid = await task(over);
         expect(await getTaskDelivery(w.companyUuid, taskUuid)).toMatchObject({ mode: "idea_branch", branch: suggested });
         expect(await next(taskUuid)).toBeNull();

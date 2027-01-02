@@ -460,9 +460,10 @@ def test_shared_group_review_uses_the_configured_round_limit(monkeypatch, config
 
 
 @pytest.mark.parametrize("missing, fires", [([], True), (["final_review"], False), (["new_commits"], False), (["pull_request"], False)])
-def test_shared_idea_reports_only_when_nothing_is_missing(repo, missing, fires):
+@pytest.mark.parametrize("kind", [{"branch": "feature/one"}, {"is_design": True}])
+def test_shared_idea_reports_only_when_nothing_is_missing(repo, missing, fires, kind):
     chorus = FakeChorus(
-        branch="feature/one",
+        **kind,
         idea={"derivedStatus": "done", "reviewGroups": [
             {"branch": "feature/one", "tasks": {"finished": 2, "total": 2}, "missing": missing},
         ]},

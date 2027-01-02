@@ -418,6 +418,10 @@ case "$cmd" in
         ;;
 
       shared-*:chorus_get_task)
+        case "$fixture" in *-design)
+          echo '{"uuid":"task-S","status":"done","isDesign":true,"proposalUuid":"prop-S","project":{"uuid":"proj-1"},"delivery":{"mode":"own_pr"}}'
+          exit 0 ;;
+        esac
         branch=feature/one
         [ "$fixture" != shared-wrong-group ] || branch=feature/two
         printf '{"uuid":"task-S","status":"done","proposalUuid":"prop-S","project":{"uuid":"proj-1"},"delivery":{"mode":"idea_branch","branch":"%s"}}' "$branch"
@@ -438,7 +442,7 @@ case "$cmd" in
         case "$fixture" in shared-done*) status=done ;; esac
         later='["tasks_open","final_review"]'
         case "$fixture" in
-          shared-done-passed) missing='[]'; later='[]' ;;
+          shared-done-passed*) missing='[]'; later='[]' ;;
           shared-done-no-pr) missing='["pull_request"]'; later='[]' ;;
         esac
         printf '{"uuid":"idea-S","derivedStatus":"%s","reviewGroups":[{"branch":"feature/one","tasks":{"finished":2,"total":2},"missing":%s},{"branch":"feature/two","tasks":{"finished":1,"total":2},"missing":%s}]}' "$status" "$missing" "$later"
@@ -877,6 +881,10 @@ case "${fixture}:${tool}" in
     ;;
 
   shared-*:chorus_get_task)
+    case "$fixture" in *-design)
+      echo '{"uuid":"task-S","status":"done","isDesign":true,"proposalUuid":"prop-S","project":{"uuid":"proj-1"},"delivery":{"mode":"own_pr"}}'
+      exit 0 ;;
+    esac
     branch=feature/one
     [ "$fixture" != shared-wrong-group ] || branch=feature/two
     printf '{"uuid":"task-S","status":"done","proposalUuid":"prop-S","project":{"uuid":"proj-1"},"delivery":{"mode":"idea_branch","branch":"%s"}}' "$branch"
@@ -897,7 +905,7 @@ case "${fixture}:${tool}" in
     case "$fixture" in shared-done*) status=done ;; esac
     later='["tasks_open","final_review"]'
     case "$fixture" in
-      shared-done-passed) missing='[]'; later='[]' ;;
+      shared-done-passed*) missing='[]'; later='[]' ;;
       shared-done-no-pr) missing='["pull_request"]'; later='[]' ;;
     esac
     printf '{"uuid":"idea-S","derivedStatus":"%s","reviewGroups":[{"branch":"feature/one","tasks":{"finished":2,"total":2},"missing":%s},{"branch":"feature/two","tasks":{"finished":1,"total":2},"missing":%s}]}' "$status" "$missing" "$later"
@@ -1394,6 +1402,8 @@ for v in claude codex; do
     run_one "shared-done-review-missing" "shared-done" "$v" "must-not-contain" "" "$reminder"
     run_one "shared-done-passed" "shared-done-passed" "$v" "must-contain" "$reminder"
     run_one "shared-done-no-pr" "shared-done-no-pr" "$v" "must-not-contain" "" "$reminder"
+    run_one "shared-design-review-missing" "shared-done-design" "$v" "must-not-contain" "" "$reminder"
+    run_one "shared-design-passed" "shared-done-passed-design" "$v" "must-contain" "$reminder"
     run_one "shared-done-toggle-off" "shared-done-toggle-off" "$v" "must-contain" "$reminder"
     run_one "shared-toggle-off" "shared-toggle-off" "$v" "must-not-contain" "" "$reminder"
   done

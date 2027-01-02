@@ -2733,7 +2733,8 @@ An agent cannot remove a record of an earlier set while a later set is not finis
 
 1. The task has no Idea, neither its own link nor through its proposal, or that Idea is in another project than the task: `own_pr`. For a proposal with several Ideas, the first one counts.
 2. The Idea does not use one feature branch (`featureBranch.enabled` of `chorus_get_idea` is `false`): `own_pr`.
-3. Otherwise: `idea_branch`.
+3. The task is a design task (`isDesign`), which is planning work without commits for the Idea's branch: `own_pr`.
+4. Otherwise: `idea_branch`.
 
 **Repositories.** `repositories` lists every repository of the Idea, also when another task recorded it. Each one is decided alone, from the pull requests recorded on the Idea's branch there:
 
@@ -2744,7 +2745,7 @@ An agent cannot remove a record of an earlier set while a later set is not finis
 | One merged, and none of the row above | `own_pr` | The merged pull request |
 | Only closed ones | `idea_branch` | `null`: the next delivery opens a new pull request |
 
-A repository that is not in the list yet counts as the first row. `status` is the status of the named pull request as `chorus_record_branch` returns it, or `null`. With `target: "own_pr"`, work in that repository gets a pull request of its own, because a merged branch is not used again.
+A repository that is not in the list yet counts as the first row. `status` is the status of the named pull request as `chorus_record_branch` returns it, or `null`. With `target: "own_pr"`, work in that repository gets a pull request of its own, because a merged branch is not used again. Without a working connection to the Git host, Chorus knows only the reported status, so an agent reads the state of a named pull request itself before it starts and before it pushes, and reports a merge.
 
 **Sets.** The branch of set 1 is the Idea's branch. The branch of set 2 is `<Idea's branch>-set-2`, and so on. `branch` is the branch of the task's set, and `repositories` is decided from the pull requests on that branch only, so a merged pull request of set 1 does not change where the work of set 2 goes. `waiting` is `true` when the task cannot start yet. A task without a set has no `taskSet`, and its delivery is the one described above.
 

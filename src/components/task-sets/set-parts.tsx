@@ -42,7 +42,7 @@ export function SetStateBadge({ state }: { state: SetStateName }) {
 export function SetLabel({ position }: { position: number }) {
   const t = useTranslations("taskSets");
   return (
-    <span className="shrink-0 rounded border border-border bg-card px-1.5 text-[11px] font-semibold leading-[18px] text-foreground">{t("label", { position })}</span>
+    <span className="shrink-0 rounded-sm border border-border bg-card px-1.5 text-[11px] font-semibold leading-[18px] text-foreground">{t("label", { position })}</span>
   );
 }
 
