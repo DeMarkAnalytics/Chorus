@@ -4518,6 +4518,7 @@
     "refusedTitle": "承認されませんでした：このウィンドウを開いている間にデザインが変更されました",
     "refusedText": "もう一度リストを確認してから、チェックボックスをオンにしてください。",
     "refusedSameText": "デザインは現在、提出時と同じです。承認できます。",
+    "refusedUncheckedText": "{count, plural, other {確認が必要な変更はなくなりました。下のデザインは確認できませんでした。}}",
     "unchangedAnnouncement": "デザインは提出時と同じです。",
     "untitled": "名前のないデザイン",
     "openLarge": "{which}、{title}：拡大表示",

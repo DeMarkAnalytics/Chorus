@@ -4518,6 +4518,7 @@
     "refusedTitle": "未批准：此窗口打开期间设计稿发生了变化",
     "refusedText": "请重新查看列表，然后勾选复选框。",
     "refusedSameText": "设计稿现在与提交时相同。你可以批准。",
+    "refusedUncheckedText": "{count, plural, other {已没有需要确认的变化。下面的设计稿无法检查。}}",
     "unchangedAnnouncement": "设计稿与提交时相同。",
     "untitled": "未命名的设计稿",
     "openLarge": "{which}，{title}：放大查看",

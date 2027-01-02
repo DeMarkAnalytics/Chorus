@@ -4518,6 +4518,7 @@
     "refusedTitle": "Not approved: the designs changed while this window was open",
     "refusedText": "Look at the list again, then set the checkbox.",
     "refusedSameText": "The designs now look the same as at submission. You can approve.",
+    "refusedUncheckedText": "{count, plural, one {No change is left to confirm. The design below could not be checked.} other {No change is left to confirm. The designs below could not be checked.}}",
     "unchangedAnnouncement": "The designs look the same as at submission.",
     "untitled": "Untitled design",
     "openLarge": "{which}, {title}: open large",

@@ -236,6 +236,28 @@ describe("DesignCheckBlock", () => {
       expect(given.checkAgain).toHaveBeenCalledOnce();
     });
 
+    it("without a list to confirm, the designs that look the same are counted at the bottom of this box", () => {
+      const first = show(state([unchecked("a"), design("b", "same"), design("c", "same")]));
+      const box = screen.getByTestId("design-check-unchecked");
+      const line = within(box).getByTestId("design-check-same");
+      expect(line).toHaveTextContent("2 other designs look the same as at submission.");
+      // Under the rows, as the last part of the box.
+      expect(box.lastElementChild).toBe(line);
+      expect(within(line).queryByTestId("design-mark-fresh")).toBeNull();
+      first.unmount();
+
+      // No line when no design looks the same.
+      const none = show(state([unchecked("a")]));
+      expect(screen.queryByTestId("design-check-same")).toBeNull();
+      none.unmount();
+
+      // Beside a list to confirm the line stays in the first box, once.
+      show(state([design("a", "changed"), unchecked("b"), design("c", "same")]));
+      expect(screen.getAllByTestId("design-check-same")).toHaveLength(1);
+      expect(screen.getByTestId("design-check-changed")).toContainElement(screen.getByTestId("design-check-same"));
+      expect(within(screen.getByTestId("design-check-unchecked")).queryByTestId("design-check-same")).toBeNull();
+    });
+
     it.each(["auth", "unsupported", "editor_not_open"] as const)("not checked for %s is no outage: the title says that the designs could not be checked", (failure) => {
       show(state([unchecked("a", { failure }), unchecked("b")]));
       expect(screen.getByTestId("design-check-unchecked")).toHaveTextContent("The designs could not be checked");
@@ -362,6 +384,48 @@ describe("DesignCheckBlock", () => {
       expect(screen.queryByTestId("design-check-confirm")).toBeNull();
       // The alert is read out itself, so the status line stays empty.
       expect(announced()).toBeEmptyDOMElement();
+    });
+
+    it("nothing left to confirm, but designs that could not be checked: the message says so and stands above their box", () => {
+      const first = show(state({ refused: true, check: check([design("a", "same", { changedSinceShown: true }), unchecked("b", { changedSinceShown: true }), unchecked("c")]) }));
+      const banner = screen.getByTestId("design-check-refused");
+      expect(banner).toHaveTextContent("Not approved: the designs changed while this window was open");
+      expect(banner).toHaveTextContent("No change is left to confirm. The designs below could not be checked.");
+      expect(banner).not.toHaveTextContent("You can approve");
+      const box = screen.getByTestId("design-check-unchecked");
+      expect(banner.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(box).not.toContainElement(banner);
+      expect(screen.queryByTestId("design-check-changed")).toBeNull();
+      expect(screen.queryByTestId("design-check-confirm")).toBeNull();
+      expect(rows().map(marksOf)).toEqual([["New since you looked", "Not checked"], ["Not checked"]]);
+      // The design of the earlier list that looks the same again: the count line of this box carries the mark.
+      const line = within(box).getByTestId("design-check-same");
+      expect(line).toHaveTextContent("1 other design looks the same as at submission.");
+      expect(within(line).getByTestId("design-mark-fresh")).toHaveTextContent("New since you looked");
+      first.unmount();
+
+      // One design, and the design that looks the same did so before: the singular, and no mark on the line.
+      show(state({ refused: true, check: check([design("a", "same", { changedSinceShown: false }), unchecked("b", { changedSinceShown: true })]) }));
+      expect(screen.getByTestId("design-check-refused")).toHaveTextContent("No change is left to confirm. The design below could not be checked.");
+      expect(within(screen.getByTestId("design-check-same")).queryByTestId("design-mark-fresh")).toBeNull();
+    });
+
+    it.each([["zh", zh], ["ja", ja], ["ko", ko]] as const)("the message for designs that could not be checked in %s", (locale, messages) => {
+      const text = (designs: CheckedDesign[]) => {
+        const shown = show(state({ refused: true, check: check(designs) }), false, locale, messages);
+        const found = screen.getByTestId("design-check-refused").querySelectorAll("p")[1].textContent!;
+        const line = screen.queryByTestId("design-check-same")?.textContent;
+        shown.unmount();
+        return { found, line };
+      };
+      const same = text([design("a", "same", { changedSinceShown: true })]);
+      const notChecked = text([design("a", "same", { changedSinceShown: true }), unchecked("b")]);
+      expect(notChecked.found).not.toBe(same.found);
+      expect(notChecked.found).not.toMatch(/[{}#]|plural|[A-Za-z]{4}/);
+      // The count line of the second box, with the mark, is drawn in this language too.
+      expect(same.line).toBeUndefined();
+      expect(notChecked.line).toContain("1");
+      expect(notChecked.line).toContain(messages.designCheck.marks.fresh);
     });
 
     it("a list that came without a list before has no message", () => {

@@ -362,8 +362,16 @@ export const DesignCheckBlock = memo(function DesignCheckBlock({ state, busy }: 
         <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
         <div className="min-w-0 space-y-0.5 text-[13px] leading-snug">
           <p className="font-semibold">{t("refusedTitle")}</p>
-          <p>{toConfirm.length ? t("refusedText") : t("refusedSameText")}</p>
+          <p>{toConfirm.length ? t("refusedText") : notChecked.length ? t("refusedUncheckedText", { count: notChecked.length }) : t("refusedSameText")}</p>
         </div>
+      </div>
+    );
+    // The designs that look the same are counted at the bottom of the first box, or of the second when it stands alone.
+    const sameLine = same > 0 && (
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-border pt-3" data-testid="design-check-same">
+        <p className="text-muted-foreground">{t("same", { count: same })}</p>
+        {/* After a refused approval: a design of the earlier list is among these now. */}
+        {state.refused && sameIsNew && <Mark kind="fresh" />}
       </div>
     );
     announcement = toConfirm.length ? changedTitle : notChecked.length ? uncheckedTitle : state.refused ? "" : t("unchangedAnnouncement");
@@ -376,13 +384,7 @@ export const DesignCheckBlock = memo(function DesignCheckBlock({ state, busy }: 
             <ul className="space-y-3">
               {toConfirm.map((design) => <ChangedRow key={design.linkUuid} design={design} submittedAt={check.submittedAt} onOpen={openLarge} busy={busy} />)}
             </ul>
-            {same > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-border pt-3" data-testid="design-check-same">
-                <p className="text-muted-foreground">{t("same", { count: same })}</p>
-                {/* After a refused approval: a design of the earlier list is among these now. */}
-                {state.refused && sameIsNew && <Mark kind="fresh" />}
-              </div>
-            )}
+            {sameLine}
           </div>
         ) : refusal}
         {notChecked.length > 0 && (
@@ -393,6 +395,7 @@ export const DesignCheckBlock = memo(function DesignCheckBlock({ state, busy }: 
                 {uncheckedRows.map((design) => <UncheckedRow key={design.linkUuid} design={design} submittedAt={check.submittedAt} onOpen={openLarge} busy={busy} />)}
               </ul>
             )}
+            {!toConfirm.length && sameLine}
           </div>
         )}
       </>

@@ -169,6 +169,29 @@ it("a design that changed while the window was open: the click does not approve,
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
+it("Esc in the large view of a picture closes that view only: the approve window behind it stays open with its note", async () => {
+  mocks.check.mockResolvedValue(found(design("a", "changed")));
+  const { user, dialog, note } = await open();
+  await within(dialog).findByTestId("design-check-changed");
+  await user.type(note, "Kept");
+  const [tile] = within(dialog).getAllByTestId("design-check-picture");
+  await user.click(tile);
+  expect(await screen.findByTestId("design-check-large")).toBeInTheDocument();
+
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByTestId("design-check-large")).toBeNull());
+  expect(dialog).toBeInTheDocument();
+  expect(screen.getAllByRole("dialog")).toEqual([dialog]);
+  expect(within(dialog).getByTestId("design-check-changed")).toBeInTheDocument();
+  expect(note.value).toBe("Kept");
+  await waitFor(() => expect(document.activeElement).toBe(tile));
+
+  // The next Esc is for the approve window itself.
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(mocks.approve).not.toHaveBeenCalled();
+});
+
 it("typing the note does not draw the list again", async () => {
   mocks.check.mockResolvedValue(found(design("a", "changed"), design("b", "changed")));
   const { user, dialog, note } = await open();
