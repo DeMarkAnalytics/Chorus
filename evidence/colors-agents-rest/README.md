@@ -47,3 +47,9 @@ Disabled controls are not in these numbers. The colors inside a code block come 
 |---|---|---|---|
 | Before | 24 to 475 px, one line | 483 to 543 px, out of view | yes |
 | After | 24 to 298 px, two lines | 306 to 366 px | no |
+
+## Scripts
+
+`scripts/` has what made the pictures: `db.sh` (throwaway database), `seed.mjs` to `seedc.mjs` (made-up data), `start.sh`, `login.mjs`,
+`shotsc.mjs <part,...>` (pictures and the readings above), `code.mjs` (a code block), `loginshots.mjs` (sign-in callback page) and
+`evidence.py` (the half-size sheets). The paths in them are those of the computer they ran on.
