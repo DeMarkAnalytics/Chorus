@@ -45,7 +45,9 @@ vi.mock("@/components/agent-presence", () => ({ AgentConnectionsModal: mocks.not
 vi.mock("@/components/pending-nav-badge", () => ({ PendingNavBadge: () => <span data-testid="pending-count" /> }));
 vi.mock("@/components/pending-header-button", () => ({ PendingHeaderButton: mocks.nothing }));
 vi.mock("@/components/notification-bell", () => ({ NotificationBell: mocks.nothing }));
-vi.mock("@/components/global-search", () => ({ GlobalSearch: mocks.nothing }));
+vi.mock("@/components/global-search", () => ({
+  GlobalSearch: ({ currentProjectName }: { currentProjectName?: string }) => <i data-testid="search" data-project={currentProjectName} />,
+}));
 vi.mock("@/components/swarm/swarm-modal-context", () => ({
   SwarmModalProvider: ({ children }: { children?: ReactNode }) => <div data-testid="swarm-provider">{children}</div>,
 }));
@@ -98,6 +100,8 @@ const linksWith = (root: HTMLElement, selector: string) =>
   within(root).getAllByRole("link").filter((link) => link.querySelector(selector)).map((link) => link.textContent);
 const highlighted = (root: HTMLElement) => linksWith(root, ".bg-secondary");
 const inActiveColor = (root: HTMLElement) => linksWith(root, ".text-foreground.font-medium:has(svg.text-primary)");
+// The project name that the search in the sidebar and the one in the phone header get.
+const searchNames = () => screen.getAllByTestId("search").map((search) => search.dataset.project);
 // The pinned and recent projects, shown as an open list: a title that is not a control, and every row.
 function expectOpenProjectList(root: HTMLElement) {
   const title = within(root).getByText(en.quickAccess.title);
@@ -186,8 +190,9 @@ describe("inside a project", () => {
 
     goTo(`/projects/${PROJECT_B}/dashboard`);
     await vi.waitFor(() => expect(answered).toHaveBeenCalledWith(`/api/projects/${PROJECT_B}`));
-    await answered.mock.results[0].value;
+    await act(() => answered.mock.results[0].value);
 
+    expect(searchNames()).toEqual([undefined, undefined]);
     expect(screen.getByTestId("project-name-row")).toBeEmptyDOMElement();
     expect(links(screen.getByRole("group"))).toEqual(projectOptions(PROJECT_B));
   });
@@ -196,10 +201,12 @@ describe("inside a project", () => {
     replies[`/api/projects/${PROJECT_A}`] = project(PROJECT_A, "Website relaunch");
     const { goTo } = await open(`/projects/${PROJECT_A}/dashboard`);
     await screen.findByText("Website relaunch");
+    expect(searchNames()).toEqual(["Website relaunch", "Website relaunch"]);
 
     goTo(`/projects/${PROJECT_B}/dashboard`);
 
     expect(screen.queryByText("Website relaunch")).not.toBeInTheDocument();
+    expect(searchNames()).toEqual([undefined, undefined]);
     expect(links(screen.getByRole("group"))).toEqual(projectOptions(PROJECT_B));
   });
 
@@ -217,6 +224,39 @@ describe("inside a project", () => {
 
     await screen.findByRole("group", { name: "Mobile app" });
     expect(screen.queryByText("Spring campaign")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["straight to another project", [PROJECT_B]],
+    ["to another project over a page outside", [null, PROJECT_B]],
+    ["out of the project and back", [null, PROJECT_A]],
+  ])("closes the list under the project name on the way %s", async (_way, stops) => {
+    replies[`/api/projects/${PROJECT_A}`] = project(PROJECT_A, "Website relaunch", "group");
+    replies[`/api/projects/${PROJECT_B}`] = project(PROJECT_B, "Mobile app", "group");
+    replies["/api/project-groups/group"] = { projects: [project(PROJECT_A, "Website relaunch"), project(PROJECT_B, "Mobile app"), { uuid: "sibling", name: "Spring campaign" }] };
+    const arrow = () => vi.waitFor(() => expect(screen.getByTestId("project-name-row").querySelector("svg")).toBeInTheDocument());
+    const { goTo } = await open(`/projects/${PROJECT_A}/dashboard`);
+    await arrow();
+    fireEvent.click(screen.getByRole("button", { name: "Website relaunch" }));
+    expect(screen.getByText("Spring campaign")).toBeInTheDocument();
+
+    for (const uuid of stops) goTo(uuid ? `/projects/${uuid}/dashboard` : "/agents");
+
+    await arrow();
+    expect(screen.queryByText("Spring campaign")).not.toBeInTheDocument();
+  });
+
+  it("records a visit each time a project is opened, but not for its other pages", async () => {
+    const { goTo } = await open(`/projects/${PROJECT_A}/dashboard`);
+    goTo(`/projects/${PROJECT_A}/tasks`);
+    expect(mocks.recordVisit.mock.calls).toEqual([[PROJECT_A]]);
+
+    goTo("/projects");
+    goTo(`/projects/${PROJECT_A}/dashboard`);
+    expect(mocks.recordVisit.mock.calls).toEqual([[PROJECT_A], [PROJECT_A]]);
+
+    goTo(`/projects/${PROJECT_B}/dashboard`);
+    expect(mocks.recordVisit.mock.calls).toEqual([[PROJECT_A], [PROJECT_A], [PROJECT_B]]);
   });
 
   it("shows the same content in the phone menu", async () => {
