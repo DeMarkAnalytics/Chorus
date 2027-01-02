@@ -3,7 +3,7 @@
 // approvals tab, confirm / cancel dialog, stale handling, count refresh.
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../../../messages/en.json";
 import type { PendingItem } from "@/services/pending-actions.service";
@@ -20,13 +20,22 @@ const actions = vi.hoisted(() => ({
 }));
 vi.mock("../actions", () => actions);
 const mockAuthFetch = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/auth-client", () => ({ authFetch: mockAuthFetch }));
+// The read on open is answered by `opens` (see open-read.ts). `mockAuthFetch` gets the requests after it.
+vi.mock("@/lib/auth-client", async () => {
+  const { authFetchAfterOpen } = await import("./open-read");
+  return { authFetch: authFetchAfterOpen(mockAuthFetch) };
+});
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), warning: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 const refresh = vi.hoisted(() => vi.fn());
-vi.mock("@/contexts/pending-count-context", () => ({ usePendingCount: () => ({ count: 1, generation: 0, refresh }) }));
+vi.mock("@/contexts/pending-count-context", async () => {
+  const { refreshAfterOpen } = await import("./open-read");
+  const afterOpen = refreshAfterOpen(() => refresh());
+  return { usePendingCount: () => ({ count: 1, generation: 0, refresh: afterOpen }) };
+});
 
 import { PendingList } from "../pending-list";
+import { forgetOpenRead, opens } from "./open-read";
 
 const swarmItem: PendingItem = {
   key: "swarm_plan_pending:r1",
@@ -47,6 +56,7 @@ const swarmItem: PendingItem = {
 };
 
 beforeEach(() => {
+  forgetOpenRead();
   vi.clearAllMocks();
   mockAuthFetch.mockResolvedValue({ ok: true, json: async () => ({ success: true, data: { items: [] } }) });
 });
@@ -55,13 +65,13 @@ afterEach(cleanup);
 function renderList() {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <PendingList initialItems={[swarmItem]} />
+      <PendingList initialItems={opens([swarmItem])} />
     </NextIntlClientProvider>,
   );
 }
 
 describe("Pending swarm plan card", () => {
-  it("renders in the approvals tab with reason, workers chip and confirm / cancel", () => {
+  it("renders in the approvals tab with reason, workers chip and confirm / cancel", async () => {
     renderList();
     fireEvent.mouseDown(screen.getByTestId("pending-tab-approvals"));
     const row = screen.getByTestId("pending-item");
@@ -71,6 +81,8 @@ describe("Pending swarm plan card", () => {
     expect(row.textContent).toContain("2 workers");
     expect(screen.getByTestId("pending-action-confirm_swarm_plan")).toBeTruthy();
     expect(screen.getByTestId("pending-action-cancel_swarm_plan")).toBeTruthy();
+    // The read on open ends inside the test.
+    await act(async () => {});
   });
 
   it("confirms with the seen version and one idempotency key, then refreshes the list and the count", async () => {

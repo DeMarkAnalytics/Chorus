@@ -185,12 +185,20 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
   const reload = useCallback((byEvent = false) => (lastReload.current = fetchList(byEvent)), [fetchList]);
 
   // Re-fetch whenever the shell sees a notification SSE event (skip first render:
-  // the server already provided the initial list).
+  // the effect below reads the list then).
   const firstGeneration = useRef(generation);
   useEffect(() => {
     if (generation === firstGeneration.current) return;
     void reload(true);
   }, [generation, reload]);
+
+  // A list from the server can be a copy the browser kept (Back, Forward), or one made while a save
+  // elsewhere was still running. It also has no order among the replies of reloads, so it is never
+  // shown in place of the current list. Each one, the first included, asks for the list and the badge number again.
+  useEffect(() => {
+    void reload(true);
+    refreshCount();
+  }, [initialItems, reload, refreshCount]);
 
   // Keep waiting durations fresh.
   useEffect(() => {

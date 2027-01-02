@@ -36,6 +36,26 @@ function Generation() {
   return <span data-testid="generation">{usePendingCount().generation}</span>;
 }
 
+/** What a save outside the Pending page calls, and what the Pending page calls next to its own reload. */
+function Refreshers() {
+  const { refresh, refreshAll } = usePendingCount();
+  return (
+    <>
+      <span data-testid="refresh" onClick={refresh} />
+      <span data-testid="refresh-all" onClick={refreshAll} />
+    </>
+  );
+}
+
+/** A reply the test delivers when it wants. */
+function heldReply() {
+  let finish: (total: number) => void = () => {};
+  const promise = new Promise((resolve) => {
+    finish = (total) => resolve({ ok: true, json: async () => ({ success: true, data: { items: [], counts: { total } } }) });
+  });
+  return { promise, finish };
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   mockAuthFetch.mockReset();
@@ -128,6 +148,109 @@ describe("PendingCountProvider + PendingNavBadge", () => {
     expect(mockAuthFetch.mock.calls.length).toBe(fetchesBefore + 1);
     expect(screen.queryByTestId("pending-nav-badge")).toBeNull();
     expect(screen.getByTestId("generation").textContent).toBe("1");
+  });
+
+  describe("when the browser tab becomes visible again", () => {
+    const show = (state: "visible" | "hidden") => {
+      Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    };
+    afterEach(() => {
+      Reflect.deleteProperty(document, "visibilityState");
+    });
+
+    it("reads the badge number and has the list read again", async () => {
+      respond(1);
+      render(<PendingCountProvider><PendingNavBadge /><Generation /></PendingCountProvider>);
+      await flush();
+      expect(mockAuthFetch).toHaveBeenCalledTimes(1);
+
+      // Settled elsewhere while the tab was hidden, and no event told this page.
+      respond(0);
+      show("visible");
+      await flush();
+      expect(mockAuthFetch).toHaveBeenCalledTimes(2);
+      expect(screen.queryByTestId("pending-nav-badge")).toBeNull();
+      expect(screen.getByTestId("generation").textContent).toBe("1");
+    });
+
+    it("reads nothing when the tab is hidden", async () => {
+      respond(1);
+      render(<PendingCountProvider><PendingNavBadge /><Generation /></PendingCountProvider>);
+      await flush();
+      show("hidden");
+      await flush();
+      expect(mockAuthFetch).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("generation").textContent).toBe("0");
+    });
+  });
+
+  it("refreshAll reads the number and has the list read again; refresh reads the number only", async () => {
+    respond(1);
+    render(<PendingCountProvider><PendingNavBadge /><Generation /><Refreshers /></PendingCountProvider>);
+    await flush();
+
+    respond(2);
+    act(() => screen.getByTestId("refresh").click());
+    await flush();
+    expect(mockAuthFetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("pending-nav-badge").textContent).toBe("2");
+    expect(screen.getByTestId("generation").textContent).toBe("0");
+
+    respond(3);
+    act(() => screen.getByTestId("refresh-all").click());
+    await flush();
+    expect(mockAuthFetch).toHaveBeenCalledTimes(3);
+    expect(screen.getByTestId("pending-nav-badge").textContent).toBe("3");
+    expect(screen.getByTestId("generation").textContent).toBe("1");
+  });
+
+  it("drops an older number that lands after a newer one", async () => {
+    // The read on open is slow and still counts an item that is settled meanwhile.
+    const old = heldReply();
+    mockAuthFetch.mockReturnValueOnce(old.promise);
+    render(<PendingCountProvider><PendingNavBadge /><Refreshers /></PendingCountProvider>);
+    await flush();
+
+    respond(1);
+    act(() => screen.getByTestId("refresh-all").click());
+    await flush();
+    expect(screen.getByTestId("pending-nav-badge").textContent).toBe("1");
+
+    await act(async () => old.finish(2));
+    expect(screen.getByTestId("pending-nav-badge").textContent).toBe("1");
+  });
+
+  it("uses an older number when the newer read failed, and keeps the number when a read fails", async () => {
+    const old = heldReply();
+    mockAuthFetch.mockReturnValueOnce(old.promise);
+    render(<PendingCountProvider><PendingNavBadge /><Refreshers /></PendingCountProvider>);
+    await flush();
+
+    mockAuthFetch.mockResolvedValue({ ok: false });
+    act(() => screen.getByTestId("refresh").click());
+    await flush();
+    await act(async () => old.finish(2));
+    expect(screen.getByTestId("pending-nav-badge").textContent).toBe("2");
+
+    mockAuthFetch.mockRejectedValue(new Error("offline"));
+    act(() => screen.getByTestId("refresh-all").click());
+    await flush();
+    expect(screen.getByTestId("pending-nav-badge").textContent).toBe("2");
+  });
+
+  it("gives a component outside the provider the same functions on every render", () => {
+    const seen: Array<ReturnType<typeof usePendingCount>> = [];
+    function Probe() {
+      seen.push(usePendingCount());
+      return null;
+    }
+    const view = render(<Probe />);
+    view.rerender(<Probe />);
+    expect(seen).toHaveLength(2);
+    expect(seen[1].refresh).toBe(seen[0].refresh);
+    expect(seen[1].refreshAll).toBe(seen[0].refreshAll);
+    expect(() => seen[0].refreshAll()).not.toThrow();
   });
 
   it("classifies entity-change payloads that can affect pending items", () => {

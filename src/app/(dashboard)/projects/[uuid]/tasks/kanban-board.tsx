@@ -42,6 +42,7 @@ import { TaskBlockerLines } from "./task-blocker-lines";
 import { getBoardWorkerCountsAction } from "./session-actions";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
+import { usePendingCount } from "@/contexts/pending-count-context";
 import type { BoardScope, BoardTasks, TaskLink, TaskResponse } from "@/services/task.service";
 import type { TaskBlock } from "@/lib/task-block";
 import { visibleUnresolvedLinks } from "@/lib/task-links";
@@ -120,6 +121,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   const t = useTranslations();
   // Viewers can browse the board but not drag tasks between columns.
   const canEdit = useCanEditProject();
+  // A move into or out of "to verify" adds a row to the Pending list or takes one out.
+  const { refreshAll: refreshPending } = usePendingCount();
   const scopeKey = buildTaskScopeQuery(scope?.proposalUuids ?? [], scope?.ideaUuid);
   const initialScopeMatches = initialScopeKey === scopeKey;
   const [{ tasks, hiddenDoneCount, loadedScopeKey }, setBoard] = useState({
@@ -396,6 +399,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         if ("refreshBoard" in result2 && result2.refreshBoard) currentRefetch.current?.();
       }
     } else {
+      refreshPending();
       if ("needsAssignee" in result2 && result2.needsAssignee) {
         setBoard((previous) => ({
           ...previous,
@@ -683,6 +687,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
           return result;
         }}
         onSuccess={() => {
+          refreshPending();
           setBoard((previous) => ({
             ...previous,
             tasks: previous.tasks.map((row) => row.uuid === verifyDrop.task.uuid ? { ...row, status: "done" } : row),

@@ -2,7 +2,7 @@
 // The task detail panel shows the board's blocked dialog when a dependency stops a start.
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createTranslator, NextIntlClientProvider } from "next-intl";
 import en from "../../../../../../../messages/en.json";
@@ -149,6 +149,18 @@ describe("TaskDetailPanel — start with unresolved dependencies", () => {
     await userEvent.click(await screen.findByRole("button", { name: en.tasks.manualStartAnyway }));
     expect(mocks.force).toHaveBeenCalledExactlyOnceWith("task-1", "in_progress", "assigned");
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
+  it("does not close the panel when the forced move ends after the panel has left the screen", async () => {
+    let finish: (result: unknown) => void = () => {};
+    mocks.force.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    await startWork();
+    await userEvent.click(await screen.findByRole("button", { name: en.tasks.manualStartAnyway }));
+    expect(mocks.force).toHaveBeenCalledOnce();
+    cleanup();
+    await act(async () => finish({ success: true }));
+    expect(onClose).not.toHaveBeenCalled();
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 

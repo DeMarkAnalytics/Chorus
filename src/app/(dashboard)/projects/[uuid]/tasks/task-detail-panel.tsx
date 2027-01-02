@@ -89,6 +89,7 @@ import type { TaskSessionInfo } from "@/services/session.service";
 import { formatDateTime } from "@/lib/format-date";
 import { clientLogger } from "@/lib/logger-client";
 import { useCanEditProject } from "@/contexts/project-access-context";
+import { usePendingCount } from "@/contexts/pending-count-context";
 import { TASK_PANEL_STATUS_COLORS, TASK_STATUS_KEYS } from "@/lib/task-status-style";
 import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
@@ -372,6 +373,22 @@ export function TaskDetailPanel({
 }: TaskDetailPanelProps) {
   const t = useTranslations();
   const router = useRouter();
+  // A status change can add this task to the Pending list or take it out.
+  const { refreshAll: refreshPending } = usePendingCount();
+  // A save can end after the person has closed the panel or gone to another page. `onClose` sets the
+  // address of the page the panel is on, which would bring them back to it. So after a save the panel
+  // closes only while it is shown and the browser is still at the address it was opened at: the Back
+  // button changes the address at once, while this page can stay on the screen until the save ends.
+  const shownAt = useRef<string | null>(null);
+  useEffect(() => {
+    shownAt.current = window.location.pathname;
+    return () => {
+      shownAt.current = null;
+    };
+  }, []);
+  const closeAfterSave = () => {
+    if (shownAt.current === window.location.pathname) onClose();
+  };
   // Project Viewers are read-only: hide edit / status / assign / delete /
   // dependency / criteria-marking affordances (server rejects them anyway).
   const canEdit = useCanEditProject();
@@ -593,8 +610,9 @@ export function TaskDetailPanel({
     const result = await action();
     setIsLoading(false);
     if (result.success) {
+      refreshPending();
       if (result.needsAssignee) toast.info(t(result.openItemsPreserved ? "tasks.needsAssigneeWithOpenItems" : "tasks.needsAssignee"));
-      onClose();
+      closeAfterSave();
       router.refresh();
     } else if (task && result.blockers) {
       setBlockedStart({ taskUuid: task.uuid, expectedStatus: task.status, title: task.title, blockers: result.blockers, block: result.block, set: result.setWaiting });
@@ -707,7 +725,7 @@ export function TaskDetailPanel({
           onDependencyChange?.();
         }
         onCreated?.();
-        onClose();
+        closeAfterSave();
         router.refresh();
       } else {
         failSave(result.error || t("tasks.createFailed"));
@@ -805,7 +823,7 @@ export function TaskDetailPanel({
     setIsDeleting(false);
 
     if (result.success) {
-      onClose();
+      closeAfterSave();
       router.refresh();
     }
   };
@@ -1785,7 +1803,8 @@ export function TaskDetailPanel({
                       return result;
                     }}
                     onSuccess={() => {
-                      onClose();
+                      refreshPending();
+                      closeAfterSave();
                       router.refresh();
                     }}
                   />
@@ -1855,7 +1874,7 @@ export function TaskDetailPanel({
         onClose={() => setBlockedStart(null)}
         onStatusChanged={refreshAfterStatusRefusal}
         onForced={() => {
-          onClose();
+          closeAfterSave();
           router.refresh();
         }}
       />

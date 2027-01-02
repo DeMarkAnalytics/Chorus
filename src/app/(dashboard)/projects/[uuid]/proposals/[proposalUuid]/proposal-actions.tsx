@@ -30,6 +30,7 @@ import { SummaryWithReviewNotice } from "@/components/review-notice";
 import { useSwarmAction } from "@/components/swarm/use-swarm-button";
 import type { ApprovalScopeData } from "@/lib/approval-scope";
 import { useReviewNotice } from "@/hooks/use-review-notice";
+import { usePendingCount } from "@/contexts/pending-count-context";
 import { approveProposalAction, rejectProposalAction, closeProposalAction, revokeProposalAction, submitProposalAction, deleteProposalAction } from "./actions";
 
 interface MaterializedEntities {
@@ -54,6 +55,8 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
   const submitBlockedReason = openRound === null ? null : t("questions.submitBlocked", { number: openRound });
   const submitBlockedId = useId();
   const router = useRouter();
+  // Each decision below can take this proposal, or its tasks, out of the Pending list.
+  const { refreshAll: refreshPending } = usePendingCount();
   const [isPending, startTransition] = useTransition();
   const [approveDialogOpen, setApproveDialogOpen] = useState(false);
   const reviewNotice = useReviewNotice("proposal", proposalUuid, approveDialogOpen);
@@ -98,6 +101,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
     startTransition(async () => {
       const result = await approveProposalAction(proposalUuid, note);
       if (result.success) {
+        refreshPending();
         setApproveDialogOpen(false);
         setApproveNote("");
         router.refresh();
@@ -116,6 +120,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
     startTransition(async () => {
       const result = await rejectProposalAction(proposalUuid, reason);
       if (result.success) {
+        refreshPending();
         setRejectDialogOpen(false);
         setRejectReason("");
         router.refresh();
@@ -131,6 +136,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
     startTransition(async () => {
       const result = await closeProposalAction(proposalUuid, closeReason);
       if (result.success) {
+        refreshPending();
         setCloseDialogOpen(false);
         setCloseReason("");
         router.refresh();
@@ -142,6 +148,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
     startTransition(async () => {
       const result = await revokeProposalAction(proposalUuid, revokeReason.trim() || undefined);
       if (result.success) {
+        refreshPending();
         setRevokeDialogOpen(false);
         setRevokeReason("");
         router.refresh();

@@ -27,20 +27,27 @@ const actions = vi.hoisted(() => ({
 vi.mock("../actions", () => actions);
 vi.mock("../approval-request-actions", () => ({ answerApprovalRequestAction: vi.fn(), getApprovalRequestsAction: vi.fn() }));
 const pendingCount = vi.hoisted(() => ({ refresh: vi.fn(), generation: 0 }));
-vi.mock("@/contexts/pending-count-context", () => ({
-  usePendingCount: () => ({ count: 0, generation: pendingCount.generation, refresh: pendingCount.refresh }),
-}));
+vi.mock("@/contexts/pending-count-context", async () => {
+  const { refreshAfterOpen } = await import("./open-read");
+  const refresh = refreshAfterOpen(() => pendingCount.refresh());
+  return { usePendingCount: () => ({ count: 0, generation: pendingCount.generation, refresh }) };
+});
 vi.mock("@/components/collapsible-markdown", () => ({ CollapsibleMarkdown: () => null }));
 const presence = vi.hoisted(() => ({ openChatForAgent: vi.fn() }));
 vi.mock("@/contexts/agent-presence-context", () => ({ useAgentPresenceOptional: () => presence }));
 
 const mockAuthFetch = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/auth-client", () => ({ authFetch: mockAuthFetch }));
+// The read on open is answered by `opens` (see open-read.ts). `mockAuthFetch` gets the reloads after it.
+vi.mock("@/lib/auth-client", async () => {
+  const { authFetchAfterOpen } = await import("./open-read");
+  return { authFetch: authFetchAfterOpen(mockAuthFetch) };
+});
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), warning: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
 import { PendingList } from "../pending-list";
+import { forgetOpenRead, opens } from "./open-read";
 
 const NOW = new Date("2026-12-25T12:00:00.000Z").getTime();
 const RESET = "2026-12-26T03:00:00.000Z";
@@ -97,18 +104,18 @@ function renderList(items: PendingItem[], opts: { locale?: string; messages?: ob
   const onError = vi.fn();
   const utils = render(
     <NextIntlClientProvider locale={opts.locale ?? "en"} messages={opts.messages ?? en} onError={onError}>
-      <PendingList initialItems={items} />
+      <PendingList initialItems={opens(items)} />
     </NextIntlClientProvider>,
   );
-  return { ...utils, onError };
+  return { ...utils, items, onError };
 }
 
-/** A notification event: the page reloads its list. */
-function notify(utils: ReturnType<typeof renderList>, items: PendingItem[]) {
+/** A notification event: the page reloads its list. The list from the server stays the same array, as a new one would be read again. */
+function notify(utils: ReturnType<typeof renderList>) {
   pendingCount.generation += 1;
   utils.rerender(
     <NextIntlClientProvider locale="en" messages={en}>
-      <PendingList initialItems={items} />
+      <PendingList initialItems={utils.items} />
     </NextIntlClientProvider>,
   );
 }
@@ -132,6 +139,7 @@ type ToastOptions = { description?: string; duration?: number; action?: { label:
 const lastToast = (kind: "success" | "warning" | "error") => toast[kind].mock.calls.at(-1) as [string, ToastOptions | undefined];
 
 beforeEach(() => {
+  forgetOpenRead();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   for (const fn of [...Object.values(actions), pendingCount.refresh, presence.openChatForAgent]) fn.mockReset();
@@ -582,9 +590,9 @@ describe("Wake", () => {
     fireEvent.click(row(run).getByTestId("pending-action-wake"));
     await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
     // Two notifications while its own reload runs: the first list drops the row, the second can't be loaded.
-    notify(utils, [run, turn]);
+    notify(utils);
     await waitFor(() => expect(keys()).toEqual([turn.key]));
-    notify(utils, [run, turn]);
+    notify(utils);
     await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(3));
 
     await act(async () => mine.finish(listReply([{ ...waiting, key: run.key, entity: run.entity }, turn])));
@@ -785,7 +793,8 @@ describe("Dismiss", () => {
   it("does not bring a dismissed row back when an older reload lands late", async () => {
     const old = held<unknown>();
     mockAuthFetch.mockReturnValueOnce(old.promise);
-    const tree = () => <NextIntlClientProvider locale="en" messages={en}><PendingList initialItems={[run, turn]} /></NextIntlClientProvider>;
+    const list = opens([run, turn]);
+    const tree = () => <NextIntlClientProvider locale="en" messages={en}><PendingList initialItems={list} /></NextIntlClientProvider>;
     const view = render(tree());
     pendingCount.generation += 1;
     view.rerender(tree());
@@ -910,10 +919,30 @@ describe("keyboard focus after a row leaves", () => {
     fireEvent.click(wake);
     await waitFor(() => expect(document.activeElement).toBe(row(run).getByTestId("pending-action-cancel_wake")));
     // The agent comes back and takes the wake: the next list no longer has the row.
-    notify(utils, [run, turn]);
+    notify(utils);
     await waitFor(() => expect(keys()).toEqual([turn.key]));
     expect(document.activeElement).toBe(link(turn));
     // Nobody did anything, so the page must stay where the reader has scrolled it.
+    expect(broughtIntoView(link(turn))).toBe(false);
+  });
+
+  it("goes on without moving the page when the kept row leaves with a new list from the server", async () => {
+    actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
+    mockAuthFetch.mockResolvedValueOnce(listReply([{ ...waiting, key: run.key, entity: run.entity }, turn])).mockResolvedValue(listReply([turn]));
+    const utils = renderList([run, turn]);
+    const wake = row(run).getByTestId("pending-action-wake");
+    act(() => wake.focus());
+    fireEvent.click(wake);
+    await waitFor(() => expect(document.activeElement).toBe(row(run).getByTestId("pending-action-cancel_wake")));
+    // Pending is clicked while it is open, so the server sends the page again. No event came: the
+    // read that this new list starts is the one that no longer has the row.
+    utils.rerender(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <PendingList initialItems={[run, turn]} />
+      </NextIntlClientProvider>,
+    );
+    await waitFor(() => expect(keys()).toEqual([turn.key]));
+    expect(document.activeElement).toBe(link(turn));
     expect(broughtIntoView(link(turn))).toBe(false);
   });
 
@@ -927,7 +956,7 @@ describe("keyboard focus after a row leaves", () => {
     act(() => wake.focus());
     fireEvent.click(wake);
     await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
-    notify(utils, [run, turn]);
+    notify(utils);
     await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(2));
     // The event's list is the newer one and comes first. It is the list the action waits for.
     await act(async () => byEvent.finish(listReply([turn])));
@@ -951,7 +980,7 @@ describe("keyboard focus after a row leaves", () => {
     await waitFor(() => expect(row(run).getByTestId("pending-action-cancel_wake").getAttribute("aria-disabled")).toBeNull());
     // The reader cancels the wake, and the agent takes it before the server has answered.
     fireEvent.click(row(run).getByTestId("pending-action-cancel_wake"));
-    notify(utils, [run, turn]);
+    notify(utils);
     await waitFor(() => expect(keys()).toEqual([turn.key]));
     expect(document.activeElement).toBe(link(turn));
     expect(broughtIntoView(link(turn))).toBe(true);
@@ -960,7 +989,7 @@ describe("keyboard focus after a row leaves", () => {
   it("brings the next row into view after an action on a list that an event had loaded", async () => {
     mockAuthFetch.mockResolvedValueOnce(listReply([run, turn, offline])).mockReturnValue(held<unknown>().promise);
     const utils = renderList([run, turn, offline]);
-    notify(utils, [run, turn, offline]);
+    notify(utils);
     await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
     await act(async () => {});
     await dismissWithKeyboard(turn, 2);
@@ -982,7 +1011,7 @@ describe("keyboard focus after a row leaves", () => {
 
     // The focus is taken out of the list, and then a notification reloads it without the row.
     act(() => wake.blur());
-    notify(utils, [run, turn]);
+    notify(utils);
     await waitFor(() => expect(keys()).toEqual([turn.key]));
     expect(document.activeElement).toBe(document.body);
   });

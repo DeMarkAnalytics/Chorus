@@ -63,6 +63,7 @@ import { FixedCwdAnchor } from "@/components/agent-presence/fixed-cwd-anchor";
 import { reassignIdeaInstanceNoWakeAction } from "./[ideaUuid]/actions";
 import { useRealtimeEntityTypeEvent, useRealtimeEntityEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
+import { usePendingCount } from "@/contexts/pending-count-context";
 import type { ElaborationResponse } from "@/types/elaboration";
 import { canVerifyElaboration } from "@/lib/elaboration-verify";
 import { motion } from "framer-motion";
@@ -221,6 +222,7 @@ export function IdeaDetailPanel({
 }: IdeaDetailPanelProps) {
   const t = useTranslations();
   const router = useRouter();
+  const { refreshAll: refreshPending } = usePendingCount();
   // Project Viewers are read-only: no move / edit / footer actions.
   const canMutate = useCanEditProject();
   const [activities, setActivities] = useState<ActivityResponse[]>([]);
@@ -477,6 +479,8 @@ export function IdeaDetailPanel({
     setIsSkipping(false);
 
     if (result.success) {
+      // Skipping closes the idea's open question round, which the Pending page lists.
+      refreshPending();
       setShowSkipDialog(false);
       setSkipReason("");
       router.refresh();
