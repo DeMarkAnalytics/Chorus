@@ -14,14 +14,13 @@ export function resolveTaskPanelTab(urlTab: string | null | undefined): TaskPane
 const NOTIFICATION_TAB = new Map<string, TaskPanelTab>([
   ["comment_added", "activity"],
   ["mentioned", "activity"],
+  ["task_unblocked", "activity"],
+  ["task_waits_for_you", "overview"],
   // The request and its answer buttons are in the Overview tab.
   ["approval_requested", "overview"],
 ]);
 
-/**
- * Adds the tab a link to a task should open for this kind of event. Comments and mentions are
- * on Activity, an approval request is on Overview; for the rest the link names no tab.
- */
+/** Adds the tab a task notification should open, when the action has one. */
 export function withTaskTab(path: string, action: string | undefined): string {
   const tab = action ? NOTIFICATION_TAB.get(action) : undefined;
   return tab ? `${path}?tab=${tab}` : path;

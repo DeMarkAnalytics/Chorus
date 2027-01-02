@@ -1,3 +1,4 @@
+import { readTaskBlockNotice } from "@/lib/task-block-notice";
 import { parseSessionAnchor } from "@/lib/session-anchor";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
@@ -705,8 +706,10 @@ function publishNotification(
   wake: Partial<Awaited<ReturnType<typeof createTurnAndResolveTarget>>>,
   wakeRecoveryOnly = false,
 ) {
+  const taskBlock = readTaskBlockNotice(params.action, params.message);
   eventBus.emit(`notification:${params.recipientType}:${params.recipientUuid}`, {
     type: "new_notification",
+    ...(taskBlock && { taskBlock }),
     notificationUuid,
     ...(wake.turn ? { sessionId: wake.sessionId } : {}),
     ...(wakeRecoveryOnly ? { wakeRecoveryOnly: true } : {}),

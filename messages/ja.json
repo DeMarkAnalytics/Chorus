@@ -2183,6 +2183,11 @@
     }
   },
   "notifications": {
+    "taskUnblockedAtEndTime": "期限に達したため、このタスクのブロックが解除されました",
+    "taskBlockEndTime": "終了時刻：{time}",
+    "taskDependenciesStillWaiting": "このタスクは、未完了のタスクの完了を待っています。",
+    "taskCanStart": "このタスクに着手できます。",
+    "taskSetStillWaiting": "このタスクのセットは、先行するセットの完了を待っています。",
     "title": "通知",
     "markAllRead": "すべて既読にする",
     "noNotifications": "通知はありません",
@@ -2222,6 +2227,8 @@
       "elaboration_answered": "要件詳細化に回答がありました",
       "questions_requested": "質問が届きました",
       "questions_answered": "質問に回答がありました",
+      "task_waits_for_you": "このタスクはあなたの対応を待っています",
+      "task_unblocked": "このタスクのブロックが解除されました",
       "mentioned": "あなたがメンションされました",
       "agent_checkin": "エージェントが正常に接続しました",
       "report_created": "新しいレポート",
@@ -2271,6 +2278,8 @@
       "ready": "{repository} の PR #{number} をマージできます。",
       "tooLarge": "{repository} の PR #{number} が非常に大きくなっています。",
       "needsWork": "{repository} の PR #{number} に対応が必要です: {news}。エージェントが割り当てられていないため、あなたに届いています。",
+      "awaitedWaitingOn": "この課題はあなたの対応と {repository} の PR #{number} を待っています",
+      "awaitedMerged": "{repository} の PR #{number} がマージされたため、この課題のブロックが解除されました",
       "awaitedClosed": "{repository} の PR #{number} はマージされずにクローズされました。課題はブロック中のままです。",
       "separator": "、",
       "news": {

@@ -463,6 +463,29 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
     expect(await notices(uuid)).toHaveLength(["assigned", "in_progress"].includes(status) ? 1 : 0);
   });
 
+  it("reports a waiting task set when clearing the flag before work can start", async () => {
+    const ideaUuid = await world.newIdea();
+    await db.idea.update({ where: { uuid: ideaUuid }, data: { useFeatureBranch: true } });
+    const proposalUuid = await world.newProposal([ideaUuid], { status: "approved" });
+    const first = await db.taskSet.create({
+      data: { companyUuid: world.companyUuid, proposalUuid, position: 1, title: "First" },
+    });
+    const second = await db.taskSet.create({
+      data: { companyUuid: world.companyUuid, proposalUuid, position: 2, title: "Second" },
+    });
+    await newTask({ ideaUuid, proposalUuid, taskSetUuid: first.uuid });
+    const uuid = await newTask({ ideaUuid, proposalUuid, taskSetUuid: second.uuid, status: "assigned", ...owned });
+    await setTaskBlock(world.person, uuid, { reason: REASON });
+    await clearTaskBlock(world.person, uuid);
+    const [notice] = await notices(uuid);
+    expect(notice.action).toBe("mentioned");
+    expect(notice.message).toContain("This task’s set still waits for earlier sets.");
+    expect(notice.message).not.toContain("You can work on it now.");
+    const refused = await tool().call("chorus_update_task", { taskUuid: uuid, status: "in_progress" });
+    expect(refused.isError).toBe(true);
+    expect(JSON.parse(refused.text)).toMatchObject({ error: { code: "TASK_SET_WAITING" } });
+  });
+
   it("expires subsequent pages in one run even when the first page has failures", async () => {
     const failed = await newTask();
     const next = await newTask();
@@ -509,7 +532,10 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
     await pollTaskBlocks(new Date(until));
     expect((await read(due))?.block).toBeNull();
     expect((await read(later))?.block).not.toBeNull();
-    expect(await notices(due)).toHaveLength(1);
+    expect(await notices(due)).toEqual([expect.objectContaining({
+      action: "mentioned", actorType: "system", actorUuid: "system", actorName: "Chorus",
+      message: expect.stringContaining("its end time was reached"),
+    })]);
     expect(await turns(due)).toHaveLength(1);
     const expired = (await activities(due)).find(a => a.action === "unblocked");
     expect(expired?.actorType).toBe("system");
