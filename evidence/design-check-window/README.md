@@ -5,6 +5,7 @@ Screenshots of the built approve window next to the approved design. This folder
 ## How the pictures were made
 
 - A local production build of the pull request, with a database that holds made-up data only: one project "Help center", one person, and proposals whose designs are simple wireframes drawn by a script.
+- The pictures are of the second commit of the pull request (`375a1e030`), which has the fixes of the local review.
 - Every state in Light, in Dark and in a window 390 px wide, on the proposal page and, where the two windows differ, on the Pending page.
 - Sheets whose title starts with "Row" show the approved frame first. Sheets that start with "Without a frame" show states of the table "States without a frame" of the Tech Design; they have no approved picture.
 
@@ -30,8 +31,9 @@ Screenshots of the built approve window next to the approved design. This folder
 - [Without a frame: large view of a design with one picture (Submitted is off)](18-t-large-one-side.png)
 - [Without a frame: Check again while it runs](19-t-check-again-running.png)
 - [Not in the table: the request failed, then the click on Approve is refused with a list](20-t-failed-then-refused.png)
-- [A plan without a design change: no new block](21-no-change.png)
-- [A plan without designs: as today](22-no-designs.png)
+- [Not in the table: refused, and a design of the earlier list looks the same again (mark on the last line)](21-t-back-same.png)
+- [A plan without a design change: no new block](22-no-change.png)
+- [A plan without designs: as today](23-no-designs.png)
 
 ## Differences from the approved pictures
 
@@ -45,6 +47,9 @@ Screenshots of the built approve window next to the approved design. This folder
 8. **Phone.** A design with two or more marks shows them under its name. One mark stays beside the name, as in the frame.
 9. **Many designs (row 8).** The frame shows 25 changed designs in a browser window 900 px high. The picture shows 7 designs in a window 1010 px high. The behavior is the same: only the middle scrolls, the checkbox and the buttons stay at the bottom.
 10. **Request failed, then refused** (not in the table). On the proposal page the refusal text appears as a toast, which is outside the picture. On the Pending page it is the red line above the checkbox.
+
+11. **Refused, and a design of the earlier list looks the same again** (not in the table, sheet 21). That design is no row any more. The line "4 other designs look the same as at submission." gets the mark "New since you looked". No frame shows this state.
+12. **While the approval runs**, the pictures can't be opened large. No frame shows this state, and nothing looks different.
 
 ## Contrast
 
