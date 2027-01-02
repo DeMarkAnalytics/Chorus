@@ -2137,6 +2137,9 @@
   },
   "notifications": {
     "taskUnblockedAtEndTime": "阻塞到期，此任务已解除阻塞",
+    "taskBlockEndTime": "结束时间：{time}",
+    "taskDependenciesStillWaiting": "此任务仍在等待尚未完成的任务。",
+    "taskCanStart": "你现在可以开始处理此任务。",
     "taskSetStillWaiting": "此任务所在的任务组仍在等待前面的任务组。",
     "title": "通知",
     "markAllRead": "全部标记已读",

@@ -2137,6 +2137,9 @@
   },
   "notifications": {
     "taskUnblockedAtEndTime": "This task was unblocked when its block expired",
+    "taskBlockEndTime": "End time: {time}",
+    "taskDependenciesStillWaiting": "This task still waits for unfinished tasks.",
+    "taskCanStart": "You can work on it now.",
     "taskSetStillWaiting": "This task’s set still waits for earlier sets.",
     "title": "Notifications",
     "markAllRead": "Mark all as read",

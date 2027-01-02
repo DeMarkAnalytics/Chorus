@@ -2137,6 +2137,9 @@
   },
   "notifications": {
     "taskUnblockedAtEndTime": "차단 기한이 지나 이 작업의 차단이 해제되었습니다",
+    "taskBlockEndTime": "종료 시간: {time}",
+    "taskDependenciesStillWaiting": "이 작업은 아직 완료되지 않은 작업을 기다리고 있습니다.",
+    "taskCanStart": "이제 이 작업을 시작할 수 있습니다.",
     "taskSetStillWaiting": "이 작업의 작업 세트는 이전 세트가 완료되기를 기다리고 있습니다.",
     "title": "알림",
     "markAllRead": "모두 읽음으로 표시",

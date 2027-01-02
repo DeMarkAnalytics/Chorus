@@ -2137,6 +2137,9 @@
   },
   "notifications": {
     "taskUnblockedAtEndTime": "期限に達したため、このタスクのブロックが解除されました",
+    "taskBlockEndTime": "終了時刻：{time}",
+    "taskDependenciesStillWaiting": "このタスクは、未完了のタスクの完了を待っています。",
+    "taskCanStart": "このタスクに着手できます。",
     "taskSetStillWaiting": "このタスクのセットは、先行するセットの完了を待っています。",
     "title": "通知",
     "markAllRead": "すべて既読にする",

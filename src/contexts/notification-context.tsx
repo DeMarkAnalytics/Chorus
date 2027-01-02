@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { authFetch } from "@/lib/auth-client";
 import { ideaNotificationPath } from "@/lib/idea-panel-tab";
+import { TaskBlockNoticeDetails } from "@/components/task-block-notice-details";
 import type { TaskBlockNotice } from "@/lib/task-block-notice";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
 import {
@@ -166,8 +167,7 @@ function NotificationProviderInner({ children }: NotificationProviderProps) {
         description: data.taskBlock ? (
           <div>
             <div>{description}</div>
-            <div className="truncate" title={data.taskBlock.reason}>{data.taskBlock.reason}</div>
-            {data.taskBlock.waitingForSet && <div>{t("taskSetStillWaiting")}</div>}
+            <TaskBlockNoticeDetails notice={data.taskBlock} />
           </div>
         ) : description,
         classNames: data.taskBlock ? { content: "min-w-0" } : undefined,

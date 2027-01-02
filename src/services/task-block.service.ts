@@ -169,7 +169,7 @@ export async function setTaskBlock(
     const waitingUuid = keepWaitingOn ? task.blockedWaitingUuid : waitingOn?.uuid ?? null;
     const recipientChanged = waitingType !== task.blockedWaitingType || waitingUuid !== task.blockedWaitingUuid;
     const notify = waitingOn && recipientChanged && (waitingOn.type !== actor.type || waitingOn.uuid !== actor.uuid)
-      ? await notification(task, waitingOn, actor, "task_waits_for_you", { reason }, (name) => [
+      ? await notification(task, waitingOn, actor, "task_waits_for_you", { reason, until: until?.toISOString() }, (name) => [
           `${name} marked "${oneLine(task.title)}" as blocked. This task waits for you.`,
           `Reason: ${oneLine(reason)}`,
           ...(until ? [`End time: ${until.toISOString()}`] : []),
@@ -262,7 +262,7 @@ async function clearBlock(companyUuid: string, taskUuid: string, actor: Actor, o
     const notify = recipient && waiting
       ? {
           ...await notification(task, recipient, actor, "task_unblocked", {
-            reason, expired: Boolean(dueAt), waitingForSet: waiting.waitingForSet,
+            reason, expired: Boolean(dueAt), ...waiting,
           }, (name) => [
             dueAt ? `"${oneLine(task.title)}" was unblocked because its end time was reached.`
               : `${name} unblocked "${oneLine(task.title)}".`,

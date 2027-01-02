@@ -31,6 +31,7 @@ import { Badge } from "@/components/ui/badge";
 import { authFetch } from "@/lib/auth-client";
 import { useNotification } from "@/contexts/notification-context";
 import { ideaNotificationPath } from "@/lib/idea-panel-tab";
+import { TaskBlockNoticeDetails } from "@/components/task-block-notice-details";
 import { readTaskBlockNotice } from "@/lib/task-block-notice";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
 import { useSwarmModalOptional } from "@/components/swarm/swarm-modal-context";
@@ -366,12 +367,7 @@ export function NotificationPopup({ onClose }: NotificationPopupProps) {
             {taskBlock?.expired ? t("taskUnblockedAtEndTime") : t(`types.${notification.action}` as Parameters<typeof t>[0])}
           </div>
           {taskBlock && (
-            <div className="truncate text-[12px] text-muted-foreground" title={taskBlock.reason}>
-              {taskBlock.reason}
-            </div>
-          )}
-          {taskBlock?.waitingForSet && (
-            <div className="text-[12px] text-muted-foreground break-words">{t("taskSetStillWaiting")}</div>
+            <TaskBlockNoticeDetails notice={taskBlock} className="text-[12px] text-muted-foreground break-words" />
           )}
           {notification.stillPending === false && (
             <Badge
