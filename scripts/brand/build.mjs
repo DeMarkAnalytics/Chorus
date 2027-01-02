@@ -1,13 +1,15 @@
 // brand:build: makes every brand file from the five drawings in source/ and colors.json. See docs/BRAND.md.
-import { writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { readColors } from './colors.mjs';
 import { paint, readDrawing, svgFile } from './drawing.mjs';
 import { makeIco } from './ico.mjs';
+import { withColors } from './styles.mjs';
 
 export const BRAND_DIR = fileURLToPath(new URL('../../public/brand/', import.meta.url));
+export const APP_DIR = fileURLToPath(new URL('../../src/app/', import.meta.url));
 export const DRAWINGS = ['logo', 'name', 'mark', 'icon', 'icon-small'];
 
 const TILE = 'logo-tile';
@@ -83,11 +85,22 @@ export async function buildBrand(dir = BRAND_DIR) {
   return Object.keys(files);
 }
 
+/** Puts the colors and the browser icon into the app. A trial with a copy of the folder leaves the app alone. */
+export function updateApp(dir = BRAND_DIR, app = APP_DIR) {
+  const styles = join(app, 'globals.css');
+  writeFileSync(styles, withColors(readFileSync(styles, 'utf8'), readColors(join(dir, 'colors.json'))));
+  copyFileSync(join(dir, 'favicon.ico'), join(app, 'favicon.ico'));
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dir = process.argv[2] ? resolve(process.argv[2]) : BRAND_DIR;
   try {
     const names = await buildBrand(dir);
     process.stdout.write(`Made ${names.length} files in ${dir}\n`);
+    if (relative(BRAND_DIR, dir) === '') {
+      updateApp();
+      process.stdout.write('Updated src/app/globals.css and src/app/favicon.ico\n');
+    }
   } catch (error) {
     process.stderr.write(`brand:build: ${error.message}\n`);
     process.exitCode = 1;

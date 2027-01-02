@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../../../../../messages/en.json";
@@ -198,16 +198,37 @@ describe("Tracker Actions — real Radix interactions", { timeout: 20_000 }, () 
     expect(document.activeElement).toBe(trigger);
   });
 
-  it("gives the AI-DLC actions distinct theme-safe foreground colors", async () => {
+  it("shows every entry in the usual text with a gray icon, and only Delete in red", async () => {
     const user = userEvent.setup();
     render(<Harness />);
     await open(user);
-    expect(screen.getByRole("menuitem", { name: "Verify Elaborate" }).className).toContain("text-[#1976D2]");
-    expect(screen.getByRole("menuitem", { name: "Verify Elaborate" }).className).toContain("dark:text-[#64B5F6]");
-    expect(screen.getByRole("menuitem", { name: "Start Development" }).className).toContain("text-[#2E7D32]");
-    expect(screen.getByRole("menuitem", { name: "Start Development" }).className).toContain("dark:text-[#72D572]");
-    expect(screen.getByRole("menuitem", { name: "Yolo" }).className).toContain("text-[#6A4FB6]");
-    expect(screen.getByRole("menuitem", { name: "Yolo" }).className).toContain("dark:text-[#B39DDB]");
+    const entries = screen.getAllByRole("menuitem");
+    const red = entries.filter((entry) => entry.getAttribute("data-variant") === "destructive");
+    expect(red.map((entry) => entry.getAttribute("aria-label") ?? entry.textContent)).toEqual(["Delete Idea"]);
+    for (const entry of entries) {
+      const classes = entry.className.split(" ");
+      // No entry has a text color of its own: a color in this menu always names a state.
+      expect(classes.filter((name) => /^(?:dark:)?text-(?!sm$)/.test(name))).toEqual([]);
+      expect(classes.includes("[&_svg]:text-muted-foreground")).toBe(entry !== red[0]);
+    }
+    // The shared style of a red entry: red word, the usual fill under the pointer, and a stronger red there.
+    const shared = red[0].className.split(" ");
+    expect(shared).toEqual(expect.arrayContaining(["data-[variant=destructive]:text-destructive", "data-[variant=destructive]:focus:text-error-text", "focus:bg-accent"]));
+    expect(shared.filter((name) => name.includes("bg-destructive"))).toEqual([]);
+  });
+
+  it("shows Delete in red on a phone too, with the stronger red under the pointer", async () => {
+    mockViewport(true);
+    const user = userEvent.setup();
+    render(<Harness />);
+    await open(user);
+    const sheet = within(screen.getByRole("dialog"));
+    const own = (name: string) => sheet.getByRole("button", { name }).className.split(" ");
+    expect(own("Delete Idea")).toEqual(expect.arrayContaining(["text-destructive", "hover:text-error-text", "focus-visible:text-error-text", "hover:bg-accent"]));
+    for (const name of ["Research", "Verify Elaborate", "Start Development", "Yolo"]) {
+      expect(own(name)).toContain("[&_svg]:text-muted-foreground");
+      expect(own(name).filter((part) => /(?:^|:)text-(?:destructive|error-text)$/.test(part))).toEqual([]);
+    }
   });
 
   it("groups all actions with separated destructive Delete and no nested buttons", async () => {

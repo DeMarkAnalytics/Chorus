@@ -3,8 +3,8 @@ import { CircleX, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const TONES = {
-  error: "border-red-200 bg-red-50 text-red-700 dark:border-[#5C2424] dark:bg-[#2D1414] dark:text-[#F28B8B]",
-  warning: "border-amber-200 bg-amber-50 text-amber-700 dark:border-[#5A4216] dark:bg-[#2E2310] dark:text-[#F2C26B]",
+  error: "border-error-border bg-error-surface text-error-text",
+  warning: "border-warning-border bg-warning-surface text-warning-text",
 };
 
 export function Notice({ tone, title, children }: { tone: keyof typeof TONES; title: string; children?: ReactNode }) {

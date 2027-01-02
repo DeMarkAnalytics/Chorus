@@ -7,8 +7,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WindowLimitState } from "@/lib/plan-limit-state";
 import type { AgentTokens, TokenTotals } from "@/services/agent-token-usage.service";
 import type { PlanLimitEntry } from "@/services/plan-limit.service";
-import en from "../../../../../messages/en.json";
+import enFile from "../../../../../messages/en.json";
 import { AgentLimits, AgentUsage, uncountedSources } from "../agent-usage";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { withProductName } from "@/i18n/product-name";
+
+const en = withProductName(enFile);
 
 const NOW = new Date("2026-12-09T12:00:00.000Z");
 
@@ -99,8 +103,8 @@ describe("AgentUsage", () => {
 
   it.each([
     [74, "allowed", null],
-    [75, "allowed", "[--progress-indicator:#D4A017]"],
-    [89, "allowed_warning", "[--progress-indicator:#D4A017]"],
+    [75, "allowed", "[--progress-indicator:var(--color-warning-text)]"],
+    [89, "allowed_warning", "[--progress-indicator:var(--color-warning-text)]"],
     [90, "allowed_warning", "[--progress-indicator:var(--color-destructive)]"],
     [20, "rejected", "[--progress-indicator:var(--color-destructive)]"],
   ] as const)("colours a %s%% %s bar by threshold and status", (usedPercent, status, colour) => {
@@ -180,11 +184,11 @@ describe("AgentUsage", () => {
   it("names every source this agent's numbers leave out", () => {
     const daemonOnly = renderUsage({ ...TOKENS, coverage: ["daemon"] }, []);
     expect(daemonOnly.getByTestId("coverage-note")).toHaveTextContent(
-      "Not counted: sessions that never report to Chorus, hand-started Codex sessions, hand-started Claude sessions (none reported yet).",
+      `Not counted: sessions that never report to ${PRODUCT_NAME}, hand-started Codex sessions, hand-started Claude sessions (none reported yet).`,
     );
     cleanup();
     expect(renderUsage(TOKENS, []).getByTestId("coverage-note")).toHaveTextContent(
-      /^Not counted: sessions that never report to Chorus, hand-started Codex sessions\.$/,
+      new RegExp(`^Not counted: sessions that never report to ${PRODUCT_NAME}, hand-started Codex sessions\\.$`),
     );
     expect(uncountedSources(undefined)).toContain("handStartedClaude");
   });
@@ -216,7 +220,7 @@ describe("session limit markers and state", () => {
 
   it.each([
     ["ok", "OK", null],
-    ["slow", "Slow", "[--progress-indicator:#D4A017]"],
+    ["slow", "Slow", "[--progress-indicator:var(--color-warning-text)]"],
     ["stop", "Stop", "[--progress-indicator:var(--color-destructive)]"],
   ] as const)("colours a %s bar and states it in text", (state, text, colour) => {
     renderLimits([win("five_hour", { state, usedPercent: 95 }), win("seven_day")]);
@@ -236,7 +240,7 @@ describe("session limit markers and state", () => {
 
   it("says beside the overall state what the limits do, but not in the compact list", () => {
     renderLimits([win("five_hour", { state: "stop" }), win("seven_day")], "stop");
-    const note = "Chorus never stops running work. An agent at Stop gets no task hand-offs and is not picked for reviews.";
+    const note = `${PRODUCT_NAME} never stops running work. An agent at Stop gets no task hand-offs and is not picked for reviews.`;
     expect(screen.getByTestId("agent-limits")).toHaveTextContent(note);
     cleanup();
     renderLimits([win("five_hour", { state: "stop" }), win("seven_day")], "stop", true);

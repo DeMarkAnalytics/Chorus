@@ -4,12 +4,16 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it } from "vitest";
-import en from "../../../../../messages/en.json";
+import enFile from "../../../../../messages/en.json";
 import ja from "../../../../../messages/ja.json";
 import ko from "../../../../../messages/ko.json";
 import zh from "../../../../../messages/zh.json";
 import type { BlockerGroup, BlockerToClear } from "@/services/blockers-to-clear.service";
 import { BlockersToClear } from "../blockers-to-clear";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { withProductName } from "@/i18n/product-name";
+
+const en = withProductName(enFile);
 
 const since = "2026-12-27T12:00:00Z";
 const asOf = "2026-12-29T12:00:00Z";
@@ -52,13 +56,13 @@ describe("BlockersToClear", () => {
       { who: "outside", actors: [], blockers: [blocker("Last")] },
     ]);
     expect(screen.getByRole("heading", { name: "Blockers to clear 6" })).toBeVisible();
-    expect(screen.queryByText("Outside Chorus")).not.toBeInTheDocument();
+    expect(screen.queryByText(`Outside ${PRODUCT_NAME}`)).not.toBeInTheDocument();
     const more = screen.getByRole("button", { name: "+1 more" });
     more.focus();
     await user.keyboard("{Enter}");
     expect(screen.getByText("Last").closest('[role="row"]')).toHaveFocus();
     expect(screen.getByRole("link", { name: "Open task: Last" })).toHaveAttribute("href", "/projects/project/tasks/Last");
-    expect(screen.getByText("Outside Chorus")).toBeVisible();
+    expect(screen.getByText(`Outside ${PRODUCT_NAME}`)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Show fewer" }));
     expect(more).toHaveFocus();
     expect(more).toHaveAttribute("aria-expanded", "false");

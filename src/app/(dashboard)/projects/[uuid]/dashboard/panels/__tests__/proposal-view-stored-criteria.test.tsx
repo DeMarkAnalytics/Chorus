@@ -29,3 +29,25 @@ it.each([
   expect(screen.getByText("The details")).toBeDefined();
   expect(screen.queryAllByText("works")).toHaveLength(shown ? 1 : 0);
 });
+
+it("marks a required criterion with the neutral outline badge, and an optional one with nothing", async () => {
+  const proposal = {
+    uuid: "p1", title: "Plan", description: null, status: "draft", documentDrafts: null, createdAt: "2026-01-01T00:00:00Z",
+    taskDrafts: [{
+      uuid: "d1", title: "Build it", description: "The details",
+      acceptanceCriteriaItems: [{ description: "must hold" }, { description: "nice to have", required: false }],
+    }],
+  };
+  render(<ProposalView idea={{ uuid: "i1" } as never} projectUuid="project" initialProposals={[proposal]} />);
+
+  await userEvent.setup().click(screen.getByRole("button", { name: /Build it/ }));
+
+  // One mark for the two criteria: the optional one has none.
+  const marks = screen.getAllByText("required");
+  expect(marks).toHaveLength(1);
+  expect(marks[0].getAttribute("data-slot")).toBe("badge");
+  expect(marks[0].getAttribute("data-variant")).toBe("outline");
+  // Neutral: the text color of the outline badge, and no color of a state.
+  expect(marks[0].classList.contains("text-foreground")).toBe(true);
+  expect(marks[0].className).not.toMatch(/warning|error|success|info|status-|#/);
+});

@@ -77,14 +77,14 @@ export function AgentErrorText({ text }: { text: string }) {
 
 type NoticeKind = "limit" | "waiting" | "failed" | "unavailable";
 
-// Status colors: light hue + dark: pair (CLAUDE.md dark-theme rules).
-const AMBER = "text-[#92400E] dark:text-[#F2C46D]";
-const RED = "text-[#DC2626] dark:text-[#F28B8B]";
+// A stop at a limit is a warning, a failed run is an error.
+const AMBER = "text-warning-text";
+const RED = "text-error-text";
 const NEUTRAL = { box: "border-border bg-secondary", iconColor: "text-muted-foreground", title: "text-foreground", body: "text-muted-foreground" };
 const NOTICE_STYLE: Record<NoticeKind, { icon: LucideIcon; box: string; iconColor: string; title: string; body: string }> = {
   limit: {
     icon: Hourglass,
-    box: "border-[#F3D98B] bg-[#FEF3C7] dark:border-[#5C4A1A] dark:bg-[#33290F]",
+    box: "border-warning-border bg-warning-surface",
     iconColor: AMBER,
     // One sentence, with only the time in bold.
     title: `font-normal ${AMBER}`,
@@ -93,7 +93,7 @@ const NOTICE_STYLE: Record<NoticeKind, { icon: LucideIcon; box: string; iconColo
   waiting: { icon: WifiOff, ...NEUTRAL },
   failed: {
     icon: CircleAlert,
-    box: "border-[#F6C9C9] bg-[#FEF4F4] dark:border-[#5E2B28] dark:bg-[#33201E]",
+    box: "border-error-border bg-error-surface",
     iconColor: RED,
     title: RED,
     body: "text-foreground",

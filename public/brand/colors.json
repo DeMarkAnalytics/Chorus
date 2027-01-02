@@ -73,6 +73,26 @@
     "error-border": { "light": "#DD766C", "dark": "#A7554D" },
     "info-surface": { "light": "#D0E5FE", "dark": "#213B57" },
     "info-text": { "light": "#025FAC", "dark": "#79B8FE" },
-    "info-border": { "light": "#5397E0", "dark": "#386FAA" }
+    "info-border": { "light": "#5397E0", "dark": "#386FAA" },
+    "icon-1-surface": { "light": "#FFDACD", "dark": "#532E20" },
+    "icon-1-text": { "light": "#A53B0B", "dark": "#F69A79" },
+    "icon-2-surface": { "light": "#FFDEAC", "dark": "#4D3400" },
+    "icon-2-text": { "light": "#7E5703", "dark": "#ECA606" },
+    "icon-3-surface": { "light": "#EFD9FE", "dark": "#443050" },
+    "icon-3-text": { "light": "#7E439F", "dark": "#CF9FED" },
+    "icon-4-surface": { "light": "#D0E5FE", "dark": "#213B57" },
+    "icon-4-text": { "light": "#025FAC", "dark": "#79B8FE" },
+    "icon-5-surface": { "light": "#E1EAAB", "dark": "#383D00" },
+    "icon-5-text": { "light": "#5C6400", "dark": "#AFBD01" },
+    "icon-6-surface": { "light": "#CEEDCC", "dark": "#254125" },
+    "icon-6-text": { "light": "#066F16", "dark": "#81C680" },
+    "icon-7-surface": { "light": "#FED7E3", "dark": "#522B3A" },
+    "icon-7-text": { "light": "#A13564", "dark": "#F394B6" },
+    "icon-8-surface": { "light": "#FEE9D1", "dark": "#473620" },
+    "icon-8-text": { "light": "#8A5A0B", "dark": "#D6AC78" },
+    "kind-idea": { "light": "#615BC5", "dark": "#8788DF" },
+    "kind-proposal": { "light": "#03728D", "dark": "#079DC0" },
+    "kind-task": { "light": "#5E7000", "dark": "#849934" },
+    "kind-document": { "light": "#B73C5F", "dark": "#D67188" }
   }
 }

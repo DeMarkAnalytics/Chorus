@@ -34,6 +34,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { NotificationPreferencesForm } from "@/components/notification-preferences-form";
 import { clientLogger } from "@/lib/logger-client";
 import { formatDateTime } from "@/lib/format-date";
+import { REJECT_WORD_OUTLINED } from "@/lib/reject-word";
 import { ROLE_PRESETS, type PresetKey } from "@/lib/authz/presets";
 import { assignedPermissions, computeEffectivePermissions, presetForRole } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
@@ -400,19 +401,9 @@ export default function SettingsPage() {
                       <AgentAvatar name={key.name} size={36} className="rounded-lg" />
                     ) : (
                       <div
-                        className={`flex h-9 w-9 items-center justify-center rounded-lg ${
-                          key.roles.includes("developer_agent")
-                            ? "bg-green-100"
-                            : "bg-primary/10"
-                        }`}
+                        className="flex h-9 w-9 items-center justify-center rounded-lg bg-secondary"
                       >
-                        <Key
-                          className={`h-[18px] w-[18px] ${
-                            key.roles.includes("developer_agent")
-                              ? "text-green-600"
-                              : "text-primary"
-                          }`}
-                        />
+                        <Key className="h-[18px] w-[18px] text-muted-foreground" />
                       </div>
                     )}
                     <div>
@@ -438,7 +429,7 @@ export default function SettingsPage() {
                       variant="outline"
                       size="sm"
                       onClick={() => openDeleteConfirm(key)}
-                      className="text-destructive hover:text-destructive"
+                      className={REJECT_WORD_OUTLINED}
                     >
                       {t("settings.deleteAgent")}
                     </Button>
@@ -486,8 +477,8 @@ export default function SettingsPage() {
                               <div
                                 className={`h-2 w-2 rounded-full flex-shrink-0 ${
                                   session.status === "active"
-                                    ? "bg-green-500"
-                                    : "bg-gray-400"
+                                    ? "bg-success-border ring-2 ring-card"
+                                    : "border border-muted-foreground"
                                 }`}
                               />
                               <span className="font-medium truncate">{session.name}</span>
@@ -495,8 +486,8 @@ export default function SettingsPage() {
                                 variant="outline"
                                 className={`text-[10px] h-4 px-1 ${
                                   session.status === "active"
-                                    ? "border-green-300 text-green-700"
-                                    : "border-gray-300 text-gray-500"
+                                    ? "border-success-border bg-success-surface text-success-text"
+                                    : "border-border bg-secondary text-muted-foreground"
                                 }`}
                               >
                                 {t(`sessions.status${session.status.charAt(0).toUpperCase() + session.status.slice(1)}`)}
@@ -509,7 +500,7 @@ export default function SettingsPage() {
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                className="h-6 px-2 text-[10px] text-green-600 hover:text-green-700"
+                                className="h-6 px-2 text-[10px] text-link hover:text-link hover:underline"
                                 onClick={() => handleReopenSession(session.uuid, key.agentUuid)}
                               >
                                 {t("sessions.reopen")}
@@ -518,7 +509,8 @@ export default function SettingsPage() {
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                className="h-6 px-2 text-[10px] text-destructive hover:text-destructive"
+                                // On the gray row the red of a delete word reaches only 4.03 to 1 in dark mode, so the word takes the darker red.
+                                className="h-6 px-2 text-[10px] text-error-text hover:text-error-text"
                                 onClick={() => handleCloseSession(session.uuid, key.agentUuid)}
                               >
                                 {t("sessions.close")}

@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { MarkdownContent } from "@/components/markdown-content";
 import { motion } from "framer-motion";
+import { priorityColors } from "@/lib/priority-colors";
 import { fadeIn } from "@/lib/animation";
 import { storedDraftCriteria } from "@/lib/acceptance-criteria";
 import { changedText } from "@/lib/edit-form";
@@ -62,13 +63,6 @@ interface TaskDraft {
   acceptanceCriteriaItems?: AcceptanceCriteriaItem[];
   dependsOnDraftUuids?: string[];
 }
-
-// Priority color mapping (Industrial Humanist palette)
-const priorityColors: Record<string, { bg: string; text: string }> = {
-  high: { bg: "bg-[#FFEBEE] dark:bg-[#331619]", text: "text-[#C4574C] dark:text-[#F0897E]" },
-  medium: { bg: "bg-[#FFF3E0] dark:bg-[#3a2a12]", text: "text-[#E65100] dark:text-[#F0A050]" },
-  low: { bg: "bg-secondary", text: "text-muted-foreground" },
-};
 
 // What the edit form shows for a stored draft.
 function formValues(draft: TaskDraft | null) {
@@ -350,7 +344,7 @@ export function TaskDraftDetailPanel({
                   onClick={() => handleRemoveDependency(dep.uuid)}
                   disabled={isPending}
                 >
-                  <X className="h-3.5 w-3.5 text-muted-foreground hover:text-[#D32F2F]" />
+                  <X className="h-3.5 w-3.5 text-destructive" />
                 </Button>
               )}
             </div>
@@ -394,7 +388,7 @@ export function TaskDraftDetailPanel({
   const renderEditForm = () => (
     <div className="space-y-5">
       {error && (
-        <div className="rounded-lg bg-[#FFEBEE] dark:bg-[#331619] p-3 text-sm text-[#C4574C] dark:text-[#F0897E]">{error}</div>
+        <div className="rounded-lg border border-error-border bg-error-surface p-3 text-sm text-error-text">{error}</div>
       )}
 
       <div className="space-y-2">
@@ -406,7 +400,7 @@ export function TaskDraftDetailPanel({
           value={editTitle}
           onChange={(e) => setEditTitle(e.target.value)}
           placeholder={t("proposals.titlePlaceholder")}
-          className="border-[#E5E2DC] dark:border-[#2a2a2e] text-sm focus-visible:ring-primary"
+          className="border-border text-sm focus-visible:ring-primary"
           autoFocus
         />
       </div>
@@ -420,7 +414,7 @@ export function TaskDraftDetailPanel({
           value={editDescription}
           onChange={(e) => setEditDescription(e.target.value)}
           rows={4}
-          className="border-[#E5E2DC] dark:border-[#2a2a2e] text-sm resize-none focus-visible:ring-primary"
+          className="border-border text-sm resize-none focus-visible:ring-primary"
           placeholder={t("proposals.descriptionPlaceholder")}
         />
       </div>
@@ -431,7 +425,7 @@ export function TaskDraftDetailPanel({
             {t("proposals.taskPriority")}
           </Label>
           <Select value={editPriority} onValueChange={setEditPriority}>
-            <SelectTrigger className="border-[#E5E2DC] dark:border-[#2a2a2e] text-sm focus:ring-primary">
+            <SelectTrigger className="border-border text-sm focus:ring-primary">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -454,7 +448,7 @@ export function TaskDraftDetailPanel({
             value={editStoryPoints}
             onChange={(e) => setEditStoryPoints(e.target.value)}
             placeholder={t("proposals.storyPointsPlaceholder")}
-            className="border-[#E5E2DC] dark:border-[#2a2a2e] text-sm focus-visible:ring-primary"
+            className="border-border text-sm focus-visible:ring-primary"
           />
         </div>
       </div>
@@ -505,7 +499,7 @@ export function TaskDraftDetailPanel({
                 </h2>
                 <div className="mt-1.5 flex items-center gap-2">
                   {taskDraft.priority && (
-                    <Badge className={`text-[10px] font-medium border-0 ${prio.bg} ${prio.text}`}>
+                    <Badge className={`text-[10px] font-medium ${prio}`}>
                       {t(`priority.${taskDraft.priority}`)}
                     </Badge>
                   )}
@@ -596,13 +590,7 @@ export function TaskDraftDetailPanel({
                           <span className="flex-1 text-[13px] text-foreground">
                             {item.description}
                           </span>
-                          <Badge
-                            className={`text-[10px] font-medium border-0 shrink-0 ${
-                              (item.required ?? true)
-                                ? "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]"
-                                : "bg-secondary text-muted-foreground"
-                            }`}
-                          >
+                          <Badge variant="outline" className={`text-[10px] font-medium shrink-0 ${(item.required ?? true) ? "" : "text-muted-foreground"}`}>
                             {(item.required ?? true) ? t("acceptanceCriteria.required") : t("acceptanceCriteria.optional")}
                           </Badge>
                         </div>
@@ -613,7 +601,7 @@ export function TaskDraftDetailPanel({
 
                 {/* Dependencies Section */}
                 {error && (
-                  <div className="mt-5 rounded-lg bg-[#FFEBEE] dark:bg-[#331619] p-2.5 text-xs text-[#C4574C] dark:text-[#F0897E]">
+                  <div className="mt-5 rounded-lg border border-error-border bg-error-surface p-2.5 text-xs text-error-text">
                     {error}
                   </div>
                 )}
@@ -637,7 +625,6 @@ export function TaskDraftDetailPanel({
                   {t("common.cancel")}
                 </Button>
                 <Button
-                  className="bg-primary hover:bg-[#B56A42] text-white"
                   onClick={handleSave}
                   disabled={isPending || !editTitle.trim()}
                 >
@@ -673,7 +660,7 @@ export function TaskDraftDetailPanel({
                         <Button
                           variant="outline"
                           size="icon"
-                          className="h-9 w-9 border-border text-[#D32F2F] dark:text-[#F08078] hover:bg-[#FFEBEE] dark:hover:bg-[#331619] hover:text-[#D32F2F] hover:border-[#D32F2F]"
+                          className="h-9 w-9 border-border text-destructive hover:bg-accent hover:text-destructive dark:border-border dark:hover:bg-accent"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -690,7 +677,7 @@ export function TaskDraftDetailPanel({
                           <AlertDialogAction
                             onClick={handleDelete}
                             disabled={isPending}
-                            className="bg-[#D32F2F] hover:bg-[#B71C1C] text-white"
+                            variant="destructive"
                           >
                             {isPending ? (
                               <>

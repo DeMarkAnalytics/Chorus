@@ -83,7 +83,7 @@ export function SourceIdeasCard({
 
   return (
     <>
-      <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
+      <Card className="border-border shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
         <CardHeader className="border-b border-secondary px-5 py-4">
           <div className="flex items-center gap-2">
             <Lightbulb className="h-4 w-4 text-primary" />
@@ -97,7 +97,7 @@ export function SourceIdeasCard({
             <button
               key={idea.uuid}
               onClick={() => setSelectedUuid(idea.uuid)}
-              className="flex w-full items-center gap-2 rounded-lg bg-secondary px-3 py-2 text-left transition-colors hover:bg-[#EDE9E3] dark:hover:bg-[#2a2a2e]"
+              className="flex w-full items-center gap-2 rounded-lg bg-secondary px-3 py-2 text-left transition-colors hover:bg-accent"
             >
               <Lightbulb className="h-3.5 w-3.5 shrink-0 text-primary" />
               <span className="flex-1 truncate text-xs font-medium text-primary">

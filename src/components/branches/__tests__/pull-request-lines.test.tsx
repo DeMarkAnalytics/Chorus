@@ -4,10 +4,15 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import en from "../../../../messages/en.json";
-import ja from "../../../../messages/ja.json";
-import ko from "../../../../messages/ko.json";
-import zh from "../../../../messages/zh.json";
+import enFile from "../../../../messages/en.json";
+import jaFile from "../../../../messages/ja.json";
+import koFile from "../../../../messages/ko.json";
+import zhFile from "../../../../messages/zh.json";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { withProductName } from "@/i18n/product-name";
+
+// The messages name the product with a marker; the app fills it in when it loads them.
+const [en, ja, ko, zh] = [enFile, jaFile, koFile, zhFile].map((file) => withProductName(file)) as [typeof enFile, typeof jaFile, typeof koFile, typeof zhFile];
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock("@/lib/auth-client", () => ({ authFetch: mocks.fetch }));
@@ -63,7 +68,7 @@ describe("the label and its lines", () => {
     expect(onIdea).toEqual([
       expect.stringMatching(/Draft.*PR #1.*Changes requested by mona-lee\. Open the review.*Checks are still running\./),
       expect.stringMatching(/Changes requested.*PR #2.*5 checks failed: build, test, lint, \+2 more/),
-      expect.stringMatching(/Waiting for review.*PR #3.*Chorus can't read the checks of this repository\..*Conflict with the base branch\..*Approved at 9f8e7d6\. Newer commits aren't approved yet\./),
+      expect.stringMatching(new RegExp(`Waiting for review.*PR #3.*${PRODUCT_NAME} can't read the checks of this repository\\..*Conflict with the base branch\\..*Approved at 9f8e7d6\\. Newer commits aren't approved yet\\.`)),
       expect.stringMatching(/Approved.*PR #4.*Waiting for GitHub to allow the merge\./),
       expect.stringMatching(/Ready to merge.*PR #5/), expect.stringMatching(/Merged.*PR #6/), expect.stringMatching(/Closed.*PR #7/),
     ]);
@@ -90,7 +95,7 @@ describe("the label and its lines", () => {
 
   it("only a pull request that is ready to merge is green", async () => {
     const rows = await show("idea", ALL);
-    const green = rows.map((row) => row.querySelector("[data-slot=badge]")!.className.includes("green"));
+    const green = rows.map((row) => row.querySelector("[data-slot=badge]")!.className.includes("bg-success-surface"));
     expect(green).toEqual([false, false, false, false, true, false, false]);
   });
 
@@ -109,7 +114,7 @@ describe("who is woken", () => {
 
   it("is said on a pull request that is watched", async () => {
     const rows = await show("task", [record(1, "open", watch({ active: true, wakes: ["Ada", "Grace"] })), record(2, "open", watch({ active: true }))]);
-    expect(rows[0]).toHaveTextContent("Chorus watches this PR. It wakes Ada and Grace when the PR needs work.");
+    expect(rows[0]).toHaveTextContent(`${PRODUCT_NAME} watches this PR. It wakes Ada and Grace when the PR needs work.`);
     expect(rows[1]).toHaveTextContent("No agent is assigned, so it tells the idea's person when the PR needs work.");
     expect(screen.queryByRole("note")).toBeNull();
   });
@@ -119,7 +124,7 @@ describe("who is woken", () => {
     ["token_refused", "GitHub refused the token, or the stored token can't be used."],
   ])("names the reason %s and the agent that has to check it itself", async (reason, text) => {
     await show("task", [record(1, "open", watch({ reason, wakes: ["Ada"] }))]);
-    expect(screen.getByRole("note")).toHaveTextContent(`Chorus doesn't watch this PR${text} Ada isn't woken when the PR changes, and has to check it itself.`);
+    expect(screen.getByRole("note")).toHaveTextContent(`${PRODUCT_NAME} doesn't watch this PR${text} Ada isn't woken when the PR changes, and has to check it itself.`);
     cleanup();
     await show("task", [record(1, "open", watch({ reason }))]);
     expect(screen.getByRole("note")).toHaveTextContent(`${text} Nobody is told when the PR changes.`);

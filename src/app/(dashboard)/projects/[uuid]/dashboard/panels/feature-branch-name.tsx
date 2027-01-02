@@ -84,7 +84,7 @@ export function FeatureBranchName({ branch, workStarted, canEdit, onSave }: Feat
             onChange={(event) => { setDraft(event.target.value); setError(null); }}
           />
           {error && (
-            <p id={`${ID}-error`} role="alert" className="mt-2 flex items-start gap-1.5 text-xs leading-[18px] text-destructive dark:text-[#F28B8B]">
+            <p id={`${ID}-error`} role="alert" className="mt-2 flex items-start gap-1.5 text-xs leading-[18px] text-error-text">
               <CircleAlert aria-hidden="true" className="mt-[3px] size-3 shrink-0" />{t(`errors.${error}`)}
             </p>
           )}

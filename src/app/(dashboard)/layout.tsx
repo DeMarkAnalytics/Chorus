@@ -58,6 +58,7 @@ import { PageTransition } from "@/components/page-transition";
 import { Toaster } from "@/components/ui/sonner";
 import { motion, AnimatePresence } from "framer-motion";
 import { dropdownVariants } from "@/lib/animation";
+import { BrandLogo } from "@/components/brand-logo";
 import { clientLogger } from "@/lib/logger-client";
 import { SourceCodeNotice } from "@/components/source-code-notice";
 
@@ -119,6 +120,9 @@ function ProjectVisitRecorder({
 
 // The swarm buttons and menu items hide themselves when this provider is missing.
 const SwarmShell = SWARM_ENABLED ? SwarmModalProvider : Fragment;
+
+/** The entry of the open page: its word on the fill of a selected sidebar entry, also under the pointer. */
+const SELECTED_ENTRY = "font-medium text-sidebar-accent-foreground hover:text-sidebar-accent-foreground";
 // Loaded when rendered, so that pages don't carry both dialogs while swarm is off.
 const SwarmRunModal = dynamic(() => import("@/components/swarm/swarm-run-modal").then((m) => m.SwarmRunModal));
 const SwarmPlanDialog = dynamic(() => import("@/components/swarm/swarm-plan-dialog").then((m) => m.SwarmPlanDialog));
@@ -372,15 +376,17 @@ export default function DashboardLayout({
             variant="ghost"
             size="sm"
             className={`relative w-full justify-start gap-2.5 ${navTextSize} ${navItemPy} ${
-              hasActiveColor
-                ? "font-medium text-foreground"
-                : "text-muted-foreground hover:text-foreground"
+              isActive
+                ? SELECTED_ENTRY
+                : hasActiveColor
+                  ? "font-medium text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
             }`}
           >
             {isActive && (
               <motion.div
                 layoutId="nav-active"
-                className="absolute inset-0 rounded-md bg-secondary"
+                className="absolute inset-0 rounded-md bg-sidebar-accent"
                 transition={{ type: "spring", stiffness: 500, damping: 30 }}
               />
             )}
@@ -399,12 +405,7 @@ export default function DashboardLayout({
       <div className="flex flex-col gap-8 p-6">
         {/* Logo + Notification Bell */}
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <img src="/chorus-icon.png" alt="Chorus" className="h-7 w-7" />
-            <span className="text-base font-semibold text-foreground">
-              {t("common.appName")}
-            </span>
-          </div>
+          <BrandLogo className="h-7" />
           <div className="hidden md:block">
             <NotificationBell />
           </div>
@@ -497,14 +498,14 @@ export default function DashboardLayout({
             size="sm"
             className={`relative w-full justify-start gap-2.5 ${navTextSize} ${navItemPy} ${
               isNavActive("/settings")
-                ? "font-medium text-foreground"
+                ? SELECTED_ENTRY
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
             {isNavActive("/settings") && (
               <motion.div
                 layoutId="nav-active"
-                className="absolute inset-0 rounded-md bg-secondary"
+                className="absolute inset-0 rounded-md bg-sidebar-accent"
                 transition={{ type: "spring", stiffness: 500, damping: 30 }}
               />
             )}
@@ -601,12 +602,11 @@ export default function DashboardLayout({
       {/* Mobile Header - visible below md */}
       <header className="fixed top-0 left-0 right-0 z-30 border-b border-border bg-card md:hidden">
         <div className="flex h-14 items-center justify-between px-4">
-          <button onClick={() => setMobileMenuOpen(true)} aria-label={t("nav.openMenu")}>
-            <Menu className="h-5 w-5 text-muted-foreground" />
-          </button>
-          <div className="flex items-center gap-2">
-            <img src="/chorus-icon.png" alt="Chorus" className="h-6 w-6" />
-            <span className="text-sm font-semibold text-foreground">{t("common.appName")}</span>
+          <div className="flex items-center gap-6">
+            <button onClick={() => setMobileMenuOpen(true)} aria-label={t("nav.openMenu")}>
+              <Menu className="h-5 w-5 text-muted-foreground" />
+            </button>
+            <BrandLogo className="h-6" />
           </div>
           <div className="flex items-center gap-2">
             <GlobalSearch

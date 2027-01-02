@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Ban, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { clientLogger } from "@/lib/logger-client";
-import { BLOCKED_SURFACE, BLOCKED_TEXT, type PullRequestRefusal, type TaskBlock, type TaskBlockPullRequest, type TaskBlockRefusal } from "@/lib/task-block";
+import { BLOCKED_OUTLINE, BLOCKED_SURFACE, BLOCKED_TEXT, type PullRequestRefusal, type TaskBlock, type TaskBlockPullRequest, type TaskBlockRefusal } from "@/lib/task-block";
 import { setTaskBlockAction } from "./[taskUuid]/actions";
 import { TaskBlockFacts } from "./task-block-facts";
 import { TaskBlockForm, type TaskBlockInput } from "./task-block-form";
@@ -23,7 +23,7 @@ function PullRequestOutlook({ pullRequest: { status, problem, host, waitsForRepo
     : problem === "auth" || problem === "token_unreadable" ? watch("token_refused", { host }) : null;
   if (status !== "closed") return <p className="mt-2 text-xs leading-[18px] text-muted-foreground">{lasting ?? t("unblocksOnMerge")}</p>;
   return (
-    <div className="mt-2.5 flex items-start gap-2 border-t border-[#B33C00] pt-2.5 text-xs leading-[18px] text-foreground dark:border-[#F0A050]">
+    <div className="mt-2.5 flex items-start gap-2 border-t border-warning-border pt-2.5 text-xs leading-[18px] text-foreground">
       <TriangleAlert className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${BLOCKED_TEXT}`} aria-hidden />
       <div className="min-w-0">
         <p className="font-semibold">{t("pullRequestClosed")}</p>
@@ -145,7 +145,7 @@ export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
           onCancel={closeForm}
         />
       ) : block && (
-        <div className={`mt-2 rounded-lg p-3 ${BLOCKED_SURFACE}`}>
+        <div className={`mt-2 rounded-lg p-3 ${BLOCKED_OUTLINE} ${BLOCKED_SURFACE}`}>
           <div className="flex items-start gap-2">
             <Ban className={`mt-[3px] h-3.5 w-3.5 shrink-0 ${BLOCKED_TEXT}`} aria-hidden />
             <p className="min-w-0 whitespace-pre-wrap break-words text-[13px] leading-5 text-foreground">{block.reason}</p>

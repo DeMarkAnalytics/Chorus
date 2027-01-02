@@ -102,7 +102,7 @@ export function ProjectDesignSettings({
         {!!options && requireDesign && !designerAgentUuid && (
           <p
             data-testid="design-no-designer"
-            className="flex items-center gap-1.5 text-[12px] text-[#B45309] dark:text-[#F2C26B]"
+            className="flex items-center gap-1.5 text-[12px] text-warning-text"
           >
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
             {t("noDesigner")}

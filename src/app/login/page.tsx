@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { clientLogger } from "@/lib/logger-client";
 import type { IdentifyRoleOption } from "@/types/admin";
+import { BrandLogo } from "@/components/brand-logo";
 import { isImeComposing } from "@/lib/ime";
 import { SourceCodeNotice } from "@/components/source-code-notice";
 import { getProjectIconColor, getProjectInitials, projectIconStyle } from "@/lib/project-colors";
@@ -289,10 +290,14 @@ export default function LoginPage() {
         <CardContent className="p-10">
           {/* Logo Section */}
           <div className={`${showRolePicker ? "mb-6" : "mb-8"} flex flex-col items-center gap-2`}>
-            <img src="/chorus-icon.png" alt="Chorus" className="h-12 w-12" />
-            <h1 className={`${showRolePicker ? "text-[22px]" : "text-[28px]"} font-semibold text-foreground`}>
-              {t(showRolePicker ? "login.pickWorkspace.title" : "login.title")}
-            </h1>
+            {showRolePicker ? (
+              <>
+                <BrandLogo kind="mark" className="h-12" />
+                <h1 className="text-[22px] font-semibold text-foreground">{t("login.pickWorkspace.title")}</h1>
+              </>
+            ) : (
+              <h1 className="mb-2"><BrandLogo className="h-10" /></h1>
+            )}
             <p className="text-center text-sm text-muted-foreground">
               {showRolePicker ? t("login.rolePicker.subtitle", { count: choices.length }) : t("login.subtitle")}
             </p>
@@ -320,7 +325,7 @@ export default function LoginPage() {
                   </Button>
                 </div>
               </div>
-              {error && <div role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
+              {error && <div role="alert" className="rounded-lg border border-error-border bg-error-surface p-3 text-sm text-error-text">{error}</div>}
               <Button type="submit" disabled={loading} className="w-full">{loading ? t("login.checking") : t("login.defaultAuth.submit")}</Button>
               <Button type="button" variant="link" disabled={loading} onClick={handleRolePickerBack}>{t("login.rolePicker.back")}</Button>
             </form>
@@ -365,7 +370,7 @@ export default function LoginPage() {
               </div>
 
               {error && (
-                <div className="mt-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                <div className="mt-4 rounded-lg border border-error-border bg-error-surface p-3 text-sm text-error-text">
                   {error}
                 </div>
               )}
@@ -421,7 +426,7 @@ export default function LoginPage() {
                 </div>
 
                 {error && (
-                  <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                  <div className="rounded-lg border border-error-border bg-error-surface p-3 text-sm text-error-text">
                     {error}
                   </div>
                 )}
@@ -458,7 +463,7 @@ export default function LoginPage() {
                 </div>
 
                 {error && (
-                  <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                  <div className="rounded-lg border border-error-border bg-error-surface p-3 text-sm text-error-text">
                     {error}
                   </div>
                 )}

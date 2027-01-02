@@ -10,7 +10,8 @@ import {
 import { initUserManager } from "@/lib/auth-client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Music, Loader2 } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
+import { Loader2 } from "lucide-react";
 import { clientLogger } from "@/lib/logger-client";
 
 export default function OidcCallbackPage() {
@@ -115,14 +116,13 @@ export default function OidcCallbackPage() {
         <CardContent className="p-10">
           {/* Logo */}
           <div className="mb-8 flex flex-col items-center gap-2">
-            <Music className="h-12 w-12 text-foreground" />
-            <h1 className="text-[28px] font-semibold text-foreground">{t("title")}</h1>
+            <h1 className="mb-2"><BrandLogo className="h-10" /></h1>
           </div>
 
           {/* Status */}
           {error ? (
             <div className="space-y-4">
-              <div className="rounded-lg bg-destructive/10 p-4 text-center text-sm text-destructive">
+              <div className="rounded-lg border border-error-border bg-error-surface p-4 text-center text-sm text-error-text">
                 {error}
               </div>
               <Button onClick={() => router.push("/login")} className="w-full">

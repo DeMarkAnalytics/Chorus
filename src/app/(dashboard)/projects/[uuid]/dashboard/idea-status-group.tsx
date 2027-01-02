@@ -18,12 +18,13 @@ interface IdeaStatusGroupProps {
   onIdeaClick?: (uuid: string) => void;
 }
 
-// Dot colors matching the Pencil design
-const statusDotStyles: Record<string, { fill?: string; stroke?: string }> = {
-  human_conduct_required: { fill: "#7F77DD" },
-  in_progress: { fill: "#378ADD" },
-  todo: { stroke: "#888780" },
-  done: { fill: "#1D9E75" },
+// The dot of a group has the text color of its state. "To Do" is a ring, because its work has not started.
+// Tailwind only finds whole class names, so none of them is put together from parts.
+const statusDotClasses: Record<string, string> = {
+  human_conduct_required: "bg-warning-text",
+  in_progress: "bg-info-text",
+  todo: "border-[1.5px] border-muted-foreground",
+  done: "bg-status-done-text",
 };
 
 const statusI18nKeys: Record<string, string> = {
@@ -44,7 +45,7 @@ export function IdeaStatusGroup({
   const [isOpen, setIsOpen] = useState(hasIdeas ? defaultOpen : false);
 
   const statusKey = statusI18nKeys[status] || "todo";
-  const dotStyle = statusDotStyles[status] || statusDotStyles.todo;
+  const dotClass = statusDotClasses[status] || statusDotClasses.todo;
 
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
@@ -55,14 +56,8 @@ export function IdeaStatusGroup({
           <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
         )}
         {/* Status dot */}
-        <span
-          className="h-2 w-2 shrink-0 rounded-full"
-          style={{
-            backgroundColor: dotStyle.fill,
-            border: dotStyle.stroke ? `1.5px solid ${dotStyle.stroke}` : undefined,
-          }}
-        />
-        <span className={`text-[13px] font-medium transition-colors group-hover:text-foreground ${hasIdeas ? "text-foreground/80" : "text-muted-foreground/60"}`}>
+        <span data-testid={`idea-group-dot-${status}`} className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+        <span className={`text-[13px] font-medium transition-colors group-hover:text-foreground ${hasIdeas ? "text-foreground" : "text-muted-foreground"}`}>
           {t(`status.${statusKey}`)}
         </span>
         <span className="text-[12px] text-muted-foreground transition-colors group-hover:text-foreground">
@@ -76,7 +71,7 @@ export function IdeaStatusGroup({
             {ideas.map((idea, idx) => (
               <div key={idea.uuid}>
                 {idx > 0 && (
-                  <div className="mx-0 h-px bg-[#F0EEEA] dark:bg-[#1f1e1c]" />
+                  <div className="mx-0 h-px bg-border" />
                 )}
                 <PresenceIndicator entityType="idea" entityUuid={idea.uuid} badgeInside>
                   <IdeaCard idea={idea} onClick={onIdeaClick} />

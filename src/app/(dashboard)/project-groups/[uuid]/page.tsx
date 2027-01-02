@@ -64,11 +64,13 @@ interface GroupDashboardData {
 }
 
 // ── Helpers ────────────────────────────────────────────────────
+// The dot of an entry says what kind of item it is about.
+// Tailwind only finds whole class names, so none of them is put together from parts.
 const activityDotColors: Record<string, string> = {
-  task: "#5A9E6F",
-  idea: "#C67A52",
-  proposal: "#1976D2",
-  document: "#9A9A9A",
+  task: "bg-kind-task",
+  idea: "bg-kind-idea",
+  proposal: "bg-kind-proposal",
+  document: "bg-kind-document",
 };
 
 function formatRelativeTime(dateStr: string, t: ReturnType<typeof useTranslations>): string {
@@ -162,7 +164,8 @@ export default function ProjectGroupDashboardPage() {
     {
       label: t("groupDashboard.statCompletionRate"),
       value: `${stats.completionRate}%`,
-      valueColor: "text-[#5A9E6F] dark:text-[#6FD19A]",
+      // Progress has a color only when it is complete.
+      valueColor: stats.completionRate >= 100 ? "text-success-text" : "text-muted-foreground",
     },
     {
       label: t("groupDashboard.statOpenIdeas"),
@@ -193,7 +196,7 @@ export default function ProjectGroupDashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3.5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary">
-            <Folder className="h-[22px] w-[22px] text-white" />
+            <Folder className="h-[22px] w-[22px] text-primary-foreground" />
           </div>
           <div className="min-w-0">
             <h1 className="flex flex-wrap items-center gap-2 text-[24px] font-semibold tracking-tight text-foreground">
@@ -209,7 +212,7 @@ export default function ProjectGroupDashboardPage() {
           variant="outline"
           size="sm"
           onClick={() => setShowManage(true)}
-          className="gap-2 rounded-lg border-[#E5E2DC] dark:border-[#2a2a2e] bg-card text-[13px] font-medium text-foreground hover:border-primary hover:bg-card"
+          className="gap-2 rounded-lg border-border bg-card text-[13px] font-medium text-foreground hover:border-primary hover:bg-card"
         >
           <Settings className="h-3.5 w-3.5 text-muted-foreground" />
           {t(group.canManage ? "projectGroups.manageGroup" : "projectGroups.viewMembers")}
@@ -221,7 +224,7 @@ export default function ProjectGroupDashboardPage() {
         {statCards.map((stat) => (
           <Card
             key={stat.label}
-            className="rounded-2xl border-[#E5E2DC] dark:border-[#2a2a2e] bg-card !gap-1 p-4 !py-4 shadow-none"
+            className="rounded-2xl border-border bg-card !gap-1 p-4 !py-4 shadow-none"
           >
             <p className="text-[12px] font-normal text-muted-foreground">{stat.label}</p>
             <p
@@ -244,7 +247,7 @@ export default function ProjectGroupDashboardPage() {
             {group.canCreateProject && <Button
               size="sm"
               onClick={() => setShowCreateProject(true)}
-              className="gap-1.5 rounded-lg bg-primary text-[12px] font-medium text-white hover:bg-[#B56A42]"
+              className="gap-1.5 rounded-lg bg-primary text-[12px] font-medium text-primary-foreground hover:bg-primary/90"
             >
               <Plus className="h-3.5 w-3.5" />
               {t("groupDashboard.newProject")}
@@ -261,7 +264,7 @@ export default function ProjectGroupDashboardPage() {
                     key={project.uuid}
                     href={`/projects/${project.uuid}/dashboard`}
                   >
-                    <div className="flex cursor-pointer items-center justify-between rounded-xl border border-[#E5E2DC] dark:border-[#2a2a2e] bg-card py-3 px-4 transition-all hover:border-primary hover:shadow-sm">
+                    <div className="flex cursor-pointer items-center justify-between rounded-xl border border-border bg-card py-3 px-4 transition-all hover:border-primary hover:shadow-sm">
                       <div className="flex min-w-0 items-center gap-3">
                         <div
                           className="project-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold"
@@ -288,12 +291,12 @@ export default function ProjectGroupDashboardPage() {
                 );
               })
             ) : (
-              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E5E2DC] dark:border-[#2a2a2e] bg-background px-8 py-12">
-                <Folder className="mb-3 h-8 w-8 text-[#D0CCC4]" />
+              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-background px-8 py-12">
+                <Folder className="mb-3 h-8 w-8 text-muted-foreground" />
                 <p className="text-[13px] font-medium text-muted-foreground">
                   {t("groupDashboard.noProjects")}
                 </p>
-                <p className="mt-1 text-[11px] text-[#C0BDB7]">
+                <p className="mt-1 text-[11px] text-muted-foreground">
                   {t("groupDashboard.noProjectsHint")}
                 </p>
               </div>
@@ -307,24 +310,21 @@ export default function ProjectGroupDashboardPage() {
             {t("dashboard.recentActivity")}
           </h2>
 
-          <Card className="flex flex-col overflow-hidden rounded-2xl border-[#E5E2DC] dark:border-[#2a2a2e] bg-card !gap-0 !py-0 shadow-none">
+          <Card className="flex flex-col overflow-hidden rounded-2xl border-border bg-card !gap-0 !py-0 shadow-none">
             {recentActivity.length > 0 ? (
               recentActivity.slice(0, 5).map((activity, i) => {
                 const dotColor =
-                  activityDotColors[activity.targetType] ?? "#9A9A9A";
+                  Object.hasOwn(activityDotColors, activity.targetType) ? activityDotColors[activity.targetType] : "bg-muted-foreground";
                 return (
                   <div
                     key={activity.uuid}
                     className={`flex items-start gap-3 px-4 py-3.5 ${
                       i < Math.min(recentActivity.length, 5) - 1
-                        ? "border-b border-[#E5E2DC] dark:border-[#2a2a2e]"
+                        ? "border-b border-border"
                         : ""
                     }`}
                   >
-                    <div
-                      className="mt-1.5 h-2 w-2 shrink-0 rounded"
-                      style={{ backgroundColor: dotColor }}
-                    />
+                    <div data-testid="group-activity-dot" className={`mt-1.5 h-2 w-2 shrink-0 rounded ${dotColor}`} />
                     <div className="min-w-0 flex-1">
                       <p className="text-[12px] leading-[1.4] text-foreground">
                         <GroupActivityLabel targetType={activity.targetType} action={activity.action} />

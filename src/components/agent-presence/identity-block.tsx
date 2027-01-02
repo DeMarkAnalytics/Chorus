@@ -11,6 +11,7 @@
 
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
+import { TYPE_TAG } from "@/lib/type-tag";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { formatHost } from "@/lib/daemon-instance-format";
 import { useClientTypeLabel } from "./hooks";
@@ -67,7 +68,7 @@ export function IdentityBlock({
           <PathChip cwd={connection.cwd} />
           <Badge
             variant="secondary"
-            className="shrink-0 border-0 bg-[#F0EDE8] dark:bg-[#1f1e1c] px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
+            className={`shrink-0 border-0 px-2 py-0.5 text-[10px] font-medium ${TYPE_TAG}`}
           >
             {clientTypeLabel(connection.clientType)}
           </Badge>

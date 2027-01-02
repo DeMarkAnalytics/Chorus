@@ -36,7 +36,7 @@ export function IncludesUiCard({ includesUi, setByType, canEdit, saving, onChang
   return (
     <div
       data-testid="includes-ui-card"
-      className="mb-5 space-y-2 rounded-lg border border-[#EFEBE3] dark:border-[#2a2a2e] bg-background px-3.5 py-3"
+      className="mb-5 space-y-2 rounded-lg border border-border bg-background px-3.5 py-3"
     >
       <div className="flex items-center justify-between gap-3">
         <span id="includes-ui-label" className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
@@ -66,7 +66,7 @@ export function IncludesUiCard({ includesUi, setByType, canEdit, saving, onChang
             variant="outline"
             className={cn(
               "shrink-0 text-xs font-medium",
-              mark === "unset" && "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309] dark:border-[#4A3A14] dark:bg-[#2E2310] dark:text-[#F2C26B]",
+              mark === "unset" && "border-warning-border bg-warning-surface text-warning-text",
             )}
           >
             {t(mark)}

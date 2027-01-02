@@ -183,14 +183,14 @@ export const WORKER_PILL: Record<WorkerState, string> = {
   cancelled: SWARM_PILL.GREY,
 };
 
-/** Solid segment colours for the drawer's worker bar (light + dark pairs). */
+/** Solid segment colours for the drawer's worker bar: the text role of each state, on the `secondary` track. */
 export const WORKER_SEGMENT: Record<WorkerState, string> = {
-  queued: "bg-[#CFD8DC] dark:bg-[#3a4448]",
-  running: "bg-[#64B5F6] dark:bg-[#3D7FC0]",
-  attention: "bg-[#FFB74D] dark:bg-[#C68A2E]",
-  done: "bg-[#66BB6A] dark:bg-[#3F9A5C]",
-  failed: "bg-[#E57373] dark:bg-[#C0504A]",
-  cancelled: "bg-[#B0BEC5] dark:bg-[#4A555A]",
+  queued: "bg-muted-foreground/50",
+  running: "bg-info-text",
+  attention: "bg-warning-text",
+  done: "bg-success-text",
+  failed: "bg-error-text",
+  cancelled: "bg-muted-foreground",
 };
 
 /** Worker-status counts (a list row's `workerCounts`) folded into the worker states. */

@@ -13,9 +13,11 @@
 
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 vi.mock("next-intl", async () => {
-  const en = (await import("../../../../../messages/en.json")).default as Record<
+  const { withProductName } = await import("@/i18n/product-name");
+  const en = withProductName((await import("../../../../../messages/en.json")).default) as Record<
     string,
     unknown
   >;
@@ -293,7 +295,7 @@ describe("State 2 — unbound", () => {
       [],
     );
     expect(screen.getByTestId("compose-disabled-reason").textContent).toContain(
-      "No Chorus daemon is running for this agent on the conversation's origin machine and directory",
+      `No ${PRODUCT_NAME} daemon is running for this agent on the conversation's origin machine and directory`,
     );
     expect(
       (screen.getByPlaceholderText("Reply in this conversation…") as HTMLTextAreaElement).disabled,
@@ -315,8 +317,8 @@ describe("State 2 — unbound", () => {
     fireEvent.change(textarea, { target: { value: "hello" } });
     fireEvent.keyDown(textarea, { key: "Enter" });
     await waitFor(() => expect(screen.getByTestId("compose-disabled-reason")).toBeTruthy());
-    expect(screen.getByTestId("compose-disabled-reason").textContent).toContain("No Chorus daemon");
-    expect(mockToast.error).toHaveBeenCalledWith(expect.stringContaining("No Chorus daemon"));
+    expect(screen.getByTestId("compose-disabled-reason").textContent).toContain(`No ${PRODUCT_NAME} daemon`);
+    expect(mockToast.error).toHaveBeenCalledWith(expect.stringContaining(`No ${PRODUCT_NAME} daemon`));
   });
 });
 
@@ -324,8 +326,8 @@ describe("State 3 — not continuable", () => {
   it("disables Send with a reason distinct from unbound/offline", () => {
     renderTranscript(session({ cli: { ...LEASED, leased: false }, continuable: false }), [], true);
     const reason = screen.getByTestId("compose-disabled-reason").textContent ?? "";
-    expect(reason).toContain("can't be continued from Chorus");
-    expect(reason).not.toContain("No Chorus daemon");
+    expect(reason).toContain(`can't be continued from ${PRODUCT_NAME}`);
+    expect(reason).not.toContain(`No ${PRODUCT_NAME} daemon`);
     expect(reason).not.toContain("offline");
   });
 
@@ -338,7 +340,7 @@ describe("State 3 — not continuable", () => {
       />,
     );
     expect(screen.getByTestId("turn-not-continuable").textContent).toBe(
-      "Not delivered — this conversation can't be continued from Chorus.",
+      `Not delivered — this conversation can't be continued from ${PRODUCT_NAME}.`,
     );
     // Not the misleading "ended without a reply" copy.
     expect(screen.queryByText(/without a reply/i)).toBeNull();
@@ -358,7 +360,7 @@ describe("State 3 — not continuable", () => {
     fireEvent.keyDown(textarea, { key: "Enter" });
     await waitFor(() =>
       expect(screen.getByTestId("compose-disabled-reason").textContent).toContain(
-        "can't be continued from Chorus",
+        `can't be continued from ${PRODUCT_NAME}`,
       ),
     );
   });

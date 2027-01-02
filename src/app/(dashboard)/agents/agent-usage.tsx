@@ -106,9 +106,9 @@ export function ModelBreakdown({ tokens }: { tokens: AgentTokens }) {
   );
 }
 
-const BAR_WARN = "[--progress-indicator:#D4A017] dark:[--progress-indicator:#E0B84A]";
+const BAR_WARN = "[--progress-indicator:var(--color-warning-text)]";
 const BAR_DANGER = "[--progress-indicator:var(--color-destructive)]";
-const MARKER_WARN = "bg-[#D4A017] dark:bg-[#E0B84A]";
+const MARKER_WARN = "bg-warning-text";
 
 function barColor(percent: number, status: string | null): string {
   if (status === "rejected" || percent >= 90) return BAR_DANGER;

@@ -5,10 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
-import en from "../../../../../../../messages/en.json";
-import ja from "../../../../../../../messages/ja.json";
-import ko from "../../../../../../../messages/ko.json";
-import zh from "../../../../../../../messages/zh.json";
+import enFile from "../../../../../../../messages/en.json";
+import jaFile from "../../../../../../../messages/ja.json";
+import koFile from "../../../../../../../messages/ko.json";
+import zhFile from "../../../../../../../messages/zh.json";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { withProductName } from "@/i18n/product-name";
+
+// The messages name the product with a marker; the app fills it in when it loads them.
+const [en, ja, ko, zh] = [enFile, jaFile, koFile, zhFile].map((file) => withProductName(file)) as [typeof enFile, typeof jaFile, typeof koFile, typeof zhFile];
 
 // A machine in UTC would hide a mix-up of local time and UTC.
 vi.hoisted(() => { process.env.TZ = "America/New_York"; });
@@ -438,7 +443,7 @@ describe("a task that waits for a pull request", () => {
 
   it.each([
     ["not_a_pull_request", "This is not a link to a pull request."],
-    ["not_watched", "Chorus can't watch this PR, because it has no working connection to GitHub."],
+    ["not_watched", `${PRODUCT_NAME} can't watch this PR, because it has no working connection to GitHub.`],
     ["no_access", "GitHub can't find this PR, or the token can't read its repository."],
     ["already_merged", "This PR is already merged, so the task can't wait for it."],
   ] as const)("says the refusal %s at the field, which gets the focus", async (reason, text) => {
@@ -529,7 +534,7 @@ describe("a task that waits for a pull request", () => {
   });
 
   it.each([
-    ["not_connected", "Chorus can't watch this PR, because it has no working connection to GitHub."],
+    ["not_connected", `${PRODUCT_NAME} can't watch this PR, because it has no working connection to GitHub.`],
     ["no_access", "GitHub can't find this PR, or the token can't read its repository."],
     ["auth", "GitHub refused the token, or the stored token can't be used."],
     // These pass by themselves.
@@ -542,7 +547,7 @@ describe("a task that waits for a pull request", () => {
 
   it("says that a report of the merge is enough when the host can't be read", () => {
     render(panel({ block: waitingFor({ problem: "not_connected", waitsForReport: true }) }));
-    expect(section().getByText("Chorus can't read this PR on GitHub. It unblocks the task once an agent or a person reports the merge.")).toBeTruthy();
+    expect(section().getByText(`${PRODUCT_NAME} can't read this PR on GitHub. It unblocks the task once an agent or a person reports the merge.`)).toBeTruthy();
     expect(section().queryByText(/can't watch/)).toBeNull();
   });
 

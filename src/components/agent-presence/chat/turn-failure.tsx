@@ -26,11 +26,11 @@ export function TurnFailure({
   return (
     <section
       aria-labelledby={`${id}-heading`}
-      className="min-w-0 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2.5"
+      className="min-w-0 rounded-lg border border-error-border bg-error-surface px-3 py-2.5"
     >
       <h3
         id={`${id}-heading`}
-        className="text-[12px] font-semibold text-destructive"
+        className="text-[12px] font-semibold text-error-text"
       >
         {t("turnFailureTitle")}
       </h3>

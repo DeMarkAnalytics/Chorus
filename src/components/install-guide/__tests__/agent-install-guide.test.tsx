@@ -1,42 +1,24 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render as renderPlain, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { FORK_CLI_INSTALL_COMMAND } from "@/lib/fork-release";
+import { PRODUCT_NAME_MARKER, withProductName } from "@/i18n/product-name";
 import publishing from "../../../../config/publishing.json";
+import en from "../../../../messages/en.json";
+import ja from "../../../../messages/ja.json";
+import ko from "../../../../messages/ko.json";
+import zh from "../../../../messages/zh.json";
 
 /** Matches a code block that installs the fork's CLI and then runs `next` (newlines collapse to spaces). */
 const installThen = (next: string) =>
   new RegExp(`${FORK_CLI_INSTALL_COMMAND} ${next}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-
-vi.mock("next-intl", async () => {
-  const en = (await import("../../../../messages/en.json")).default as Record<
-    string,
-    unknown
-  >;
-
-  return {
-    useTranslations:
-      (namespace: string) =>
-      (key: string, values?: Record<string, unknown>) => {
-        let node: unknown = en;
-        for (const part of `${namespace}.${key}`.split(".")) {
-          node =
-            node && typeof node === "object" && part in (node as Record<string, unknown>)
-              ? (node as Record<string, unknown>)[part]
-              : undefined;
-        }
-        if (typeof node !== "string") return `${namespace}.${key}`;
-        return values
-          ? node.replace(/\{(\w+)\}/g, (_m, k: string) =>
-              k in values ? String(values[k]) : `{${k}}`,
-            )
-          : node;
-      },
-  };
-});
 
 vi.mock("../CodeBlock", () => ({
   CodeBlock: ({ code, language }: { code: string; language?: string }) => (
@@ -46,6 +28,17 @@ vi.mock("../CodeBlock", () => ({
 
 import { AgentInstallGuide } from "../AgentInstallGuide";
 
+const LOCALES = { en, ja, ko, zh };
+
+const render = (guide: React.ReactElement, locale: keyof typeof LOCALES = "en") => renderPlain(
+  <NextIntlClientProvider locale={locale} messages={withProductName(LOCALES[locale])} timeZone="UTC" onError={(error) => { throw error; }}>
+    {guide}
+  </NextIntlClientProvider>,
+);
+
+/** The hint whose whole text matches, also when parts of it are in the code font. */
+const hint = (text: RegExp) => screen.getByText((_, element) => element?.tagName === "P" && text.test(element.textContent ?? ""));
+
 const TAB_NAMES = [
   "Claude Code",
   "Codex",
@@ -54,14 +47,13 @@ const TAB_NAMES = [
   "Antigravity CLI",
   "Pi",
   "DeepSeek Harness",
-  "OpenCode",
   "OpenClaw",
   "Hermes",
   "Other Agents",
 ];
 
 describe("AgentInstallGuide dsh onboarding", () => {
-  it("renders eleven ordered, non-shrinking tabs in a horizontally scrollable row", () => {
+  it("renders ten ordered, non-shrinking tabs in a horizontally scrollable row, without OpenCode", () => {
     const { container } = render(<AgentInstallGuide apiKey={null} />);
     const tabList = container.querySelector<HTMLElement>('[data-slot="tabs-list"]');
 
@@ -72,6 +64,7 @@ describe("AgentInstallGuide dsh onboarding", () => {
     const tabs = within(tabList!).getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual(TAB_NAMES);
     for (const tab of tabs) expect(tab.className).toContain("shrink-0");
+    expect(screen.queryByRole("tab", { name: /OpenCode/i })).toBeNull();
   });
 
   it("shows the complete dsh setup flow with a live key", async () => {
@@ -81,7 +74,7 @@ describe("AgentInstallGuide dsh onboarding", () => {
     await user.click(screen.getByRole("tab", { name: "DeepSeek Harness" }));
 
     expect(screen.getByText("Step 1: Set environment variables")).toBeTruthy();
-    expect(screen.getByText("Step 2: Add the Chorus bundle")).toBeTruthy();
+    expect(screen.getByText(`Step 2: Add the ${PRODUCT_NAME} bundle`)).toBeTruthy();
     expect(screen.getByText("Step 3: Store credentials")).toBeTruthy();
     expect(screen.getByText("Step 4: Launch and verify")).toBeTruthy();
     expect(screen.getByText(/export CHORUS_API_KEY="cho_live_test_key"/)).toBeTruthy();
@@ -121,13 +114,9 @@ describe("AgentInstallGuide dsh onboarding", () => {
 
     // Claude Code has NO Step 3: no manual export-profile step and no separate
     // writes-section. The settings.json write is stated concisely in the Step 2 tip.
+    expect(hint(/writes CHORUS_URL, CHORUS_API_KEY and CHORUS_AGENT_PROFILE into ~\/\.claude\/settings\.json/)).toBeTruthy();
     expect(
-      screen.getByText(
-        /writes CHORUS_URL, CHORUS_API_KEY and CHORUS_AGENT_PROFILE into ~\/\.claude\/settings\.json/,
-      ),
-    ).toBeTruthy();
-    expect(
-      screen.queryByText("Step 3 (optional): Set the default agent for the Chorus CLI"),
+      screen.queryByText(`Step 3 (optional): Set the default agent for the ${PRODUCT_NAME} CLI`),
     ).toBeNull();
     expect(screen.queryByText(/export CHORUS_AGENT_PROFILE="<agent-uuid>"/)).toBeNull();
     expect(
@@ -168,7 +157,7 @@ describe("AgentInstallGuide dsh onboarding", () => {
     ).toBeNull();
     // Pi is a wakeable/multi-agent backend, so it also shows the optional profile step.
     expect(
-      screen.getByText("Step 3 (optional): Set the default agent for the Chorus CLI"),
+      screen.getByText(`Step 3 (optional): Set the default agent for the ${PRODUCT_NAME} CLI`),
     ).toBeTruthy();
   });
 
@@ -182,7 +171,6 @@ describe("AgentInstallGuide dsh onboarding", () => {
       { tab: "TRAE CLI", init: /chorus agents add --agents trae/ },
       { tab: "Kiro", init: /chorus agents add --agents kiro/ },
       { tab: "DeepSeek Harness", init: /chorus agents add --agents dsh/ },
-      { tab: "OpenCode", init: /chorus agents add --agents opencode/ },
     ];
 
     for (const { tab, init } of initTabs) {
@@ -200,13 +188,13 @@ describe("AgentInstallGuide dsh onboarding", () => {
     const user = userEvent.setup();
     render(<AgentInstallGuide apiKey={null} />);
 
-    const PROFILE_TITLE = "Step 3 (optional): Set the default agent for the Chorus CLI";
+    const PROFILE_TITLE = `Step 3 (optional): Set the default agent for the ${PRODUCT_NAME} CLI`;
 
     await user.click(screen.getByRole("tab", { name: "Codex" }));
     expect(screen.queryByText(PROFILE_TITLE)).toBeNull();
     expect(screen.queryByText(/export CHORUS_AGENT_PROFILE="<agent-uuid>"/)).toBeNull();
 
-    for (const tab of ["Kiro", "OpenCode"]) {
+    for (const tab of ["Kiro", "Pi"]) {
       await user.click(screen.getByRole("tab", { name: tab }));
       expect(screen.getByText(PROFILE_TITLE)).toBeTruthy();
       expect(screen.getByText(/export CHORUS_AGENT_PROFILE="<agent-uuid>"/)).toBeTruthy();
@@ -247,13 +235,13 @@ describe("AgentInstallGuide dsh onboarding", () => {
     // echoes the key nor edits the dotenv by hand.
     expect(script).not.toContain("cho_live_test_key");
     expect(script).not.toContain("~/.hermes/.env");
-    expect(screen.getByText(/writes CHORUS_URL and CHORUS_API_KEY into ~\/\.hermes\/\.env \(mode 0600\)/)).toBeTruthy();
+    expect(hint(/writes CHORUS_URL and CHORUS_API_KEY into ~\/\.hermes\/\.env \(mode 0600\)/)).toBeTruthy();
 
-    expect(screen.getByText(/--ref accepts only a full 40-character SHA/)).toBeTruthy();
-    expect(screen.getByText(/approvals\.mode manual, so every flagged command reaches you/)).toBeTruthy();
+    expect(hint(/--ref accepts only a full 40-character SHA/)).toBeTruthy();
+    expect(hint(/approvals\.mode manual, so every flagged command reaches you/)).toBeTruthy();
     // Hermes is scheduled through its own gateway, not the Chorus CLI daemon profile.
     expect(
-      screen.queryByText("Step 3 (optional): Set the default agent for the Chorus CLI"),
+      screen.queryByText(`Step 3 (optional): Set the default agent for the ${PRODUCT_NAME} CLI`),
     ).toBeNull();
   });
 
@@ -265,7 +253,7 @@ describe("AgentInstallGuide dsh onboarding", () => {
 
     expect(screen.getByText("Step 1: Set environment variables")).toBeTruthy();
     expect(screen.getByText("Step 2: Run chorus agents add")).toBeTruthy();
-    expect(screen.getByText("Step 3: Trust the Chorus hooks")).toBeTruthy();
+    expect(screen.getByText(`Step 3: Trust the ${PRODUCT_NAME} hooks`)).toBeTruthy();
     expect(screen.getByText("Step 4 (optional): Let the daemon wake TRAE CLI")).toBeTruthy();
     expect(screen.getByText(/export CHORUS_API_KEY="cho_live_test_key"/)).toBeTruthy();
     expect(
@@ -276,7 +264,7 @@ describe("AgentInstallGuide dsh onboarding", () => {
     expect(screen.getByText(/~\/\.trae\/\.env overrides the credentials/)).toBeTruthy();
     // .env carries the profile, so (like Codex) no manual default-agent step.
     expect(
-      screen.queryByText("Step 3 (optional): Set the default agent for the Chorus CLI"),
+      screen.queryByText(`Step 3 (optional): Set the default agent for the ${PRODUCT_NAME} CLI`),
     ).toBeNull();
   });
 
@@ -303,7 +291,7 @@ describe("AgentInstallGuide dsh onboarding", () => {
     expect(
       screen.getByText(installThen("chorus agents add --agents agy")),
     ).toBeTruthy();
-    expect(screen.getByText(/mcp_config\.json, which the installer sets to mode 0600/)).toBeTruthy();
+    expect(hint(/mcp_config\.json, which the installer sets to mode 0600/)).toBeTruthy();
     expect(screen.getByText("chorus daemon --agent agy")).toBeTruthy();
   });
 
@@ -316,27 +304,133 @@ describe("AgentInstallGuide dsh onboarding", () => {
     expect(screen.getByText(/export CHORUS_API_KEY="<YOUR_API_KEY>"/)).toBeTruthy();
   });
 
-  it("has no raw <tag> in onboarding.install strings across all locales (next-intl treats them as rich-text tags)", async () => {
-    const locales = {
-      en: (await import("../../../../messages/en.json")).default,
-      zh: (await import("../../../../messages/zh.json")).default,
-      ja: (await import("../../../../messages/ja.json")).default,
-      ko: (await import("../../../../messages/ko.json")).default,
-    } as Record<string, Record<string, unknown>>;
-    const offenders: string[] = [];
-    const walk = (node: unknown, path: string): void => {
-      if (typeof node === "string") {
-        // A raw "<letter" is parsed by next-intl as an (unhandled) rich-text tag
-        // in plain t(), which makes the whole string fail to render.
-        if (/<[a-zA-Z]/.test(node)) offenders.push(`${path} => ${node}`);
-      } else if (node && typeof node === "object") {
-        for (const [k, v] of Object.entries(node)) walk(v, path ? `${path}.${k}` : k);
-      }
-    };
-    for (const [loc, msgs] of Object.entries(locales)) {
-      const onboarding = msgs.onboarding as Record<string, unknown> | undefined;
-      walk(onboarding?.install, `${loc}:onboarding.install`);
+  // The provider of these tests throws on a tag or a value that the guide does not fill in.
+  it.each(Object.keys(LOCALES) as (keyof typeof LOCALES)[])("shows every tab in %s with the product name, and commands in the code font", async (locale) => {
+    const user = userEvent.setup();
+    const { container } = render(<AgentInstallGuide apiKey={null} />, locale);
+    const inCode = new Set<string>();
+    let hints = "";
+    for (const tab of screen.getAllByRole("tab")) {
+      await user.click(tab);
+      for (const element of container.querySelectorAll("p code")) inCode.add(element.textContent ?? "");
+      hints += [...container.querySelectorAll("p, h3")].map((element) => element.textContent).join("\n");
     }
-    expect(offenders).toEqual([]);
+    cleanup();
+
+    expect(hints).toContain(PRODUCT_NAME);
+    expect(hints).not.toContain(PRODUCT_NAME_MARKER);
+    expect(hints).not.toMatch(/<\/?code>/);
+    expect([...inCode]).toEqual(expect.arrayContaining([
+      "chorus agents add", "chorus agents add --agents agy", "chorus agents add --agents hermes", "chorus", "chorus-mcp",
+      "chorus@chorus-plugins", "CHORUS_URL", "CHORUS_API_KEY", "CHORUS_AGENT_PROFILE",
+      "~/.claude/settings.json", "~/.codex/.env", "~/.chorus/daemon.json", "--dsh-profile <name>",
+    ]));
+  });
+
+  it("has a tag only in the hints that the guide reads with t.rich, in every language", () => {
+    const guide = readFileSync(join(__dirname, "../AgentInstallGuide.tsx"), "utf8");
+    const rich = [...guide.matchAll(/t\.rich\("install\.([\w.]+)"/g)].map(([, key]) => key).sort();
+    const tagged = (node: unknown, path: string): string[] => typeof node === "string"
+      ? (/<\/?[a-zA-Z]/.test(node) ? [path] : [])
+      : Object.entries(node ?? {}).flatMap(([key, value]) => tagged(value, path ? `${path}.${key}` : key));
+    expect(rich).toHaveLength(9);
+    for (const messages of Object.values(LOCALES)) expect(tagged(messages.onboarding.install, "").sort()).toEqual(rich);
+  });
+
+  it("puts only the names that a client or a shell knows in the code font", () => {
+    const marked = (node: unknown): string[] => typeof node === "string"
+      ? [...node.matchAll(/<code>(.*?)<\/code>/g)].map(([, text]) => text)
+      : Object.values(node ?? {}).flatMap(marked);
+    const expected = [...new Set(marked(en.onboarding.install))];
+    for (const messages of [ja, ko, zh]) {
+      const found = marked(messages.onboarding.install);
+      expect(found).toEqual(expect.arrayContaining(expected));
+      // A sentence may repeat a file without its folder.
+      expect(found.filter((text) => !expected.some((name) => name === text || name.endsWith(`/${text}`)))).toEqual([]);
+    }
+  });
+
+  it("gives other agents a prompt with the product name and the tool names of today", async () => {
+    render(<AgentInstallGuide apiKey={null} />);
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Other Agents" }));
+    const prompt = screen.getByText(/^Please install and configure/).textContent;
+    expect(prompt).toContain(`configure the ${PRODUCT_NAME} AI-DLC collaboration platform.`);
+    expect(prompt).toContain(`${PRODUCT_NAME} URL: ${window.location.origin}`);
+    expect(prompt).toContain("/skill/chorus/SKILL.md");
+    expect(prompt).toContain("chorus_checkin()");
+  });
+
+  const DOCS = `https://github.com/${publishing.repository}/blob/${publishing.defaultBranch}/docs`;
+
+  it.each([
+    ["en", `OpenCode does not work with ${PRODUCT_NAME} yet, so it has no tab here.`, "Read why (CONNECT_OPENCODE.md)", "CONNECT_OPENCODE.md"],
+    ["zh", `OpenCode 目前还不能与 ${PRODUCT_NAME} 配合使用，所以这里没有它的标签页。`, "查看原因（CONNECT_OPENCODE.zh.md）", "CONNECT_OPENCODE.zh.md"],
+    ["ja", `OpenCode はまだ ${PRODUCT_NAME} で使えないため、ここにタブはありません。`, "理由を読む（CONNECT_OPENCODE.md）", "CONNECT_OPENCODE.md"],
+    ["ko", `OpenCode는 아직 ${PRODUCT_NAME}에서 작동하지 않아 여기에 탭이 없습니다.`, "이유 보기(CONNECT_OPENCODE.md)", "CONNECT_OPENCODE.md"],
+  ] as const)("says in %s, as the last line of the last tab, that OpenCode has no tab, with a link to the page in the reader's language", async (locale, sentence, linkText, page) => {
+    const { container } = render(<AgentInstallGuide apiKey={null} />, locale);
+    await userEvent.setup().click(screen.getAllByRole("tab").at(-1)!);
+    const panel = container.querySelector<HTMLElement>('[data-slot="tabs-content"][data-state="active"]')!;
+    const note = panel.lastElementChild!;
+    expect(note.tagName).toBe("P");
+    // A space stands before the link only where the language separates sentences with one.
+    expect(note.textContent).toBe(`${sentence}${locale === "zh" || locale === "ja" ? "" : " "}${linkText}`);
+    // The size and the color of the hints under the code blocks.
+    expect(note.className).toBe("text-xs text-muted-foreground");
+    expect(note.previousElementSibling?.tagName).toBe("PRE");
+    const link = within(panel).getByRole("link", { name: linkText });
+    expect(link.getAttribute("href")).toBe(`${DOCS}/${page}`);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  it("links to pages about OpenCode that exist", () => {
+    for (const page of ["CONNECT_OPENCODE.md", "CONNECT_OPENCODE.zh.md"]) {
+      expect(readFileSync(join(__dirname, "../../../../docs", page), "utf8")).toContain("OpenCode");
+    }
+  });
+
+  it("gives the three links of the guide one look: the link color, always underlined", async () => {
+    const user = userEvent.setup();
+    render(<AgentInstallGuide apiKey={null} />);
+    const links: HTMLElement[] = [];
+    for (const tab of screen.getAllByRole("tab")) {
+      await user.click(tab);
+      links.push(...screen.queryAllByRole("link"));
+    }
+    expect(links.map((link) => link.textContent)).toEqual([
+      "the Antigravity CLI setup guide (CONNECT_AGY.md)", "Hermes installation guide", "Read why (CONNECT_OPENCODE.md)",
+    ]);
+    for (const link of links) {
+      // Nothing for a state only, such as hover:underline, and the line where the drawing has it: directly under the words.
+      expect(link.className).toBe("text-link underline");
+      expect(link.getAttribute("target")).toBe("_blank");
+    }
+  });
+
+  it("has no text about the OpenCode setup left in any language", () => {
+    for (const [locale, messages] of Object.entries(LOCALES)) {
+      const install = messages.onboarding.install as Record<string, unknown>;
+      expect(Object.keys(install), locale).not.toContain("opencode");
+      expect(Object.keys(install.tabs as object), locale).not.toContain("opencode");
+      expect(Object.keys(install.other as object), locale).toEqual(["description", "openCodeNote", "openCodeLink"]);
+      // The name stays only in the sentence that says why the tab is gone, and in the name of its page.
+      const named = (node: unknown, path: string): string[] => typeof node === "string"
+        ? (/opencode/i.test(node) ? [path] : [])
+        : Object.entries(node ?? {}).flatMap(([key, value]) => named(value, path ? `${path}.${key}` : key));
+      expect(named(install, ""), locale).toEqual(["other.openCodeNote", "other.openCodeLink"]);
+    }
+  });
+
+  it("reads every text it shows from the messages, and every text of the messages is shown", () => {
+    const guide = readFileSync(join(__dirname, "../AgentInstallGuide.tsx"), "utf8");
+    const read = new Set([...guide.matchAll(/t(?:\.rich)?\("install\.([\w.]+)"/g)].map(([, key]) => key));
+    const keys = (node: unknown, path: string): string[] => typeof node === "string"
+      ? [path]
+      : Object.entries(node ?? {}).flatMap(([key, value]) => keys(value, path ? `${path}.${key}` : key));
+    // The title and the description of the step are read by the pages around the guide.
+    const own = keys(en.onboarding.install, "").filter((key) => key.includes("."));
+    expect(own.filter((key) => !read.has(key))).toEqual([]);
+    expect([...read].filter((key) => !own.includes(key))).toEqual([]);
   });
 });

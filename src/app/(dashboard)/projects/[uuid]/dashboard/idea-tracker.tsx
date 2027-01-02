@@ -121,7 +121,7 @@ export function IdeaTracker({ projectUuid, projectName, currentUserUuid, initial
     <div className="flex h-full flex-col">
       {/* Header: single 3-way view switch + New Idea button */}
       <div className="mb-4 flex items-center justify-between">
-        <div className="inline-flex items-center gap-0.5 rounded-lg bg-[#EFEBE3] dark:bg-[#201e1a] p-0.5">
+        <div className="inline-flex items-center gap-0.5 rounded-lg bg-secondary p-0.5">
           {viewOptions.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -149,7 +149,7 @@ export function IdeaTracker({ projectUuid, projectName, currentUserUuid, initial
             ref={headerNewIdeaTrigger}
             onClick={openNewIdea}
             size="sm"
-            className="gap-1.5 rounded-md bg-primary px-3.5 py-2 text-white hover:bg-[#B56A42]"
+            className="gap-1.5 rounded-md bg-primary px-3.5 py-2 text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="h-4 w-4" />
             {t("actions.newIdea")}

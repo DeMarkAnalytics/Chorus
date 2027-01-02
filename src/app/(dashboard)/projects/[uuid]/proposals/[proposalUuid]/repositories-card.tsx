@@ -90,7 +90,7 @@ export function RepositoriesCard({ proposalUuid, repositories, status, canEditPr
 
   const hint = !isDraft ? t("readOnly") : basedOnIdea ? t("help") : t("helpDocument");
   return (
-    <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
+    <Card className="border-border shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
       <CardHeader className="border-b border-secondary px-5 py-4">
         <div className="flex items-center gap-2">
           <FolderGit2 aria-hidden="true" className="h-4 w-4 text-primary" />

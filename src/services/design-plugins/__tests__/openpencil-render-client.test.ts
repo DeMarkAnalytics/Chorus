@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 // Every log call, as [level, arguments].
 const logged = vi.hoisted(() => [] as [string, unknown[]][]);
@@ -179,7 +180,7 @@ describe("OpenPencil renderer process", () => {
   }, 15_000);
 
   it.each([
-    [{ code: "certificate" }, "Chorus does not trust the OpenPencil server's certificate", "warn", { reason: "certificate" }],
+    [{ code: "certificate" }, `${PRODUCT_NAME} does not trust the OpenPencil server's certificate`, "warn", { reason: "certificate" }],
     [{ code: "api_status", status: 502 }, "OpenPencil could not render the saved document", "warn", { reason: "api_status", status: 502 }],
     [{ code: "network" }, "OpenPencil could not render the saved document", "warn", { reason: "network" }],
     // OpenPencil chooses the storage host, so its certificate is named in the log only.

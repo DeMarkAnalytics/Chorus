@@ -91,3 +91,34 @@ describe("OverviewTimeline — directly linked Quick Tasks", () => {
     expect(activeLabel()).toBe(en.ideaTracker.panel.timeline.elaboration);
   });
 });
+
+describe("OverviewTimeline — colors", () => {
+  const task = (uuid: string, status: string) => ({ ...linkedTask, uuid, title: `Task ${uuid}`, status });
+
+  it("draws each part of the task bar in the color of its status, on the gray track", () => {
+    renderTimeline({
+      tasks: [task("a", "done"), task("b", "done"), task("c", "in_progress"), task("d", "to_verify"), task("e", "open")],
+      hasLinkedTasks: true,
+    });
+
+    const parts = ["done", "in-progress", "to-verify"].map((part) => screen.getByTestId(`task-bar-${part}`));
+    expect(parts.map((part) => [part.className.split(" ").filter((name) => name.startsWith("bg-")), part.style.width])).toEqual([
+      [["bg-status-done-text"], "40%"],
+      [["bg-status-in-progress-text"], "20%"],
+      [["bg-status-to-verify-text"], "20%"],
+    ]);
+    // Only the width is set on the part itself: the color comes from the role.
+    for (const part of parts) expect(part.getAttribute("style")).toBe(`width: ${part.style.width};`);
+    expect(parts[0].parentElement!.className.split(" ")).toContain("bg-secondary");
+  });
+
+  it("marks a finished step in the color of a finished item and the running step in the main color", () => {
+    renderTimeline({ tasks: [linkedTask], hasLinkedTasks: true });
+
+    const finished = document.querySelectorAll(".bg-status-done-surface > svg.text-status-done-text");
+    const running = document.querySelectorAll(".bg-primary > svg.fill-primary-foreground.text-primary-foreground");
+    expect(running).toHaveLength(1);
+    expect(finished.length + running.length + document.querySelectorAll(".border-dashed.border-border").length).toBe(4);
+    expect(finished.length).toBeGreaterThan(0);
+  });
+});

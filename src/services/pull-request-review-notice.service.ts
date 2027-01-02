@@ -1,4 +1,5 @@
 // Tells the agent of an idea what its shared pull requests need next, and the idea's person when one can be merged or got too large.
+import { PRODUCT_NAME } from "@/lib/brand";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { recordedBranchNameWarning } from "@/services/idea-branches/branch-name";
@@ -74,7 +75,7 @@ const texts = {
     `The final review of branch \`${plain(branch)}\` covers the newest commits. Take these PRs out of draft: ${drafts.map(linkOf).join(", ")}`),
   unreviewed: (pullRequest: ReviewedPullRequest) => pullRequest.headSha
     ? `${linkOf(pullRequest)} has commits that no review covers. If they only bring in main, record that. Otherwise have them reviewed.`
-    : `Chorus doesn't know the newest commit of ${linkOf(pullRequest)}, so it can't tell whether a review covers it. Record the PR again with its newest commit.`,
+    : `${PRODUCT_NAME} doesn't know the newest commit of ${linkOf(pullRequest)}, so it can't tell whether a review covers it. Record the PR again with its newest commit.`,
   ready: (pullRequest: ReviewedPullRequest) =>
     `${linkOf(pullRequest)} can be merged: its tasks are finished, a review covers its newest commit, and its Git host allows the merge.`,
   tooLarge: (pullRequest: ReviewedPullRequest, { lines, files }: { lines: number; files: number }) => [

@@ -195,7 +195,7 @@ export function SwarmRunsSection({ ideaUuid }: { ideaUuid: string }) {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setCancelRun(run)} data-testid="swarm-run-cancel">
+                    <DropdownMenuItem variant="destructive" onSelect={() => setCancelRun(run)} data-testid="swarm-run-cancel">
                       {t(requested ? "cancel.request" : "cancel.run")}
                     </DropdownMenuItem>
                   </DropdownMenuContent>

@@ -4,10 +4,10 @@ import { useState, useEffect, useId } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowLeft, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { MarkdownContent } from "@/components/markdown-content";
 import { normalizeNewlines, DOC_TYPE_I18N_KEYS } from "./utils";
+import { DocTypeTag } from "./doc-type-tag";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 
@@ -83,12 +83,7 @@ export function DocumentPanel({ title, type, content, mode = "overlay", onClose,
               {title}
             </h2>
             <div className="mt-1.5">
-              <Badge
-                variant="outline"
-                className="text-[10px] font-medium border-border text-muted-foreground bg-secondary px-2 py-0.5 font-mono"
-              >
-                {tDocs(DOC_TYPE_I18N_KEYS[type] || "typeOther")}
-              </Badge>
+              <DocTypeTag type={type} label={tDocs(DOC_TYPE_I18N_KEYS[type] || "typeOther")} />
             </div>
           </div>
           <Button

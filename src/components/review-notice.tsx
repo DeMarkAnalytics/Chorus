@@ -14,7 +14,7 @@ export function ReviewNotice({ kind, targetType }: { kind: ReviewNoticeKind; tar
 
   return (
     <div data-testid="review-notice" className="space-y-1.5 rounded-lg border border-border bg-secondary/50 p-3 text-xs">
-      <div className="flex items-center gap-1.5 font-semibold text-[#B26A00] dark:text-[#F0B860]">
+      <div className="flex items-center gap-1.5 font-semibold text-warning-text">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
         {t(`${kind}.title`)}
       </div>

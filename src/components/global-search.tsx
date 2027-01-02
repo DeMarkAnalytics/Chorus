@@ -25,6 +25,13 @@ import {
 } from "@/components/ui/select";
 import { clientLogger } from "@/lib/logger-client";
 import { isImeComposing } from "@/lib/ime";
+import { kindTag } from "@/lib/kind-tag";
+import { statusPill } from "@/lib/status-colors";
+
+/** A task and a proposal have a color for each state. The search knows no such list for the other kinds, so their state is gray. */
+function statePill(entityType: string, status: string): string {
+  return entityType === "task" || entityType === "proposal" ? statusPill(entityType, status) : statusPill("task", null);
+}
 
 interface SearchResult {
   entityType: "task" | "idea" | "proposal" | "document" | "project" | "project_group";
@@ -53,15 +60,6 @@ type EntityTypeFilter = "all" | "task" | "idea" | "proposal" | "document" | "pro
 type SearchScope = "global" | "group" | "project";
 
 const FILTER_TYPES: EntityTypeFilter[] = ["all", "task", "idea", "proposal", "document", "project"];
-
-const BADGE_COLORS: Record<string, string> = {
-  task: "bg-[#EBF5FF] dark:bg-[#132638] text-[#2563EB] dark:text-[#6AA0F5] border-[#2563EB]/20",
-  idea: "bg-[#FEF9C3] dark:bg-[#332e0f] text-[#A16207] dark:text-[#E0B44E] border-[#A16207]/20",
-  proposal: "bg-[#FFF7ED] dark:bg-[#33270f] text-primary border-primary/20",
-  document: "bg-[#F3E8FF] dark:bg-[#261636] text-[#7C3AED] dark:text-[#B79AF0] border-[#7C3AED]/20",
-  project: "bg-[#ECFDF5] dark:bg-[#122a20] text-[#059669] dark:text-[#4FD1A0] border-[#059669]/20",
-  project_group: "bg-[#F0FDFA] dark:bg-[#122a29] text-[#0D9488] dark:text-[#4FD1C0] border-[#0D9488]/20",
-};
 
 const FILTER_KEYS: Record<EntityTypeFilter, string> = {
   all: "filterAll",
@@ -368,12 +366,12 @@ export function GlobalSearch({ currentProjectUuid, currentProjectName, currentGr
                         <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
                           <Badge
                             variant="outline"
-                            className={cn("text-[10px] px-1.5 py-0 shrink-0", BADGE_COLORS[result.entityType] || "bg-muted text-muted-foreground")}
+                            className={cn("text-[10px] px-1.5 py-0 shrink-0", kindTag(result.entityType))}
                           >
                             {t(`entityType.${result.entityType}`)}
                           </Badge>
                           {result.status && (
-                            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 shrink-0">
+                            <Badge className={cn("text-[10px] px-1.5 py-0 shrink-0", statePill(result.entityType, result.status))}>
                               {result.status}
                             </Badge>
                           )}

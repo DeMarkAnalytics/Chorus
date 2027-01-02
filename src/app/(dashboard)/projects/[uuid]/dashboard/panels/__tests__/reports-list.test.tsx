@@ -194,6 +194,16 @@ describe("ReportsList", () => {
     // At least one Report badge is localized
     const badges = screen.getAllByText("Report");
     expect(badges.length).toBe(2);
+    // The type is the gray square tag with the icon of a report, not a round pill in the code font.
+    for (const badge of badges) {
+      const classes = badge.className.split(" ");
+      expect(classes).toEqual(expect.arrayContaining(["rounded-sm", "bg-secondary", "text-muted-foreground"]));
+      expect(classes.filter((name) => name === "rounded-full" || name === "font-mono" || name === "border-border")).toEqual([]);
+      const icons = [...badge.querySelectorAll("svg")];
+      expect(icons).toHaveLength(1);
+      expect(icons[0].classList.contains("lucide-file-text")).toBe(true);
+      expect(icons[0].getAttribute("aria-hidden")).toBe("true");
+    }
 
     // Order: newest first
     const titles = screen.getAllByRole("button").map((b) => b.textContent || "");

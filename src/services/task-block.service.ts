@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/lib/brand";
 import type { ActivityAction } from "@/lib/activity-text";
 import { z } from "zod";
 import type { Prisma, Task } from "@/generated/prisma/client";
@@ -28,7 +29,7 @@ export const taskBlockInput = z.object({
   reason: z.string().trim().min(1).max(TASK_BLOCK_REASON_MAX),
   waitingOn: z.object({ type: z.enum(["user", "agent"]), uuid: z.string().uuid() }).nullish(),
   until: z.string().datetime({ offset: true }).nullish(),
-  pullRequest: z.string().trim().min(1).max(TASK_BLOCK_LINK_MAX).nullish().describe("Link to the pull request that the task waits for. Chorus reads it and clears the block after the merge"),
+  pullRequest: z.string().trim().min(1).max(TASK_BLOCK_LINK_MAX).nullish().describe(`Link to the pull request that the task waits for. ${PRODUCT_NAME} reads it and clears the block after the merge`),
 });
 
 type Actor = { type: string; uuid: string };
@@ -46,8 +47,8 @@ export class TaskBlockRefused extends ApiError {
 const INSTEAD = "Block the task without it, and say in the reason what it waits for.";
 const WAIT_REFUSALS: Record<WaitRefusal, string> = {
   already_merged: "This pull request is already merged, so the task doesn't have to wait for it.",
-  no_access: `Chorus can't watch this pull request: its Git host can't find it, or the workspace's token can't read it. ${INSTEAD}`,
-  not_watched: `Chorus can't watch this pull request: the workspace has no working connection to its Git host, and no agent reports its status. ${INSTEAD}`,
+  no_access: `${PRODUCT_NAME} can't watch this pull request: its Git host can't find it, or the workspace's token can't read it. ${INSTEAD}`,
+  not_watched: `${PRODUCT_NAME} can't watch this pull request: the workspace has no working connection to its Git host, and no agent reports its status. ${INSTEAD}`,
 };
 
 function parseLink(link: string): PullRequestLink {

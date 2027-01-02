@@ -224,7 +224,7 @@ export const ProjectAgentCwdSettings = forwardRef<ProjectAgentCwdSettingsHandle,
                       {preference.host}
                     </p>
                     <p className={preference.status === "valid"
-                      ? "mt-1 text-[11px] text-emerald-700 dark:text-emerald-400"
+                      ? "mt-1 text-[11px] text-success-text"
                       : "mt-1 text-[11px] text-destructive"}>
                       {t(`projectSettings.agentCwds.status.${preference.status}`)}
                     </p>

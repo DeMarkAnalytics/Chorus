@@ -141,8 +141,8 @@ export default async function DocumentsPage({ params, searchParams }: PageProps)
         !(showsDesigns && designsUnread) && (
           <AnimatedEmptyState>
             <Card className="flex flex-col items-center justify-center p-12 text-center border-border">
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#E8F5E9] dark:bg-[#14281a]">
-                <FilePlus className="h-8 w-8 text-[#5A9E6F] dark:text-[#6FD19A]" />
+              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-secondary">
+                <FilePlus className="h-8 w-8 text-kind-document" />
               </div>
               <h3 className="mb-2 text-lg font-medium text-foreground">{t("documents.noDocuments")}</h3>
               <p className="mb-6 max-w-sm text-sm text-muted-foreground">{t("documents.noDocumentsDesc")}</p>

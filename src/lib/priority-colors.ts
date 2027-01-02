@@ -1,6 +1,6 @@
-/** Badge colors of a task's priority, for light and dark. */
+/** Badge colors of a task's priority. They are the colors of a message, so a word always stands with them. */
 export const priorityColors: Record<string, string> = {
-  high: "bg-red-100 text-red-700 dark:bg-[#3a1a1a] dark:text-[#F28B82]",
-  medium: "bg-yellow-100 text-yellow-700 dark:bg-[#3a3212] dark:text-[#E5C55A]",
-  low: "bg-blue-100 text-blue-700 dark:bg-[#13253a] dark:text-[#5AA9F0]",
+  high: "border-error-border bg-error-surface text-error-text",
+  medium: "border-warning-border bg-warning-surface text-warning-text",
+  low: "border-info-border bg-info-surface text-info-text",
 };

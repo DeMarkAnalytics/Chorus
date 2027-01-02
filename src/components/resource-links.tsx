@@ -9,16 +9,14 @@ import { Github, BookOpen } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { useLocale } from "@/contexts/locale-context";
+import { BRAND_LINKS } from "@/lib/brand";
 import { cn } from "@/lib/utils";
-
-const GITHUB_URL = "https://github.com/Chorus-AIDLC/Chorus";
-const DOCS_BASE = "https://doc.chorus-ai.dev";
 
 // The docs site serves `en` at the unprefixed root and every other locale under
 // a `/<locale>` path prefix (zh / ja / ko). Keep this in lockstep with the app's
 // supported locale set in src/i18n/config.ts.
 export function docsUrlForLocale(locale: string): string {
-  return locale === "en" ? DOCS_BASE : `${DOCS_BASE}/${locale}`;
+  return locale === "en" ? BRAND_LINKS.docs : `${BRAND_LINKS.docs}/${locale}`;
 }
 
 interface ResourceLinksProps {
@@ -50,7 +48,7 @@ export function ResourceLinks({
     >
       <Button variant="outline" size="sm" asChild>
         <a
-          href={GITHUB_URL}
+          href={BRAND_LINKS.repository}
           target="_blank"
           rel="noopener noreferrer"
           aria-label={t("githubAria")}

@@ -42,7 +42,7 @@ async function send(method: "POST" | "PATCH" | "DELETE", url: string, body?: obj
 
 function ErrorBox({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="flex items-start gap-2 rounded-lg bg-destructive/10 p-3 text-[13px] leading-5 text-destructive dark:text-[#F28B8B]">
+    <p role="alert" className="flex items-start gap-2 rounded-lg border border-error-border bg-error-surface p-3 text-[13px] leading-5 text-error-text">
       <CircleAlert aria-hidden="true" className="mt-[3px] size-3.5 shrink-0" />
       <span className="min-w-0">{children}</span>
     </p>
@@ -120,7 +120,7 @@ export function RecordDialog({ ideaUuid, editing, onClose, onClosed, onSaved }: 
           aria-describedby={cn(isWrong && `${id}-error`, help && `${id}-help`) || undefined} className={cn(inputClass, input.className)}
           onChange={(event) => { input.onChange(event.target.value); setFailure(null); }} />
         {isWrong && (
-          <p id={`${id}-error`} className="flex items-start gap-1.5 text-xs leading-[18px] text-destructive dark:text-[#F28B8B]">
+          <p id={`${id}-error`} className="flex items-start gap-1.5 text-xs leading-[18px] text-error-text">
             <CircleAlert aria-hidden="true" className="mt-[3px] size-3 shrink-0" />{t(`errors.${failure!.reason as RecordRefusal}.field`, texts)}
           </p>
         )}

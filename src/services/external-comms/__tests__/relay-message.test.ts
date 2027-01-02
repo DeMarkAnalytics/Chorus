@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { slackPlatform, slackText } from "../providers/slack/platform";
 import * as messages from "../relay-message";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 type Target = Parameters<typeof messages.approvalRequestMessage>[2];
 const relayMessage = (agentName: string, target: Target, content: string) =>
@@ -43,7 +44,7 @@ describe("relayMessage", () => {
     const long = "Text ".repeat(slackPlatform.capabilities.maxTextLength);
     expect(relayMessage("Bob", target, long).split("<" + url + "|")).toHaveLength(3);
     expect(messages.relayMessage(slackPlatform, { agentName: "Bob", target, content: long, inThread: true }))
-      .toContain("<" + url + "|Read the full comment in Chorus>");
+      .toContain("<" + url + `|Read the full comment in ${PRODUCT_NAME}>`);
   });
 
   it.each([
@@ -74,7 +75,7 @@ describe("user notices", () => {
     vi.stubEnv("NEXTAUTH_URL", undefined);
     expect(approvalRequestMessage("Bob", target, "Go?"))
       .toBe("*Bob* needs a decision on task &lt;b&gt; c:\n\n> Go?\n\nAnswer on the Pending page");
-    expect(noticeReplyFeedback()).toBe("A reply here doesn't answer a request. Answer on the Pending page in Chorus.");
+    expect(noticeReplyFeedback()).toBe(`A reply here doesn't answer a request. Answer on the Pending page in ${PRODUCT_NAME}.`);
   });
 
   it.each([
@@ -124,6 +125,6 @@ describe("the platform's text limit", () => {
     const request = (maxTextLength: number) => messages.approvalRequestMessage(
       { ...slackPlatform, capabilities: { ...slackPlatform.capabilities, maxTextLength } }, name, { ...target, title: "Item" }, "Go?");
     expect(request(250)).toMatch(/^\*N+…\* needs a decision on task [^]*> Go\?[^]*\/pending\|/);
-    expect(request(100)).toBe("Open Chorus to read a message that is too long to show here");
+    expect(request(100)).toBe(`Open ${PRODUCT_NAME} to read a message that is too long to show here`);
   });
 });

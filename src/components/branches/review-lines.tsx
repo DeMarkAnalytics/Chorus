@@ -8,7 +8,7 @@ import { BadgeCheck, CircleCheck, FileSearch, GitBranch, GitCommitHorizontal, Ho
 import type { IdeaReviewView, PullRequestReviewView } from "@/services/pull-request-review-view.service";
 import { Line, Warning } from "./record-parts";
 
-const good = "text-green-700 dark:text-[#6FD19A]";
+const good = "text-success-text";
 
 function MissingList({ group: { tasks, missing, missingPullRequests }, isDraft }: { group: PullRequestReviewView["group"]; isDraft: boolean }) {
   const t = useTranslations("branches.review");

@@ -157,7 +157,7 @@ export function GitHostForm({ name, view, onChanged }: { name: string; view: Git
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button type="button" variant="ghost" disabled={!!busy}
-                      className="text-[13px] text-destructive hover:bg-destructive/10 hover:text-destructive dark:text-[#F28B8B] dark:hover:bg-destructive/20 dark:hover:text-[#F28B8B]">
+                      className="text-[13px] text-destructive hover:bg-accent hover:text-error-text">
                       <Unplug className="size-3.5" aria-hidden="true" />{t(busy === "DELETE" ? "disconnecting" : "disconnect")}
                     </Button>
                   </AlertDialogTrigger>

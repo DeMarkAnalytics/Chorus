@@ -215,7 +215,7 @@ export function TurnBand({
       <div
         aria-hidden
         className={`relative w-[3px] shrink-0 rounded-full ${
-          running || pending ? "bg-primary" : "bg-[#EFEBE4] dark:bg-[#201e1b]"
+          running || pending ? "bg-primary" : "bg-border"
         }`}
       >
         {running && (
@@ -238,16 +238,16 @@ export function TurnBand({
           </span>
           <Badge
             variant="secondary"
-            className={`gap-1 border-0 px-1.5 py-0 text-[10px] font-medium ${
+            className={`gap-1 px-1.5 py-0 text-[10px] font-medium ${
               running
-                ? "bg-[#FBF0E8] dark:bg-[#221e1b] text-primary"
+                ? "border-primary/30 bg-primary/10 text-primary"
                 : pending
-                  ? "bg-[#F0EDE8] dark:bg-[#1f1e1c] text-[#9A8C7E]"
+                  ? "border-border bg-secondary text-muted-foreground"
                   : interrupted
                     ? // Warning-muted: distinct from both the terracotta running tint
                       // and the neutral ended gray — an abnormal stop reads at a glance.
-                      "bg-[#F5EEE3] dark:bg-[#221e19] text-[#A8763E] dark:text-[#E0B070]"
-                    : "bg-[#F0EDE8] dark:bg-[#1f1e1c] text-muted-foreground"
+                      "border-warning-border bg-warning-surface text-warning-text"
+                    : "border-border bg-secondary text-muted-foreground"
             }`}
             title={interrupted && turn.interruptedReason ? turn.interruptedReason : undefined}
           >
@@ -267,7 +267,7 @@ export function TurnBand({
           {href && (
             <ChorusLink
               href={href}
-              className="group inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:text-[#B56A44]"
+              className="group inline-flex items-center gap-1 text-[11px] font-medium text-link hover:underline"
             >
               {linkLabel}
               <ExternalLink className="h-3 w-3" aria-hidden />
@@ -278,7 +278,7 @@ export function TurnBand({
         {/* Ordinary/historical prompts stay visible. Canonical operations use the
             business label above; their compatibility instructions are not user input. */}
         {promptText.trim().length > 0 && (
-          <p className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-[#FCFBF8] dark:bg-[#1e1d1b] px-3 py-2 text-[13px] leading-relaxed text-muted-foreground">
+          <p className="mt-2 whitespace-pre-wrap break-words rounded-lg bg-secondary px-3 py-2 text-[13px] leading-relaxed text-muted-foreground">
             {promptText}
           </p>
         )}
@@ -313,9 +313,9 @@ export function TurnBand({
           {notContinuable && (
             <div
               data-testid="turn-not-continuable"
-              className="flex flex-col gap-2 rounded-lg border border-[#EADFCB] dark:border-[#3a3222] bg-[#FBF5EA] dark:bg-[#221d14] px-3 py-2.5"
+              className="flex flex-col gap-2 rounded-lg border border-warning-border bg-warning-surface px-3 py-2.5"
             >
-              <p className="text-[12px] leading-relaxed text-[#8A6D3B] dark:text-[#D9B473]">
+              <p className="text-[12px] leading-relaxed text-warning-text">
                 {t("turnNotContinuableNote")}
               </p>
             </div>
@@ -343,11 +343,11 @@ export function TurnBand({
             // explanation plus the daemon's raw reason shown DIRECTLY beneath it (no hover,
             // no retry — the already-produced reply can't be recovered, so we simply report
             // the cause so it never masquerades as "the agent said nothing").
-            <div className="flex flex-col gap-1 rounded-lg border border-[#EADFCB] dark:border-[#3a3222] bg-[#FBF5EA] dark:bg-[#221d14] px-3 py-2.5">
-              <p className="text-[12px] leading-relaxed text-[#8A6D3B] dark:text-[#D9B473]">
+            <div className="flex flex-col gap-1 rounded-lg border border-warning-border bg-warning-surface px-3 py-2.5">
+              <p className="text-[12px] leading-relaxed text-warning-text">
                 {t("turnRelayFailed")}
               </p>
-              <p className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-[#A98B54] dark:text-[#B89355]">
+              <p className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-warning-text">
                 {relayError}
               </p>
             </div>
@@ -355,8 +355,8 @@ export function TurnBand({
             // Honest empty-terminal instruction state (fix #444): the turn ended without a
             // reply. Warning-muted tint (matches the interrupted styling); it simply reads
             // honestly — no retry button (the user can re-ask in the reply box below).
-            <div className="flex flex-col gap-2 rounded-lg border border-[#EADFCB] dark:border-[#3a3222] bg-[#FBF5EA] dark:bg-[#221d14] px-3 py-2.5">
-              <p className="text-[12px] leading-relaxed text-[#8A6D3B] dark:text-[#D9B473]">
+            <div className="flex flex-col gap-2 rounded-lg border border-warning-border bg-warning-surface px-3 py-2.5">
+              <p className="text-[12px] leading-relaxed text-warning-text">
                 {t("turnEndedNoReply")}
               </p>
             </div>

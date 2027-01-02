@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COMMENT_READ_TIMEOUT_MS, getCommentPage } from "../comment-reader";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 const failure = { success: false, error: "Failed to load comments" };
 const comment = {
@@ -99,7 +100,7 @@ describe("getCommentPage", () => {
   it("accepts a comment that Chorus wrote itself", async () => {
     const systemPage = {
       ...page,
-      comments: [{ ...comment, author: { type: "system", uuid: "system", name: "Chorus" } }],
+      comments: [{ ...comment, author: { type: "system", uuid: "system", name: PRODUCT_NAME } }],
     };
     fetchMock.mockResolvedValue(response({ success: true, data: systemPage }) as unknown as Response);
     expect(await getCommentPage("idea", "idea-1")).toEqual({ success: true, ...systemPage });

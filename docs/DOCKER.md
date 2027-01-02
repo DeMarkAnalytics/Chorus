@@ -197,7 +197,7 @@ For a full `DATABASE_URL`, percent-encode reserved characters in the credentials
 |---|---|
 | `DEFAULT_USER` | Email address for built-in login (bypasses OIDC). Auto-provisions the user and company on first login. |
 | `DEFAULT_PASSWORD` | Password for the default user (plain text, compared via bcrypt at runtime). |
-| `NEXTAUTH_URL` | Public-facing base URL of the app (default: `http://localhost:8637`). Set this when running behind a reverse proxy. It must begin with `http://` or `https://`. For any other value Chorus logs one error at the start, and it doesn't use a value such as `chorus.example.com`. |
+| `NEXTAUTH_URL` | Public-facing base URL of the app (default: `http://localhost:8637`). Set this when running behind a reverse proxy. It must begin with `http://` or `https://`. For any other value Chorus logs one error at the start, and it doesn't use a value such as `chorus.example.com`. Shared links take the address of their picture from it. |
 | `COOKIE_SECURE` | Set to `"false"` to disable secure cookies for HTTP-only deployments (default: `"false"` in docker-compose). Set to `"true"` when deploying with HTTPS in production. |
 
 ### Logging

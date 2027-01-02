@@ -1,4 +1,5 @@
-// Deterministic agent color assignment from agent name.
+// The agent colors of Pixel View. The comments still use them.
+// New code takes nameIconColors() of icon-colors.ts.
 // Colors are chosen to be distinguishable on both light and dark backgrounds.
 
 export const AGENT_COLOR_PALETTE = [
@@ -16,7 +17,7 @@ export const AGENT_COLOR_PALETTE = [
   "#A9DC76", // bright green
 ] as const;
 
-function hashString(str: string): number {
+export function hashString(str: string): number {
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
     const char = str.charCodeAt(i);

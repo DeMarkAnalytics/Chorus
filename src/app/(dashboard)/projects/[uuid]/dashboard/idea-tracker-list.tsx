@@ -118,7 +118,7 @@ export function IdeaTrackerList({
   if (error && Object.keys(groups).length === 0) {
     return (
       <div className="flex flex-col items-center gap-4 py-16">
-        <AlertCircle className="h-10 w-10 text-[#E65100] dark:text-[#F0A050]" />
+        <AlertCircle className="h-10 w-10 text-error-text" />
         <p className="text-[13px] text-muted-foreground">{error}</p>
         <Button
           variant="outline"
@@ -153,7 +153,7 @@ export function IdeaTrackerList({
           <Button
             onClick={onNewIdea}
             size="sm"
-            className="mt-2 gap-1.5 rounded-md bg-primary px-4 py-2 text-white hover:bg-[#B56A42]"
+            className="mt-2 gap-1.5 rounded-md bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="h-4 w-4" />
             {t("actions.newIdea")}

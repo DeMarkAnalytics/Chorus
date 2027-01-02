@@ -11,7 +11,7 @@ interface ProgressRingProps {
   stroke?: number;
   /** Extra classes on the wrapping svg. */
   className?: string;
-  /** Accent color for the completed arc (defaults to the theme terracotta). */
+  /** Accent color for the completed arc (defaults to the main color). */
   color?: string;
   /** Track color for the remaining arc. */
   trackColor?: string;
@@ -30,8 +30,8 @@ export function ProgressRing({
   size = 14,
   stroke = 2,
   className,
-  color = "#B26B3D",
-  trackColor = "#EAD9C8",
+  color = "var(--primary)",
+  trackColor = "var(--secondary)",
 }: ProgressRingProps) {
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -62,7 +62,7 @@ export function ProgressRing({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke={complete ? "#1D9E75" : color}
+          stroke={complete ? "var(--success-text)" : color}
           strokeWidth={stroke}
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}

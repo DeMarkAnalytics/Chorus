@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PRODUCT_NAME } from "@/lib/brand";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
 import type { PrismaClient } from "../../generated/prisma/client";
 import type { GitHostProvider, PullRequestFacts, PullRequestRef } from "../git-hosts/provider";
@@ -196,7 +197,7 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
       await vi.waitFor(async () => expect(await comments()).toMatchObject([{ content: ASK(branch), authorUuid: "system" }]));
       const [notice] = await notices();
       expect(notice).toMatchObject({
-        recipientType: "agent", recipientUuid: homer.actorUuid, action: "mentioned", message: ASK(branch), entityType: "idea", entityUuid: ideaUuid, actorName: "Chorus",
+        recipientType: "agent", recipientUuid: homer.actorUuid, action: "mentioned", message: ASK(branch), entityType: "idea", entityUuid: ideaUuid, actorName: PRODUCT_NAME,
       });
       expect(await turns()).toMatchObject([{ trigger: "mentioned", wakeNotificationUuid: notice.uuid }]);
       await tell();
@@ -507,7 +508,7 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
       await tell();
       await wait15();
       await tell();
-      expect(await messages()).toEqual([`Chorus doesn't know the newest commit of ${PR(1)}, so it can't tell whether a review covers it. Record the PR again with its newest commit.`]);
+      expect(await messages()).toEqual([`${PRODUCT_NAME} doesn't know the newest commit of ${PR(1)}, so it can't tell whether a review covers it. Record the PR again with its newest commit.`]);
     });
 
     it("a pull request without a review and without a known commit counts as not covered", async () => {
@@ -516,7 +517,7 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
       await tell();
       await wait15();
       await tell();
-      expect(await messages()).toEqual([`Chorus doesn't know the newest commit of ${PR(7, API)}, so it can't tell whether a review covers it. Record the PR again with its newest commit.`]);
+      expect(await messages()).toEqual([`${PRODUCT_NAME} doesn't know the newest commit of ${PR(7, API)}, so it can't tell whether a review covers it. Record the PR again with its newest commit.`]);
       expect(await stateRow(api)).toMatchObject({ unreviewedToldAt: expect.any(Date) });
     });
   });
@@ -594,7 +595,7 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
       await reviewed(uuid);
       await tell();
       expect(await notices()).toMatchObject([{
-        recipientType: "user", recipientUuid: w.person.actorUuid, action: "pull_request_ready", message: READY(PR(1)), actorType: "system", actorName: "Chorus",
+        recipientType: "user", recipientUuid: w.person.actorUuid, action: "pull_request_ready", message: READY(PR(1)), actorType: "system", actorName: PRODUCT_NAME,
         entityType: "idea", entityUuid: ideaUuid, entityTitle: "CSV export", projectUuid: w.projectUuid,
       }]);
       await tick();
@@ -696,7 +697,7 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
       const uuid = await seed(1, { reportedLines, reportedFiles });
       await tell();
       await tick();
-      expect(await notices()).toMatchObject([{ recipientType: "user", recipientUuid: w.person.actorUuid, action: "pull_request_too_large", actorName: "Chorus" }]);
+      expect(await notices()).toMatchObject([{ recipientType: "user", recipientUuid: w.person.actorUuid, action: "pull_request_too_large", actorName: PRODUCT_NAME }]);
       expect((await notices())[0].details).toEqual({ pullRequest: { repository: expect.any(String), number: expect.any(Number), url: expect.any(String) } });
       expect((await messages())[0]).toContain(`${PR(1)} has ${size}`);
       expect(await turns()).toEqual([]);

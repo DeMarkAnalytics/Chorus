@@ -339,7 +339,6 @@ export function AssignTaskModal({
           <Button
             onClick={handleSubmit}
             disabled={isLoading || !canSubmit}
-            className="bg-primary hover:bg-[#B56A42] text-white"
           >
             {isLoading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -368,16 +367,16 @@ export function AssignTaskModal({
 
           {/* Current Assignee (if assigned) */}
           {isAssigned && (
-            <div className="rounded-lg bg-[#E3F2FD] dark:bg-[#13253a] p-3">
-              <p className="text-xs text-[#1976D2] dark:text-[#5AA9F0]">
+            <div className="rounded-lg border border-info-border bg-info-surface p-3">
+              <p className="text-xs text-info-text">
                 {t("common.currentAssignee")}: <span className="font-medium">{task.assignee?.name}</span>
               </p>
             </div>
           )}
 
           {error && !isHandoff && (
-            <div className="rounded-lg bg-[#FEE2E2] dark:bg-[#331619] p-3">
-              <p className="text-xs text-[#D32F2F] dark:text-[#F08078]">{error}</p>
+            <div className="rounded-lg border border-error-border bg-error-surface p-3">
+              <p className="text-xs text-error-text">{error}</p>
             </div>
           )}
 
@@ -400,7 +399,7 @@ export function AssignTaskModal({
               <div
                 className={`rounded-[10px] p-4 transition-colors cursor-pointer ${
                   selectedOption === "self"
-                    ? "bg-[#FDF8F6] dark:bg-[#201d1b] border-2 border-primary"
+                    ? "bg-secondary border-2 border-primary"
                     : "bg-card border border-border hover:border-primary/50"
                 }`}
                 onClick={() => chooseOption("self")}
@@ -421,7 +420,7 @@ export function AssignTaskModal({
               <div
                 className={`rounded-[10px] p-4 transition-colors ${
                   selectedOption === "agent"
-                    ? "bg-[#FDF8F6] dark:bg-[#201d1b] border-2 border-primary"
+                    ? "bg-secondary border-2 border-primary"
                     : "bg-card border border-border"
                 }`}
               >
@@ -449,7 +448,7 @@ export function AssignTaskModal({
                       nameOnlyWhenSelected={isHandoff}
                     />
                     {selectedHandoffAgent?.limitState === "slow" && (
-                      <div className="flex items-start gap-1.5 rounded-lg bg-[#FFF3E0] dark:bg-[#33230f] p-2.5 text-[11px] leading-relaxed text-[#B45309] dark:text-[#F0B36A]">
+                      <div className="flex items-start gap-1.5 rounded-lg border border-warning-border bg-warning-surface p-2.5 text-[11px] leading-relaxed text-warning-text">
                         <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
                         <span>{t("handoff.slowNote", { agent: selectedHandoffAgent.name })}</span>
                       </div>
@@ -487,7 +486,7 @@ export function AssignTaskModal({
                           />
                         )}
                         {!folder && (
-                          <div className="flex items-start gap-1.5 text-[11px] leading-relaxed text-[#9A8C7E]">
+                          <div className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
                             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
                             <span>{t("assignInstance.pinNote")}</span>
                           </div>
@@ -503,7 +502,7 @@ export function AssignTaskModal({
               <div
                 className={`rounded-[10px] p-4 transition-colors ${
                   selectedOption === "user"
-                    ? "bg-[#FDF8F6] dark:bg-[#201d1b] border-2 border-primary"
+                    ? "bg-secondary border-2 border-primary"
                     : "bg-card border border-border"
                 }`}
               >
@@ -553,7 +552,7 @@ export function AssignTaskModal({
                 <div
                   className={`rounded-[10px] p-4 transition-colors cursor-pointer ${
                     selectedOption === "release"
-                      ? "bg-[#FDF8F6] dark:bg-[#201d1b] border-2 border-primary"
+                      ? "bg-secondary border-2 border-primary"
                       : "bg-card border border-border hover:border-primary/50"
                   }`}
                   onClick={() => chooseOption("release")}
@@ -605,8 +604,8 @@ export function AssignTaskModal({
           )}
 
           {error && isHandoff && (
-            <div role="alert" className="rounded-lg bg-[#FEE2E2] dark:bg-[#331619] p-3">
-              <p className="text-xs text-[#D32F2F] dark:text-[#F08078]">{error}</p>
+            <div role="alert" className="rounded-lg border border-error-border bg-error-surface p-3">
+              <p className="text-xs text-error-text">{error}</p>
             </div>
           )}
     </ScrollableDialog>

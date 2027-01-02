@@ -112,15 +112,15 @@ The hook maintains a module-level presence map (shared across all component inst
 **File:** `src/components/ui/presence-indicator.tsx`
 
 Wraps any entity card or panel. When agents are present:
-- **Colored border:** Solid for `"mutate"`, dashed for `"view"`. Color is deterministic per agent (hash of agent name into a 12-color palette).
+- **Colored border:** Solid for `"mutate"`, dashed for `"view"`. Color is deterministic per agent (hash of agent name into the eight `icon-N` color pairs).
 - **Agent badges:** Up to 3 agent name badges with a robot icon. Overflow shows `"+N"`.
 - **`badgeInside` mode:** For containers with `overflow-hidden`, badges render inside rather than above the border.
 
 ### 6. Agent Color Assignment
 
-**File:** `src/lib/agent-color.ts`
+**File:** `src/lib/icon-colors.ts`
 
-A 12-color palette is assigned deterministically by hashing the agent name. This ensures the same agent always appears in the same color across all views and sessions, making it easy for humans to visually track a specific agent's activity.
+`nameIconColors(name)` picks one of the eight pairs `icon-1` to `icon-8` of `public/brand/colors.json` by hashing the agent name. The same agent therefore has the same color on every presence indicator and in every session, so people can follow its activity. Comments, the mind map and the folder summary still use the older palette of `src/lib/agent-color.ts`.
 
 ## Usage Across the UI
 

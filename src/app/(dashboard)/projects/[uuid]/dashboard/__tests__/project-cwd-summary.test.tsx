@@ -33,13 +33,7 @@ vi.mock("@/components/ui/tooltip", () => ({
 }));
 
 import { ProjectCwdSummary } from "../project-cwd-summary";
-import { getAgentColor } from "@/lib/agent-color";
-
-// React/jsdom serialize an inline hex color to `rgb(...)`; convert for comparison.
-function hexToRgb(hex: string): string {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
-}
+import { nameIconColors } from "@/lib/icon-colors";
 
 function agentsResponse(
   agents: { uuid: string; name: string; host?: string; cwd: string | null }[],
@@ -103,9 +97,13 @@ describe("ProjectCwdSummary", () => {
     expect(screen.getByText("Codex")).toBeTruthy();
     const dots = screen.getAllByTestId("cwd-agent-dot");
     expect(dots).toHaveLength(2);
-    expect(dots[0].style.backgroundColor).toBe(hexToRgb(getAgentColor("Claude")));
-    expect(dots[1].style.backgroundColor).toBe(hexToRgb(getAgentColor("Codex")));
-    expect(dots[0].style.backgroundColor).not.toBe(dots[1].style.backgroundColor);
+    // Each dot has the color pair of the agent's name: the light color as fill, the strong one as outline.
+    for (const [index, name] of ["Claude", "Codex"].entries()) {
+      const pair = nameIconColors(name);
+      expect(dots[index].className.split(" ")).toEqual(expect.arrayContaining([pair.surface, pair.outline, "outline-1"]));
+      expect(dots[index].getAttribute("style")).toBeNull();
+    }
+    expect(nameIconColors("Claude")).not.toBe(nameIconColors("Codex"));
     // Each agent's cwd lives in its own tooltip (now shown alongside the agent
     // avatar), so assert the cwd's own text node rather than the tooltip's raw
     // textContent (which the avatar fallback initial would prefix).

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { SOURCE_DOCS_URL } from "@/lib/fork-release";
 import {
   MAX_REVIEWS, type CommitChecks, type CommitChecksResult, type CommitRef, type GitHostAccount, type GitHostContext, type GitHostFailure,
@@ -96,7 +97,7 @@ async function request(ctx: GitHostContext, path: string, init: { method?: strin
       // A redirect is answered as an error, so the token never goes to another address.
       redirect: "manual",
       cache: "no-store",
-      headers: { Authorization: `Bearer ${ctx.token}`, "User-Agent": "Chorus", ...init.headers },
+      headers: { Authorization: `Bearer ${ctx.token}`, "User-Agent": encodeURIComponent(PRODUCT_NAME), ...init.headers },
       signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(GITHUB_TIMEOUT_MS)]),
     });
     raw = await response.json().catch(error => {

@@ -5,10 +5,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import en from "../../../../messages/en.json";
+import enFile from "../../../../messages/en.json";
 import ja from "../../../../messages/ja.json";
 import ko from "../../../../messages/ko.json";
 import zh from "../../../../messages/zh.json";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { withProductName } from "@/i18n/product-name";
+
+const en = withProductName(enFile);
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), allow: vi.fn(), live: new Map<string, () => void>() }));
 vi.mock("@/lib/auth-client", () => ({ authFetch: mocks.fetch }));
@@ -419,7 +423,7 @@ describe("letting a waiting set start", () => {
     expect(dialog).toHaveTextContent("Set 2, “App”, waits for 1 task and 1 PR. If you let it start, its tasks can start before these are finished and merged.");
     const rows = within(within(dialog).getByRole("list", { name: "Set 2 waits for:" })).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("Build Library"), expect.stringContaining("Reported by Homer")]);
-    expect(dialog).toHaveTextContent("Chorus may notify the idea's owner that the set can start.");
+    expect(dialog).toHaveTextContent(`${PRODUCT_NAME} may notify the idea's owner that the set can start.`);
     expect(dialog).toHaveTextContent("0 / 500");
     expect(reasonBox()).toHaveAttribute("maxlength", "500");
   });

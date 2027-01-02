@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as React from "react";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 // Radix ScrollArea (used inside the popup) calls ResizeObserver during layout
 // effects; jsdom doesn't ship one, so polyfill it before the component imports.
@@ -283,7 +284,7 @@ describe("NotificationPopup — pending staleness + digest (D8/D9)", () => {
       entityTitle: "Test Project",
       action: "pending_digest",
       actorType: "system",
-      actorName: "Chorus",
+      actorName: PRODUCT_NAME,
     };
     fixtureQueue.push({ notifications: [digest], unreadCount: 1 }, { notifications: [digest], unreadCount: 1 });
     render(<NotificationPopup onClose={vi.fn()} />);
@@ -354,7 +355,8 @@ describe("NotificationPopup — approval requests", () => {
     expect(row.textContent).toContain("Marvin");
     // Not the fallback icon of an unknown action.
     expect(row.querySelector("svg.lucide-circle-question-mark, svg.lucide-circle-help")).toBeTruthy();
-    expect(row.querySelector("svg")?.getAttribute("class")).toContain("text-primary");
+    // The color of "asked for a decision" in Activity.
+    expect(row.querySelector("svg")?.getAttribute("class")).toContain("text-warning-text");
     expect(screen.queryByTestId("notification-no-longer-pending")).toBeNull();
 
     const user = userEvent.setup({ pointerEventsCheck: 0 });
@@ -378,7 +380,7 @@ describe("NotificationPopup — approval requests", () => {
     ["task_set_can_start", "A set of tasks can start"],
     ["task_set_pr_closed", "A pull request that a set waits for was closed without merging"],
   ])("opens the idea on its Overview tab with the sets in view for %s", async (action, label) => {
-    const payload = { notifications: [requestNotification({ entityType: "idea", entityUuid: "item-1", action, actorName: "Chorus", stillPending: undefined })], unreadCount: 1 };
+    const payload = { notifications: [requestNotification({ entityType: "idea", entityUuid: "item-1", action, actorName: PRODUCT_NAME, stillPending: undefined })], unreadCount: 1 };
     fixtureQueue.push(payload, payload);
     render(<NotificationPopup onClose={vi.fn()} />);
     const user = userEvent.setup({ pointerEventsCheck: 0 });
@@ -397,9 +399,9 @@ describe("NotificationPopup — approval requests", () => {
   });
 
   it.each([
-    ["pull_request_ready", "A pull request can be merged", "text-green-600"],
-    ["pull_request_too_large", "A pull request is very large", "text-amber-600"],
-    ["pull_request_needs_work", "A pull request needs work", "text-amber-600"],
+    ["pull_request_ready", "A pull request can be merged", "text-success-text"],
+    ["pull_request_too_large", "A pull request is very large", "text-warning-text"],
+    ["pull_request_needs_work", "A pull request needs work", "text-warning-text"],
   ])("opens the idea for %s", async (action, label, color) => {
     const payload = { notifications: [requestNotification({ entityType: "idea", entityUuid: "item-1", action, actorName: "Chorus", stillPending: undefined })], unreadCount: 1 };
     fixtureQueue.push(payload, payload);

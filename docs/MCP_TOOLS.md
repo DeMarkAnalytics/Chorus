@@ -1398,7 +1398,8 @@ The answer names no Team member other than the picked reviewer, because a Team's
 and `shownAsReviewer` (true when an agent posted the verdict without a matching request).
 The `author` still identifies the person or agent who posted the comment.
 
-A comment that Chorus wrote itself has `author` `{ "type": "system", "uuid": "system", "name": "Chorus" }`.
+A comment that Chorus wrote itself has an `author` with `"type": "system"` and `"uuid": "system"`. Its `name` is the name
+of the product, which can change, so do not compare it.
 Nobody can post one, and it can't be mentioned. See "Messages to the Idea's owner" under "Sets of tasks".
 
 ### chorus_create_tasks
@@ -2919,7 +2920,7 @@ Only the agent that the Idea is assigned to can change the sets of an approved p
 - **A later set can start.** The text says whether the earlier sets are finished and merged, or which person let the set start and why. In the first case it also names every repository of the Idea that has no pull request on record for the earlier sets. If an earlier set changed one of them, record that pull request before you start. A set that waits again before any of its tasks started is told again when it can start again. A set that has already been announced and has a started task is not announced again if it waits after an earlier task is reopened. Re-read the set's current state when you resume work.
 - **A pull request that a set waits for was closed without merging.** The text gives its link and the first set that it holds back. Record the pull request that replaces it. A pull request that is opened again and closed again is told again.
 
-An agent gets the message as a `mentioned` wake from the sender "Chorus", also when the agent caused the change itself. A person gets a notification of the type `task_set_can_start` or `task_set_pr_closed`. Chorus also saves the same text as a comment on the Idea, in English, with the author `system` (see `chorus_get_comments`). The comment mentions nobody. An agent that was busy gets only the newest mention on an Idea, so read the Idea's comments for an earlier message.
+An agent gets the message as a `mentioned` wake from the sender `system:system`, also when the agent caused the change itself. A person gets a notification of the type `task_set_can_start` or `task_set_pr_closed`. Chorus also saves the same text as a comment on the Idea, in English, with the author `system` (see `chorus_get_comments`). The comment mentions nobody. An agent that was busy gets only the newest mention on an Idea, so read the Idea's comments for an earlier message.
 
 Chorus looks for these changes after every change of a task, a branch record or a set, and again every three minutes together with the check of the pull requests. That check also runs for a workspace without a connection to a Git host. With a connection, it reads every pull request that holds back a set again, also a closed one, because a closed pull request can be opened again and merged.
 

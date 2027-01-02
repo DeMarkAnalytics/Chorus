@@ -121,8 +121,10 @@ describe("deriveSwarmHealth", () => {
   });
 
   it("every state has a pill colour", () => {
-    for (const state of SWARM_HEALTH_STATES) expect(HEALTH_PILL[state]).toMatch(/dark:/);
-    for (const state of WORKER_STATES) expect(WORKER_PILL[state]).toMatch(/dark:/);
+    // A color role has its light and its dark value, so a pill names roles and no color of its own.
+    const roles = /^border-[a-z-]+ bg-[a-z-]+ text-[a-z-]+$/;
+    for (const state of SWARM_HEALTH_STATES) expect(HEALTH_PILL[state]).toMatch(roles);
+    for (const state of WORKER_STATES) expect(WORKER_PILL[state]).toMatch(roles);
   });
 });
 

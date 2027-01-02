@@ -20,7 +20,8 @@ import {
   useAgentPresenceOptional,
   type ActiveSessionsByIdea,
 } from "@/contexts/agent-presence-context";
-import { getAgentColor } from "@/lib/agent-color";
+import { nameIconColors } from "@/lib/icon-colors";
+import { roleColor, roleOfClass, withAlpha } from "@/lib/role-color";
 import {
   computeTreeLayout,
   type TreeLayoutNode,
@@ -88,27 +89,6 @@ interface MindMapCanvasProps {
 
 // --- Visual tokens (design.pen "Chorus - Project Graph View") ---------------
 
-const TYPE_COLOR: Record<NodeType, string> = {
-  idea: "#7C4DFF",
-  proposal: "#2563EB",
-  task: "#E8833A",
-  document: "#00897B",
-};
-
-// Dark-mode type hues. The four brand colors are painted as a SATURATED CHIP
-// FILL (with a white icon on top) AND as the eyebrow type-label text + selection
-// ring, all from the same `color`. On the charcoal surface the light hues read
-// heavy/muddy — especially the document teal `#00897B` (~27% L, nearly a dark
-// hole) and the proposal blue — so each is lifted in lightness while keeping its
-// hue. Resolved live at paint time via `.dark` on <html> (same convention as
-// resolveSurface / resolveStatusPill; the MutationObserver repaints on flip).
-const TYPE_COLOR_DARK: Record<NodeType, string> = {
-  idea: "#9B82FF", // violet, lifted
-  proposal: "#5A8DEF", // blue, lifted off the muddy #2563EB
-  task: "#F0964E", // amber, slightly lifted
-  document: "#1CA695", // teal, substantially lifted off the near-black #00897B
-};
-
 // Lucide icon geometry per type, matching the lucide-react components the rest
 // of the app uses for these entity types (Lightbulb / ClipboardList /
 // SquareCheckBig / FileText — see the filter swatches in resource-graph.tsx).
@@ -147,22 +127,11 @@ const TYPE_ICON_PATHS: Record<NodeType, string[]> = {
   ],
 };
 
-const EDGE_COLOR: Record<EdgeKind, string> = {
-  derive: "#CFC6B6",
-  lineage: "#7C4DFF",
-  depends: "#E8833A",
-};
-
 // The single dim alpha shared by the hover lineage-focus AND the search
 // non-match dim (Tech Design D4 — "reuse the same dim alpha for visual
 // consistency"). One constant so both code paths can never drift apart.
 const DIM_ALPHA = 0.18;
 
-// Current-match ring color (Tech Design D5). Deliberately NOT any of the four
-// type colors (violet/blue/amber/teal) and NOT the selection ring (which uses
-// the node's own type color) — a saturated pink reads as the search cursor and
-// can't be confused with either.
-const CURRENT_MATCH_RING_COLOR = "#EC4899";
 const EMPTY_ACTIVE_SESSIONS: ActiveSessionsByIdea = new Map();
 
 interface GraphActiveIndicatorAnchor {
@@ -355,41 +324,55 @@ export function graphActiveIndicatorGeometry(
 
 const TWEEN_MS = 300; // coordinate tween + fade duration (Tech Design D2)
 
-// Canvas 2D fills can't read CSS custom properties, so the theme-dependent
-// SURFACE colors (page bg, card fill/border/divider, title text) are resolved
-// per-frame from the `.dark` class on <html> — the same convention the rest of
-// the app uses (see useDarkClass in markdown-content.tsx). Node/edge CATEGORY
-// colors (TYPE_COLOR / EDGE_COLOR) are theme-invariant brand hues and stay as-is.
-interface SurfacePalette {
+// A canvas cannot read a CSS variable, so every color of the graph is a color
+// role that is read from <html> when a frame is painted (`roleColor`). A change
+// of the theme repaints (see the observer on the `dark` class), so the graph
+// follows it without a reload.
+interface GraphPalette {
   bg: string;
   cardFill: string;
   cardBorder: string;
   divider: string;
   title: string;
+  /** Quiet lines: "came from" links and the dashed box of draft counts. */
+  quiet: string;
+  /** The ring around the search result that is current. Not one of the four kinds. */
+  currentMatch: string;
+  /** The mark "agent at work" beside a card. */
+  atWork: string;
+  kind: Record<NodeType, string>;
+  edge: Record<EdgeKind, string>;
 }
-const SURFACE_LIGHT: SurfacePalette = {
-  bg: "#FAF8F4",
-  cardFill: "#FFFFFF",
-  cardBorder: "#EAE4DB",
-  divider: "#EFEAE2",
-  title: "#2C2C2C",
-};
-const SURFACE_DARK: SurfacePalette = {
-  // Warm-charcoal palette matching globals.css `.dark` (hue 24°, off pure black).
-  bg: "#211e1c", // --background (24 9% 12%)
-  cardFill: "#29231f", // --card (24 8% 15%) — elevated surface
-  cardBorder: "#40392f", // --border (24 7% 25%) — warm hairline
-  divider: "#332e29", // --secondary (24 7% 20%)
-  title: "#f0ebe4", // --foreground (30 20% 92%) — warm off-white
-};
-function resolveSurface(): SurfacePalette {
-  if (
-    typeof document !== "undefined" &&
-    document.documentElement.classList.contains("dark")
-  ) {
-    return SURFACE_DARK;
-  }
-  return SURFACE_LIGHT;
+function resolvePalette(): GraphPalette {
+  const quiet = roleColor("muted-foreground");
+  const kind = {
+    idea: roleColor("kind-idea"),
+    proposal: roleColor("kind-proposal"),
+    task: roleColor("kind-task"),
+    document: roleColor("kind-document"),
+  };
+  return {
+    bg: roleColor("background"),
+    cardFill: roleColor("card"),
+    cardBorder: roleColor("border"),
+    divider: roleColor("border"),
+    title: roleColor("foreground"),
+    quiet,
+    currentMatch: roleColor("ring"),
+    atWork: roleColor("success-text"),
+    kind,
+    edge: { derive: quiet, lineage: kind.idea, depends: kind.task },
+  };
+}
+
+/** What the painter needs for the badge of a card: colors as values, and the label. */
+interface StatusPill {
+  bg: string;
+  fg: string;
+  /** Null for a type tag, which has no outline. */
+  outline: string | null;
+  shape: NodeStatusVisual["shape"];
+  label: string;
 }
 
 // Hover-tooltip anchor geometry (screen pixels). The tooltip is anchored beside
@@ -463,28 +446,24 @@ export function MindMapCanvas({
   );
 
   // Per-node status pill resolver. The painter is pure (cannot call t()) so it
-  // receives a `(node) → { bg, fg, label } | null` resolver instead. Resolution
-  // routes through the shared `node-status.ts` module for one source of truth on
-  // the label key + color pair (Tech Design D1/D2). A node with an unmapped or
-  // sentinel status resolves to `UNKNOWN_FALLBACK`; we still
-  // paint the pill (so users see a neutral chip rather than a hole) using its
-  // translated `graph.status.unknown` label.
+  // receives a `(node) → StatusPill | null` resolver instead. The label key and
+  // the color roles come from the shared `node-status.ts`; the roles are read
+  // at paint time, so the pill follows the theme. A node with an unmapped or
+  // sentinel status resolves to `UNKNOWN_FALLBACK`; we still paint the pill (so
+  // users see a neutral chip rather than a hole) using its translated
+  // `graph.status.unknown` label.
   const resolveStatusPill = useCallback(
-    (node: ForceNode): { bg: string; fg: string; label: string } | null => {
+    (node: ForceNode): StatusPill | null => {
       if (!node.status) return null;
       const visual: NodeStatusVisual = resolveNodeStatusVisual(
         node.type,
         node.status,
       );
-      // Canvas 2D can't honor `dark:` classes, so pick the dark hex pair when
-      // <html> carries `.dark` — resolved live at paint time, the same way
-      // resolveSurface() reads the class (the MutationObserver repaints on flip).
-      const dark =
-        typeof document !== "undefined" &&
-        document.documentElement.classList.contains("dark");
       return {
-        bg: dark ? visual.darkBg : visual.bg,
-        fg: dark ? visual.darkFg : visual.fg,
+        bg: roleColor(roleOfClass(visual.colors.surface)),
+        fg: roleColor(roleOfClass(visual.colors.text)),
+        outline: visual.shape === "pill" ? roleColor(roleOfClass(visual.colors.outline)) : null,
+        shape: visual.shape,
         label: t(visual.labelKey),
       };
     },
@@ -721,9 +700,9 @@ export function MindMapCanvas({
       }
     }
 
-    // Theme-dependent surface palette, resolved from the `.dark` class each
-    // frame (a theme flip re-arms the render loop via the observer below).
-    const surface = resolveSurface();
+    // The colors of this frame, read from the roles of the current theme (a
+    // theme flip re-arms the render loop via the observer below).
+    const surface = resolvePalette();
 
     // Clear.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -743,6 +722,7 @@ export function MindMapCanvas({
 
     // 1) Links first (under the cards).
     paintLinks(ctx, {
+      edge: surface.edge,
       links,
       viewport,
       viewScale: view.scale,
@@ -868,9 +848,9 @@ export function MindMapCanvas({
   }, [activeSessionsByIdea, scheduleRender]);
   // expose to the layout effect (declared before it via hoisting of the const)
 
-  // Repaint on theme flip. The canvas resolves its SURFACE palette from the
-  // `.dark` class on <html> at paint time (Canvas 2D can't read CSS tokens), so
-  // a light↔dark toggle must re-arm the render loop. Observe the class attribute
+  // Repaint on theme flip. The canvas reads its colors from the color roles at
+  // paint time (Canvas 2D can't read CSS tokens by itself), so a light↔dark
+  // toggle must re-arm the render loop. Observe the class attribute
   // rather than reading a React theme value so this works regardless of how the
   // theme is driven (next-themes toggles that class).
   useEffect(() => {
@@ -1438,8 +1418,8 @@ export const ForceGraphCanvas = MindMapCanvas;
 // ============================================================================
 
 interface PaintNodeOpts {
-  /** Theme-dependent surface colors (card fill/border/divider/title). */
-  surface: SurfacePalette;
+  /** The colors of this frame, from the roles of the current theme. */
+  surface: GraphPalette;
   opacity: number;
   scale: number;
   hoverId: string | null;
@@ -1453,13 +1433,11 @@ interface PaintNodeOpts {
   /** Localized type-eyebrow labels, resolved via t() in the component. */
   typeLabels: Record<NodeType, string>;
   /**
-   * Per-node status pill resolver — returns the raw hex pair + the already-
+   * Per-node status pill resolver — returns the colors and the already-
    * translated label, or null when no status is set on the node. Resolved
    * upstream in the component so the painter stays pure and i18n-driven.
    */
-  resolveStatusPill: (
-    node: ForceNode,
-  ) => { bg: string; fg: string; label: string } | null;
+  resolveStatusPill: (node: ForceNode) => StatusPill | null;
   activeSessionCount: number;
   viewScale: number;
 }
@@ -1485,12 +1463,8 @@ function paintNode(
     activeSessionCount,
   } = opts;
   const type = node.type;
-  // Type hue — lifted variant under `.dark` (Canvas 2D can't honor `dark:`;
-  // read the class live, matching resolveSurface / resolveStatusPill).
-  const isDark =
-    typeof document !== "undefined" &&
-    document.documentElement.classList.contains("dark");
-  const color = (isDark ? TYPE_COLOR_DARK : TYPE_COLOR)[type];
+  // The color of the kind, in the current theme.
+  const color = surface.kind[type];
 
   // Per-node opacity composes hover/selection lineage focus with the search
   // match set, in priority order (Tech Design D4 / Q3=a): a live lineage dims by
@@ -1518,13 +1492,14 @@ function paintNode(
   const left = center.x - CARD_W / 2;
   const top = center.y - CARD_H / 2;
 
-  // Draw read rings dashed and write rings solid, using the acting agent's color.
+  // Draw read rings dashed and write rings solid, in the color pair of the acting
+  // agent's name: the same pair as its letters in every other place.
   const presence = getPresence(type, node.id);
   const mutating = presence.find((p) => p.action === "mutate");
   const primary = mutating ?? presence[presence.length - 1];
-  const agentLabel = primary ? { name: primary.agentName, color: getAgentColor(primary.agentName), alpha } : null;
+  const agentLabel = primary ? presenceLabel(primary.agentName, alpha) : null;
   if (agentLabel) {
-    const ringColor = agentLabel.color;
+    const ringColor = agentLabel.text;
     // Keep the overlay readable in screen space when the card shrinks.
     const presenceScale = Math.max(1, 1 / opts.viewScale);
     const ringOutset = Math.max(4, 1 / opts.viewScale);
@@ -1554,7 +1529,7 @@ function paintNode(
     ctx.fillStyle = color;
     ctx.fillRect(left, top, CARD_W, CARD_H);
     if (isSelected || isCurrentMatch) {
-      ctx.strokeStyle = isCurrentMatch ? CURRENT_MATCH_RING_COLOR : surface.title;
+      ctx.strokeStyle = isCurrentMatch ? surface.currentMatch : surface.title;
       ctx.lineWidth = 4;
       ctx.strokeRect(left, top, CARD_W, CARD_H);
     }
@@ -1591,7 +1566,7 @@ function paintNode(
   if (isCurrentMatch) {
     ctx.save();
     ctx.globalAlpha = opacity; // ignore focus dim; keep only enter/exit fade
-    ctx.strokeStyle = CURRENT_MATCH_RING_COLOR;
+    ctx.strokeStyle = surface.currentMatch;
     ctx.lineWidth = 2.5;
     roundRect(ctx, left - 3, top - 3, CARD_W + 6, CARD_H + 6, CARD_R + 2);
     ctx.stroke();
@@ -1608,15 +1583,15 @@ function paintNode(
     const markerY = center.y;
     const markerR = activeSessionCount > 1 ? 10 : 7;
     ctx.save();
-    ctx.fillStyle = isDark ? "#34D399" : "#059669";
-    ctx.shadowColor = isDark ? "#34D399" : "#10B981";
+    ctx.fillStyle = surface.atWork;
+    ctx.shadowColor = surface.atWork;
     ctx.shadowBlur = 8;
     ctx.beginPath();
     ctx.arc(markerX, markerY, markerR, 0, Math.PI * 2);
     ctx.fill();
     if (activeSessionCount > 1) {
       ctx.shadowBlur = 0;
-      ctx.fillStyle = "#FFFFFF";
+      ctx.fillStyle = surface.cardFill;
       ctx.font = "700 9px ui-sans-serif, system-ui";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -1625,25 +1600,15 @@ function paintNode(
     ctx.restore();
   }
 
-  // Type chip. In LIGHT mode it's a saturated hue block with a white icon. In
-  // DARK mode that solid block reads heavy/glaring on the charcoal card, so we
-  // soften it to match the status-badge idiom: a deep hue-tinted background
-  // (the hue at low alpha over the card) with the icon stroked in the hue
-  // itself rather than white. Reads calmer and more clearly "themed".
+  // Type chip: a block in the color of the kind, with the icon in the color of
+  // the card. The kind colors of the dark theme are light, so the same rule
+  // gives a dark icon on a light block there.
   const chipX = left + 8;
   const chipY = center.y - CHIP / 2;
-  if (isDark) {
-    ctx.fillStyle = hexWithAlpha(color, 0.22); // deep hue-tinted fill
-    roundRect(ctx, chipX, chipY, CHIP, CHIP, 9);
-    ctx.fill();
-    paintLucideIcon(ctx, TYPE_ICON_PATHS[type], chipX, chipY, CHIP, color);
-  } else {
-    ctx.fillStyle = color;
-    roundRect(ctx, chipX, chipY, CHIP, CHIP, 9);
-    ctx.fill();
-    // Lucide icon inside the chip (stroked white), replacing the old emoji glyph.
-    paintLucideIcon(ctx, TYPE_ICON_PATHS[type], chipX, chipY, CHIP);
-  }
+  ctx.fillStyle = color;
+  roundRect(ctx, chipX, chipY, CHIP, CHIP, 9);
+  ctx.fill();
+  paintLucideIcon(ctx, TYPE_ICON_PATHS[type], chipX, chipY, CHIP, surface.cardFill);
 
   // Text column. Reserve the right BTN_W strip for the +/- button on hubs.
   const hasBtn = !!node.hasAffordance;
@@ -1654,15 +1619,17 @@ function paintNode(
   // Eyebrow row composition (Tech Design D2): left-aligned localized type label
   // (`graph.nodeType.<type>`, so a zh user sees 想法/提案/任务/文档) PLUS a
   // right-aligned status pill (idea badgeHint / proposal status / task status /
-  // document type) painted from the shared `node-status.ts` `{ bg, fg }` hex +
-  // its translated label. The pill is ellipsis-truncated to whatever width
+  // document type) painted in the color roles of the shared `node-status.ts`
+  // with its translated label. A status is a round pill with an outline; the
+  // type of a document is a tag with square corners and none. The pill is ellipsis-truncated to whatever width
   // remains beside the type label so a long badgeHint (e.g. "Review Proposal")
   // never overflows the ~200px card or collides with the title below.
   const EYEBROW_Y = center.y - 8;
   const PILL_GAP = 6; // gap between the type label and the status pill
   const PILL_PAD_X = 5; // horizontal padding inside the pill
   const PILL_H = 12; // pill height (eyebrow row is ~9px text + breathing room)
-  const PILL_R = 5; // pill corner radius
+  const PILL_R = 6; // a status: fully round
+  const TAG_R = 3; // a type: square corners
   const PILL_FONT = "600 9px ui-sans-serif, system-ui";
 
   ctx.textAlign = "left";
@@ -1693,8 +1660,13 @@ function paintNode(
       const pillX = pillSlotRight - pillW;
       const pillY = EYEBROW_Y - PILL_H + 2; // align baseline-ish with eyebrow text
       ctx.fillStyle = pill.bg;
-      roundRect(ctx, pillX, pillY, pillW, PILL_H, PILL_R);
+      roundRect(ctx, pillX, pillY, pillW, PILL_H, pill.shape === "pill" ? PILL_R : TAG_R);
       ctx.fill();
+      if (pill.outline) {
+        ctx.strokeStyle = pill.outline;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
       ctx.fillStyle = pill.fg;
       ctx.textBaseline = "middle";
       ctx.fillText(truncated, pillX + PILL_PAD_X, pillY + PILL_H / 2 + 0.5);
@@ -1707,7 +1679,7 @@ function paintNode(
   ctx.fillStyle = surface.title;
   ctx.font = "500 12px ui-sans-serif, system-ui";
   ctx.textAlign = "left";
-  const draftWidth = paintDraftCounts(ctx, node.draftCounts, contentRight, center.y + 3, isDark, surface.title);
+  const draftWidth = paintDraftCounts(ctx, node.draftCounts, contentRight, center.y + 3, surface);
   ctx.font = "500 12px ui-sans-serif, system-ui";
   ctx.fillText(truncate(ctx, node.title, textW - draftWidth - 4), textX, center.y + 7);
 
@@ -1722,7 +1694,7 @@ function paintNode(
     ctx.lineTo(btnLeft, top + CARD_H - 7);
     ctx.stroke();
     // Tinted hit-zone background (subtle; brighter on hover).
-    ctx.fillStyle = hexWithAlpha(color, isHovered ? 0.16 : 0.08);
+    ctx.fillStyle = withAlpha(color, isHovered ? 0.16 : 0.08);
     roundRect(ctx, btnLeft + 4, top + 6, BTN_W - 10, CARD_H - 12, 8);
     ctx.fill();
     const bx = btnLeft + BTN_W / 2 - 1;
@@ -1760,8 +1732,7 @@ function paintDraftCounts(
   counts: ForceNode["draftCounts"],
   right: number,
   centerY: number,
-  dark: boolean,
-  textColor: string,
+  surface: GraphPalette,
 ) {
   if (!counts || (!counts.tasks && !counts.documents)) return 0;
   const values = [
@@ -1773,7 +1744,7 @@ function paintDraftCounts(
   ctx.font = "600 9px ui-sans-serif, system-ui";
   const width = values.reduce((total, { text }) => total + 14 + ctx.measureText(text).width, 4);
   const left = right - width;
-  ctx.strokeStyle = dark ? "#A29A90" : "#8D8680";
+  ctx.strokeStyle = surface.quiet;
   ctx.lineWidth = 0.8;
   ctx.setLineDash([2, 2]);
   roundRect(ctx, left, centerY - 6.5, width, 13, 4);
@@ -1783,9 +1754,8 @@ function paintDraftCounts(
   ctx.textAlign = "left";
   let x = left + 3;
   for (const { type, text } of values) {
-    const color = (dark ? TYPE_COLOR_DARK : TYPE_COLOR)[type];
-    paintLucideIcon(ctx, TYPE_ICON_PATHS[type], x - 5, centerY - 10, 20, color);
-    ctx.fillStyle = textColor;
+    paintLucideIcon(ctx, TYPE_ICON_PATHS[type], x - 5, centerY - 10, 20, surface.kind[type]);
+    ctx.fillStyle = surface.title;
     ctx.fillText(text, x + 9, centerY + 0.5);
     x += 14 + ctx.measureText(text).width;
   }
@@ -1798,8 +1768,17 @@ type Viewport = { left: number; right: number; top: number; bottom: number };
 
 interface PresenceLabel {
   name: string;
-  color: string;
+  /** The fill of the name tag. */
+  fill: string;
+  /** The name on the tag, and the ring with its glow. */
+  text: string;
   alpha: number;
+}
+
+/** The name tag of an agent in the color pair of its name. */
+function presenceLabel(name: string, alpha: number): PresenceLabel {
+  const { variables } = nameIconColors(name);
+  return { name, fill: roleColor(variables.surface), text: roleColor(variables.text), alpha };
 }
 
 interface CompactPresenceLabel extends PresenceLabel {
@@ -1816,10 +1795,10 @@ function paintPresenceName(
   height: number,
   size: number,
 ) {
-  ctx.fillStyle = label.color;
+  ctx.fillStyle = label.fill;
   roundRect(ctx, left, top, width, height, 5 * size);
   ctx.fill();
-  ctx.fillStyle = "#FFFFFF";
+  ctx.fillStyle = label.text;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText(label.name, left + 6 * size, top + height / 2 + 0.5 * size);
@@ -1889,6 +1868,8 @@ function cardBorder(from: Point, toward: Point): Point {
 }
 
 interface PaintLinksOpts {
+  /** The color of each kind of line, in the current theme. */
+  edge: Record<EdgeKind, string>;
   links: readonly ForceLink[];
   treeParentById: ReadonlyMap<string, string>;
   rendered: Map<string, Point>;
@@ -1901,10 +1882,9 @@ interface PaintLinksOpts {
 }
 
 function paintLinks(ctx: CanvasRenderingContext2D, opts: PaintLinksOpts) {
-  const { links, treeParentById, rendered, anims, hoverId, selectedId, focusLineage, viewport, viewScale } = opts;
+  const { edge, links, treeParentById, rendered, anims, hoverId, selectedId, focusLineage, viewport, viewScale } = opts;
   const focusId = hoverId ?? selectedId;
   const minWidth = 1 / viewScale;
-  const originColor = document.documentElement.classList.contains("dark") ? EDGE_COLOR.derive : "#B0A48E";
 
   for (const { source, target, kind } of links) {
     const a = rendered.get(source);
@@ -1916,7 +1896,9 @@ function paintLinks(ctx: CanvasRenderingContext2D, opts: PaintLinksOpts) {
     ctx.save();
     if (dashed) {
       const strong = source === hoverId || target === hoverId || source === selectedId || target === selectedId;
-      ctx.strokeStyle = strong ? EDGE_COLOR.depends : hexWithAlpha(EDGE_COLOR.depends, 0.6);
+      // A second prerequisite has the full color of a task line. Its dashes
+      // and its width tell it apart, and a touched line is wider.
+      ctx.strokeStyle = edge.depends;
       ctx.lineWidth = Math.max(minWidth, strong ? 2 : 1.5);
       ctx.setLineDash([6, 5]);
       if (a.x !== b.x || a.y !== b.y) {
@@ -1929,9 +1911,9 @@ function paintLinks(ctx: CanvasRenderingContext2D, opts: PaintLinksOpts) {
         drawArrowHead(ctx, a, end, ctx.strokeStyle as string);
       }
     } else {
-      const base = kind === "derive" ? originColor : EDGE_COLOR[kind];
+      const base = edge[kind];
       const inFocus = !focusLineage || (focusLineage.has(source) && focusLineage.has(target));
-      ctx.strokeStyle = inFocus ? base : hexWithAlpha(base, 0.35);
+      ctx.strokeStyle = inFocus ? base : withAlpha(base, 0.35);
       ctx.lineWidth = Math.max(minWidth, focusId && (source === focusId || target === focusId) ? 2.4 : 1.5);
       drawSolidLink(ctx, a, b, ctx.strokeStyle as string);
     }
@@ -1963,15 +1945,14 @@ function drawSolidLink(ctx: CanvasRenderingContext2D, a: Point, b: Point, color:
 // Path2D. Canvas 2D can't mount a React component, so we stroke the icon's raw
 // SVG path data — a faithful vector render. The icon is centered in the chip
 // with a small inset (round cap/join, matching lucide's default 2px stroke
-// scaled to the chip). `stroke` defaults to white (the solid light chip); the
-// dark chip passes the type hue so the glyph sits on a deep tinted fill.
+// scaled to the chip). `stroke` is the color of the glyph.
 function paintLucideIcon(
   ctx: CanvasRenderingContext2D,
   paths: string[],
   chipX: number,
   chipY: number,
   chip: number,
-  stroke = "#FFFFFF",
+  stroke: string,
 ) {
   const inset = chip * 0.22; // padding inside the chip
   const drawn = chip - inset * 2; // glyph box edge
@@ -1979,7 +1960,7 @@ function paintLucideIcon(
   ctx.save();
   ctx.translate(chipX + inset, chipY + inset);
   ctx.scale(scale, scale);
-  ctx.strokeStyle = stroke; // white on the solid light chip; the hue on the deep dark chip
+  ctx.strokeStyle = stroke;
   ctx.lineWidth = 2; // lucide default stroke-width (in 24-unit space)
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -2050,13 +2031,6 @@ function truncate(
     else hi = mid - 1;
   }
   return text.slice(0, lo) + "…";
-}
-
-function hexWithAlpha(hex: string, alpha: number): string {
-  const a = Math.round(alpha * 255)
-    .toString(16)
-    .padStart(2, "0");
-  return `${hex}${a}`;
 }
 
 // True when any visible node currently has active presence (drives the steady

@@ -439,7 +439,7 @@ export function ConversationalEntry({
             aria-live="polite"
             className={
               overBudget
-                ? "self-end text-[11px] font-medium text-[#B3261E] dark:text-[#F08078]"
+                ? "self-end text-[11px] font-medium text-error-text"
                 : "self-end text-[11px] text-muted-foreground"
             }
           >
@@ -453,7 +453,7 @@ export function ConversationalEntry({
 
       {/* Dispatch error — inline and retryable, never silent. */}
       {sendError && (
-        <div className="flex items-start gap-1.5 text-[12px] font-medium text-[#B45309] dark:text-[#E0A34E]">
+        <div className="flex items-start gap-1.5 text-[12px] font-medium text-warning-text">
           <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
           <span className="min-w-0">{sendError}</span>
         </div>
@@ -463,7 +463,7 @@ export function ConversationalEntry({
         type="button"
         onClick={send}
         disabled={sendDisabled}
-        className="gap-1.5 self-end rounded-lg bg-primary px-4 text-[13px] font-medium text-white hover:bg-[#B56A44] disabled:bg-border disabled:text-[#9A9A9A]"
+        className="gap-1.5 self-end rounded-lg bg-primary px-4 text-[13px] font-medium text-primary-foreground hover:bg-primary/90"
       >
         {pending ? (
           <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden />

@@ -6,7 +6,7 @@ import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { Badge } from "@/components/ui/badge";
 import { isAgentAssignee } from "@/lib/assignee-identity";
 import { isHiddenTaskLink } from "@/lib/task-links";
-import { BLOCKER_STATUS_COLORS, BLOCKER_STATUS_FALLBACK } from "@/lib/task-status-style";
+import { statusPill } from "@/lib/status-colors";
 import type { TaskBlocker } from "@/services/task.service";
 import { STATUS_I18N } from "../graph/node-status";
 import { HiddenTaskLine } from "./hidden-task-line";
@@ -53,7 +53,7 @@ export function BlockerList({ blockers }: { blockers: TaskBlocker[] }) {
               </div>
             </div>
             <Badge
-              className={`shrink-0 ${BLOCKER_STATUS_COLORS[blocker.status] || BLOCKER_STATUS_FALLBACK}`}
+              className={`shrink-0 ${statusPill("task", blocker.status)}`}
             >
               {t(`status.${STATUS_I18N[blocker.status] || blocker.status}`)}
             </Badge>

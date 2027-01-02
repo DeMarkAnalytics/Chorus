@@ -128,7 +128,6 @@ export function VerifyTaskDialog({
             onClick={confirm}
             disabled={isPending}
             data-testid="verify-task-confirm"
-            className="bg-[#5A9E6F] hover:bg-[#4A8E5F] text-white dark:bg-[#3F7A52] dark:hover:bg-[#4A8E5F]"
           >
             {isPending ? t("dialog.processing") : t("actions.verify")}
           </Button>

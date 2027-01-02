@@ -1,6 +1,6 @@
 "use client";
 
-import { activityActorName } from "@/lib/activity-text";
+import { activityActorName, activityDot } from "@/lib/activity-text";
 import { CriterionEvidence } from "@/components/criterion-evidence";
 import { useState, useEffect, useLayoutEffect, useId, useCallback, useRef } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
@@ -39,7 +39,10 @@ import {
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { AssigneeSection } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/assignee-section";
 import { isAssignedToActor } from "@/lib/assignee-identity";
-import { BLOCKED_SURFACE, BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
+import { OUTLINE_BUTTON_COLORS } from "@/lib/outline-button-colors";
+import { priorityColors as sharedPriorityColors } from "@/lib/priority-colors";
+import { statusPill } from "@/lib/status-colors";
+import { BLOCKED_OUTLINE, BLOCKED_SURFACE, BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
 import { DependencyBlockedDialog, type BlockedStart } from "./dependency-blocked-dialog";
 import { updateTaskStatusAction, verifyTaskAction, createTaskAction, updateTaskFieldsAction, deleteTaskAction, getTaskIdeaOptionsAction } from "./[taskUuid]/actions";
 import { moveTaskToColumnAction } from "./actions";
@@ -89,7 +92,7 @@ import type { TaskSessionInfo } from "@/services/session.service";
 import { formatDateTime } from "@/lib/format-date";
 import { clientLogger } from "@/lib/logger-client";
 import { useCanEditProject } from "@/contexts/project-access-context";
-import { TASK_PANEL_STATUS_COLORS, TASK_STATUS_KEYS } from "@/lib/task-status-style";
+import { TASK_STATUS_KEYS } from "@/lib/task-status-style";
 import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
@@ -177,19 +180,11 @@ interface TaskDetailPanelProps {
   onTabChange?: (tab: TaskPanelTab) => void;
 }
 
-// Status color configuration
-const statusColors = TASK_PANEL_STATUS_COLORS;
-
 // Status to i18n key mapping
 const statusI18nKeys = TASK_STATUS_KEYS;
 
-// Priority color configuration
-const priorityColors: Record<string, string> = {
-  low: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
-  medium: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]",
-  high: "bg-[#FEE2E2] dark:bg-[#331619] text-[#D32F2F] dark:text-[#F08078]",
-  critical: "bg-[#FFCDD2] dark:bg-[#3a181c] text-[#B71C1C] dark:text-[#F08078]",
-};
+// Priority color configuration. No task can be stored as critical today; it counts as high.
+const priorityColors: Record<string, string> = { ...sharedPriorityColors, critical: sharedPriorityColors.high };
 
 // Priority to i18n key mapping
 const priorityI18nKeys: Record<string, string> = {
@@ -217,36 +212,6 @@ function formatRelativeTime(dateString: string, t: any): string {
   if (diffHours < 24) return t("time.hoursAgo", { hours: diffHours });
   if (diffDays < 7) return t("time.daysAgo", { days: diffDays });
   return formatDateTime(date);
-}
-
-// Activity dot color
-function getActivityDotColor(action: string): string {
-  switch (action) {
-    case "task_created":
-      return "bg-primary";
-    case "task_assigned":
-    case "task_claimed":
-      return "bg-[#1976D2]";
-    case "task_started":
-      return "bg-[#5A9E6F]";
-    case "task_submitted":
-      return "bg-[#7B1FA2]";
-    case "task_completed":
-    case "task_verified":
-      return "bg-[#00796B]";
-    case "handed_off":
-      return "bg-[#1976D2] dark:bg-[#5AA9F0]";
-    case "released":
-    case "task_released":
-      return "bg-[#E65100] dark:bg-[#F0A050]";
-    case "blocked":
-    case "block_changed":
-      return "bg-[#B33C00] dark:bg-[#F0A050]";
-    case "unblocked":
-      return "bg-[#5A9E6F] dark:bg-[#6FD19A]";
-    default:
-      return "bg-muted-foreground";
-  }
 }
 
 const storedText = (entry: unknown) => (typeof entry === "string" && entry.trim() ? entry.trim() : null);
@@ -298,8 +263,11 @@ function formatActivityMessage(activity: ActivityResponse, t: any): string {
   const { action } = activity;
 
   switch (action) {
+    case "created":
     case "task_created":
       return t("activity.taskCreated", { actor: actorName });
+    case "branch_recorded":
+      return t("activity.taskBranchRecorded", { actor: actorName });
     case "assigned":
       return t("activity.taskAssignedBy", { actor: actorName });
     case "task_assigned":
@@ -1007,7 +975,7 @@ export function TaskDetailPanel({
                   <div className="flex items-center gap-2 min-w-0">
                     <GitBranch className="h-3.5 w-3.5 shrink-0 text-primary" />
                     <span className="text-xs text-foreground truncate">{dep.title}</span>
-                    <Badge className={`shrink-0 text-[10px] ${statusColors[dep.status] || ""}`}>
+                    <Badge className={`shrink-0 text-[10px] ${statusPill("task", dep.status)}`}>
                       {t(`status.${statusI18nKeys[dep.status] || dep.status}`)}
                     </Badge>
                   </div>
@@ -1018,7 +986,7 @@ export function TaskDetailPanel({
                     className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity ml-2 shrink-0"
                     onClick={() => setPendingDeps(prev => prev.filter(d => d.uuid !== dep.uuid))}
                   >
-                    <X className="h-3.5 w-3.5 text-muted-foreground hover:text-[#D32F2F]" />
+                    <X className="h-3.5 w-3.5 text-destructive" />
                   </Button>
                 </div>
               ))}
@@ -1102,14 +1070,14 @@ export function TaskDetailPanel({
                   {task.title}
                 </h2>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                  <Badge className={statusColors[task.status] || ""}>
+                  <Badge className={statusPill("task", task.status)}>
                     {t(`status.${statusI18nKeys[task.status] || task.status}`)}
                   </Badge>
                   <Badge className={priorityColors[task.priority] || ""}>
                     {t(`priority.${priorityI18nKeys[task.priority] || task.priority}`)}
                   </Badge>
                   {block && (
-                    <Badge className={`${BLOCKED_SURFACE} ${BLOCKED_TEXT}`}>
+                    <Badge className={`${BLOCKED_OUTLINE} ${BLOCKED_SURFACE} ${BLOCKED_TEXT}`}>
                       <Ban aria-hidden />
                       {t("tasks.block.title")}
                     </Badge>
@@ -1215,7 +1183,7 @@ export function TaskDetailPanel({
                               >
                                 <div className="relative flex-shrink-0">
                                   <AgentAvatar name={worker.agentName} size={28} className="rounded-full" />
-                                  <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-green-500 ring-2 ring-background" />
+                                  <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-success-border ring-2 ring-card" />
                                 </div>
                                 <div className="min-w-0">
                                   <div className="text-xs font-medium text-foreground truncate">
@@ -1290,7 +1258,7 @@ export function TaskDetailPanel({
                           </label>
                           <ChorusLink
                             href={`/projects/${projectUuid}/dashboard?panel=${ideaSource.uuid}`}
-                            className="mt-2 flex items-center justify-between rounded-lg bg-background p-3 hover:bg-[#F0EDE5] dark:hover:bg-[#26241f] transition-colors"
+                            className="mt-2 flex items-center justify-between rounded-lg bg-background p-3 hover:bg-accent transition-colors"
                           >
                             <div className="flex min-w-0 items-center gap-2">
                               <Lightbulb className="h-3.5 w-3.5 shrink-0 text-primary" />
@@ -1308,7 +1276,7 @@ export function TaskDetailPanel({
                           </label>
                           <ChorusLink
                             href={`/projects/${projectUuid}/proposals/${source.uuid}`}
-                            className="mt-2 flex items-center justify-between rounded-lg bg-background p-3 hover:bg-[#F0EDE5] dark:hover:bg-[#26241f] transition-colors"
+                            className="mt-2 flex items-center justify-between rounded-lg bg-background p-3 hover:bg-accent transition-colors"
                           >
                             <div className="flex items-center gap-2">
                               <FileText className="h-3.5 w-3.5 text-primary" />
@@ -1358,7 +1326,7 @@ export function TaskDetailPanel({
                                         <span className="text-xs text-foreground truncate">
                                           {dep.title}
                                         </span>
-                                        <Badge className={`shrink-0 text-[10px] ${statusColors[dep.status] || ""}`}>
+                                        <Badge className={`shrink-0 text-[10px] ${statusPill("task", dep.status)}`}>
                                           {t(`status.${statusI18nKeys[dep.status] || dep.status}`)}
                                         </Badge>
                                       </div>
@@ -1369,7 +1337,7 @@ export function TaskDetailPanel({
                                         className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity ml-2 shrink-0"
                                         onClick={() => handleRemoveDependency(dep.uuid)}
                                       >
-                                        <X className="h-3.5 w-3.5 text-muted-foreground hover:text-[#D32F2F]" />
+                                        <X className="h-3.5 w-3.5 text-destructive" />
                                       </Button>
                                       )}
                                     </div>
@@ -1400,7 +1368,7 @@ export function TaskDetailPanel({
                                         <span className="text-xs text-foreground truncate">
                                           {dep.title}
                                         </span>
-                                        <Badge className={`shrink-0 text-[10px] ${statusColors[dep.status] || ""}`}>
+                                        <Badge className={`shrink-0 text-[10px] ${statusPill("task", dep.status)}`}>
                                           {t(`status.${statusI18nKeys[dep.status] || dep.status}`)}
                                         </Badge>
                                       </div>
@@ -1411,7 +1379,7 @@ export function TaskDetailPanel({
                                         className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity ml-2 shrink-0"
                                         onClick={() => handleRemoveDependedBy(dep.uuid)}
                                       >
-                                        <X className="h-3.5 w-3.5 text-muted-foreground hover:text-[#D32F2F]" />
+                                        <X className="h-3.5 w-3.5 text-destructive" />
                                       </Button>
                                       )}
                                     </div>
@@ -1457,15 +1425,15 @@ export function TaskDetailPanel({
                         const summary = task.acceptanceSummary;
 
                         const criterionStatusIcon = (status: string) => {
-                          if (status === "passed") return <CircleCheck className="h-4 w-4 text-green-600 dark:text-[#6FD19A]" />;
-                          if (status === "failed") return <CircleX className="h-4 w-4 text-red-600 dark:text-[#F08078]" />;
-                          return <Timer className="h-4 w-4 text-yellow-600 dark:text-[#E0B44E]" />;
+                          if (status === "passed") return <CircleCheck className="h-4 w-4 text-success-text" />;
+                          if (status === "failed") return <CircleX className="h-4 w-4 text-error-text" />;
+                          return <Timer className="h-4 w-4 text-warning-text" />;
                         };
 
                         const criterionStatusColor = (status: string) => {
-                          if (status === "passed") return "bg-green-50 text-green-700 dark:bg-[#14281a] dark:text-[#6FD19A]";
-                          if (status === "failed") return "bg-red-50 text-red-700 dark:bg-[#331619] dark:text-[#F08078]";
-                          return "bg-yellow-50 text-yellow-700 dark:bg-[#332a12] dark:text-[#E0B44E]";
+                          if (status === "passed") return "border-success-border bg-success-surface text-success-text";
+                          if (status === "failed") return "border-error-border bg-error-surface text-error-text";
+                          return "border-warning-border bg-warning-surface text-warning-text";
                         };
 
                         const finishCriterionWrite = (result: { success: boolean; reason?: "statusChanged" }) => {
@@ -1502,7 +1470,7 @@ export function TaskDetailPanel({
                                     <div className="flex-1 min-w-0">
                                       <div className="flex items-center gap-2 flex-wrap">
                                         <span className="text-xs text-foreground">{item.description}</span>
-                                        <Badge variant="outline" className="text-[10px] shrink-0">
+                                        <Badge variant="outline" className={`text-[10px] shrink-0 ${item.required ? "" : "text-muted-foreground"}`}>
                                           {item.required ? t("acceptanceCriteria.required") : t("acceptanceCriteria.optional")}
                                         </Badge>
                                       </div>
@@ -1542,7 +1510,7 @@ export function TaskDetailPanel({
                                           <Button
                                             size="sm"
                                             variant="outline"
-                                            className="h-8 min-h-[44px] sm:min-h-0 flex-1 sm:flex-none text-xs text-green-700 dark:text-[#6FD19A] border-green-200 dark:border-[#2a4a34] hover:bg-green-50 dark:hover:bg-[#14281a]"
+                                            className={`h-8 min-h-[44px] sm:min-h-0 flex-1 sm:flex-none text-xs ${OUTLINE_BUTTON_COLORS.success}`}
                                             onClick={() => handleMarkCriterion(item.uuid, "passed")}
                                           >
                                             <CircleCheck className="h-3.5 w-3.5 mr-1" />
@@ -1551,7 +1519,7 @@ export function TaskDetailPanel({
                                           <Button
                                             size="sm"
                                             variant="outline"
-                                            className="h-8 min-h-[44px] sm:min-h-0 flex-1 sm:flex-none text-xs text-red-700 dark:text-[#F08078] border-red-200 dark:border-[#5a2a2e] hover:bg-red-50 dark:hover:bg-[#331619]"
+                                            className={`h-8 min-h-[44px] sm:min-h-0 flex-1 sm:flex-none text-xs ${OUTLINE_BUTTON_COLORS.error}`}
                                             onClick={() => handleMarkCriterion(item.uuid, "failed")}
                                           >
                                             <CircleX className="h-3.5 w-3.5 mr-1" />
@@ -1577,17 +1545,17 @@ export function TaskDetailPanel({
 
                               {/* Gate warning */}
                               {summary && (summary.requiredPending > 0 || summary.requiredFailed > 0) && (
-                                <div className="flex items-center gap-2 rounded-lg bg-yellow-50 dark:bg-[#332a12] p-3 mt-2">
-                                  <AlertTriangle className="h-4 w-4 text-yellow-600 dark:text-[#E0B44E] shrink-0" />
-                                  <span className="text-xs text-yellow-700 dark:text-[#E0B44E]">
+                                <div className="flex items-center gap-2 rounded-lg border border-warning-border bg-warning-surface p-3 mt-2">
+                                  <AlertTriangle className="h-4 w-4 text-warning-text shrink-0" />
+                                  <span className="text-xs text-warning-text">
                                     {t("acceptanceCriteria.gateBlocked", { count: summary.requiredPending + summary.requiredFailed })}
                                   </span>
                                 </div>
                               )}
                               {summary && summary.requiredPending === 0 && summary.requiredFailed === 0 && summary.required > 0 && (
-                                <div className="flex items-center gap-2 rounded-lg bg-green-50 dark:bg-[#14281a] p-3 mt-2">
-                                  <CircleCheck className="h-4 w-4 text-green-600 dark:text-[#6FD19A] shrink-0" />
-                                  <span className="text-xs text-green-700 dark:text-[#6FD19A]">
+                                <div className="flex items-center gap-2 rounded-lg border border-success-border bg-success-surface p-3 mt-2">
+                                  <CircleCheck className="h-4 w-4 text-success-text shrink-0" />
+                                  <span className="text-xs text-success-text">
                                     {t("acceptanceCriteria.gateReady")}
                                   </span>
                                 </div>
@@ -1661,7 +1629,7 @@ export function TaskDetailPanel({
                         activities.map((activity) => (
                           <div key={activity.uuid} className="flex items-start gap-2.5">
                             <div className="flex h-5 w-5 items-center justify-center rounded-full bg-secondary">
-                              <div className={`h-2 w-2 rounded-full ${getActivityDotColor(activity.action)}`} />
+                              <div className={`h-2 w-2 rounded-full ${activityDot(activity.action)}`} />
                             </div>
                             <div className="flex-1">
                               <p className="text-xs text-foreground">
@@ -1703,7 +1671,6 @@ export function TaskDetailPanel({
                   {t("common.cancel")}
                 </Button>
                 <Button
-                  className="bg-primary hover:bg-[#B56A42] text-white"
                   onClick={handleSaveEdit}
                   disabled={isSaving || !editTitle.trim()}
                 >
@@ -1733,7 +1700,7 @@ export function TaskDetailPanel({
                 )}
                 {canStart && (
                   <Button
-                    className="flex-1 bg-[#1976D2] hover:bg-[#1565C0] text-white"
+                    className="flex-1"
                     onClick={() => handleStatusChange("in_progress")}
                     disabled={isLoading}
                   >
@@ -1747,7 +1714,7 @@ export function TaskDetailPanel({
                     className="flex-1"
                   >
                     <Button
-                      className="flex-1 bg-[#7B1FA2] hover:bg-[#6A1B9A] text-white"
+                      className="flex-1"
                       onClick={() => handleStatusChange("to_verify")}
                       disabled={isLoading || openRound !== null}
                     >
@@ -1758,7 +1725,7 @@ export function TaskDetailPanel({
                 )}
                 {canMarkDone && (
                   <Button
-                    className="flex-1 bg-[#22C55E] hover:bg-[#16A34A] text-white"
+                    className="flex-1"
                     onClick={() => setVerifyDialogOpen(true)}
                     disabled={isLoading}
                     data-testid="task-mark-verified"
@@ -1813,7 +1780,7 @@ export function TaskDetailPanel({
                       <Button
                         variant="outline"
                         size="icon"
-                        className="h-9 w-9 border-border text-[#D32F2F] dark:text-[#F08078] hover:bg-[#FFEBEE] dark:hover:bg-[#331619] hover:text-[#D32F2F] hover:border-[#D32F2F]"
+                        className="h-9 w-9 border-border text-destructive hover:bg-accent hover:text-destructive dark:border-border dark:hover:bg-accent"
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>

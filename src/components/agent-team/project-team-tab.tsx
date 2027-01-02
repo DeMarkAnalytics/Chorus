@@ -133,7 +133,7 @@ export function ProjectTeamTab({ projectUuid, onDirtyChange, onBusyChange, onLea
           <SelectContent className="z-[120]">{templates.map((item) => <SelectItem key={item.uuid} value={item.uuid}>{item.name}</SelectItem>)}{templates.length === 0 && <p className="p-3 text-sm text-muted-foreground">{t("noTemplates")}</p>}</SelectContent>
         </Select>
       </div>
-      {frozen && <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:border-amber-400/40 dark:bg-amber-400/10" role="status">{t("frozen", { name: team?.templateName ?? "" })}</p>}
+      {frozen && <p className="rounded-lg border border-warning-border bg-warning-surface p-3 text-sm text-warning-text" role="status">{t("frozen", { name: team?.templateName ?? "" })}</p>}
       {!configured && <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">{t("empty")}</p>}
       {configured && <div className="divide-y divide-border rounded-xl border border-border bg-card">{AGENT_TEAM_ROLES.map((role) => {
         const members = membersFor(role);
@@ -160,7 +160,7 @@ export function ProjectTeamTab({ projectUuid, onDirtyChange, onBusyChange, onLea
             {overridden && !frozen && <DropdownMenuItem onSelect={() => { const next = { ...overrides }; delete next[role]; edit(next); }}>{t("reset")}</DropdownMenuItem>}
           </>} />;
       })}</div>}
-      {team?.handoffWarning && <div role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm dark:border-amber-400/40 dark:bg-amber-400/10"><p>{t("warning", { name: team.handoffWarning.agentName ?? t("deletedAgent") })}</p><p>{t(`warningReasons.${team.handoffWarning.reason}`)}</p></div>}
+      {team?.handoffWarning && <div role="alert" className="rounded-lg border border-warning-border bg-warning-surface p-3 text-sm text-warning-text"><p>{t("warning", { name: team.handoffWarning.agentName ?? t("deletedAgent") })}</p><p>{t(`warningReasons.${team.handoffWarning.reason}`)}</p></div>}
       {team && <div className="space-y-2 border-t border-border pt-4">
         <Button variant="outline" size="sm" disabled={busy || dirty || !canEdit} onClick={() => setHandoffOpen(true)}>{t("handoffAction")}</Button>
         {!canEdit ? <p className="text-xs text-muted-foreground">{t("viewer")}</p> : dirty && <p className="text-xs text-muted-foreground">{t("saveFirst")}</p>}
@@ -169,7 +169,7 @@ export function ProjectTeamTab({ projectUuid, onDirtyChange, onBusyChange, onLea
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
       <Button disabled={busy || loading || loadFailed || !configured || !dirty} onClick={save}>{labels(busy ? "saving" : "save")}</Button>
-      {team && <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20" disabled={busy || loading} onClick={() => { setUnbindError(null); setUnbind(true); }}>{t("unbind")}</Button>}
+      {team && <Button variant="ghost" size="sm" className="text-destructive hover:bg-accent hover:text-error-text" disabled={busy || loading} onClick={() => { setUnbindError(null); setUnbind(true); }}>{t("unbind")}</Button>}
     </div>
     <AlertDialog open={unbind} onOpenChange={(open) => { if (!pending.current) setUnbind(open); }}>
       <AlertDialogContent>

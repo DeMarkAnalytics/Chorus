@@ -1,5 +1,6 @@
 // Telling the agent what is new about its pull request, and the idea's person when one can be merged.
 // Runs the real services on PGlite, and on PostgreSQL when RESEARCH_DATABASE_URL is set.
+import { PRODUCT_NAME } from "@/lib/brand";
 import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,7 +45,7 @@ const REPO = "acme/web";
 const LINK = (number: number, repo = REPO) => `https://forge.test/${repo}/pull/${number}`;
 const [A, B] = ["a", "b"].map((digit) => digit.repeat(40));
 const minutes = (count: number) => new Date(Date.now() + count * 60_000);
-const NEXT = "Next: fix this on the PR's branch and push. Then end your turn. Chorus wakes you when the PR changes again.";
+const NEXT = `Next: fix this on the PR's branch and push. Then end your turn. ${PRODUCT_NAME} wakes you when the PR changes again.`;
 type Facts = Partial<PullRequestFacts>;
 type Answer = Facts & { error?: GitHostErrorCode };
 
@@ -180,7 +181,7 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
     beforeEach(connect);
 
     const text = (lines: string[], next = NEXT) => [`PR [${REPO}#1](${LINK(1)}) changed:`, ...lines.map((line) => `- ${line}`), "", next].join("\n");
-    const waiting = "Next: end your turn. Chorus wakes you when the PR changes again.";
+    const waiting = `Next: end your turn. ${PRODUCT_NAME} wakes you when the PR changes again.`;
 
     it.each<[string, () => { answer: Answer; checks?: string[]; message: string }]>([
       ["changes_requested", () => {
@@ -189,11 +190,11 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       }],
       ["review", () => {
         const comment = review("commented", { author: null });
-        return { answer: { reviews: [comment] }, message: text([`Review with comments: ${comment.url}`], "Next: read the comments. If they ask for a change, make it on the PR's branch and push. Then end your turn. Chorus wakes you when the PR changes again.") };
+        return { answer: { reviews: [comment] }, message: text([`Review with comments: ${comment.url}`], `Next: read the comments. If they ask for a change, make it on the PR's branch and push. Then end your turn. ${PRODUCT_NAME} wakes you when the PR changes again.`) };
       }],
       ["conflict", () => ({ answer: { hasConflict: true, canMerge: false }, message: text(["Conflict with the base branch"]) })],
       ["checks_failed", () => ({ answer: {}, checks: ["build", "test"], message: text([`2 checks failed on ${A.slice(0, 7)}: build, test`]) })],
-      ["approved", () => ({ answer: { approvedSha: A, canMerge: false }, message: text([`Approved at ${A.slice(0, 7)}. Chorus tells the person who merges.`], waiting) })],
+      ["approved", () => ({ answer: { approvedSha: A, canMerge: false }, message: text([`Approved at ${A.slice(0, 7)}. ${PRODUCT_NAME} tells the person who merges.`], waiting) })],
       ["merged", () => ({ answer: { status: "merged", mergedAt: new Date() }, message: text(["Merged"], "Next: finish what is left of the work.") })],
       ["closed", () => ({ answer: { status: "closed" }, message: text(["Closed without a merge"], "Next: if it is still needed, open a new PR and record it. Otherwise say on this page why not.") })],
     ])("%s wakes the task's agent once, with the same text as a comment by Chorus", async (_kind, make) => {
@@ -210,7 +211,7 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       await says(answer);
       const [notice, ...more] = await notices();
       expect(more).toEqual([]);
-      expect(notice).toMatchObject({ recipientType: "agent", recipientUuid: scout.actorUuid, action: "mentioned", message, entityType: "task", entityUuid: taskUuid, actorName: "Chorus" });
+      expect(notice).toMatchObject({ recipientType: "agent", recipientUuid: scout.actorUuid, action: "mentioned", message, entityType: "task", entityUuid: taskUuid, actorName: `${PRODUCT_NAME}` });
       expect(await comments()).toMatchObject([{ targetType: "task", targetUuid: taskUuid, content: message, authorUuid: "system" }]);
       expect(await turns()).toMatchObject([{ wakeNotificationUuid: notice.uuid }]);
       await tick();
@@ -966,13 +967,13 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       const call = async (name: string, input: object) => JSON.parse((await tools.call(name, { ...input })).text);
       const input = { taskUuid, repository: `https://forge.test/${REPO}`, branch: "work-1" };
       expect(await call("chorus_record_branch", input)).toMatchObject({
-        pullRequest: null, watch: { active: false, reason: "no_pull_request", wakes: [] }, next: "Chorus watches a pull request once it is recorded. Record it with its link when you open it.",
+        pullRequest: null, watch: { active: false, reason: "no_pull_request", wakes: [] }, next: `${PRODUCT_NAME} watches a pull request once it is recorded. Record it with its link when you open it.`,
       });
       const readiness = { ready: false, missing: ["approval", "merge_not_allowed"] };
       const recorded = await call("chorus_record_branch", { ...input, pullRequestUrl: LINK(1), status: "open" });
       expect(recorded).toMatchObject({
         pullRequest: { readiness, hasConflict: true }, watch: { active: true, wakes: ["Scout"] },
-        next: "Chorus watches this pull request and wakes Scout when it needs work. End your turn instead of waiting for it.",
+        next: `${PRODUCT_NAME} watches this pull request and wakes Scout when it needs work. End your turn instead of waiting for it.`,
       });
       expect(recorded.pullRequest.watch).toBeUndefined();
       expect(recorded.pullRequest.reviews).toHaveLength(5);

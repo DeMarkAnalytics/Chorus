@@ -61,6 +61,7 @@ import {
   referenceTypeConfig as typeConfig,
   isKnownReferenceType as isKnownType,
 } from "@/components/reference-type-config";
+import { TYPE_TAG } from "@/lib/type-tag";
 import { ReferenceNotes } from "@/components/reference-notes";
 import { ReferenceTitleLink } from "@/components/reference-title-link";
 import { useCanEditProject } from "@/contexts/project-access-context";
@@ -218,8 +219,7 @@ export function ReferencesSection({
                     <div className="mb-1 flex items-center gap-2">
                       <Badge
                         className={`gap-1 border-0 text-[10px] font-medium ${
-                          cfg?.badgeClass ??
-                          "bg-secondary text-muted-foreground"
+                          cfg?.badgeClass ?? TYPE_TAG
                         }`}
                       >
                         <TypeIcon className="h-3 w-3" />

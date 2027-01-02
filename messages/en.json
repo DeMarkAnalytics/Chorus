@@ -11,8 +11,8 @@
       },
       "unknownAuthor": {
         "title": "No independent review",
-        "task": "A review passed, but Chorus can't tell who did the work. You can still verify.",
-        "proposal": "A review passed, but Chorus can't tell who did the work. You can still approve."
+        "task": "A review passed, but %PRODUCT% can't tell who did the work. You can still verify.",
+        "proposal": "A review passed, but %PRODUCT% can't tell who did the work. You can still approve."
       },
       "noPass": {
         "title": "No current PASS",
@@ -197,7 +197,7 @@
     "editor": {
       "editTitle": "Edit schedule",
       "createTitle": "Create schedule",
-      "description": "Set when Chorus creates and assigns a task from this template.",
+      "description": "Set when %PRODUCT% creates and assigns a task from this template.",
       "tabs": {
         "label": "Schedule form sections",
         "overview": "Overview",
@@ -312,7 +312,7 @@
     "handedOff": "Idea handoff confirmed. Task assignments are unchanged."
   },
   "common": {
-    "appName": "Chorus",
+    "appName": "%PRODUCT%",
     "deployment": "Deployment",
     "loading": "Loading...",
     "save": "Save",
@@ -382,6 +382,7 @@
   },
   "activity": {
     "taskCreated": "{actor} created this task",
+    "taskBranchRecorded": "{actor} recorded a branch",
     "taskAssigned": "{actor} was assigned to this task",
     "taskAssignedBy": "{actor} assigned this task",
     "taskClaimed": "{actor} claimed this task",
@@ -656,7 +657,7 @@
     "link": "Link",
     "you": "You",
     "nobody": "Nobody named",
-    "outside": "Outside Chorus",
+    "outside": "Outside %PRODUCT%",
     "agent": "Agent",
     "or": "Or: {names}",
     "separator": ", ",
@@ -717,7 +718,7 @@
       "mention": "A mention on this task waits for a reply{named, select, yes { from {names}} other {}}.",
       "manual": "Blocked: {reason}{punctuated, select, yes {} other {.}} {details}.",
       "waitingOn": "Waiting for {name}",
-      "outside": "Outside Chorus",
+      "outside": "Outside %PRODUCT%",
       "until": "Until {time}",
       "setBy": "Set by {name}",
       "detailSeparator": " · ",
@@ -778,7 +779,7 @@
     "staleValue": "Stale",
     "effectiveState": "State (worst window)",
     "worstCredential": "Bars show the worst fresh credential",
-    "limitsNote": "Chorus never stops running work. An agent at Stop gets no task hand-offs and is not picked for reviews.",
+    "limitsNote": "%PRODUCT% never stops running work. An agent at Stop gets no task hand-offs and is not picked for reviews.",
     "markerSlow": "Slow at {percent}%",
     "markerStop": "Stop at {percent}%",
     "markerTooltip": "{label} · Source: {source}",
@@ -792,7 +793,7 @@
     },
     "coverageNote": "Not counted: {sources}.",
     "uncounted": {
-      "unreportedSessions": "sessions that never report to Chorus",
+      "unreportedSessions": "sessions that never report to %PRODUCT%",
       "handStartedCodex": "hand-started Codex sessions",
       "handStartedClaude": "hand-started Claude sessions (none reported yet)"
     },
@@ -851,7 +852,7 @@
   "admin": {
     "title": "Super Admin",
     "dashboard": "Dashboard",
-    "welcome": "Welcome to Chorus Super Admin",
+    "welcome": "Welcome to %PRODUCT% Super Admin",
     "email": "Email",
     "emailPlaceholder": "you@company.com",
     "password": "Password",
@@ -963,7 +964,7 @@
   "dashboard": {
     "title": "Dashboard",
     "subtitle": "Overview of your project activity",
-    "welcome": "Welcome to Chorus",
+    "welcome": "Welcome to %PRODUCT%",
     "welcomeDesc": "Get started by creating your first project or selecting an existing one.",
     "viewProjects": "View Projects",
     "createProject": "Create Project",
@@ -1062,8 +1063,8 @@
     "noProjectsDesc": "Create your first project to start collaborating with AI agents.",
     "createFirst": "Create First Project",
     "onboarding": {
-      "welcomeTitle": "Welcome to Chorus",
-      "welcomeDesc": "Chorus organizes work into Project Groups and Projects. Let's set up your workspace.",
+      "welcomeTitle": "Welcome to %PRODUCT%",
+      "welcomeDesc": "%PRODUCT% organizes work into Project Groups and Projects. Let's set up your workspace.",
       "whatIsGroupTitle": "Project Group",
       "whatIsGroupDesc": "A container for related projects. Think of it as a team, product line, or initiative — e.g., \"Mobile Apps\" or \"Q3 Launch\".",
       "whatIsProjectTitle": "Project",
@@ -1273,7 +1274,7 @@
       "reasonPlaceholder": "What has to happen before work can go on?",
       "reasonRequired": "Give a reason.",
       "waitingOnUnavailable": "Recipient unavailable",
-      "waitingOnHint": "Chorus tells them once. Name someone outside Chorus in the reason.",
+      "waitingOnHint": "%PRODUCT% tells them once. Name someone outside %PRODUCT% in the reason.",
       "typeToSearch": "Type to search people and agents.",
       "people": "People",
       "agents": "Agents",
@@ -1286,13 +1287,13 @@
       "recipientWithoutAccess": "This person or agent can't see this project. Choose someone else.",
       "changedMeanwhile": "The flag changed while this form was open. Cancel to see it, or save again to replace it.",
       "pullRequest": "Pull request",
-      "pullRequestHint": "A link to a PR. Chorus unblocks the task when the PR is merged.",
+      "pullRequestHint": "A link to a PR. %PRODUCT% unblocks the task when the PR is merged.",
       "already_merged": "This PR is already merged, so the task can't wait for it.",
       "not_a_pull_request": "This is not a link to a pull request.",
-      "not_watched": "Chorus can't watch this PR, because it has no working connection to {host}.",
+      "not_watched": "%PRODUCT% can't watch this PR, because it has no working connection to {host}.",
       "no_access": "{host} can't find this PR, or the token can't read its repository.",
-      "unblocksOnMerge": "Chorus unblocks the task when this PR is merged.",
-      "unblocksOnReport": "Chorus can't read this PR on {host}. It unblocks the task once an agent or a person reports the merge.",
+      "unblocksOnMerge": "%PRODUCT% unblocks the task when this PR is merged.",
+      "unblocksOnReport": "%PRODUCT% can't read this PR on {host}. It unblocks the task once an agent or a person reports the merge.",
       "pullRequestClosed": "This PR was closed without a merge.",
       "pullRequestClosedNext": "The task stays blocked. Name another PR with “Change”, or unblock the task."
     },
@@ -1601,7 +1602,7 @@
       "reason": "Reason",
       "reasonPlaceholder": "Why can this set start now?",
       "reasonRequired": "Give a reason before you let the set start.",
-      "note": "Chorus records who allowed it, when and why, and shows this on the idea's page. Chorus may notify the idea's owner that the set can start.",
+      "note": "%PRODUCT% records who allowed it, when and why, and shows this on the idea's page. %PRODUCT% may notify the idea's owner that the set can start.",
       "counter": "{count} / {max}",
       "confirm": "Let it start",
       "notWaiting": "This set no longer waits for anything.",
@@ -1642,7 +1643,7 @@
   "branches": {
     "title": "Branches and PRs",
     "loading": "Loading branches and PRs…",
-    "loadFailed": "Branches and PRs could not be loaded. Chorus tries again in a minute.",
+    "loadFailed": "Branches and PRs could not be loaded. %PRODUCT% tries again in a minute.",
     "emptyIdea": "No branch or PR is recorded for this idea yet.",
     "emptyTask": "No branch or PR is recorded for this task yet.",
     "goesToIdeaBranch": "No branch or PR is recorded for this task yet. Its work goes to the idea's branch:",
@@ -1697,17 +1698,17 @@
       "passed": "Final review passed · <time>{date}</time> · commit {commit}",
       "waitingForHost": "Waiting for {host} to allow the merge.",
       "approvalNotSeen": "An approval on {host} shows here only when an agent reports again. Connecting {host} to this repository keeps it current.",
-      "large": "Large PR: {lines, number} changed {lines, plural, one {line} other {lines}} in {files, number} {files, plural, one {file} other {files}}. Chorus warns at {maxLines, number} changed lines or {maxFiles, number} files. To split it, ask the idea's assigned agent.",
+      "large": "Large PR: {lines, number} changed {lines, plural, one {line} other {lines}} in {files, number} {files, plural, one {file} other {files}}. %PRODUCT% warns at {maxLines, number} changed lines or {maxFiles, number} files. To split it, ask the idea's assigned agent.",
       "nobodyAssigned": "Nobody is assigned to this idea. Someone must be, because nobody else can record the final review."
     },
     "problems": {
       "not_connected": "{host} is not connected. The {count, plural, one {status} other {statuses}} below may be out of date.",
       "token_unreadable": "{host} can't be read, because the stored token can't be used. An admin can see why in Settings → Integrations. The {count, plural, one {status} other {statuses}} below may be out of date.",
       "auth": "{host} can't be read, because it refused the token. An admin can replace it in Settings → Integrations or on the server. The {count, plural, one {status} other {statuses}} below may be out of date.",
-      "rate_limited": "{host} can't be read right now. Chorus tries again later. The {count, plural, one {status} other {statuses}} below may be out of date.",
+      "rate_limited": "{host} can't be read right now. %PRODUCT% tries again later. The {count, plural, one {status} other {statuses}} below may be out of date.",
       "no_access": "{host} can't find this PR. Its number may be wrong, or the token can't read this repository.",
-      "timeout": "{host} didn't answer in time. Chorus tries again in a few minutes.",
-      "upstream": "{host} answered with an error. Chorus tries again in a few minutes."
+      "timeout": "{host} didn't answer in time. %PRODUCT% tries again in a few minutes.",
+      "upstream": "{host} answered with an error. %PRODUCT% tries again in a few minutes."
     },
     "repository": "Repository",
     "repositoryHelp": "Owner and name, or a link to the repository on {host}.",
@@ -1715,9 +1716,9 @@
     "branch": "Branch",
     "pullRequestLink": "Pull request link",
     "pullRequestHelp": "Leave it empty when there is no PR yet.",
-    "otherPullRequestHelp": "A different pull request replaces everything Chorus knew about the old one.",
+    "otherPullRequestHelp": "A different pull request replaces everything %PRODUCT% knew about the old one.",
     "statusLabel": "Status",
-    "statusHelp": "Needed with a pull request link. Chorus shows the status from {host} instead as soon as it can read the PR.",
+    "statusHelp": "Needed with a pull request link. %PRODUCT% shows the status from {host} instead as soon as it can read the PR.",
     "removeTitle": "Remove this record?",
     "removePullRequestText": "PR #{number} on this branch in {repo} will no longer show on this idea and its tasks. Nothing changes on {host}.",
     "removeBranchText": "This branch in {repo} will no longer show on this idea and its tasks. Nothing changes on {host}.",
@@ -1773,14 +1774,14 @@
       "more": "+{count} more",
       "separator": ", ",
       "checksRunning": "Checks are still running.",
-      "checksUnreadable": "Chorus can't read the checks of this repository.",
+      "checksUnreadable": "%PRODUCT% can't read the checks of this repository.",
       "conflict": "Conflict with the base branch.",
       "olderApproval": "Approved at {commit}. Newer commits aren't approved yet."
     },
     "watch": {
-      "active": "Chorus watches this PR. It wakes {names} when the PR needs work.",
-      "activeForPerson": "Chorus watches this PR. No agent is assigned, so it tells the idea's person when the PR needs work.",
-      "title": "Chorus doesn't watch this PR",
+      "active": "%PRODUCT% watches this PR. It wakes {names} when the PR needs work.",
+      "activeForPerson": "%PRODUCT% watches this PR. No agent is assigned, so it tells the idea's person when the PR needs work.",
+      "title": "%PRODUCT% doesn't watch this PR",
       "reason": {
         "not_connected": "{host} is not connected.",
         "no_access": "{host} can't find this PR, or the token can't read its repository.",
@@ -1909,7 +1910,7 @@
     },
     "displayName": {
       "title": "Display name",
-      "description": "Choose how your name appears in Chorus. This does not change your sign-in details.",
+      "description": "Choose how your name appears in %PRODUCT%. This does not change your sign-in details.",
       "label": "Display name",
       "hint": "Leading and trailing spaces are removed. Emoji made of multiple Unicode code points count as more than one.",
       "count": "{count} / {max} code points",
@@ -1939,11 +1940,11 @@
     },
     "title": "Settings",
     "subtitle": "Manage your account and agent configurations",
-    "breadcrumb": "Chorus / Settings",
+    "breadcrumb": "%PRODUCT% / Settings",
     "language": "Language",
     "languageDesc": "Select your preferred language",
     "agents": "Agents",
-    "agentsDesc": "Create API keys to allow your personal agents to access Chorus. Each key can be assigned different roles.",
+    "agentsDesc": "Create API keys to allow your personal agents to access %PRODUCT%. Each key can be assigned different roles.",
     "createApiKey": "Create API Key",
     "noApiKeys": "No API keys yet. Create one to get started.",
     "roles": "Roles:",
@@ -1987,10 +1988,10 @@
   },
   "sourceNotice": {
     "link": "Source code",
-    "aria": "Open this Chorus fork's source code on GitHub (opens in a new tab)"
+    "aria": "Open the %PRODUCT% source code on GitHub (opens in a new tab)"
   },
   "login": {
-    "title": "Chorus",
+    "title": "%PRODUCT%",
     "subtitle": "AI-Human Collaboration Platform",
     "email": "Username or email",
     "emailPlaceholder": "you@company.com",
@@ -2152,7 +2153,7 @@
       "idle": "Idle"
     },
     "source": {
-      "lifecycle": "Derived from Chorus",
+      "lifecycle": "Derived from %PRODUCT%",
       "reported": "Agent-reported"
     },
     "reason": {
@@ -2590,8 +2591,8 @@
       "completion": "Done"
     },
     "welcome": {
-      "title": "Welcome to Chorus",
-      "description": "Chorus is an AI-Human collaboration platform. AI agents propose, humans verify — through a structured development lifecycle.",
+      "title": "Welcome to %PRODUCT%",
+      "description": "%PRODUCT% is an AI-Human collaboration platform. AI agents propose, humans verify — through a structured development lifecycle.",
       "getStarted": "Get Started",
       "pipelineTitle": "AI-Driven Development Lifecycle",
       "pipeline": {
@@ -2643,34 +2644,33 @@
         "agy": "Antigravity CLI",
         "pi": "Pi",
         "dsh": "DeepSeek Harness",
-        "opencode": "OpenCode",
         "openClaw": "OpenClaw",
         "hermes": "Hermes",
         "other": "Other Agents"
       },
       "profileStep": {
-        "title": "Step 3 (optional): Set the default agent for the Chorus CLI",
+        "title": "Step 3 (optional): Set the default agent for the %PRODUCT% CLI",
         "desc": "chorus agents add prints an export CHORUS_AGENT_PROFILE line for each configured agent. Add one to your shell to set which agent the chorus CLI acts as by default; its key is resolved from ~/.chorus/daemon.json."
       },
       "claudeCode": {
         "step1Title": "Step 1: Set environment variables",
         "step1Tip": "No need to persist these — chorus agents add (Step 2) picks them up.",
         "step2Title": "Step 2: Run chorus agents add",
-        "step2Tip": "chorus agents add installs the Chorus plugin into Claude Code and writes CHORUS_URL, CHORUS_API_KEY and CHORUS_AGENT_PROFILE into ~/.claude/settings.json — so interactive Claude Code needs no manual export."
+        "step2Tip": "<code>chorus agents add</code> installs the %PRODUCT% plugin into Claude Code, which lists it as <code>chorus</code>, and writes <code>CHORUS_URL</code>, <code>CHORUS_API_KEY</code> and <code>CHORUS_AGENT_PROFILE</code> into <code>~/.claude/settings.json</code> — so interactive Claude Code needs no manual export."
       },
       "codex": {
         "step1Title": "Step 1: Set environment variables",
         "step1Tip": "No need to persist these — chorus agents add (Step 2) writes them to ~/.codex/.env.",
         "step2Title": "Step 2: Run chorus agents add",
-        "step2Tip": "chorus agents add installs the Chorus plugin and writes CHORUS_URL, CHORUS_API_KEY and CHORUS_AGENT_PROFILE to ~/.codex/.env — so interactive Codex needs no manual export."
+        "step2Tip": "<code>chorus agents add</code> installs the %PRODUCT% plugin, which Codex lists as <code>chorus</code>, and writes <code>CHORUS_URL</code>, <code>CHORUS_API_KEY</code> and <code>CHORUS_AGENT_PROFILE</code> to <code>~/.codex/.env</code> — so interactive Codex needs no manual export."
       },
       "trae": {
         "step1Title": "Step 1: Set environment variables",
         "step1Tip": "No need to persist these — chorus agents add (Step 2) writes them to ~/.trae/.env (or $TRAE_HOME/.env).",
         "step2Title": "Step 2: Run chorus agents add",
-        "step2Tip": "Requires traecli 0.209.1 or later, installed and logged in. chorus agents add installs the Chorus Codex plugin package through traecli's plugin CLI, writes a keyless [mcp_servers.chorus] entry into traecli.toml, and writes CHORUS_URL, CHORUS_API_KEY and CHORUS_AGENT_PROFILE to ~/.trae/.env — so interactive TRAE CLI needs no manual export.",
-        "step3Title": "Step 3: Trust the Chorus hooks",
-        "step3Desc": "traecli runs plugin hooks only after you trust them. Open traecli and accept the hook-trust review for chorus@chorus-plugins so the session check-in and reviewer reminders run.",
+        "step2Tip": "Requires traecli 0.209.1 or later, installed and logged in. <code>chorus agents add</code> installs the %PRODUCT% Codex plugin package through traecli's plugin CLI, writes a keyless <code>[mcp_servers.chorus]</code> entry into <code>traecli.toml</code>, and writes <code>CHORUS_URL</code>, <code>CHORUS_API_KEY</code> and <code>CHORUS_AGENT_PROFILE</code> to <code>~/.trae/.env</code> — so interactive TRAE CLI needs no manual export.",
+        "step3Title": "Step 3: Trust the %PRODUCT% hooks",
+        "step3Desc": "traecli runs plugin hooks only after you trust them. Open traecli and accept the hook-trust review for <code>chorus@chorus-plugins</code>, the name of the %PRODUCT% plugin there, so the session check-in and reviewer reminders run.",
         "step4Title": "Step 4 (optional): Let the daemon wake TRAE CLI",
         "step4Tip": "Each wake starts an isolated traecli app-server. ~/.trae/.env overrides the credentials the daemon exports, so give each TRAE agent its own TRAE_HOME."
       },
@@ -2678,27 +2678,27 @@
         "step1Title": "Step 1: Set environment variables",
         "step1Tip": "Tip: Add these to ~/.bashrc or ~/.zshrc so Kiro CLI can read them on startup.",
         "step2Title": "Step 2: Run chorus agents add",
-        "step2Tip": "chorus agents add installs the Chorus skills, agents, steering, and the chorus MCP server into ~/.kiro globally, so Chorus is available in every directory. It reads CHORUS_URL and CHORUS_API_KEY from your environment (Step 1). To install into a different directory, set KIRO_DIR before running. The first command installs the latest Chorus CLI globally."
+        "step2Tip": "<code>chorus agents add</code> installs the %PRODUCT% skills, agents, steering, and the <code>chorus</code> MCP server into <code>~/.kiro</code> globally, so %PRODUCT% is available in every directory. It reads <code>CHORUS_URL</code> and <code>CHORUS_API_KEY</code> from your environment (Step 1). To install into a different directory, set <code>KIRO_DIR</code> before running. The first command installs the latest %PRODUCT% CLI globally."
       },
       "agy": {
         "step1Title": "Step 1: Install the Antigravity CLI",
-        "step1Tip": "Installs agy into ~/.local/bin. Chorus is tested against agy 1.5.25; make sure agy is on your PATH.",
+        "step1Tip": "Installs agy into ~/.local/bin. %PRODUCT% is tested against agy 1.5.25; make sure agy is on your PATH.",
         "step2Title": "Step 2: Configure a model",
-        "step2Desc": "agy needs a working model before Chorus can use it. Sign in with Google the first time you run agy to use its default Gemini models — see",
+        "step2Desc": "agy needs a working model before %PRODUCT% can use it. Sign in with Google the first time you run agy to use its default Gemini models — see",
         "step2Link": "the Antigravity CLI setup guide (CONNECT_AGY.md)",
         "step3Title": "Step 3: Run chorus agents add",
-        "step3Tip": "chorus agents add --agents agy installs the Chorus plugin (skills, read-only reviewers, session hooks) with agy plugin install, then registers the Chorus MCP server globally with agy mcp add. agy does not expand environment variables in MCP configs, so the key is stored in ~/.gemini/config/mcp_config.json, which the installer sets to mode 0600. Your model config (config.json) is never modified.",
+        "step3Tip": "<code>chorus agents add --agents agy</code> installs the %PRODUCT% plugin (skills, read-only reviewers, session hooks) with <code>agy plugin install</code>, then registers the %PRODUCT% MCP server globally with <code>agy mcp add</code>. agy lists both as <code>chorus</code>. agy does not expand environment variables in MCP configs, so the key is stored in <code>~/.gemini/config/mcp_config.json</code>, which the installer sets to mode 0600. Your model config (<code>config.json</code>) is never modified.",
         "step4Title": "Step 4 (optional): Let the daemon wake agy",
-        "step4Tip": "Each wake runs agy headless with stream-json input and output and resumes the same conversation per idea. The Chorus MCP registration is global, so one machine serves one agy Chorus identity."
+        "step4Tip": "Each wake runs agy headless with stream-json input and output and resumes the same conversation per idea. The %PRODUCT% MCP registration is global, so one machine serves one agy %PRODUCT% identity."
       },
       "hermes": {
         "step1Title": "Step 1: Install Hermes Agent",
         "step1Desc": "Install Hermes Agent (Nous Research) and make sure the hermes CLI is on PATH.",
         "step1Link": "Hermes installation guide",
         "step2Title": "Step 2: Run chorus agents add",
-        "step2Tip": "chorus agents add --agents hermes resolves the matching Chorus release tag to its commit SHA (Hermes --ref accepts only a full 40-character SHA) and installs two plugin directories: chorus (hooks, skills, gateway platform, approval transport) and chorus-mcp (the Chorus MCP server). For any Chorus URL other than http://localhost:8637 it also writes mcp_servers.chorus into ~/.hermes/config.yaml, referencing CHORUS_API_KEY rather than storing the key there. It also writes CHORUS_URL and CHORUS_API_KEY into ~/.hermes/.env (mode 0600), which the gateway loads at startup.",
+        "step2Tip": "<code>chorus agents add --agents hermes</code> resolves the matching %PRODUCT% release tag to its commit SHA (Hermes <code>--ref</code> accepts only a full 40-character SHA) and installs two plugin directories: <code>chorus</code> (hooks, skills, gateway platform, approval transport) and <code>chorus-mcp</code> (the %PRODUCT% MCP server). For any %PRODUCT% URL other than http://localhost:8637 it also writes <code>mcp_servers.chorus</code> into <code>~/.hermes/config.yaml</code>, referencing <code>CHORUS_API_KEY</code> rather than storing the key there. It also writes <code>CHORUS_URL</code> and <code>CHORUS_API_KEY</code> into <code>~/.hermes/.env</code> (mode 0600), which the gateway loads at startup.",
         "step3Title": "Step 3: Start the gateway",
-        "step3Tip": "chorus agents add has already written the credentials into ~/.hermes/.env and set, in ~/.hermes/config.yaml, terminal.cwd (the git repository you ran it in, or --hermes-cwd /path/to/repo) plus approval routing through Chorus comments with approvals.mode manual, so every flagged command reaches you instead of being auto-approved by Hermes' guardian model. Values you had already set are kept. One gateway serves one repository; to change it, run hermes config set terminal.cwd /path/to/repo and hermes gateway restart. Once started, the agent shows online in Chorus."
+        "step3Tip": "<code>chorus agents add</code> has already written the credentials into <code>~/.hermes/.env</code> and set, in <code>~/.hermes/config.yaml</code>, <code>terminal.cwd</code> (the git repository you ran it in, or <code>--hermes-cwd /path/to/repo</code>) plus approval routing through %PRODUCT% comments with <code>approvals.mode manual</code>, so every flagged command reaches you instead of being auto-approved by Hermes' guardian model. Values you had already set are kept. One gateway serves one repository; to change it, run <code>hermes config set terminal.cwd /path/to/repo</code> and <code>hermes gateway restart</code>. Once started, the agent shows online in %PRODUCT%."
       },
       "pi": {
         "step1Title": "Step 1: Set environment variables",
@@ -2709,31 +2709,12 @@
       "dsh": {
         "step1Title": "Step 1: Set environment variables",
         "step1Tip": "Prerequisites: dsh 0.1.0-rc.7 and pnpm must be available on PATH. Keep these credentials in your shell environment.",
-        "step2Title": "Step 2: Add the Chorus bundle",
+        "step2Title": "Step 2: Add the %PRODUCT% bundle",
         "step2Tip": "Replace {name} with the dsh profile you want to use. The -w flag is required because a dsh profile is a pnpm workspace root. dsh owns the profile package state and satisfies the bundle's peer plugins.",
         "step3Title": "Step 3: Store credentials",
-        "step3Tip": "chorus agents add validates your key and seeds CHORUS_URL and CHORUS_API_KEY into ~/.chorus/daemon.json (mode 0600), adding the Chorus bundle to the profile if needed. Pass --dsh-profile {name} to match the profile from Step 2; it reads the credentials from your environment (Step 1). The first command installs the latest Chorus CLI globally.",
+        "step3Tip": "<code>chorus agents add</code> validates your key and seeds <code>CHORUS_URL</code> and <code>CHORUS_API_KEY</code> into <code>~/.chorus/daemon.json</code> (mode 0600), adding the %PRODUCT% bundle to the profile if needed. Pass <code>--dsh-profile {name}</code> to match the profile from Step 2; it reads the credentials from your environment (Step 1). The first command installs the latest %PRODUCT% CLI globally.",
         "step4Title": "Step 4: Launch and verify",
         "step4Desc": "Run dsh --profile {name}, then ask it to \"check in to chorus\"."
-      },
-      "opencode": {
-        "step1Title": "Step 1: Set environment variables",
-        "step1Tip": "Tip: Add these to ~/.bashrc or ~/.zshrc so the plugin can read them on OpenCode startup.",
-        "step2Title": "Step 2: Run chorus agents add",
-        "step2Tip": "chorus agents add idempotently adds \"opencode-chorus\" to the \"plugin\" array in ~/.config/opencode/opencode.json. It does not touch your shell rc; OpenCode installs the plugin via Bun on first launch. It reads CHORUS_URL and CHORUS_API_KEY from your environment (Step 1). The first command installs the latest Chorus CLI globally.",
-        "troubleshootingTitle": "Troubleshooting",
-        "issueCache": {
-          "title": "Plugin not loaded",
-          "fix": "Clear the plugin cache with `rm -rf ~/.cache/opencode/packages/opencode-chorus@latest` and restart OpenCode."
-        },
-        "issueEnv": {
-          "title": "Environment variables not taking effect",
-          "fix": "Confirm you launched OpenCode from a shell where CHORUS_URL and CHORUS_API_KEY are exported. Re-source your shell rc file if needed."
-        },
-        "issueCheckin": {
-          "title": "check-in not responding",
-          "fix": "Double-check CHORUS_API_KEY for typos or trailing whitespace. If the plugin still fails to load, try upgrading OpenCode."
-        }
       },
       "openClaw": {
         "step1Title": "Step 1: Install plugin",
@@ -2745,7 +2726,9 @@
         "troubleshootingFix": "This error means hooks are not enabled. Set \"hooks.enabled\" to true in your openclaw.json configuration and restart the gateway."
       },
       "other": {
-        "description": "Copy the prompt below and send it to your AI agent to configure the Chorus connection."
+        "description": "Copy the prompt below and send it to your AI agent to configure the %PRODUCT% connection.",
+        "openCodeNote": "OpenCode does not work with %PRODUCT% yet, so it has no tab here.",
+        "openCodeLink": "Read why (CONNECT_OPENCODE.md)"
       }
     },
     "testConnection": {
@@ -2754,7 +2737,7 @@
       "waitingFor": "Listening for {name} to check in",
       "connected": "Agent connected successfully!",
       "checkinHint": "Copy and send this prompt to your agent to verify the connection:",
-      "checkinPrompt": "Please connect to Chorus and verify the connection by running chorus_checkin()."
+      "checkinPrompt": "Please connect to %PRODUCT% and verify the connection by running chorus_checkin()."
     },
     "placeholder": {
       "createAgent": "This step will let you create an AI agent. Coming soon.",
@@ -2838,7 +2821,7 @@
       "name": {
         "label": "Branch name",
         "edit": "Edit branch name",
-        "suggested": "Chorus suggested this name. It follows the idea's title until someone changes it.",
+        "suggested": "%PRODUCT% suggested this name. It follows the idea's title until someone changes it.",
         "setBy": {
           "agent": "An agent set this name. You can change it.",
           "person": "A person set this name. Agents can't change it."
@@ -3095,7 +3078,7 @@
   },
   "agentConnections": {
     "title": "Agent Connections",
-    "subtitle": "Local agents connected to Chorus on your behalf, in real time. Showing your own connections only.",
+    "subtitle": "Local agents connected to %PRODUCT% on your behalf, in real time. Showing your own connections only.",
     "summary": "{online} / {total} online",
     "loading": "Loading connections...",
     "railHeader": "CONNECTIONS",
@@ -3157,7 +3140,7 @@
     "interruptSuccess": "Interrupt requested for \"{title}\".",
     "interruptError": "Failed to request interrupt. Please try again.",
     "interruptStuckConfirmTitle": "Clear this stuck turn?",
-    "interruptStuckConfirmBody": "Chorus still shows a running turn for \"{title}\", but the daemon is not reporting any process for it. Clearing marks the turn as interrupted so the conversation is usable again. Nothing is killed — there is nothing left to kill. You can resume it afterward.",
+    "interruptStuckConfirmBody": "%PRODUCT% still shows a running turn for \"{title}\", but the daemon is not reporting any process for it. Clearing marks the turn as interrupted so the conversation is usable again. Nothing is killed — there is nothing left to kill. You can resume it afterward.",
     "interruptStuckConfirmAction": "Clear the turn",
     "interruptStuckRequested": "Asked the daemon to stop \"{title}\" — the turn clears when it reports back.",
     "interruptStuckSuccess": "Cleared the stuck turn for \"{title}\".",
@@ -3256,7 +3239,7 @@
     "turnMergedNote": "Merged into a single coalesced turn.",
     "turnMergedCount": "{count, plural, one {merged # event} other {merged # events}}",
     "turnEndedNoReply": "No reply was received from the agent on this turn.",
-    "turnRelayFailed": "The agent replied, but the reply could not be uploaded to Chorus:",
+    "turnRelayFailed": "The agent replied, but the reply could not be uploaded to %PRODUCT%:",
     "turnFailureTitle": "Agent wake failed",
     "turnFailureCrash": "The agent stopped unexpectedly. No diagnostic details were recorded.",
     "turnFailureInvalidPath": "The agent could not start because its working directory was unavailable. No diagnostic details were recorded.",
@@ -3301,10 +3284,10 @@
     "turnStatusInTerminal": "In terminal",
     "turnCliSessionNote": "Running in the terminal — its output appears here as it syncs.",
     "turnQueuedForTerminal": "Queued — delivered when the terminal session ends",
-    "turnNotContinuableNote": "Not delivered — this conversation can't be continued from Chorus.",
+    "turnNotContinuableNote": "Not delivered — this conversation can't be continued from %PRODUCT%.",
     "sendQueuedNote": "Running in terminal — messages you send now are queued and delivered when the terminal session ends.",
-    "sendUnboundNote": "No Chorus daemon is running for this agent on the conversation's origin machine and directory. Start one there to continue this conversation.",
-    "sendNotContinuableNote": "This conversation can't be continued from Chorus — its agent session couldn't be identified when it was started in the terminal."
+    "sendUnboundNote": "No %PRODUCT% daemon is running for this agent on the conversation's origin machine and directory. Start one there to continue this conversation.",
+    "sendNotContinuableNote": "This conversation can't be continued from %PRODUCT% — its agent session couldn't be identified when it was started in the terminal."
   },
   "agentPresence": {
     "online": "online",
@@ -3774,7 +3757,7 @@
       "notBackOnline": "The agent did not come back online.",
       "messageWaiting": "Another message is still waiting in this conversation.",
       "terminalOpen": "The conversation is open in a terminal.",
-      "notSent": "Chorus could not send the wake."
+      "notSent": "%PRODUCT% could not send the wake."
     },
     "wakeUnavailable": {
       "notContinuable": "This conversation can't be continued.",
@@ -3784,7 +3767,7 @@
     "wakeNotice": {
       "limit": "{agentName} has reached its plan limit. The limit resets <b>{time}</b>.",
       "waitingTitle": "Waiting for the agent to come online",
-      "waitingBody": "Chorus sends the wake when {agentName} is back online.",
+      "waitingBody": "%PRODUCT% sends the wake when {agentName} is back online.",
       "failedTitle": "The wake didn't work",
       "unavailableTitle": "{agentName} can't be woken from here"
     },
@@ -3960,7 +3943,7 @@
       "cancelled": "Cancelled"
     },
     "attention": {
-      "stalled": "Stopped responding. Chorus retries it automatically if it does not recover.",
+      "stalled": "Stopped responding. %PRODUCT% retries it automatically if it does not recover.",
       "offline": "Its computer went offline. The work resumes when it reconnects.",
       "waiting_daemon": "Waiting for a free agent computer to pick it up.",
       "retrying": "The last try ended early. It is being retried."
@@ -4162,7 +4145,7 @@
     },
     "callout": {
       "attention": {
-        "stalled": "{worker} stopped responding. Chorus retries it automatically.",
+        "stalled": "{worker} stopped responding. %PRODUCT% retries it automatically.",
         "offline": "{worker}'s computer is offline. It resumes when the computer reconnects.",
         "waiting_daemon": "{worker} is waiting for a free agent computer.",
         "retrying": "{worker} ended early and is being retried."
@@ -4508,7 +4491,7 @@
     "actorUser": "User",
     "actorAgent": "Agent",
     "tokensTitle": "My design tokens",
-    "tokensDesc": "Your token is stored encrypted and never shown again. Agents set their own token with their Chorus API key.",
+    "tokensDesc": "Your token is stored encrypted and never shown again. Agents set their own token with their %PRODUCT% API key.",
     "noEnabled": "No design provider is enabled yet.",
     "linkedAs": "Linked ({scope})",
     "notLinked": "Not linked",
@@ -4624,10 +4607,10 @@
   "integrations": {
     "title": "Integrations",
     "navLabel": "Integrations",
-    "subtitle": "Connect Chorus to messaging services and Git hosts. Fields set by environment variables are read-only here.",
+    "subtitle": "Connect %PRODUCT% to messaging services and Git hosts. Fields set by environment variables are read-only here.",
     "manage": "Manage integrations",
-    "manageDesc": "Connect Chorus to messaging services and Git hosts. Visible to workspace admins only.",
-    "breadcrumbSettings": "Chorus / Settings",
+    "manageDesc": "Connect %PRODUCT% to messaging services and Git hosts. Visible to workspace admins only.",
+    "breadcrumbSettings": "%PRODUCT% / Settings",
     "backToSettings": "Back to Settings",
     "denied": "Only workspace admins can see and change integrations. Ask a workspace admin if you need access.",
     "loading": "Loading integrations…",
@@ -4658,7 +4641,7 @@
     "onByEnv": "On — set by environment, edit the env var to change",
     "offByEnv": "Off — set by environment, edit the env var to change",
     "setByEnv": "Set by environment",
-    "unsetEnv": "Read-only here. Unset {name} to manage it in Chorus.",
+    "unsetEnv": "Read-only here. Unset {name} to manage it in %PRODUCT%.",
     "tokenSet": "Token is set — never shown",
     "tokenNotSet": "Not set",
     "storedEncrypted": "stored · encrypted",
@@ -4678,7 +4661,7 @@
     "removeHelpNoKey": "The stored token is deleted when you save. A new token cannot be stored until CHORUS_SECRETS_KEY is configured.",
     "tokenRemoveOnly": "Cannot be replaced until CHORUS_SECRETS_KEY is configured. It can still be removed.",
     "secretsDisabledTitle": "Token fields are disabled",
-    "secretsDisabled": "CHORUS_SECRETS_KEY is not set or is not a valid key, so Chorus cannot encrypt tokens and will not store them in plaintext. Set CHORUS_SECRETS_KEY on the server and restart. Tokens supplied by environment variables keep working.",
+    "secretsDisabled": "CHORUS_SECRETS_KEY is not set or is not a valid key, so %PRODUCT% cannot encrypt tokens and will not store them in plaintext. Set CHORUS_SECRETS_KEY on the server and restart. Tokens supplied by environment variables keep working.",
     "rowLabel": "{label}, row {row}",
     "removeRow": "Remove mapping {row}",
     "addMapping": "Add mapping",
@@ -4756,7 +4739,7 @@
     "messaging": "Messaging",
     "gitHosts": {
       "title": "Git hosts",
-      "help": "Show the real status of pull requests. Chorus only reads from a Git host.",
+      "help": "Show the real status of pull requests. %PRODUCT% only reads from a Git host.",
       "description": "Status of pull requests",
       "formHelp": "One read-only access token for the whole workspace",
       "loadFailed": "Could not load the Git host settings. Try again.",
@@ -4769,28 +4752,28 @@
       "expires": "Token expires",
       "token": "Access token",
       "newToken": "New access token",
-      "setOnServer": "The token is set on the server with {variable}. To replace it, change the variable and restart Chorus. Without the variable, Chorus uses a token that is saved here.",
+      "setOnServer": "The token is set on the server with {variable}. To replace it, change the variable and restart %PRODUCT%. Without the variable, %PRODUCT% uses a token that is saved here.",
       "connect": "Connect",
       "checking": "Checking…",
       "replace": "Replace token",
       "disconnect": "Disconnect",
       "disconnecting": "Disconnecting…",
       "disconnectTitle": "Disconnect {name}?",
-      "disconnectBody": "Chorus deletes the stored token and stops reading from {name}. Ideas then show the status that agents reported.",
+      "disconnectBody": "%PRODUCT% deletes the stored token and stops reading from {name}. Ideas then show the status that agents reported.",
       "saved": "{name} is connected",
       "disconnected": "{name} is disconnected",
       "unchanged": "The connection has not changed.",
-      "problemTitle": "Chorus can't read from {name}",
+      "problemTitle": "%PRODUCT% can't read from {name}",
       "problems": {
         "auth": "{name} rejected the token. It may have expired or been revoked. Replace the token.",
-        "authOnServer": "{name} rejected the token. It may have expired or been revoked. Set a new one in {variable} on the server and restart Chorus.",
-        "rate_limited": "{name}'s rate limit is reached. Chorus tries again later.",
-        "timeout": "{name} did not answer in time. Chorus tries again later.",
-        "upstream": "{name} gave an unexpected answer. Chorus tries again later.",
+        "authOnServer": "{name} rejected the token. It may have expired or been revoked. Set a new one in {variable} on the server and restart %PRODUCT%.",
+        "rate_limited": "{name}'s rate limit is reached. %PRODUCT% tries again later.",
+        "timeout": "{name} did not answer in time. %PRODUCT% tries again later.",
+        "upstream": "{name} gave an unexpected answer. %PRODUCT% tries again later.",
         "token_unreadable": "The stored token can't be decrypted, because CHORUS_SECRETS_KEY is missing or has changed. Restore the key, or replace the token."
       },
       "errors": {
-        "SECRETS_UNAVAILABLE": "CHORUS_SECRETS_KEY is not set or is not a valid key, so Chorus can't store a token. Set it on the server and restart.",
+        "SECRETS_UNAVAILABLE": "CHORUS_SECRETS_KEY is not set or is not a valid key, so %PRODUCT% can't store a token. Set it on the server and restart.",
         "TOKEN_REQUIRED": "Enter a token.",
         "ENV_OVERRIDE": "The token is set on the server, so it can't be changed here. Reload the page.",
         "TOKEN_REJECTED": "{name} rejected the token. Check that you copied all of it and that it has not expired.",
@@ -4808,9 +4791,9 @@
       },
       "checksUnreadable": "Checks can't be read",
       "missing": {
-        "title": "Chorus can't read the checks",
-        "text": "The token lacks {count, plural, one {one permission} =2 {two permissions} other {# permissions}}. Everything else works: Chorus still reads the status, the reviews and the conflicts of each PR.",
-        "next": "Add {count, plural, one {it} other {them}} to the token on {name}. Chorus reads the checks about 3 minutes later.",
+        "title": "%PRODUCT% can't read the checks",
+        "text": "The token lacks {count, plural, one {one permission} =2 {two permissions} other {# permissions}}. Everything else works: %PRODUCT% still reads the status, the reviews and the conflicts of each PR.",
+        "next": "Add {count, plural, one {it} other {them}} to the token on {name}. %PRODUCT% reads the checks about 3 minutes later.",
         "help": "How to add a permission"
       }
     },
@@ -4834,7 +4817,7 @@
           "title": "Subscriptions & watchdog"
         },
         "identity": {
-          "help": "Slack user ID → Chorus user",
+          "help": "Slack user ID → %PRODUCT% user",
           "title": "Identity mapping"
         },
         "tokens": {
@@ -4848,7 +4831,7 @@
       },
       "adminUserId": {
         "label": "Admin Slack user",
-        "help": "Slack member ID of the admin whose DMs Chorus relays. Required while Slack is enabled.",
+        "help": "Slack member ID of the admin whose DMs %PRODUCT% relays. Required while Slack is enabled.",
         "placeholder": "U0123ABCD"
       },
       "defaultDmEntity": {
@@ -4891,9 +4874,9 @@
       },
       "identityMap": {
         "label": "User mapping",
-        "help": "Messages from a mapped Slack user are attributed to the Chorus user.",
+        "help": "Messages from a mapped Slack user are attributed to the %PRODUCT% user.",
         "keyLabel": "Slack user ID",
-        "valueLabel": "Chorus user"
+        "valueLabel": "%PRODUCT% user"
       },
       "botToken": {
         "label": "Bot token",

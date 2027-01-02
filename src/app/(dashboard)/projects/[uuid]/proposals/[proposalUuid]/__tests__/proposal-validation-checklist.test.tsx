@@ -79,7 +79,7 @@ describe.each(Object.entries({ en, zh, ja, ko }))("%s design rows", (locale, mes
     for (const [index, text] of texts.entries()) {
       const row = screen.getByText(text).parentElement!;
       const error = designIssues[index].level === "error";
-      expect(row.className).toContain(error ? "bg-red-50 dark:bg-[#331619]" : "bg-blue-50 dark:bg-[#13253A]");
+      expect(row.className).toContain(error ? "bg-error-surface" : "bg-info-surface");
       expect(row.textContent).toContain(t(error ? "error" : "info"));
     }
     for (const index of [0, 1, 2]) expect(texts[index]).toContain(designIssues[index].field);

@@ -1,6 +1,7 @@
 import type { useTranslations } from "next-intl";
 import type { BadgeHint } from "@/services/idea.service";
 import { formatDateTime } from "@/lib/format-date";
+import { statusPill } from "@/lib/status-colors";
 
 export type TranslateFn = ReturnType<typeof useTranslations>;
 
@@ -25,23 +26,20 @@ export interface FlatTask {
   } | null;
 }
 
-/** Task status → dot color mapping (shared by overview-timeline and task-list-view) */
+// The dot of a task has the text color of its status, which is readable on a card and on a quiet surface.
+// Tailwind only finds whole class names, so none of them is put together from parts.
+const TASK_STATUS_DOT_COLORS: Record<string, string> = {
+  open: "bg-status-open-text",
+  assigned: "bg-status-assigned-text",
+  in_progress: "bg-status-in-progress-text",
+  to_verify: "bg-status-to-verify-text",
+  done: "bg-status-done-text",
+  closed: "bg-status-closed-text",
+};
+
+/** The dot color of a task status (shared by overview-timeline and task-list-view). An unknown status is gray. */
 export function getTaskStatusDotColor(status: string): string {
-  switch (status) {
-    case "done":
-      return "bg-[#00796B]";
-    case "in_progress":
-      return "bg-[#1976D2]";
-    case "to_verify":
-      return "bg-[#7B1FA2]";
-    case "open":
-    case "assigned":
-      return "bg-[#E65100]";
-    case "closed":
-      return "bg-[#9A9A9A]";
-    default:
-      return "bg-[#D9D9D9]";
-  }
+  return Object.hasOwn(TASK_STATUS_DOT_COLORS, status) ? TASK_STATUS_DOT_COLORS[status] : "bg-muted-foreground";
 }
 
 // ===== Relative Time Formatting =====
@@ -63,12 +61,12 @@ export function formatRelativeTime(dateString: string, t: TranslateFn): string {
 
 // ===== Derived Status UI Mapping =====
 
-/** Badge colors keyed by derived status */
+/** Pill colors keyed by derived status: the surface, the text and the outline of its group. */
 export const DERIVED_STATUS_COLORS: Record<string, string> = {
-  todo: "bg-[#FFF3E0] text-[#E65100] dark:bg-[#3a2a12] dark:text-[#F0A050]",
-  in_progress: "bg-[#E3F2FD] text-[#1976D2] dark:bg-[#13253a] dark:text-[#5AA9F0]",
-  human_conduct_required: "bg-[#F3E5F5] text-[#7B1FA2] dark:bg-[#281630] dark:text-[#C98FE0]",
-  done: "bg-[#E0F2F1] text-[#00796B] dark:bg-[#12292a] dark:text-[#4FD1C0]",
+  todo: statusPill("idea_group", "todo"),
+  in_progress: statusPill("idea_group", "in_progress"),
+  human_conduct_required: statusPill("idea_group", "human_conduct_required"),
+  done: statusPill("idea_group", "done"),
 };
 
 /** i18n key mapping for derived status labels (under "ideaTracker.status" namespace) */

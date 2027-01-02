@@ -104,7 +104,7 @@ export default function AcceptCredentialPage() {
               </Button>
             </div>
           </div>
-          {error && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="rounded-lg border border-error-border bg-error-surface p-3 text-sm text-error-text">{error}</p>}
           <Button type="submit" className="w-full" disabled={loading}>{loading ? t("saving") : t("acceptSubmit")}</Button>
           <Button type="button" variant="link" disabled={loading} onClick={() => router.push("/login")}>{t("back")}</Button>
         </form>

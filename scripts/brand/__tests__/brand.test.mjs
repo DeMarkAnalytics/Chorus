@@ -4,14 +4,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BRAND_DIR, DRAWINGS, buildBrand, makeBrandFiles } from '../build.mjs';
+import { APP_DIR, BRAND_DIR, DRAWINGS, buildBrand, makeBrandFiles, updateApp } from '../build.mjs';
 import { contrast, readColors, resolveColors } from '../colors.mjs';
 import { parseDrawing } from '../drawing.mjs';
 import { readIco } from '../ico.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
-// Names of the product, old and new. When the product gets a new name, add it here.
-const PRODUCT_NAMES = ['LineShaft', 'Chorus'];
+// Names of the product: the one of today, and earlier ones. Add a name here when it is replaced.
+const PRODUCT_NAMES = [JSON.parse(readFileSync(join(BRAND_DIR, 'identity.json'), 'utf8')).name, 'LineShaft', 'Chorus'];
 
 const colorsFile = join(BRAND_DIR, 'colors.json');
 const colors = readColors(colorsFile);
@@ -35,13 +35,19 @@ async function largestDifference(a, b) {
 
 describe('colors.json', () => {
   const css = readFileSync(join(ROOT, 'src/app/globals.css'), 'utf8');
-  const NOT_COLORS = ['radius'];
+  const block = (start) => {
+    const [, body] = new RegExp(`\\n\\s*${start.replace('.', '\\.')} \\{([^}]*)\\}`).exec(css);
+    return Object.fromEntries([...body.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
+  };
 
-  it.each([':root', '.dark'])('has every color role that globals.css sets in %s', (selector) => {
-    const block = css.match(new RegExp(`\\n\\s*${selector.replace('.', '\\.')} \\{([^}]*)\\}`))[1].replace(/\/\*[\s\S]*?\*\//g, '');
-    const roles = [...block.matchAll(/--([\w-]+)\s*:/g)].map((m) => m[1]).filter((r) => !NOT_COLORS.includes(r));
-    expect(roles.length).toBeGreaterThan(20);
-    expect(roles.filter((r) => !colors[r])).toEqual([]);
+  it.each([[':root', 'light', ['radius']], ['.dark', 'dark', []]])('has the same roles and values as %s in globals.css', (selector, theme, notColors) => {
+    const values = Object.fromEntries(Object.entries(block(selector)).filter(([name]) => !notColors.includes(name)));
+    expect(values).toEqual(Object.fromEntries(Object.entries(colors).map(([role, value]) => [role, value[theme]])));
+  });
+
+  it('has a class name for each role in globals.css', () => {
+    const classes = Object.fromEntries(Object.entries(block('@theme inline')).filter(([name]) => name.startsWith('color-')));
+    expect(classes).toEqual(Object.fromEntries(Object.keys(colors).map((role) => [`color-${role}`, `var(--${role})`])));
   });
 
   it('has ten roles that point to the main color, so that it is changed in one place', () => {
@@ -54,12 +60,19 @@ describe('colors.json', () => {
     ]));
   });
 
-  const families = Object.keys(colors).filter((r) => r.endsWith('-surface')).map((r) => r.slice(0, -'-surface'.length));
+  const surfaces = Object.keys(colors).filter((r) => r.endsWith('-surface')).map((r) => r.slice(0, -'-surface'.length));
+  const icons = surfaces.filter((s) => s.startsWith('icon-'));
+  const families = surfaces.filter((s) => !icons.includes(s));
   it('has a surface, a text and a border color for each status and message', () => {
     expect(families.sort()).toEqual([
       'error', 'info', 'status-assigned', 'status-closed', 'status-done', 'status-in-progress', 'status-open', 'status-to-verify', 'success', 'warning',
     ]);
     for (const f of families) expect(colors).toMatchObject({ [`${f}-text`]: {}, [`${f}-border`]: {} });
+  });
+
+  it('has eight pairs for the icons of projects and people, and a color for each kind of item', () => {
+    expect(icons).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((n) => `icon-${n}`));
+    expect(Object.keys(colors).filter((r) => r.startsWith('kind-'))).toEqual(['kind-idea', 'kind-proposal', 'kind-task', 'kind-document']);
   });
 
   const PAGES = ['background', 'card', 'secondary', 'accent'];
@@ -68,7 +81,8 @@ describe('colors.json', () => {
     ['destructive', 'background'], ['destructive', 'card'],
     ['primary-foreground', 'primary'], ['destructive-foreground', 'destructive'],
     ['sidebar-accent-foreground', 'sidebar-accent'], ['highlight-foreground', 'highlight'],
-    ...families.map((f) => [`${f}-text`, `${f}-surface`]),
+    ...surfaces.map((s) => [`${s}-text`, `${s}-surface`]),
+    ...['idea', 'proposal', 'task', 'document'].map((kind) => [`kind-${kind}`, 'card']),
   ];
   it.each(TEXT_PAIRS)('%s on %s reaches 4.5 to 1 in light and dark', (text, surface) => {
     for (const theme of ['light', 'dark']) expect(contrast(colors[text][theme], colors[surface][theme]), theme).toBeGreaterThanOrEqual(4.5);
@@ -103,9 +117,9 @@ describe('names', () => {
 describe('the made files', () => {
   const PNGS = readdirSync(BRAND_DIR).filter((n) => n.endsWith('.png'));
 
-  it('match the drawings and the color list, and nothing else is in the folder', async () => {
+  it('match the drawings and the color list, and nothing else but the name and the links is in the folder', async () => {
     const made = await makeBrandFiles();
-    const expected = [...Object.keys(made), 'colors.json', 'source', ...DRAWINGS.map((d) => join('source', `${d}.svg`))];
+    const expected = [...Object.keys(made), 'colors.json', 'identity.json', 'source', ...DRAWINGS.map((d) => join('source', `${d}.svg`))];
     expect(readdirSync(BRAND_DIR, { recursive: true }).sort()).toEqual(expected.sort());
     for (const [name, content] of Object.entries(made)) {
       if (name.endsWith('.svg')) {
@@ -212,6 +226,38 @@ describe('a swap', () => {
     await expect(make({ mark: svg(shape('dot')) })).rejects.toThrow(/role "dot", which colors\.json does not have/);
     await expect(make({ mark: svg(shape('logo').replace('/>', ' x="1"/>')) })).rejects.toThrow(/mark-on-light\.svg is not a valid picture/);
     await expect(make({ icon: svg(tile).replace('500 500"', '500 400"') })).rejects.toThrow(/must be square/);
+  });
+});
+
+describe('the app', () => {
+  it('has the browser icon of the brand', () => {
+    expect(readFileSync(join(APP_DIR, 'favicon.ico')).equals(read('favicon.ico'))).toBe(true);
+  });
+
+  const appCopy = () => {
+    const [brand, app] = [newFolder(), newFolder()];
+    cpSync(BRAND_DIR, brand, { recursive: true });
+    cpSync(join(APP_DIR, 'globals.css'), join(app, 'globals.css'));
+    return { brand, app, css: () => readFileSync(join(app, 'globals.css'), 'utf8') };
+  };
+
+  it('gets new colors and a new icon from the command, and nothing else changes', () => {
+    const { brand, app, css } = appCopy();
+    const before = css();
+    updateApp(brand, app);
+    expect(css()).toBe(before);
+    writeFileSync(join(brand, 'colors.json'), JSON.stringify({ ...list, main: { ...list.main, 'main-deep': '#5A1030' } }));
+    writeFileSync(join(brand, 'favicon.ico'), 'new');
+    updateApp(brand, app);
+    expect(css()).toContain('--primary: #5A1030;');
+    expect(css().replaceAll('#5A1030', list.main['main-deep'])).toBe(before);
+    expect(readFileSync(join(app, 'favicon.ico'), 'utf8')).toBe('new');
+  });
+
+  it('refuses a style sheet without the marks', () => {
+    const { brand, app, css } = appCopy();
+    writeFileSync(join(app, 'globals.css'), css().replace('brand:build dark:', 'dark:'));
+    expect(() => updateApp(brand, app)).toThrow(/needs the mark "brand:build dark:"/);
   });
 });
 

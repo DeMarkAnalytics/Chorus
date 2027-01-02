@@ -10,6 +10,7 @@ import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { PrismaClient } from "../../generated/prisma/client";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
@@ -1001,7 +1002,7 @@ describe("swarm-run.service on a real database", () => {
       const cancelled = (await events(run.uuid)).find((e) => e.type === "cancelled")!;
       expect(cancelled).toMatchObject({ actorType: "system", payload: { reason: "request_expired", from: "requested" } });
       const [notice] = await cancelNotices();
-      expect(notice).toMatchObject({ actorType: "system", actorName: "Chorus" });
+      expect(notice).toMatchObject({ actorType: "system", actorName: PRODUCT_NAME });
       expect(notice.message).toContain("expired");
       expect(await svc.expireRequestedRuns({ now: new Date(Date.now() + 25 * HOUR) })).toBe(0);
       // A run launched in the meantime is skipped under the lock.

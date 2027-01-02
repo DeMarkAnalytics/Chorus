@@ -13,7 +13,7 @@ export function QuestionsPendingBadge({ className }: { className?: string }) {
       variant="outline"
       data-testid="questions-pending-badge"
       className={cn(
-        "gap-1 border-transparent bg-[#FFF3E0] px-1.5 py-0 text-[10px] font-medium text-[#E65100] dark:bg-[#3a2a12] dark:text-[#F0A050]",
+        "gap-1 border-warning-border bg-warning-surface px-1.5 py-0 text-[10px] font-medium text-warning-text",
         className
       )}
     >

@@ -69,8 +69,9 @@ vi.mock("framer-motion", async () => {
 });
 
 import { GlobalSearch } from "@/components/global-search";
+import { statusPill } from "@/lib/status-colors";
 
-const sampleResults = [
+let sampleResults: Array<Record<string, string>> = [
   {
     entityType: "task" as const,
     uuid: "task-1",
@@ -113,6 +114,7 @@ async function openSearchAndLoadResults() {
 
 describe("GlobalSearch — Enter + IME composition", () => {
   beforeEach(() => {
+    sampleResults = sampleResults.slice(0, 1);
     pushMock.mockReset();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.stubGlobal(
@@ -161,5 +163,21 @@ describe("GlobalSearch — Enter + IME composition", () => {
 
     expect(pushMock).toHaveBeenCalledTimes(1);
     expect(pushMock).toHaveBeenCalledWith("/projects/proj-1/tasks/task-1");
+  });
+
+  it("shows the state of a task and of a proposal in the color of that state, and the other kinds in gray", async () => {
+    const at = new Date().toISOString();
+    sampleResults = [
+      sampleResults[0],
+      { entityType: "task", uuid: "task-2", title: "Task in work", status: "in_progress", projectUuid: "proj-1", updatedAt: at },
+      { entityType: "proposal", uuid: "prop-1", title: "A proposal", status: "approved", projectUuid: "proj-1", updatedAt: at },
+      { entityType: "project", uuid: "proj-1", title: "A project", status: "active", projectUuid: "proj-1", updatedAt: at },
+    ];
+    await openSearchAndLoadResults();
+
+    const classes = (state: string) => screen.getByText(state).className.split(" ");
+    expect(classes("in_progress")).toEqual(expect.arrayContaining(statusPill("task", "in_progress").split(" ")));
+    expect(classes("approved")).toEqual(expect.arrayContaining(statusPill("proposal", "approved").split(" ")));
+    expect(classes("active")).toEqual(expect.arrayContaining(["bg-secondary", "text-muted-foreground", "border-border"]));
   });
 });

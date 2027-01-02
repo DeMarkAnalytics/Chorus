@@ -16,24 +16,17 @@ import dagre from "dagre";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { useDarkClass } from "@/hooks/use-dark-class";
+import { FLOW_ROLE_COLORS } from "@/lib/flow-colors";
+import { statusPill } from "@/lib/status-colors";
 
-// Status colors matching existing patterns
-const statusColors: Record<string, string> = {
-  open: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]",
-  assigned: "bg-[#E3F2FD] dark:bg-[#13253a] text-[#1976D2] dark:text-[#5AA9F0]",
-  in_progress: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#5A9E6F] dark:text-[#6FD19A]",
-  to_verify: "bg-[#F3E5F5] dark:bg-[#281630] text-[#7B1FA2] dark:text-[#C98FE0]",
-  done: "bg-[#E0F2F1] dark:bg-[#12292a] text-[#00796B] dark:text-[#4FD1C0]",
-  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
-};
-
+// The edge of a small card has the text color of its status. Tailwind only finds whole class names.
 const statusBorderColors: Record<string, string> = {
-  open: "#E65100",
-  assigned: "#1976D2",
-  in_progress: "#5A9E6F",
-  to_verify: "#7B1FA2",
-  done: "#00796B",
-  closed: "#9A9A9A",
+  open: "border-status-open-text",
+  assigned: "border-status-assigned-text",
+  in_progress: "border-status-in-progress-text",
+  to_verify: "border-status-to-verify-text",
+  done: "border-status-done-text",
+  closed: "border-status-closed-text",
 };
 
 const priorityI18nKeys: Record<string, string> = {
@@ -52,12 +45,16 @@ const statusI18nKeys: Record<string, string> = {
   closed: "status.closed",
 };
 
+// The dot has the text color of the priority's message. No task can be stored as critical today; it counts as high.
 const priorityDotColors: Record<string, string> = {
-  low: "bg-[#9A9A9A]",
-  medium: "bg-[#E65100]",
-  high: "bg-[#D32F2F]",
-  critical: "bg-[#B71C1C]",
+  low: "bg-info-text",
+  medium: "bg-warning-text",
+  high: "bg-error-text",
+  critical: "bg-error-text",
 };
+
+/** The line between two tasks, as the task lines of the project graph. */
+const EDGE_COLOR = "var(--kind-task)";
 
 export interface TaskNodeData {
   title: string;
@@ -71,10 +68,10 @@ function TaskNode({ data }: NodeProps<Node<TaskNodeData>>) {
   const t = useTranslations();
 
   return (
-    <div className="rounded-lg border-2 border-[#E5E2DC] dark:border-[#2a2a2e] bg-card px-4 py-3 shadow-sm min-w-[200px] max-w-[260px] cursor-pointer hover:border-primary transition-colors">
+    <div className="rounded-lg border-2 border-border bg-card px-4 py-3 shadow-sm min-w-[200px] max-w-[260px] cursor-pointer hover:border-primary transition-colors">
       <Handle type="target" position={Position.Top} className="!bg-primary !w-2 !h-2" />
       <div className="flex items-center gap-2 mb-1.5">
-        <Badge className={`text-[10px] ${statusColors[data.status] || ""}`}>
+        <Badge className={`text-[10px] ${statusPill("task", data.status)}`}>
           {t(statusI18nKeys[data.status] || data.status)}
         </Badge>
         <div className="flex items-center gap-1">
@@ -91,12 +88,12 @@ function TaskNode({ data }: NodeProps<Node<TaskNodeData>>) {
 }
 
 function CompactTaskNode({ data }: NodeProps<Node<TaskNodeData>>) {
-  const borderColor = statusBorderColors[data.status] || "#E5E0D8";
+  const borderColor = statusBorderColors[data.status] || "border-border";
 
   return (
     <div
-      className="rounded-md border-[1.5px] bg-card px-2.5 py-1.5 shadow-sm"
-      style={{ borderColor, width: COMPACT_NODE_WIDTH }}
+      className={`rounded-md border-[1.5px] bg-card px-2.5 py-1.5 shadow-sm ${borderColor}`}
+      style={{ width: COMPACT_NODE_WIDTH }}
     >
       <Handle type="target" position={Position.Top} className="!bg-primary !w-1.5 !h-1.5" />
       <p className="text-[10px] font-medium text-foreground leading-tight line-clamp-2">
@@ -117,14 +114,14 @@ const COMPACT_NODE_HEIGHT = 50;
 
 const defaultEdgeStyle = {
   animated: true,
-  style: { stroke: "#C67A52", strokeWidth: 2 },
-  markerEnd: { type: "arrowclosed" as const, color: "#C67A52" },
+  style: { stroke: EDGE_COLOR, strokeWidth: 2 },
+  markerEnd: { type: "arrowclosed" as const, color: EDGE_COLOR },
 };
 
 const compactEdgeStyle = {
   animated: true,
-  style: { stroke: "#C67A52", strokeWidth: 1.5 },
-  markerEnd: { type: "arrowclosed" as const, color: "#C67A52" },
+  style: { stroke: EDGE_COLOR, strokeWidth: 1.5 },
+  markerEnd: { type: "arrowclosed" as const, color: EDGE_COLOR },
 };
 
 // Wheel model (idea 9d326265, elaboration round 3 — "protect mouse-wheel zoom"):
@@ -250,7 +247,7 @@ export function TaskDag({
 
   return (
     <div
-      className={`rounded-[10px] border border-border bg-[#F7F6F3] dark:bg-[#1e1d1b] ${className || ""}`}
+      className={`rounded-[10px] border border-border bg-background ${FLOW_ROLE_COLORS} ${className || ""}`}
       style={height ? { height } : undefined}
     >
       <ReactFlow
@@ -274,7 +271,7 @@ export function TaskDag({
         panOnDrag={true}
         zoomOnScroll={true}
       >
-        <Background color={isDark ? "#40392f" : "#E5E0D8"} gap={20} />
+        <Background color="var(--border)" gap={20} />
         {!readonly && (
           <Controls
             className="[&>button]:border-border [&>button]:bg-card [&>button]:text-foreground [&>button:hover]:bg-background"

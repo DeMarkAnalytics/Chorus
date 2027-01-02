@@ -53,7 +53,7 @@ messages/
 └── zh.json                 # Chinese translations
 
 public/skill/               # MCP Skill documentation served as static files
-public/brand/               # Logo files and color list, made by `pnpm brand:build`; rules in docs/BRAND.md
+public/brand/               # Product name and links (identity.json), logo files and color list; rules in docs/BRAND.md
 docs/                       # Architecture, PRD, MCP tools reference, design/ (where the UI design lives), design.pen (archive)
 packages/chorus-cdk/        # AWS CDK for deployment
 ```
@@ -172,6 +172,7 @@ Use `withErrorHandler<T>()` from `src/lib/api-handler.ts` to wrap route handlers
 Rules:
 - Two locales: `en`, `zh` (messages in `/messages/en.json`, `/messages/zh.json`)
 - Always add keys to **both** locale files when adding UI strings
+- Never type the product name. Write `%PRODUCT%` in `messages/`, and use `PRODUCT_NAME` from `@/lib/brand` in code. Name and links are set in `public/brand/identity.json`
 - Use `useTranslations()` hook in client components, `getTranslations()` in server components
 - Keys are nested objects: `common.save`, `sessions.reopen`, `activity.taskAssigned`
 - Server Components read the locale from the `chorus-locale` cookie (set by `LocaleProvider`). The `src/i18n/request.ts` config reads this cookie — do not hardcode `defaultLocale` there.
@@ -191,14 +192,15 @@ Rules:
 
 **CRITICAL: The app ships TWO themes — light and dark (next-themes toggles a `.dark` class on `<html>`; default = `system`). Every UI change MUST look correct in BOTH.** A change verified only in one theme is not done.
 
-- **Default to semantic Tailwind tokens, never hardcoded hex.** Use `bg-background`, `bg-card`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-primary`, `bg-secondary`, `bg-muted`, etc. These are defined for both themes in `src/app/globals.css` (`:root` + `.dark`), so they adapt for free. Do NOT write `bg-[#FFFFFF]` / `text-[#2C2C2C]` / `border-[#E5E0D8]` — the top hardcoded hexes ARE the design-system palette and have exact token equivalents (`#FAF8F4`→`background`, `#FFFFFF`→`card`, `#C67A52`→`primary`, `#6B6B6B`→`muted-foreground`, `#E5E0D8`→`border`, `#F5F2EC`→`secondary`, `#2C2C2C`→`foreground`).
-- **For semantic status colors (green/red/yellow/blue/purple pills, warm surface tints) that have no token, keep the light hex/class and ADD a hue-matched `dark:` variant** — e.g. `bg-green-50 text-green-700 dark:bg-[#14281a] dark:text-[#6FD19A]`. A fixed-light palette class (`bg-green-50`, `text-red-700`) with no `dark:` variant renders pale-on-dark and is a bug.
+- **Never type a color in.** Every color is a role in `public/brand/colors.json`, with a light and a dark value and a class name: `bg-background`, `bg-card`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-primary`. `pnpm brand:build` writes the roles into `src/app/globals.css`, so do not edit them there. `docs/BRAND.md` lists what each role is for.
+- **States and tiles have roles too, so they need no `dark:` variant.** Success, warnings, errors and hints: `bg-success-surface text-success-text border-success-border` and the same for `warning`, `error` and `info`. The state of a task, proposal or idea: `statusPill()` in `src/lib/status-colors.ts`. The color of a person or an agent: `nameIconColors()` in `src/lib/icon-colors.ts`.
+- **A test checks this:** `src/__tests__/typed-in-colors.test.ts` fails for `#E5E2DC`, `bg-green-50` or `text-white` in every file that is not listed in `typed-in-colors.not-done.json`. The files on that list still have such colors, so the test does not look at them. When you clean one up, remove it from the list, and never add a file.
 - **Cover ALL prefixed utilities, not just bare `bg-`.** When de-hardcoding for dark, match `(hover:|focus:|active:|group-hover:)?(bg|text|border|ring|from|to|via)-[#…]` — `border-[#…]`, `hover:bg-[#…]`, `ring-[#…]`, and compound prose classes like `[&_p]:text-[#…]` are the usual blind spots.
 - **`dark:` classes CANNOT reach three places — handle each explicitly:**
-  1. **Inline `style={{color/background}}`** (data-driven colors, hash-computed avatar/project-icon hues): expose light+dark as CSS custom properties and swap with a scoped `.dark .foo` rule in globals.css (see `.project-icon`, `.progress-pct`, `.graph-swatch`).
-  2. **`<canvas>` painters** (e.g. the project graph `mindmap-canvas.tsx`): Canvas 2D can't read CSS tokens. Resolve a palette from `document.documentElement.classList.contains("dark")` at paint time + a `MutationObserver` on `<html>` class to repaint on flip. Use the shared `useDarkClass()` hook from `@/hooks/use-dark-class` for React-side reads.
+  1. **Inline `style={{color/background}}`** (data-driven colors, hash-computed avatar/project-icon hues): give the element color roles as CSS custom properties: roles follow the theme by themselves (see `.project-icon` in globals.css and `projectIconStyle()` in `src/lib/project-colors.ts`). Only a color without a role needs a light and a dark value, swapped with a scoped `.dark .foo` rule in globals.css.
+  2. **`<canvas>` painters** (e.g. the project graph `mindmap-canvas.tsx`): Canvas 2D can't read CSS tokens. Read each color role with `roleColor()` from `@/lib/role-color` at paint time + a `MutationObserver` on `<html>` class to repaint on flip. Use the shared `useDarkClass()` hook from `@/hooks/use-dark-class` for React-side reads.
   3. **Third-party unlayered CSS** (e.g. `@xyflow/react`): Tailwind v4 puts utilities in a cascade `@layer`, so an unlayered vendor stylesheet always wins over your `className` overrides. Use the library's own theming API instead (ReactFlow: the `colorMode={isDark ? "dark" : "light"}` prop — NOT `"system"`, which reads the OS media query, wrong for class-driven next-themes).
-- **When re-tuning the token palette, also grep for JS-side hardcoded hex mirrors** (canvas SURFACE constants, ReactFlow `Background color` / `colorMode`) — they don't auto-follow a token change.
+- **When re-tuning the token palette, also grep for JS-side hardcoded hex mirrors** (ReactFlow `Background color` / `colorMode`) — they don't auto-follow a token change.
 - **Verify both themes before calling it done.** Toggle via the sidebar preferences control, or in dev set `localStorage['chorus-theme']` + toggle the `.dark` class. For canvas/graph work, read back pixels (`getImageData`) — screenshots alone miss low-contrast text.
 
 ## Skill & Plugin Documentation

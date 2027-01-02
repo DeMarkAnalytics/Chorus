@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { authFetch } from "@/lib/auth-client";
-import { getAgentColor } from "@/lib/agent-color";
+import { nameIconColors } from "@/lib/icon-colors";
 import { useAgentPresenceOptional } from "@/contexts/agent-presence-context";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { Button } from "@/components/ui/button";
@@ -72,9 +72,9 @@ export function ProjectCwdSummary({ projectUuid }: { projectUuid: string }) {
       >
         {preferences.map(({ agent, preference }) => (
           // Each badge leads with the agent's DiceBear avatar + the visible agent name,
-          // followed by a per-agent color dot (getAgentColor hashes the name into a
-          // light/dark-safe palette) as a compact accent, so multiple agents' badges are
-          // distinguishable at a glance. The cwd path — often sharing a long common prefix
+          // followed by a dot in the agent's pair of colors (nameIconColors gives the same
+          // pair for a name in every place): the surface as fill, with a ring in the color
+          // of its letters, so multiple agents' badges are distinguishable at a glance. The cwd path — often sharing a long common prefix
           // across agents — shows in a real (immediate) tooltip on hover/focus, and
           // clicking the badge opens that agent's daemon chat.
           <Tooltip key={agent.uuid}>
@@ -101,8 +101,7 @@ export function ProjectCwdSummary({ projectUuid }: { projectUuid: string }) {
                 </span>
                 <span
                   data-testid="cwd-agent-dot"
-                  className="size-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: getAgentColor(agent.name) }}
+                  className={`size-2 shrink-0 rounded-full outline-1 -outline-offset-1 ${nameIconColors(agent.name).surface} ${nameIconColors(agent.name).outline}`}
                   aria-hidden
                 />
               </Button>

@@ -82,12 +82,12 @@ export function AcceptanceScope({ scope }: { scope: AcceptanceScopeData }) {
           : t("scope.acPassed", { passed: scope.passed, total: scope.total })}
       </div>
       {blocked ? (
-        <div className="flex items-center gap-1.5 text-xs text-[#B26A00] dark:text-[#F0B860]">
+        <div className="flex items-center gap-1.5 text-xs text-warning-text">
           <AlertTriangle className="h-3.5 w-3.5" />
           {t("scope.requiredUnmet", { count: scope.requiredUnmet })}
         </div>
       ) : (
-        <div className="flex items-center gap-1.5 text-xs text-[#2E7D4F] dark:text-[#6FD19A]">
+        <div className="flex items-center gap-1.5 text-xs text-success-text">
           <CheckCircle2 className="h-3.5 w-3.5" />
           {t("scope.requiredMet")}
         </div>

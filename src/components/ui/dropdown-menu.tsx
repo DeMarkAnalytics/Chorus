@@ -67,7 +67,8 @@ function DropdownMenuItem({
       data-variant={variant}
       className={cn(
         "focus:bg-accent focus:text-accent-foreground relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
-        "data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive",
+        // An entry that rejects or deletes keeps the usual fill under the pointer. Its red is too weak on that fill, so the text changes there.
+        "data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:text-error-text",
         "data-[inset]:pl-8 [&_svg]:size-4",
         className
       )}

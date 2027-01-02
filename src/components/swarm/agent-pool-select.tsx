@@ -235,7 +235,8 @@ function AgentRow({ candidate, mode, checked, recommended, onCheckedChange }: {
       <span
         className={cn(
           "h-2 w-2 shrink-0 rounded-full",
-          candidate.online ? "bg-[#4CAF50] dark:bg-[#4CB874]" : "bg-[#B0BEC5] dark:bg-[#5A666C]",
+          // The ring keeps the dot on the color of a card, also in a recommended row.
+          candidate.online ? "bg-success-border ring-2 ring-card" : "border border-muted-foreground",
         )}
         role="img"
         aria-label={t(candidate.online ? "agents.online" : "agents.offline")}

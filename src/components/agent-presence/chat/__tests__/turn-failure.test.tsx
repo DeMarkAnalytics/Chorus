@@ -227,7 +227,9 @@ describe("diagnostic detail availability", () => {
       {provider("en", band(turn({ wakeError: { ...wakeError, message: "x".repeat(500), details: longText } })))}
     </div>);
     const failure = screen.getByRole("region", { name: en.daemonChat.turnFailureTitle });
-    expect(failure.className).toContain("bg-destructive/5");
+    expect(failure.className).toContain("bg-error-surface");
+    expect(failure.className).toContain("border-error-border");
+    expect(failure.querySelector("h3")?.className).toContain("text-error-text");
     expect(failure.className).toContain("min-w-0");
     expect(failure.querySelector("p")?.className).toContain("[overflow-wrap:anywhere]");
     await user.click(screen.getByRole("button"));

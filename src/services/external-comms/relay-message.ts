@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@/lib/brand";
 import { withTaskTab } from "@/lib/task-panel-tab";
 import type { ExternalChannelProvider, ProviderText } from "./provider";
 
@@ -37,7 +38,7 @@ function clip(text: string, length: number): string {
 /** The text, or a short pointer to Chorus when the platform would refuse the text for its length. */
 export function withinLimit({ capabilities: { maxTextLength }, text }: Platform, markup: string): string {
   return markup.length <= maxTextLength ? markup
-    : clip(text.literal("Open Chorus to read a message that is too long to show here"), maxTextLength - 1);
+    : clip(text.literal(`Open ${PRODUCT_NAME} to read a message that is too long to show here`), maxTextLength - 1);
 }
 
 /** Writes the message with its long parts cut to the same length, as long as the platform allows. */
@@ -79,7 +80,7 @@ export function relayMessage(platform: Platform, { agentName, target, content, i
   return fit(platform, [content, oneLine(target?.title ?? ""), agentName], ([content, title, agentName], shortened) => {
     // An open code block would swallow the lines after it.
     const closed = shortened && content.split("```").length % 2 === 0 ? content + "\n```" : content;
-    const rest = shortened && target && link(text, commentUrl(target), "Read the full comment in Chorus");
+    const rest = shortened && target && link(text, commentUrl(target), `Read the full comment in ${PRODUCT_NAME}`);
     const body = [text.body(closed), rest, note].filter(Boolean).join("\n\n");
     if (!target || inThread) return withAuthor(platform, agentName, body);
     const name = text.literal(agentName);
@@ -127,9 +128,9 @@ export function pendingSummaryMessage(
 
 /** `service` is the name of the messaging service. */
 export function deployNote(service: string): string {
-  return "Note: to approve a deploy, answer in Chorus. A " + service + " reply doesn't count.";
+  return "Note: to approve a deploy, answer in " + PRODUCT_NAME + ". A " + service + " reply doesn't count.";
 }
 
 export function noticeReplyFeedback(text: ProviderText): string {
-  return "A reply here doesn't answer a request. " + pendingLink(text, "Answer on the Pending page") + " in Chorus.";
+  return "A reply here doesn't answer a request. " + pendingLink(text, "Answer on the Pending page") + " in " + PRODUCT_NAME + ".";
 }

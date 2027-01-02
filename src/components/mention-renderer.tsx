@@ -259,7 +259,7 @@ export function MentionRenderer({ children, className }: MentionRendererProps) {
           return (
             <span
               key={index}
-              className="text-blue-600 font-medium"
+              className="text-link font-medium"
               title={`${part.mentionType}: ${part.mentionUuid}`}
             >
               @{part.content}
@@ -448,7 +448,7 @@ function MentionPostProcessor({
         const mention = mentions[mentionIndex];
         if (mention) {
           const span = document.createElement("span");
-          span.className = "text-blue-600 font-medium";
+          span.className = "text-link font-medium";
           span.title = `${mention.type}: ${mention.uuid}`;
           span.textContent = `@${mention.displayName}`;
           fragment.appendChild(span);

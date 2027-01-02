@@ -96,8 +96,8 @@ describe("IdeaLineageTree grouping", () => {
     ];
     const { container } = render(<IdeaLineageTree ideas={oneTree} />);
     expect(container.querySelectorAll('[data-testid="lineage-tree-group"]').length).toBe(1);
-    // In-tree separators (hairlines) are present between the 3 rows.
-    expect(container.querySelectorAll(".bg-\\[\\#F0EEEA\\]").length).toBeGreaterThan(0);
+    // One hairline in the border color between each pair of the 3 rows.
+    expect(container.querySelectorAll('[data-testid="lineage-tree-group"] .h-px.bg-border').length).toBe(2);
   });
 
   it("renders a single block with no hairline for a lone root", () => {

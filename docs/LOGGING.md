@@ -7,7 +7,7 @@ Chorus uses a structured logging system built on [pino](https://github.com/pinoj
 | Module | Path | Runtime | Description |
 |--------|------|---------|-------------|
 | **Server Logger** | `src/lib/logger.ts` | Node.js / Edge | pino-based logger with child logger factories |
-| **Client Logger** | `src/lib/logger-client.ts` | Browser | Thin wrapper over `console.*` with level gating and `[Chorus]` prefix |
+| **Client Logger** | `src/lib/logger-client.ts` | Browser | Thin wrapper over `console.*` with level gating and the product name as a prefix |
 | **Request Context** | `src/lib/request-context.ts` | Node.js | `AsyncLocalStorage`-based context propagation (requestId, companyUuid) |
 
 ## Server Logger
@@ -77,7 +77,7 @@ Query logs include `duration` (ms) for performance monitoring. In production (`L
 
 `clientLogger` is a zero-dependency wrapper that:
 
-- Prefixes all messages with `[Chorus]` for easy DevTools filtering
+- Prefixes all messages with the product name in brackets for easy DevTools filtering
 - Gates output by level — production suppresses `debug` and `info`
 - Delegates to native `console.debug/info/warn/error` (preserves browser stack traces)
 
@@ -85,7 +85,7 @@ Query logs include `duration` (ms) for performance monitoring. In production (`L
 import { clientLogger } from "@/lib/logger-client";
 
 clientLogger.error("Failed to fetch", error);
-// DevTools: [Chorus] Failed to fetch Error: ...
+// DevTools: [LineShaft] Failed to fetch Error: ...
 ```
 
 ## Environment Variables

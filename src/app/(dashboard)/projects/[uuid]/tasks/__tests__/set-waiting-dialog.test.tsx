@@ -16,7 +16,7 @@ vi.mock("../actions", () => ({ forceMoveTaskToColumnAction: mocks.force }));
 vi.mock("@/components/chorus-link", () => ({ ChorusLink: (props: ComponentProps<"a">) => <a {...props} /> }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), info: vi.fn() } }));
 
-import { BLOCKER_STATUS_COLORS } from "@/lib/task-status-style";
+import { statusPill } from "@/lib/status-colors";
 import type { TaskSetOfTask } from "@/services/task-set-view.service";
 import { DependencyBlockedDialog, type BlockedStart } from "../dependency-blocked-dialog";
 
@@ -78,7 +78,7 @@ describe("the dialog for a task whose set waits", () => {
   it("shows the awaited task's status in the colours of the list of blocking tasks", () => {
     show(start());
     const badge = within(screen.getByRole("dialog")).getByText("In Progress");
-    for (const name of BLOCKER_STATUS_COLORS.in_progress.split(" ")) expect(badge).toHaveClass(name);
+    for (const name of statusPill("task", "in_progress").split(" ")) expect(badge).toHaveClass(name);
   });
 
   it("offers no forced move, and links to the idea's page", async () => {

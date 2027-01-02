@@ -11,8 +11,8 @@
       },
       "unknownAuthor": {
         "title": "没有独立审查",
-        "task": "有一次审查已通过，但 Chorus 无法判断此工作由谁完成。您仍可验收。",
-        "proposal": "有一次审查已通过，但 Chorus 无法判断此工作由谁完成。您仍可批准。"
+        "task": "有一次审查已通过，但 %PRODUCT% 无法判断此工作由谁完成。您仍可验收。",
+        "proposal": "有一次审查已通过，但 %PRODUCT% 无法判断此工作由谁完成。您仍可批准。"
       },
       "noPass": {
         "title": "当前没有 PASS",
@@ -197,7 +197,7 @@
     "editor": {
       "editTitle": "编辑计划",
       "createTitle": "创建计划",
-      "description": "设置 Chorus 何时根据此模板创建并分配任务。",
+      "description": "设置 %PRODUCT% 何时根据此模板创建并分配任务。",
       "tabs": {
         "label": "计划表单分区",
         "overview": "概览",
@@ -312,7 +312,7 @@
     "handedOff": "Idea 交接已确认，Task 归属未改变。"
   },
   "common": {
-    "appName": "Chorus",
+    "appName": "%PRODUCT%",
     "deployment": "部署",
     "loading": "加载中...",
     "save": "保存",
@@ -382,6 +382,7 @@
   },
   "activity": {
     "taskCreated": "{actor} 创建了此任务",
+    "taskBranchRecorded": "{actor} 记录了分支",
     "taskAssigned": "{actor} 被分配到此任务",
     "taskAssignedBy": "{actor} 分配了此任务",
     "taskClaimed": "{actor} 认领了此任务",
@@ -656,7 +657,7 @@
     "link": "链接",
     "you": "你",
     "nobody": "未指定人员",
-    "outside": "Chorus 外部",
+    "outside": "%PRODUCT% 外部",
     "agent": "代理",
     "or": "也可由 {names} 处理",
     "separator": "、",
@@ -717,7 +718,7 @@
       "mention": "此任务中的一条提及{named, select, yes {等待 {names} 回复} other {等待回复}}。",
       "manual": "已阻塞：{reason}{punctuated, select, yes {} other {。}}{details}。",
       "waitingOn": "等待 {name}",
-      "outside": "Chorus 外部",
+      "outside": "%PRODUCT% 外部",
       "until": "截止 {time}",
       "setBy": "由 {name} 设置",
       "detailSeparator": " · ",
@@ -778,7 +779,7 @@
     "staleValue": "已过时",
     "effectiveState": "状态（最差窗口）",
     "worstCredential": "进度条显示最差的最新凭据",
-    "limitsNote": "Chorus 不会停止正在运行的工作。处于“停止”状态的智能体不能接收移交的任务，也不会被选为审查者。",
+    "limitsNote": "%PRODUCT% 不会停止正在运行的工作。处于“停止”状态的智能体不能接收移交的任务，也不会被选为审查者。",
     "markerSlow": "{percent}% 时减速",
     "markerStop": "{percent}% 时停止",
     "markerTooltip": "{label} · 来源：{source}",
@@ -792,7 +793,7 @@
     },
     "coverageNote": "未计入：{sources}。",
     "uncounted": {
-      "unreportedSessions": "从不向 Chorus 上报的会话",
+      "unreportedSessions": "从不向 %PRODUCT% 上报的会话",
       "handStartedCodex": "手动启动的 Codex 会话",
       "handStartedClaude": "手动启动的 Claude 会话（尚无上报）"
     },
@@ -851,7 +852,7 @@
   "admin": {
     "title": "超级管理员",
     "dashboard": "仪表盘",
-    "welcome": "欢迎使用 Chorus 超级管理后台",
+    "welcome": "欢迎使用 %PRODUCT% 超级管理后台",
     "email": "邮箱",
     "emailPlaceholder": "you@company.com",
     "password": "密码",
@@ -963,7 +964,7 @@
   "dashboard": {
     "title": "仪表盘",
     "subtitle": "项目活动概览",
-    "welcome": "欢迎使用 Chorus",
+    "welcome": "欢迎使用 %PRODUCT%",
     "welcomeDesc": "创建您的第一个项目或选择现有项目开始。",
     "viewProjects": "查看项目",
     "createProject": "创建项目",
@@ -1062,8 +1063,8 @@
     "noProjectsDesc": "创建您的第一个项目，开始与 AI 智能体协作。",
     "createFirst": "创建第一个项目",
     "onboarding": {
-      "welcomeTitle": "欢迎使用 Chorus",
-      "welcomeDesc": "Chorus 通过项目组和项目来组织工作。让我们来设置您的工作空间。",
+      "welcomeTitle": "欢迎使用 %PRODUCT%",
+      "welcomeDesc": "%PRODUCT% 通过项目组和项目来组织工作。让我们来设置您的工作空间。",
       "whatIsGroupTitle": "项目组",
       "whatIsGroupDesc": "用于归类相关项目的容器。可以理解为一个团队、产品线或计划 —— 例如「移动应用」或「Q3 发布」。",
       "whatIsProjectTitle": "项目",
@@ -1273,7 +1274,7 @@
       "reasonPlaceholder": "需要发生什么，工作才能继续？",
       "reasonRequired": "请填写理由。",
       "waitingOnUnavailable": "等待对象已不可用",
-      "waitingOnHint": "Chorus 只会通知对方一次。如果对方不在 Chorus 中，请在理由里写明。",
+      "waitingOnHint": "%PRODUCT% 只会通知对方一次。如果对方不在 %PRODUCT% 中，请在理由里写明。",
       "typeToSearch": "输入关键词搜索用户和智能体。",
       "people": "用户",
       "agents": "智能体",
@@ -1286,13 +1287,13 @@
       "recipientWithoutAccess": "此人或智能体无法查看此项目。请选择其他人。",
       "changedMeanwhile": "打开此表单期间，阻塞信息已更改。取消可查看新内容，再次保存则会将其替换。",
       "pullRequest": "拉取请求",
-      "pullRequestHint": "PR 的链接。PR 合并后，Chorus 会解除任务的阻塞。",
+      "pullRequestHint": "PR 的链接。PR 合并后，%PRODUCT% 会解除任务的阻塞。",
       "already_merged": "此 PR 已经合并，任务无需等待它。",
       "not_a_pull_request": "这不是拉取请求的链接。",
-      "not_watched": "Chorus 无法关注此 PR，因为与 {host} 的连接不可用。",
+      "not_watched": "%PRODUCT% 无法关注此 PR，因为与 {host} 的连接不可用。",
       "no_access": "{host} 找不到此 PR，或者令牌无法读取其仓库。",
-      "unblocksOnMerge": "此 PR 合并后，Chorus 会解除任务的阻塞。",
-      "unblocksOnReport": "Chorus 无法在 {host} 上读取此 PR。智能体或用户报告合并后，Chorus 会解除任务的阻塞。",
+      "unblocksOnMerge": "此 PR 合并后，%PRODUCT% 会解除任务的阻塞。",
+      "unblocksOnReport": "%PRODUCT% 无法在 {host} 上读取此 PR。智能体或用户报告合并后，%PRODUCT% 会解除任务的阻塞。",
       "pullRequestClosed": "此 PR 未合并就已关闭。",
       "pullRequestClosedNext": "任务仍处于阻塞状态。请通过“更改”指定另一个 PR，或解除任务的阻塞。"
     },
@@ -1601,7 +1602,7 @@
       "reason": "原因",
       "reasonPlaceholder": "为什么此组现在可以开始？",
       "reasonRequired": "请先填写原因，再允许此组开始。",
-      "note": "Chorus 会记录是谁、在何时、因何原因允许，并显示在想法页面上。想法的负责人可能会收到此组可以开始的通知。",
+      "note": "%PRODUCT% 会记录是谁、在何时、因何原因允许，并显示在想法页面上。想法的负责人可能会收到此组可以开始的通知。",
       "counter": "{count} / {max}",
       "confirm": "允许开始",
       "notWaiting": "此组已不再等待任何内容。",
@@ -1642,7 +1643,7 @@
   "branches": {
     "title": "分支和 PR",
     "loading": "正在加载分支和 PR…",
-    "loadFailed": "无法加载分支和 PR。Chorus 会在一分钟后重试。",
+    "loadFailed": "无法加载分支和 PR。%PRODUCT% 会在一分钟后重试。",
     "emptyIdea": "此想法还没有记录分支或 PR。",
     "emptyTask": "此任务还没有记录分支或 PR。",
     "goesToIdeaBranch": "此任务还没有记录分支或 PR。其工作将进入想法的分支：",
@@ -1697,17 +1698,17 @@
       "passed": "最终审查已通过 · <time>{date}</time> · 提交 {commit}",
       "waitingForHost": "等待 {host} 允许合并。",
       "approvalNotSeen": "只有当智能体再次报告时，{host} 上的批准才会显示在这里。将 {host} 连接到此仓库可使其保持最新。",
-      "large": "PR 过大：{files, number} 个文件中有 {lines, number} 行更改。达到 {maxLines, number} 行更改或 {maxFiles, number} 个文件时，Chorus 会发出警告。如需拆分，请联系想法的负责智能体。",
+      "large": "PR 过大：{files, number} 个文件中有 {lines, number} 行更改。达到 {maxLines, number} 行更改或 {maxFiles, number} 个文件时，%PRODUCT% 会发出警告。如需拆分，请联系想法的负责智能体。",
       "nobodyAssigned": "此想法没有负责人。必须指定一位，因为其他人无法记录最终审查。"
     },
     "problems": {
       "not_connected": "{host} 未连接。下方的{count, plural, other {状态}}可能已过时。",
       "token_unreadable": "无法读取 {host}，因为已保存的令牌无法使用。管理员可以在“设置 → 集成”中查看原因。下方的{count, plural, other {状态}}可能已过时。",
       "auth": "无法读取 {host}，因为它拒绝了令牌。管理员可以在“设置 → 集成”中或在服务器上替换令牌。下方的{count, plural, other {状态}}可能已过时。",
-      "rate_limited": "目前无法读取 {host}。Chorus 稍后会重试。下方的{count, plural, other {状态}}可能已过时。",
+      "rate_limited": "目前无法读取 {host}。%PRODUCT% 稍后会重试。下方的{count, plural, other {状态}}可能已过时。",
       "no_access": "{host} 找不到此 PR。编号可能有误，或者令牌无法读取此仓库。",
-      "timeout": "{host} 未及时响应。Chorus 会在几分钟后重试。",
-      "upstream": "{host} 返回了错误。Chorus 会在几分钟后重试。"
+      "timeout": "{host} 未及时响应。%PRODUCT% 会在几分钟后重试。",
+      "upstream": "{host} 返回了错误。%PRODUCT% 会在几分钟后重试。"
     },
     "repository": "仓库",
     "repositoryHelp": "所有者和名称，或 {host} 上的仓库链接。",
@@ -1715,9 +1716,9 @@
     "branch": "分支",
     "pullRequestLink": "拉取请求链接",
     "pullRequestHelp": "还没有 PR 时请留空。",
-    "otherPullRequestHelp": "换成其他拉取请求后，Chorus 会清除有关旧拉取请求的所有信息。",
+    "otherPullRequestHelp": "换成其他拉取请求后，%PRODUCT% 会清除有关旧拉取请求的所有信息。",
     "statusLabel": "状态",
-    "statusHelp": "填写拉取请求链接时需要选择。Chorus 能读取该 PR 后，会改为显示 {host} 上的状态。",
+    "statusHelp": "填写拉取请求链接时需要选择。%PRODUCT% 能读取该 PR 后，会改为显示 {host} 上的状态。",
     "removeTitle": "移除此记录？",
     "removePullRequestText": "{repo} 中此分支上的 PR #{number} 将不再显示在此想法及其任务中。{host} 上不会有任何更改。",
     "removeBranchText": "{repo} 中的此分支将不再显示在此想法及其任务中。{host} 上不会有任何更改。",
@@ -1773,14 +1774,14 @@
       "more": "另外 {count} 项",
       "separator": "、",
       "checksRunning": "检查仍在运行。",
-      "checksUnreadable": "Chorus 无法读取此仓库的检查。",
+      "checksUnreadable": "%PRODUCT% 无法读取此仓库的检查。",
       "conflict": "与基础分支有冲突。",
       "olderApproval": "已在 {commit} 获得批准。较新的提交尚未获得批准。"
     },
     "watch": {
-      "active": "Chorus 正在关注此 PR。PR 需要处理时会唤醒 {names}。",
-      "activeForPerson": "Chorus 正在关注此 PR。没有分配智能体，因此 PR 需要处理时会通知想法的负责人。",
-      "title": "Chorus 没有关注此 PR",
+      "active": "%PRODUCT% 正在关注此 PR。PR 需要处理时会唤醒 {names}。",
+      "activeForPerson": "%PRODUCT% 正在关注此 PR。没有分配智能体，因此 PR 需要处理时会通知想法的负责人。",
+      "title": "%PRODUCT% 没有关注此 PR",
       "reason": {
         "not_connected": "{host} 未连接。",
         "no_access": "{host} 找不到此 PR，或者令牌无法读取其仓库。",
@@ -1909,7 +1910,7 @@
     },
     "displayName": {
       "title": "显示名",
-      "description": "设置你在 Chorus 中显示的名称，不会更改登录信息。",
+      "description": "设置你在 %PRODUCT% 中显示的名称，不会更改登录信息。",
       "label": "显示名",
       "hint": "保存时去除首尾空白。由多个 Unicode 码点组成的 emoji 会计为多个。",
       "count": "{count} / {max} 个码点",
@@ -1939,11 +1940,11 @@
     },
     "title": "设置",
     "subtitle": "管理您的账户和智能体配置",
-    "breadcrumb": "Chorus / 设置",
+    "breadcrumb": "%PRODUCT% / 设置",
     "language": "语言",
     "languageDesc": "选择您的首选语言",
     "agents": "智能体",
-    "agentsDesc": "创建 API 密钥，让您的个人智能体访问 Chorus。每个密钥可以分配不同的角色。",
+    "agentsDesc": "创建 API 密钥，让您的个人智能体访问 %PRODUCT%。每个密钥可以分配不同的角色。",
     "createApiKey": "创建 API 密钥",
     "noApiKeys": "暂无 API 密钥。创建一个开始使用。",
     "roles": "角色:",
@@ -1987,10 +1988,10 @@
   },
   "sourceNotice": {
     "link": "源代码",
-    "aria": "在 GitHub 上查看此 Chorus 分支的源代码（在新标签页中打开）"
+    "aria": "在 GitHub 上查看 %PRODUCT% 的源代码（在新标签页中打开）"
   },
   "login": {
-    "title": "Chorus",
+    "title": "%PRODUCT%",
     "subtitle": "AI 与人类协作平台",
     "email": "用户名或邮箱",
     "emailPlaceholder": "you@company.com",
@@ -2152,7 +2153,7 @@
       "idle": "空闲"
     },
     "source": {
-      "lifecycle": "根据 Chorus 状态推断",
+      "lifecycle": "根据 %PRODUCT% 状态推断",
       "reported": "智能体自报"
     },
     "reason": {
@@ -2590,8 +2591,8 @@
       "completion": "完成"
     },
     "welcome": {
-      "title": "欢迎使用 Chorus",
-      "description": "Chorus 是一个 AI 与人类协作平台。AI 智能体提出方案，人类验证 — 通过结构化的开发生命周期。",
+      "title": "欢迎使用 %PRODUCT%",
+      "description": "%PRODUCT% 是一个 AI 与人类协作平台。AI 智能体提出方案，人类验证 — 通过结构化的开发生命周期。",
       "getStarted": "开始使用",
       "pipelineTitle": "AI 驱动开发生命周期",
       "pipeline": {
@@ -2643,34 +2644,33 @@
         "agy": "Antigravity CLI",
         "pi": "Pi",
         "dsh": "DeepSeek Harness",
-        "opencode": "OpenCode",
         "openClaw": "OpenClaw",
         "hermes": "Hermes",
         "other": "其他智能体"
       },
       "profileStep": {
-        "title": "第 3 步（可选）：设置 Chorus CLI 的默认 Agent",
+        "title": "第 3 步（可选）：设置 %PRODUCT% CLI 的默认 Agent",
         "desc": "chorus agents add 会为每个配置的 agent 打印一行 export CHORUS_AGENT_PROFILE。把其中一行加入 shell，即可设置 chorus CLI 默认以哪个 agent 身份运行；密钥会从 ~/.chorus/daemon.json 解析。"
       },
       "claudeCode": {
         "step1Title": "第 1 步：设置环境变量",
         "step1Tip": "无需持久化——第 2 步的 chorus agents add 会读取它们。",
         "step2Title": "第 2 步：运行 chorus agents add",
-        "step2Tip": "chorus agents add 会把 Chorus 插件装进 Claude Code，并把 CHORUS_URL、CHORUS_API_KEY、CHORUS_AGENT_PROFILE 写入 ~/.claude/settings.json——因此交互式 Claude Code 无需手动 export。"
+        "step2Tip": "<code>chorus agents add</code> 会把 %PRODUCT% 插件装进 Claude Code（在 Claude Code 中显示为 <code>chorus</code>），并把 <code>CHORUS_URL</code>、<code>CHORUS_API_KEY</code>、<code>CHORUS_AGENT_PROFILE</code> 写入 <code>~/.claude/settings.json</code>——因此交互式 Claude Code 无需手动 export。"
       },
       "codex": {
         "step1Title": "第 1 步：设置环境变量",
         "step1Tip": "无需持久化——第 2 步的 chorus agents add 会将它们写入 ~/.codex/.env。",
         "step2Title": "第 2 步：运行 chorus agents add",
-        "step2Tip": "chorus agents add 会安装 Chorus 插件，并将 CHORUS_URL、CHORUS_API_KEY、CHORUS_AGENT_PROFILE 写入 ~/.codex/.env——交互式 Codex 无需手动 export。"
+        "step2Tip": "<code>chorus agents add</code> 会安装 %PRODUCT% 插件（在 Codex 中显示为 <code>chorus</code>），并将 <code>CHORUS_URL</code>、<code>CHORUS_API_KEY</code>、<code>CHORUS_AGENT_PROFILE</code> 写入 <code>~/.codex/.env</code>——交互式 Codex 无需手动 export。"
       },
       "trae": {
         "step1Title": "第 1 步：设置环境变量",
         "step1Tip": "无需持久化——第 2 步的 chorus agents add 会将它们写入 ~/.trae/.env（或 $TRAE_HOME/.env）。",
         "step2Title": "第 2 步：运行 chorus agents add",
-        "step2Tip": "需要已安装并登录 traecli 0.209.1 或更高版本。chorus agents add 会通过 traecli 的插件 CLI 安装 Chorus 的 Codex 插件包，在 traecli.toml 中写入不含密钥的 [mcp_servers.chorus] 配置，并将 CHORUS_URL、CHORUS_API_KEY、CHORUS_AGENT_PROFILE 写入 ~/.trae/.env——交互式 TRAE CLI 无需手动 export。",
-        "step3Title": "第 3 步：信任 Chorus hooks",
-        "step3Desc": "traecli 只会运行已被信任的插件 hooks。打开 traecli，在 hook 信任审核中接受 chorus@chorus-plugins，签到和 reviewer 提醒才会生效。",
+        "step2Tip": "需要已安装并登录 traecli 0.209.1 或更高版本。<code>chorus agents add</code> 会通过 traecli 的插件 CLI 安装 %PRODUCT% 的 Codex 插件包，在 <code>traecli.toml</code> 中写入不含密钥的 <code>[mcp_servers.chorus]</code> 配置，并将 <code>CHORUS_URL</code>、<code>CHORUS_API_KEY</code>、<code>CHORUS_AGENT_PROFILE</code> 写入 <code>~/.trae/.env</code>——交互式 TRAE CLI 无需手动 export。",
+        "step3Title": "第 3 步：信任 %PRODUCT% hooks",
+        "step3Desc": "traecli 只会运行已被信任的插件 hooks。打开 traecli，在 hook 信任审核中接受 <code>chorus@chorus-plugins</code>（traecli 中 %PRODUCT% 插件的名称），签到和 reviewer 提醒才会生效。",
         "step4Title": "第 4 步（可选）：让 daemon 唤醒 TRAE CLI",
         "step4Tip": "每次唤醒都会启动一个独立的 traecli app-server。~/.trae/.env 会覆盖 daemon 导出的凭证，因此请为每个 TRAE agent 配置独立的 TRAE_HOME。"
       },
@@ -2678,27 +2678,27 @@
         "step1Title": "第 1 步：设置环境变量",
         "step1Tip": "提示：将这些添加到 ~/.bashrc 或 ~/.zshrc，Kiro CLI 会在启动时读取这两个变量。",
         "step2Title": "第 2 步：运行 chorus agents add",
-        "step2Tip": "chorus agents add 会把 Chorus 的 skills、agents、steering 以及 chorus MCP 服务器全局安装到 ~/.kiro，使 Chorus 在任意目录下均可用。它会从环境变量（第 1 步）读取 CHORUS_URL 和 CHORUS_API_KEY。若想安装到其他目录，运行前先设置 KIRO_DIR。 上面第一条命令会全局安装最新版本的 Chorus CLI。"
+        "step2Tip": "<code>chorus agents add</code> 会把 %PRODUCT% 的 skills、agents、steering 以及 <code>chorus</code> MCP 服务器全局安装到 <code>~/.kiro</code>，使 %PRODUCT% 在任意目录下均可用。它会从环境变量（第 1 步）读取 <code>CHORUS_URL</code> 和 <code>CHORUS_API_KEY</code>。若想安装到其他目录，运行前先设置 <code>KIRO_DIR</code>。 上面第一条命令会全局安装最新版本的 %PRODUCT% CLI。"
       },
       "agy": {
         "step1Title": "第 1 步：安装 Antigravity CLI",
-        "step1Tip": "该脚本会把 agy 安装到 ~/.local/bin。Chorus 已在 agy 1.5.25 上测试；请确保 agy 在 PATH 中。",
+        "step1Tip": "该脚本会把 agy 安装到 ~/.local/bin。%PRODUCT% 已在 agy 1.5.25 上测试；请确保 agy 在 PATH 中。",
         "step2Title": "第 2 步：配置模型",
-        "step2Desc": "Chorus 使用 agy 之前，agy 需要先能正常调用模型。首次运行 agy 时用 Google 账号登录，即可使用其默认的 Gemini 模型 — 参见",
+        "step2Desc": "%PRODUCT% 使用 agy 之前，agy 需要先能正常调用模型。首次运行 agy 时用 Google 账号登录，即可使用其默认的 Gemini 模型 — 参见",
         "step2Link": "Antigravity CLI 接入指南（CONNECT_AGY.md）",
         "step3Title": "第 3 步：运行 chorus agents add",
-        "step3Tip": "chorus agents add --agents agy 会通过 agy plugin install 安装 Chorus 插件（skills、只读 reviewer、会话 hooks），再通过 agy mcp add 全局注册 Chorus MCP 服务器。agy 不会展开 MCP 配置中的环境变量，因此 key 保存在 ~/.gemini/config/mcp_config.json 中，安装程序会将其权限设为 0600。你的模型配置（config.json）不会被修改。",
+        "step3Tip": "<code>chorus agents add --agents agy</code> 会通过 <code>agy plugin install</code> 安装 %PRODUCT% 插件（skills、只读 reviewer、会话 hooks），再通过 <code>agy mcp add</code> 全局注册 %PRODUCT% MCP 服务器。两者在 agy 中都显示为 <code>chorus</code>。agy 不会展开 MCP 配置中的环境变量，因此 key 保存在 <code>~/.gemini/config/mcp_config.json</code> 中，安装程序会将其权限设为 0600。你的模型配置（<code>config.json</code>）不会被修改。",
         "step4Title": "第 4 步（可选）：让守护进程唤醒 agy",
-        "step4Tip": "每次唤醒都以 stream-json 输入输出无头运行 agy，并对同一个 idea 续用同一个会话。Chorus MCP 注册是全局的，因此一台机器只能对应一个 agy 的 Chorus 身份。"
+        "step4Tip": "每次唤醒都以 stream-json 输入输出无头运行 agy，并对同一个 idea 续用同一个会话。%PRODUCT% MCP 注册是全局的，因此一台机器只能对应一个 agy 的 %PRODUCT% 身份。"
       },
       "hermes": {
         "step1Title": "第 1 步：安装 Hermes Agent",
         "step1Desc": "安装 Hermes Agent（Nous Research），并确认 PATH 中能找到 hermes CLI。",
         "step1Link": "Hermes 安装指南",
         "step2Title": "第 2 步：运行 chorus agents add",
-        "step2Tip": "chorus agents add --agents hermes 会把对应的 Chorus 发布 tag 解析成 commit SHA（Hermes 的 --ref 只接受完整的 40 位 SHA），并安装两个插件目录：chorus（hooks、技能、gateway 平台、审批 transport）和 chorus-mcp（Chorus MCP 服务器）。如果 Chorus 地址不是 http://localhost:8637，它还会把 mcp_servers.chorus 写入 ~/.hermes/config.yaml，其中引用 CHORUS_API_KEY，不在该文件中保存 key 本身。它还会把 CHORUS_URL 和 CHORUS_API_KEY 写入 ~/.hermes/.env（权限 0600），gateway 启动时会加载它。",
+        "step2Tip": "<code>chorus agents add --agents hermes</code> 会把对应的 %PRODUCT% 发布 tag 解析成 commit SHA（Hermes 的 <code>--ref</code> 只接受完整的 40 位 SHA），并安装两个插件目录：<code>chorus</code>（hooks、技能、gateway 平台、审批 transport）和 <code>chorus-mcp</code>（%PRODUCT% MCP 服务器）。如果 %PRODUCT% 地址不是 http://localhost:8637，它还会把 <code>mcp_servers.chorus</code> 写入 <code>~/.hermes/config.yaml</code>，其中引用 <code>CHORUS_API_KEY</code>，不在该文件中保存 key 本身。它还会把 <code>CHORUS_URL</code> 和 <code>CHORUS_API_KEY</code> 写入 <code>~/.hermes/.env</code>（权限 0600），gateway 启动时会加载它。",
         "step3Title": "第 3 步：启动 gateway",
-        "step3Tip": "chorus agents add 已经把凭证写入 ~/.hermes/.env，并在 ~/.hermes/config.yaml 中设置好 terminal.cwd（运行命令时所在的 git 仓库，或 --hermes-cwd /path/to/repo 指定的路径）。它还把审批改为通过 Chorus 评论进行，并设置 approvals.mode manual，确保每条被标记的命令都交给你，而不是被 Hermes 的 guardian 模型自动批准。你已经设置过的值会保留。一个 gateway 只服务一个仓库；要更换，执行 hermes config set terminal.cwd /path/to/repo 后再 hermes gateway restart。启动后，agent 会在 Chorus 中显示为在线。"
+        "step3Tip": "<code>chorus agents add</code> 已经把凭证写入 <code>~/.hermes/.env</code>，并在 <code>~/.hermes/config.yaml</code> 中设置好 <code>terminal.cwd</code>（运行命令时所在的 git 仓库，或 <code>--hermes-cwd /path/to/repo</code> 指定的路径）。它还把审批改为通过 %PRODUCT% 评论进行，并设置 <code>approvals.mode manual</code>，确保每条被标记的命令都交给你，而不是被 Hermes 的 guardian 模型自动批准。你已经设置过的值会保留。一个 gateway 只服务一个仓库；要更换，执行 <code>hermes config set terminal.cwd /path/to/repo</code> 后再 <code>hermes gateway restart</code>。启动后，agent 会在 %PRODUCT% 中显示为在线。"
       },
       "pi": {
         "step1Title": "第 1 步：设置环境变量",
@@ -2709,31 +2709,12 @@
       "dsh": {
         "step1Title": "第 1 步：设置环境变量",
         "step1Tip": "前置条件：PATH 中必须能找到 dsh 0.1.0-rc.7 和 pnpm。凭证仅保留在 shell 环境变量中。",
-        "step2Title": "第 2 步：添加 Chorus bundle",
+        "step2Title": "第 2 步：添加 %PRODUCT% bundle",
         "step2Tip": "将 {name} 替换为要使用的 dsh profile。必须带 -w，因为 dsh 的 profile 是一个 pnpm workspace 根。profile 包状态由 dsh 管理，并由 dsh 满足 bundle 的 peer 插件。",
         "step3Title": "第 3 步：写入凭证",
-        "step3Tip": "chorus agents add 会校验你的 key，并把 CHORUS_URL 和 CHORUS_API_KEY 写入 ~/.chorus/daemon.json（权限 0600），如有需要还会把 Chorus bundle 加入该 profile。用 --dsh-profile {name} 指定与第 2 步一致的 profile；它会从环境变量（第 1 步）读取凭证。 上面第一条命令会全局安装最新版本的 Chorus CLI。",
+        "step3Tip": "<code>chorus agents add</code> 会校验你的 key，并把 <code>CHORUS_URL</code> 和 <code>CHORUS_API_KEY</code> 写入 <code>~/.chorus/daemon.json</code>（权限 0600），如有需要还会把 %PRODUCT% bundle 加入该 profile。用 <code>--dsh-profile {name}</code> 指定与第 2 步一致的 profile；它会从环境变量（第 1 步）读取凭证。 上面第一条命令会全局安装最新版本的 %PRODUCT% CLI。",
         "step4Title": "第 4 步：启动并验证",
         "step4Desc": "运行 dsh --profile {name}，然后让它执行 \"check in to chorus\"。"
-      },
-      "opencode": {
-        "step1Title": "第 1 步：设置环境变量",
-        "step1Tip": "提示：将这些添加到 ~/.bashrc 或 ~/.zshrc，插件会在 OpenCode 启动时读取这两个变量。",
-        "step2Title": "第 2 步：运行 chorus agents add",
-        "step2Tip": "chorus agents add 会幂等地把 \"opencode-chorus\" 加入 ~/.config/opencode/opencode.json 的 \"plugin\" 数组，不会修改你的 shell rc；OpenCode 首次启动时 Bun 会自动安装该插件。它会从环境变量（第 1 步）读取 CHORUS_URL 和 CHORUS_API_KEY。 上面第一条命令会全局安装最新版本的 Chorus CLI。",
-        "troubleshootingTitle": "故障排除",
-        "issueCache": {
-          "title": "插件未加载",
-          "fix": "清空插件缓存：`rm -rf ~/.cache/opencode/packages/opencode-chorus@latest`，然后重启 OpenCode。"
-        },
-        "issueEnv": {
-          "title": "环境变量未生效",
-          "fix": "确认启动 OpenCode 的 shell 已 export CHORUS_URL 和 CHORUS_API_KEY。如有需要，先 re-source 一下 shell rc。"
-        },
-        "issueCheckin": {
-          "title": "check-in 无响应",
-          "fix": "核对 CHORUS_API_KEY 是否有错字或多余空格。如果插件仍然加载失败，尝试升级 OpenCode。"
-        }
       },
       "openClaw": {
         "step1Title": "第 1 步：安装插件",
@@ -2745,7 +2726,9 @@
         "troubleshootingFix": "此错误表示 hooks 未启用。请在 openclaw.json 配置中将 \"hooks.enabled\" 设置为 true，然后重启网关。"
       },
       "other": {
-        "description": "复制以下提示词并发送给您的 AI 智能体以配置 Chorus 连接。"
+        "description": "复制以下提示词并发送给您的 AI 智能体以配置 %PRODUCT% 连接。",
+        "openCodeNote": "OpenCode 目前还不能与 %PRODUCT% 配合使用，所以这里没有它的标签页。",
+        "openCodeLink": "查看原因（CONNECT_OPENCODE.zh.md）"
       }
     },
     "testConnection": {
@@ -2754,7 +2737,7 @@
       "waitingFor": "正在监听 {name} 的签到",
       "connected": "智能体连接成功！",
       "checkinHint": "复制以下提示词并发送给你的智能体，以验证连接：",
-      "checkinPrompt": "请连接到 Chorus 并执行 chorus_checkin() 验证连接。"
+      "checkinPrompt": "请连接到 %PRODUCT% 并执行 chorus_checkin() 验证连接。"
     },
     "placeholder": {
       "createAgent": "此步骤将用于创建 AI 智能体。即将推出。",
@@ -2838,7 +2821,7 @@
       "name": {
         "label": "分支名称",
         "edit": "编辑分支名称",
-        "suggested": "此名称由 Chorus 建议。在有人更改之前，它会跟随想法的标题。",
+        "suggested": "此名称由 %PRODUCT% 建议。在有人更改之前，它会跟随想法的标题。",
         "setBy": {
           "agent": "此名称由 Agent 设置。你可以更改。",
           "person": "此名称由人设置。Agent 不能更改。"
@@ -3095,7 +3078,7 @@
   },
   "agentConnections": {
     "title": "智能体连接",
-    "subtitle": "在你名下、实时连接到 Chorus 的本地智能体。仅展示你自己的连接。",
+    "subtitle": "在你名下、实时连接到 %PRODUCT% 的本地智能体。仅展示你自己的连接。",
     "summary": "{online} / {total} 在线",
     "loading": "正在加载连接...",
     "railHeader": "连接",
@@ -3157,7 +3140,7 @@
     "interruptSuccess": "已请求打断「{title}」。",
     "interruptError": "请求打断失败，请重试。",
     "interruptStuckConfirmTitle": "确定清理这个卡住的回合？",
-    "interruptStuckConfirmBody": "Chorus 仍显示「{title}」有一个正在运行的回合，但 daemon 并未报告任何对应的进程。清理会把该回合标记为已打断，让对话重新可用。不会杀掉任何进程 —— 已经没有进程可杀。之后你可以恢复它。",
+    "interruptStuckConfirmBody": "%PRODUCT% 仍显示「{title}」有一个正在运行的回合，但 daemon 并未报告任何对应的进程。清理会把该回合标记为已打断，让对话重新可用。不会杀掉任何进程 —— 已经没有进程可杀。之后你可以恢复它。",
     "interruptStuckConfirmAction": "清理回合",
     "interruptStuckRequested": "已请求 daemon 停止「{title}」，daemon 响应后该回合会标记为已打断。",
     "interruptStuckSuccess": "已清理「{title}」卡住的回合。",
@@ -3256,7 +3239,7 @@
     "turnMergedNote": "已并入一个合并处理的回合。",
     "turnMergedCount": "合并了 {count} 个事件",
     "turnEndedNoReply": "本回合未收到 agent 的回复。",
-    "turnRelayFailed": "agent 已回复，但回复未能上传到 Chorus：",
+    "turnRelayFailed": "agent 已回复，但回复未能上传到 %PRODUCT%：",
     "turnFailureTitle": "Agent 唤醒失败",
     "turnFailureCrash": "Agent 意外停止，未记录诊断详情。",
     "turnFailureInvalidPath": "工作目录不可用，Agent 无法启动，未记录诊断详情。",
@@ -3301,10 +3284,10 @@
     "turnStatusInTerminal": "终端中",
     "turnCliSessionNote": "正在终端中运行——输出同步后会显示在这里。",
     "turnQueuedForTerminal": "已排队——终端会话结束后投递",
-    "turnNotContinuableNote": "未投递——此对话无法在 Chorus 中继续。",
+    "turnNotContinuableNote": "未投递——此对话无法在 %PRODUCT% 中继续。",
     "sendQueuedNote": "正在终端中运行——现在发送的消息会排队，在终端会话结束后投递。",
-    "sendUnboundNote": "此 Agent 在该对话的源机器和目录上没有运行中的 Chorus 守护进程。请在那里启动守护进程以继续此对话。",
-    "sendNotContinuableNote": "此对话无法在 Chorus 中继续——从终端启动时未能识别其 Agent 会话。"
+    "sendUnboundNote": "此 Agent 在该对话的源机器和目录上没有运行中的 %PRODUCT% 守护进程。请在那里启动守护进程以继续此对话。",
+    "sendNotContinuableNote": "此对话无法在 %PRODUCT% 中继续——从终端启动时未能识别其 Agent 会话。"
   },
   "agentPresence": {
     "online": "在线",
@@ -3774,7 +3757,7 @@
       "notBackOnline": "Agent 一直没有重新上线。",
       "messageWaiting": "此对话中仍有另一条消息在等待。",
       "terminalOpen": "此对话正在终端中打开。",
-      "notSent": "Chorus 无法发送唤醒。"
+      "notSent": "%PRODUCT% 无法发送唤醒。"
     },
     "wakeUnavailable": {
       "notContinuable": "此对话无法继续。",
@@ -3784,7 +3767,7 @@
     "wakeNotice": {
       "limit": "{agentName} 已达到套餐限额。限额将于 <b>{time}</b> 重置。",
       "waitingTitle": "正在等待 Agent 上线",
-      "waitingBody": "{agentName} 重新上线后，Chorus 会发送唤醒。",
+      "waitingBody": "{agentName} 重新上线后，%PRODUCT% 会发送唤醒。",
       "failedTitle": "唤醒未成功",
       "unavailableTitle": "无法在此处唤醒 {agentName}"
     },
@@ -3960,7 +3943,7 @@
       "cancelled": "已取消"
     },
     "attention": {
-      "stalled": "已停止响应。如果没有恢复，Chorus 会自动重试。",
+      "stalled": "已停止响应。如果没有恢复，%PRODUCT% 会自动重试。",
       "offline": "它所在的电脑已离线。重新连接后会继续工作。",
       "waiting_daemon": "正在等待一台空闲的智能体电脑接手。",
       "retrying": "上一次尝试提前结束，正在重试。"
@@ -4162,7 +4145,7 @@
     },
     "callout": {
       "attention": {
-        "stalled": "{worker} 已停止响应。Chorus 会自动重试。",
+        "stalled": "{worker} 已停止响应。%PRODUCT% 会自动重试。",
         "offline": "{worker} 所在的电脑已离线。电脑重新连接后会继续。",
         "waiting_daemon": "{worker} 正在等待一台空闲的智能体电脑。",
         "retrying": "{worker} 提前结束，正在重试。"
@@ -4508,7 +4491,7 @@
     "actorUser": "用户",
     "actorAgent": "Agent",
     "tokensTitle": "我的设计令牌",
-    "tokensDesc": "你的令牌会加密存储，且不会再次显示。Agent 使用其 Chorus API Key 设置自己的令牌。",
+    "tokensDesc": "你的令牌会加密存储，且不会再次显示。Agent 使用其 %PRODUCT% API Key 设置自己的令牌。",
     "noEnabled": "尚未启用任何设计提供方。",
     "linkedAs": "已关联（{scope}）",
     "notLinked": "未关联",
@@ -4624,10 +4607,10 @@
   "integrations": {
     "title": "集成",
     "navLabel": "集成",
-    "subtitle": "将 Chorus 连接到消息服务和 Git 托管平台。由环境变量设置的字段在此为只读。",
+    "subtitle": "将 %PRODUCT% 连接到消息服务和 Git 托管平台。由环境变量设置的字段在此为只读。",
     "manage": "管理集成",
-    "manageDesc": "将 Chorus 连接到消息服务和 Git 托管平台。仅工作区管理员可见。",
-    "breadcrumbSettings": "Chorus / 设置",
+    "manageDesc": "将 %PRODUCT% 连接到消息服务和 Git 托管平台。仅工作区管理员可见。",
+    "breadcrumbSettings": "%PRODUCT% / 设置",
     "backToSettings": "返回设置",
     "denied": "只有工作区管理员可以查看和更改集成。如需访问，请联系工作区管理员。",
     "loading": "正在加载集成…",
@@ -4658,7 +4641,7 @@
     "onByEnv": "开启 — 由环境变量设置，如需更改请修改该变量",
     "offByEnv": "关闭 — 由环境变量设置，如需更改请修改该变量",
     "setByEnv": "由环境变量设置",
-    "unsetEnv": "此处只读。取消设置 {name} 后即可在 Chorus 中管理。",
+    "unsetEnv": "此处只读。取消设置 {name} 后即可在 %PRODUCT% 中管理。",
     "tokenSet": "令牌已设置 — 永不显示",
     "tokenNotSet": "未设置",
     "storedEncrypted": "已保存 · 已加密",
@@ -4678,7 +4661,7 @@
     "removeHelpNoKey": "保存后将删除已保存的令牌。在配置 CHORUS_SECRETS_KEY 之前无法保存新令牌。",
     "tokenRemoveOnly": "在配置 CHORUS_SECRETS_KEY 之前无法替换，但仍可移除。",
     "secretsDisabledTitle": "令牌字段已禁用",
-    "secretsDisabled": "CHORUS_SECRETS_KEY 未设置或不是有效密钥，因此 Chorus 无法加密令牌，也不会以明文保存。请在服务器上设置 CHORUS_SECRETS_KEY 并重启。由环境变量提供的令牌仍可正常使用。",
+    "secretsDisabled": "CHORUS_SECRETS_KEY 未设置或不是有效密钥，因此 %PRODUCT% 无法加密令牌，也不会以明文保存。请在服务器上设置 CHORUS_SECRETS_KEY 并重启。由环境变量提供的令牌仍可正常使用。",
     "rowLabel": "{label}，第 {row} 行",
     "removeRow": "移除映射 {row}",
     "addMapping": "添加映射",
@@ -4756,7 +4739,7 @@
     "messaging": "消息服务",
     "gitHosts": {
       "title": "Git 托管平台",
-      "help": "显示拉取请求的真实状态。Chorus 只从 Git 托管平台读取数据。",
+      "help": "显示拉取请求的真实状态。%PRODUCT% 只从 Git 托管平台读取数据。",
       "description": "拉取请求的状态",
       "formHelp": "整个工作区共用一个只读访问令牌",
       "loadFailed": "无法加载 Git 托管平台设置，请重试。",
@@ -4769,28 +4752,28 @@
       "expires": "令牌到期时间",
       "token": "访问令牌",
       "newToken": "新的访问令牌",
-      "setOnServer": "令牌由服务器上的 {variable} 设置。如需替换，请修改该变量并重启 Chorus。没有该变量时，Chorus 使用在此处保存的令牌。",
+      "setOnServer": "令牌由服务器上的 {variable} 设置。如需替换，请修改该变量并重启 %PRODUCT%。没有该变量时，%PRODUCT% 使用在此处保存的令牌。",
       "connect": "连接",
       "checking": "正在检查…",
       "replace": "替换令牌",
       "disconnect": "断开连接",
       "disconnecting": "正在断开…",
       "disconnectTitle": "断开与 {name} 的连接？",
-      "disconnectBody": "Chorus 会删除已保存的令牌，并停止从 {name} 读取数据。之后想法将显示智能体报告的状态。",
+      "disconnectBody": "%PRODUCT% 会删除已保存的令牌，并停止从 {name} 读取数据。之后想法将显示智能体报告的状态。",
       "saved": "{name} 已连接",
       "disconnected": "{name} 已断开连接",
       "unchanged": "连接没有变化。",
-      "problemTitle": "Chorus 无法从 {name} 读取数据",
+      "problemTitle": "%PRODUCT% 无法从 {name} 读取数据",
       "problems": {
         "auth": "{name} 拒绝了该令牌。令牌可能已过期或被撤销。请替换令牌。",
-        "authOnServer": "{name} 拒绝了该令牌。令牌可能已过期或被撤销。请在服务器上的 {variable} 中设置新令牌，并重启 Chorus。",
-        "rate_limited": "已达到 {name} 的速率限制。Chorus 稍后会重试。",
-        "timeout": "{name} 未及时响应。Chorus 稍后会重试。",
-        "upstream": "{name} 返回了意外的响应。Chorus 稍后会重试。",
+        "authOnServer": "{name} 拒绝了该令牌。令牌可能已过期或被撤销。请在服务器上的 {variable} 中设置新令牌，并重启 %PRODUCT%。",
+        "rate_limited": "已达到 {name} 的速率限制。%PRODUCT% 稍后会重试。",
+        "timeout": "{name} 未及时响应。%PRODUCT% 稍后会重试。",
+        "upstream": "{name} 返回了意外的响应。%PRODUCT% 稍后会重试。",
         "token_unreadable": "无法解密已保存的令牌，因为 CHORUS_SECRETS_KEY 缺失或已更改。请恢复该密钥，或替换令牌。"
       },
       "errors": {
-        "SECRETS_UNAVAILABLE": "CHORUS_SECRETS_KEY 未设置或不是有效密钥，因此 Chorus 无法保存令牌。请在服务器上设置该密钥并重启。",
+        "SECRETS_UNAVAILABLE": "CHORUS_SECRETS_KEY 未设置或不是有效密钥，因此 %PRODUCT% 无法保存令牌。请在服务器上设置该密钥并重启。",
         "TOKEN_REQUIRED": "请输入令牌。",
         "ENV_OVERRIDE": "令牌由服务器设置，无法在此处更改。请重新加载页面。",
         "TOKEN_REJECTED": "{name} 拒绝了该令牌。请确认已完整复制，并且令牌没有过期。",
@@ -4808,9 +4791,9 @@
       },
       "checksUnreadable": "无法读取检查",
       "missing": {
-        "title": "Chorus 无法读取检查",
-        "text": "令牌缺少 {count, plural, other {# 项权限}}。其他功能正常：Chorus 仍会读取每个 PR 的状态、审查和冲突。",
-        "next": "请在 {name} 上为令牌添加{count, plural, other {这些权限}}。大约 3 分钟后，Chorus 会读取检查。",
+        "title": "%PRODUCT% 无法读取检查",
+        "text": "令牌缺少 {count, plural, other {# 项权限}}。其他功能正常：%PRODUCT% 仍会读取每个 PR 的状态、审查和冲突。",
+        "next": "请在 {name} 上为令牌添加{count, plural, other {这些权限}}。大约 3 分钟后，%PRODUCT% 会读取检查。",
         "help": "如何添加权限"
       }
     },
@@ -4834,7 +4817,7 @@
           "title": "订阅与看门狗"
         },
         "identity": {
-          "help": "Slack 用户 ID → Chorus 用户",
+          "help": "Slack 用户 ID → %PRODUCT% 用户",
           "title": "身份映射"
         },
         "tokens": {
@@ -4848,7 +4831,7 @@
       },
       "adminUserId": {
         "label": "管理员 Slack 用户",
-        "help": "由 Chorus 转发私信的管理员的 Slack 成员 ID。启用 Slack 时必填。",
+        "help": "由 %PRODUCT% 转发私信的管理员的 Slack 成员 ID。启用 Slack 时必填。",
         "placeholder": "U0123ABCD"
       },
       "defaultDmEntity": {
@@ -4891,9 +4874,9 @@
       },
       "identityMap": {
         "label": "用户映射",
-        "help": "来自已映射 Slack 用户的消息归属于对应的 Chorus 用户。",
+        "help": "来自已映射 Slack 用户的消息归属于对应的 %PRODUCT% 用户。",
         "keyLabel": "Slack 用户 ID",
-        "valueLabel": "Chorus 用户"
+        "valueLabel": "%PRODUCT% 用户"
       },
       "botToken": {
         "label": "机器人令牌",

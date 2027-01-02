@@ -1,6 +1,7 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
@@ -9,8 +10,17 @@ import {
   CollapsibleContent,
 } from "@/components/ui/collapsible";
 import { ChevronDown } from "lucide-react";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { FORK_CLI_INSTALL_COMMAND, PLUGIN_PACKAGES, SOURCE_DOCS_URL } from "@/lib/fork-release";
 import { CodeBlock } from "./CodeBlock";
+
+/** A link inside a gray hint. Its color is close to the words around it, so the line under it is always there. */
+const HINT_LINK = "text-link underline";
+/** Chinese and Japanese put no space after the full stop of a sentence. */
+const NO_SPACE_AFTER_SENTENCE = ["zh", "ja"];
+
+/** Commands, settings and file paths inside a sentence. */
+const code = (chunks: ReactNode) => <code className="font-mono text-foreground">{chunks}</code>;
 
 interface AgentInstallGuideProps {
   apiKey: string | null;
@@ -18,6 +28,7 @@ interface AgentInstallGuideProps {
 
 export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
   const t = useTranslations("onboarding");
+  const locale = useLocale();
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const displayKey = apiKey || "<YOUR_API_KEY>";
 
@@ -59,9 +70,6 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
             <TabsTrigger value="dsh" className="shrink-0">
               {t("install.tabs.dsh")}
             </TabsTrigger>
-            <TabsTrigger value="opencode" className="shrink-0">
-              {t("install.tabs.opencode")}
-            </TabsTrigger>
             <TabsTrigger value="openclaw" className="shrink-0">
               {t("install.tabs.openClaw")}
             </TabsTrigger>
@@ -97,7 +105,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents claude`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.claudeCode.step2Tip")}
+                {t.rich("install.claudeCode.step2Tip", { code })}
               </p>
             </div>
           </TabsContent>
@@ -126,7 +134,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents codex`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.codex.step2Tip")}
+                {t.rich("install.codex.step2Tip", { code })}
               </p>
             </div>
 
@@ -156,7 +164,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents trae`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.trae.step2Tip")}
+                {t.rich("install.trae.step2Tip", { code })}
               </p>
             </div>
 
@@ -165,7 +173,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 {t("install.trae.step3Title")}
               </h3>
               <p className="text-sm text-muted-foreground">
-                {t("install.trae.step3Desc")}
+                {t.rich("install.trae.step3Desc", { code })}
               </p>
             </div>
 
@@ -204,7 +212,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents kiro`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.kiro.step2Tip")}
+                {t.rich("install.kiro.step2Tip", { code })}
               </p>
             </div>
 
@@ -236,7 +244,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                   href={`${SOURCE_DOCS_URL}/CONNECT_AGY.md`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-primary underline-offset-4 hover:underline"
+                  className={HINT_LINK}
                 >
                   {t("install.agy.step2Link")}
                 </a>
@@ -253,7 +261,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`export CHORUS_URL="${origin}"\nexport CHORUS_API_KEY="${displayKey}"\n${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents agy`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.agy.step3Tip")}
+                {t.rich("install.agy.step3Tip", { code })}
               </p>
             </div>
 
@@ -336,7 +344,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents dsh --dsh-profile <name>`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.dsh.step3Tip", { name: "<name>" })}
+                {t.rich("install.dsh.step3Tip", { name: "<name>", code })}
               </p>
             </div>
 
@@ -348,73 +356,6 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 {t("install.dsh.step4Desc", { name: "<name>" })}
               </p>
             </div>
-          </TabsContent>
-
-          {/* OpenCode Tab */}
-          <TabsContent value="opencode" className="mt-4 space-y-4">
-            <div>
-              <h3 className="mb-2 text-sm font-medium text-foreground">
-                {t("install.opencode.step1Title")}
-              </h3>
-              <CodeBlock
-                language="bash"
-                code={`export CHORUS_URL="${origin}"\nexport CHORUS_API_KEY="${displayKey}"`}
-              />
-              <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.opencode.step1Tip")}
-              </p>
-            </div>
-
-            <div>
-              <h3 className="mb-2 text-sm font-medium text-foreground">
-                {t("install.opencode.step2Title")}
-              </h3>
-              <CodeBlock
-                language="bash"
-                code={`${FORK_CLI_INSTALL_COMMAND}\nchorus agents add --agents opencode`}
-              />
-              <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.opencode.step2Tip")}
-              </p>
-            </div>
-
-            {profileStep}
-
-            {/* Troubleshooting collapsible */}
-            <Collapsible>
-              <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
-                <ChevronDown className="size-4 transition-transform duration-200 [[data-state=open]>&]:rotate-180" />
-                {t("install.opencode.troubleshootingTitle")}
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <div className="mt-2 space-y-2">
-                  <div className="rounded-md border border-amber-500/20 bg-amber-500/5 p-3">
-                    <p className="text-sm font-medium text-amber-600 dark:text-amber-400">
-                      {t("install.opencode.issueCache.title")}
-                    </p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {t("install.opencode.issueCache.fix")}
-                    </p>
-                  </div>
-                  <div className="rounded-md border border-amber-500/20 bg-amber-500/5 p-3">
-                    <p className="text-sm font-medium text-amber-600 dark:text-amber-400">
-                      {t("install.opencode.issueEnv.title")}
-                    </p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {t("install.opencode.issueEnv.fix")}
-                    </p>
-                  </div>
-                  <div className="rounded-md border border-amber-500/20 bg-amber-500/5 p-3">
-                    <p className="text-sm font-medium text-amber-600 dark:text-amber-400">
-                      {t("install.opencode.issueCheckin.title")}
-                    </p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {t("install.opencode.issueCheckin.fix")}
-                    </p>
-                  </div>
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
           </TabsContent>
 
           {/* OpenClaw Tab */}
@@ -470,8 +411,8 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 {t("install.openClaw.troubleshootingTitle")}
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <div className="mt-2 rounded-md border border-amber-500/20 bg-amber-500/5 p-3">
-                  <p className="text-sm font-medium text-amber-600 dark:text-amber-400">
+                <div className="mt-2 rounded-md border border-warning-border bg-warning-surface p-3">
+                  <p className="text-sm font-medium text-warning-text">
                     {t("install.openClaw.troubleshootingError")}
                   </p>
                   <p className="mt-1 text-sm text-muted-foreground">
@@ -494,7 +435,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                   href="https://hermes-agent.nousresearch.com/docs/getting-started/installation"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-primary underline-offset-4 hover:underline"
+                  className={HINT_LINK}
                 >
                   {t("install.hermes.step1Link")}
                 </a>
@@ -511,7 +452,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 code={`export CHORUS_URL="${origin}"\nexport CHORUS_API_KEY="${displayKey}"\n${FORK_CLI_INSTALL_COMMAND}\ncd /path/to/your/repo\nchorus agents add --agents hermes`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.hermes.step2Tip")}
+                {t.rich("install.hermes.step2Tip", { code })}
               </p>
             </div>
 
@@ -525,7 +466,7 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
 hermes gateway start`}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                {t("install.hermes.step3Tip")}
+                {t.rich("install.hermes.step3Tip", { code })}
               </p>
             </div>
           </TabsContent>
@@ -536,9 +477,9 @@ hermes gateway start`}
               {t("install.other.description")}
             </p>
             <CodeBlock
-              code={`Please install and configure the Chorus AI-DLC collaboration platform.
+              code={`Please install and configure the ${PRODUCT_NAME} AI-DLC collaboration platform.
 
-Chorus URL: ${origin}
+${PRODUCT_NAME} URL: ${origin}
 API Key: ${displayKey}
 
 Read the setup instructions from:
@@ -547,6 +488,18 @@ ${origin}/skill/chorus/SKILL.md
 Follow the "Setup" section to configure the MCP server,
 then call chorus_checkin() to verify the connection.`}
             />
+            <p className="text-xs text-muted-foreground">
+              {t("install.other.openCodeNote")}
+              {NO_SPACE_AFTER_SENTENCE.includes(locale) ? null : " "}
+              <a
+                href={`${SOURCE_DOCS_URL}/${locale === "zh" ? "CONNECT_OPENCODE.zh.md" : "CONNECT_OPENCODE.md"}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={HINT_LINK}
+              >
+                {t("install.other.openCodeLink")}
+              </a>
+            </p>
           </TabsContent>
         </Tabs>
       </CardContent>

@@ -32,10 +32,10 @@ import type {
 const PAST_SHOWN = 3;
 
 // Status pills: light hue + dark: pair (CLAUDE.md dark-theme rules).
-const GREY_PILL = "bg-[#ECEFF1] text-[#546E7A] dark:bg-[#22282b] dark:text-[#A7B6BE]";
+const GREY_PILL = "border-border bg-secondary text-muted-foreground";
 const STATUS_CLASS = {
-  open: "bg-[#FFF3E0] text-[#B26A00] dark:bg-[#33240f] dark:text-[#F0B860]",
-  answered: "bg-[#E8F5E9] text-[#2E7D32] dark:bg-[#14281a] dark:text-[#6FD19A]",
+  open: "border-warning-border bg-warning-surface text-warning-text",
+  answered: "border-success-border bg-success-surface text-success-text",
   withdrawn: GREY_PILL,
   onHold: GREY_PILL,
 } as const;

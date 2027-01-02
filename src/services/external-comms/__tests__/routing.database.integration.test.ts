@@ -17,6 +17,7 @@ import { drainUserNotices } from "../user-notices";
 import { enqueuePendingSummaries } from "../user-notices-enqueue";
 import { InboundWorker } from "../worker";
 import { slackPlatform } from "../providers/slack/platform";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
 const log = vi.hoisted(() => {
@@ -686,7 +687,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     await answer();
     await drainAdminRelays(provider, () => true);
     expect(destinations()).toEqual([{ channel }]);
-    expect(send.mock.calls[0][0].text).toContain("to approve a deploy, answer in Chorus");
+    expect(send.mock.calls[0][0].text).toContain(`to approve a deploy, answer in ${PRODUCT_NAME}`);
     const root = await db.externalAdminThread.findFirstOrThrow({ where: { companyUuid } });
     expect(root.thread).not.toBe(root.questionTs);
     await answer();
@@ -1501,7 +1502,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
         if (kind === "approval_request") expect((await replyWith("Yes")).content).toContain(request.uuid);
         expect(send.mock.calls.map(([reply]) => reply)).toEqual(Array(2).fill({
           destination: { channel, thread },
-          text: "A reply here doesn't answer a request. " + link + "Answer on the Pending page> in Chorus.",
+          text: "A reply here doesn't answer a request. " + link + "Answer on the Pending page> in " + PRODUCT_NAME + ".",
         }));
         expect(await db.approvalRequest.findUniqueOrThrow({ where: { uuid: request.uuid } })).toMatchObject({ status: "open" });
       });
@@ -1564,7 +1565,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
         vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", companyUuid);
         await db.task.delete({ where: { uuid: taskUuid } });
         await receive("Yes", { thread });
-        expect(texts()).toEqual([expect.stringMatching(/^:x: Couldn't send that to Chorus\. A reply here doesn't answer/)]);
+        expect(texts()).toEqual([expect.stringMatching(new RegExp(`^:x: Couldn't send that to ${PRODUCT_NAME}\\. A reply here doesn't answer`))]);
       });
 
       it.each([true, false])("leave approval by comment working (with replyToCommentUuid: %s)", async withHint => {

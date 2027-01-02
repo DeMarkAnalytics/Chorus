@@ -92,22 +92,39 @@ afterEach(() => cleanup());
 beforeEach(() => vi.clearAllMocks());
 
 describe("ConversationList body state", () => {
-  it("preserves interrupted amber and Idea purple colours with their dark variants", () => {
+  it("shows Interrupted in the warning color and Idea as the tag of its kind", () => {
     const row = makeRow("idea-1", "Warning conversation");
     row.ideaAnchored = true;
     row.status = "interrupted";
     renderList({ loading: false, rows: [row] });
     const button = screen.getByRole("button", { name: /Warning conversation/ });
     const indicator = button.querySelector("svg");
-    expect(indicator?.classList.contains("text-[#B45309]")).toBe(true);
-    expect(indicator?.classList.contains("dark:text-[#E0A34E]")).toBe(true);
+    expect(indicator?.classList.contains("text-warning-text")).toBe(true);
     const badge = screen.getByText("Idea");
-    for (const className of ["bg-[#F3ECFB]", "dark:bg-[#221a30]", "text-[#7C5BC0]", "dark:text-[#B79AF0]"]) {
+    for (const className of ["rounded-sm", "border-border", "bg-card", "text-kind-idea"]) {
       expect(badge.classList.contains(className)).toBe(true);
     }
     const status = screen.getByText("Interrupted");
-    expect(status.classList.contains("text-[#B45309]")).toBe(true);
-    expect(status.classList.contains("dark:text-[#E0A34E]")).toBe(true);
+    expect(status.classList.contains("text-warning-text")).toBe(true);
+  });
+
+  it("shows Error in the error text role, also on the selected row, and keeps the row fill under the pointer in Dark", () => {
+    const failed = makeRow("failed-1", "Failed conversation");
+    failed.status = "error";
+    const other = makeRow("other-1", "Other conversation");
+    renderList({ loading: false, rows: [failed, other], selectedSessionUuid: "failed-1" });
+    const selected = screen.getByRole("button", { name: /Failed conversation/ });
+    // `destructive` reaches only 3.50 on the fill of the selected row in Dark.
+    expect(screen.getByText("Error").classList.contains("text-error-text")).toBe(true);
+    expect(selected.querySelector("svg")?.classList.contains("text-error-text")).toBe(true);
+    // A ghost button has a Dark pointer fill of its own, which would win over a fill without `dark:`.
+    for (const className of ["bg-accent", "hover:bg-accent", "dark:hover:bg-accent"]) {
+      expect(selected.classList.contains(className)).toBe(true);
+    }
+    const unselected = screen.getByRole("button", { name: /Other conversation/ });
+    for (const className of ["bg-card", "hover:bg-background", "dark:hover:bg-background"]) {
+      expect(unselected.classList.contains(className)).toBe(true);
+    }
   });
 
   it("loading=true → renders skeleton rows, NOT the empty state", () => {

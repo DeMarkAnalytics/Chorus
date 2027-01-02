@@ -18,6 +18,7 @@ import {
   detectBrowserLocale,
   type Locale,
 } from "@/i18n/config";
+import { withProductName } from "@/i18n/product-name";
 import { clientLogger } from "@/lib/logger-client";
 
 const LOCALE_STORAGE_KEY = "chorus-locale";
@@ -68,13 +69,13 @@ export function LocaleProvider({ children }: LocaleProviderProps) {
 
     import(`../../messages/${locale}.json`)
       .then((mod) => {
-        setMessages(mod.default);
+        setMessages(withProductName(mod.default));
       })
       .catch((err) => {
         clientLogger.error(`Failed to load messages for locale ${locale}:`, err);
         // Fallback to default locale
         import(`../../messages/${defaultLocale}.json`).then((mod) => {
-          setMessages(mod.default);
+          setMessages(withProductName(mod.default));
         });
       });
   }, [locale, isInitialized]);

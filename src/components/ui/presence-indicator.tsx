@@ -1,8 +1,9 @@
 "use client";
 
 import { usePresence, type PresenceEntry } from "@/hooks/use-presence";
-import { getAgentColor } from "@/lib/agent-color";
+import { nameIconColors } from "@/lib/icon-colors";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 interface PresenceIndicatorProps {
@@ -26,23 +27,17 @@ export function PresenceIndicator({ entityType, entityUuid, subEntityType, subEn
 
   // Determine border style: mutate takes priority over view
   const hasMutate = hasPresence && entries.some((e) => e.action === "mutate");
-  const borderStyle = hasMutate ? "solid" : "dashed";
+  const borderStyle = hasMutate ? "outline-solid" : "outline-dashed";
 
   // Primary agent for border color (mutate > view, then most recent)
   const primary = hasPresence
     ? (hasMutate ? entries.find((e) => e.action === "mutate")! : entries[entries.length - 1])
     : null;
-  const borderColor = primary ? getAgentColor(primary.agentName) : "transparent";
 
   return (
     <div
-      className="relative"
+      className={cn("relative", primary && ["rounded-lg outline-2 -outline-offset-2", borderStyle, nameIconColors(primary.agentName).outline])}
       data-agent-present={hasPresence || undefined}
-      style={hasPresence ? {
-        outline: `2px ${borderStyle} ${borderColor}`,
-        outlineOffset: "-2px",
-        borderRadius: "var(--radius)",
-      } : undefined}
     >
       {/* Agent badges */}
       {hasPresence && (
@@ -51,9 +46,9 @@ export function PresenceIndicator({ entityType, entityUuid, subEntityType, subEn
             <AgentBadge key={entry.agentUuid} entry={entry} />
           ))}
           {entries.length > 3 && (
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium text-white bg-gray-500 whitespace-nowrap">
+            <Badge variant="secondary" className="border-border px-1.5 text-[10px] text-muted-foreground">
               +{entries.length - 3}
-            </span>
+            </Badge>
           )}
         </div>
       )}
@@ -63,16 +58,12 @@ export function PresenceIndicator({ entityType, entityUuid, subEntityType, subEn
 }
 
 function AgentBadge({ entry }: { entry: PresenceEntry }) {
-  const color = getAgentColor(entry.agentName);
+  const { surface, text } = nameIconColors(entry.agentName);
 
   return (
     <span
-      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium text-white whitespace-nowrap animate-in fade-in duration-300 ease-out sm:text-[11px] sm:px-2"
-      style={{ backgroundColor: color }}
+      className={cn("inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium whitespace-nowrap animate-in fade-in duration-300 ease-out sm:text-[11px] sm:px-2", surface, text)}
     >
-      {/* Shared DiceBear <AgentAvatar> seeded by the agent name (replaces the
-          Bot glyph). The pill keeps its name-hashed getAgentColor fill so the
-          badge still matches the presence outline color. */}
       <AgentAvatar name={entry.agentName} size={14} className="rounded-full" />
       {entry.agentName}
     </span>

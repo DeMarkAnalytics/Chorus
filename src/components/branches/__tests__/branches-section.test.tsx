@@ -4,10 +4,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import en from "../../../../messages/en.json";
+import enFile from "../../../../messages/en.json";
 import ja from "../../../../messages/ja.json";
 import ko from "../../../../messages/ko.json";
 import zh from "../../../../messages/zh.json";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { withProductName } from "@/i18n/product-name";
+
+const en = withProductName(enFile);
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), live: new Map<string, () => void>() }));
 vi.mock("@/lib/auth-client", () => ({ authFetch: mocks.fetch }));
@@ -155,7 +159,7 @@ describe("what it shows", () => {
   it.each([
     ["not_connected", "GitHub is not connected. The status below may be out of date."],
     ["token_unreadable", "GitHub can't be read, because the stored token can't be used. An admin can see why in Settings → Integrations. The status below may be out of date."],
-    ["rate_limited", /^GitHub can't be read right now\. Chorus tries again later\./],
+    ["rate_limited", new RegExp(`^GitHub can't be read right now\\. ${PRODUCT_NAME} tries again later\\.`)],
   ] as const)(
     "has a sentence for %s", async (problem, text) => {
       await show([repository("acme/web", [record("a", 1, reported("open", { problem }))])]);

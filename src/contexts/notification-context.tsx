@@ -24,9 +24,11 @@ import {
   ArrowRightLeft,
   Undo2,
   CircleHelp,
+  type LucideIcon,
 } from "lucide-react";
 import { authFetch } from "@/lib/auth-client";
 import { ideaNotificationPath } from "@/lib/idea-panel-tab";
+import { notificationIconColor } from "@/lib/notification-icon-color";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
 import { useNotificationText } from "@/hooks/use-notification-text";
 import type { NotificationDetails } from "@/types/notification-details";
@@ -37,32 +39,37 @@ import {
 } from "@/contexts/dashboard-event-context";
 
 function getToastIcon(action: string) {
+  const Icon = toastIcon(action);
+  return <Icon className={`h-4 w-4 ${notificationIconColor(action)}`} />;
+}
+
+function toastIcon(action: string): LucideIcon {
   switch (action) {
     case "task_assigned":
     case "idea_claimed":
-      return <UserCheck className="h-4 w-4 text-[#C67A52]" />;
+      return UserCheck;
     case "proposal_approved":
     case "task_verified":
-      return <CheckCircle2 className="h-4 w-4 text-green-600" />;
+      return CheckCircle2;
     case "proposal_rejected":
     case "task_reopened":
-      return <XCircle className="h-4 w-4 text-red-500" />;
+      return XCircle;
     case "comment_added":
-      return <MessageSquare className="h-4 w-4 text-orange-500" />;
+      return MessageSquare;
     case "mentioned":
-      return <AtSign className="h-4 w-4 text-blue-600" />;
+      return AtSign;
     case "proposal_submitted":
-      return <Send className="h-4 w-4 text-blue-500" />;
+      return Send;
     case "task_status_changed":
-      return <RefreshCw className="h-4 w-4 text-blue-500" />;
+      return RefreshCw;
     case "task_handed_off":
-      return <ArrowRightLeft className="h-4 w-4 text-primary" />;
+      return ArrowRightLeft;
     case "task_released":
-      return <Undo2 className="h-4 w-4 text-muted-foreground" />;
+      return Undo2;
     case "approval_requested":
-      return <CircleHelp className="h-4 w-4 text-primary" />;
+      return CircleHelp;
     default:
-      return <Send className="h-4 w-4 text-muted-foreground" />;
+      return Send;
   }
 }
 

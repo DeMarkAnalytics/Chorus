@@ -21,6 +21,7 @@ import type { CommonSettings } from "../settings";
 import { drainUserNotices } from "../user-notices";
 import { enqueuePendingSummaries } from "../user-notices-enqueue";
 import { InboundWorker } from "../worker";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
@@ -412,7 +413,7 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
       await receive("Yes", ts!);
       expect(sent()).toHaveLength(2);
       for (const { destination } of sent()) expect(destination).toEqual({ channel, thread: undefined });
-      expect(texts()[1]).toMatch(/^\(!\) Couldn't send that to Chorus\./);
+      expect(texts()[1]).toMatch(new RegExp(`^\\(!\\) Couldn't send that to ${PRODUCT_NAME}\\.`));
     });
   });
 
@@ -562,7 +563,7 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
       const [text] = texts();
       expect(text.length).toBeLessThanOrEqual(2_000);
       expect(text.length).toBeGreaterThan(1_950);
-      expect(text).toContain("x…\n```\n\nRead the full comment in Chorus (" + taskUrl() + ")\n\nNote: to approve a deploy, answer in Chorus. A Plain Chat reply doesn't count.");
+      expect(text).toContain("x…\n```\n\nRead the full comment in " + PRODUCT_NAME + " (" + taskUrl() + ")\n\nNote: to approve a deploy, answer in " + PRODUCT_NAME + ". A Plain Chat reply doesn't count.");
       expect(text).toContain("T… (" + taskUrl() + ")");
       expect(text).toMatch(/<i>Reply to this message to answer Bob\.<\/i>$/);
     });
@@ -584,13 +585,14 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
     });
 
     it("still sends a mention, a request and feedback when not even their links fit", async () => {
-      capabilities.maxTextLength = 60;
+      const pointer = `Open ${PRODUCT_NAME} to read a message that is too long to show here`;
+      capabilities.maxTextLength = pointer.length + 1;
       await mention("Hi");
       await raise();
       await drainRelays();
       await drainNotices();
       await receive("Yes", (await notices())[0].ts!);
-      expect(texts()).toEqual(Array(3).fill("Open Chorus to read a message that is too long to show here"));
+      expect(texts()).toEqual(Array(3).fill(pointer));
       expect([...await relays(), ...await notices()].every(job => job.nextAttemptAt === null)).toBe(true);
     });
 

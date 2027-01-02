@@ -4,10 +4,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import en from "../../../messages/en.json";
+import enFile from "../../../messages/en.json";
 import ja from "../../../messages/ja.json";
 import ko from "../../../messages/ko.json";
 import zh from "../../../messages/zh.json";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { withProductName } from "@/i18n/product-name";
+
+const en = withProductName(enFile);
 
 const fetchAction = vi.hoisted(() => vi.fn());
 const pref = vi.hoisted(() => ({ flat2d: false }));
@@ -105,7 +109,7 @@ describe("agent details of a token limit", () => {
     expect(canvas.last!.agents.map((agent) => agent.zone)).toEqual(["arcade", "arcade"]);
     select("ember");
     expect(lines("Ember")).toEqual([
-      ["Ember", "Out of tokens", "Derived from Chorus"],
+      ["Ember", "Out of tokens", `Derived from ${PRODUCT_NAME}`],
       ["Can work again in 2 hours"],
       ["Current work", "Send a receipt email after checkout"],
     ]);
@@ -116,7 +120,7 @@ describe("agent details of a token limit", () => {
     await mount();
     select("onyx");
     expect(lines("Onyx")).toEqual([
-      ["Onyx", "Near its token limit", "Derived from Chorus"],
+      ["Onyx", "Near its token limit", `Derived from ${PRODUCT_NAME}`],
       ["Limit resets in 3 days"],
       ["Current work", "Show stock levels on the product page"],
     ]);
@@ -135,8 +139,8 @@ describe("agent details of a token limit", () => {
     fetchAction.mockResolvedValue(list(limited("ember", "Ember", "out", inMs(2 * H)), limited("onyx", "Onyx", "near", inMs(3 * D))));
     await mount();
     select("ember", "onyx");
-    expect(lines("Ember")).toEqual([["Ember", "Out of tokens", "Derived from Chorus"], ["Can work again in 2 hours"]]);
-    expect(lines("Onyx")).toEqual([["Onyx", "Near its token limit", "Derived from Chorus"], ["Limit resets in 3 days"]]);
+    expect(lines("Ember")).toEqual([["Ember", "Out of tokens", `Derived from ${PRODUCT_NAME}`], ["Can work again in 2 hours"]]);
+    expect(lines("Onyx")).toEqual([["Onyx", "Near its token limit", `Derived from ${PRODUCT_NAME}`], ["Limit resets in 3 days"]]);
   });
 
   it("shows agents without a limit as before", async () => {
@@ -148,12 +152,12 @@ describe("agent details of a token limit", () => {
     await mount();
     expect(canvas.last!.agents.map((agent) => agent.zone)).toEqual(["arcade", "workstation", "waiting"]);
     select("idle", "busy", "wait");
-    expect(lines("Hazel")).toEqual([["Hazel", "Idle", "Derived from Chorus"], ["No active assignment in this scope"]]);
+    expect(lines("Hazel")).toEqual([["Hazel", "Idle", `Derived from ${PRODUCT_NAME}`], ["No active assignment in this scope"]]);
     expect(lines("Quill")).toEqual([
-      ["Quill", "Working", "Derived from Chorus"], ["Work is in progress"], ["Send a receipt email after checkout"],
+      ["Quill", "Working", `Derived from ${PRODUCT_NAME}`], ["Work is in progress"], ["Send a receipt email after checkout"],
     ]);
     expect(lines("Nova")).toEqual([
-      ["Nova", "Waiting", "Derived from Chorus"], ["Waiting for task review"], ["Show stock levels on the product page"],
+      ["Nova", "Waiting", `Derived from ${PRODUCT_NAME}`], ["Waiting for task review"], ["Show stock levels on the product page"],
     ]);
   });
 
@@ -186,7 +190,7 @@ describe("agent details of a token limit", () => {
     await act(() => within(arcade).getByRole("button", { name: "Ember" }).click());
     expect(within(arcade).getByRole("button", { name: "Onyx" })).toBeTruthy();
     expect(lines("Ember")).toEqual([
-      ["Ember", "Out of tokens", "Derived from Chorus"],
+      ["Ember", "Out of tokens", `Derived from ${PRODUCT_NAME}`],
       ["Can work again in 2 hours"],
       ["Current work", "Send a receipt email after checkout"],
     ]);
@@ -209,7 +213,7 @@ describe("a limit time that passes while the view is open", () => {
     await passed(1);
     expect(fetchAction).toHaveBeenCalledTimes(2);
     expect(canvas.last!.agents.map((agent) => agent.zone)).toEqual(["workstation"]);
-    expect(lines("Ember")).toEqual([["Ember", "Working", "Derived from Chorus"], ["Work is in progress"], [receipt.title]]);
+    expect(lines("Ember")).toEqual([["Ember", "Working", `Derived from ${PRODUCT_NAME}`], ["Work is in progress"], [receipt.title]]);
     // Nothing is left to wait for but the usual recheck.
     await passed(9_999);
     expect(fetchAction).toHaveBeenCalledTimes(2);
@@ -254,7 +258,7 @@ describe("a limit time that passes while the view is open", () => {
     expect(fetchAction).toHaveBeenCalledTimes(3);
     expect(stateLine("Onyx")).toBe("Limit resets now");
     await act(async () => answer(list({ key: "onyx", name: "Onyx", activity: "working", source: "lifecycle", entity: stock })));
-    expect(lines("Onyx")[0]).toEqual(["Onyx", "Working", "Derived from Chorus"]);
+    expect(lines("Onyx")[0]).toEqual(["Onyx", "Working", `Derived from ${PRODUCT_NAME}`]);
   });
 
   it("shows a limit that had already passed when the list arrived as now, and asks once", async () => {

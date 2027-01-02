@@ -19,6 +19,7 @@ import { useTranslations } from "next-intl";
 import { MessageCirclePlus, PauseCircle, Sparkles, SquareTerminal, TriangleAlert } from "lucide-react";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { Badge } from "@/components/ui/badge";
+import { kindTag } from "@/lib/kind-tag";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -78,10 +79,10 @@ function SessionStatusIndicator({
     );
   }
   if (status === "interrupted") {
-    return <PauseCircle aria-hidden className="h-3.5 w-3.5 text-[#B45309] dark:text-[#E0A34E]" />;
+    return <PauseCircle aria-hidden className="h-3.5 w-3.5 text-warning-text" />;
   }
   if (status === "error") {
-    return <TriangleAlert aria-hidden className="h-3.5 w-3.5 text-destructive" />;
+    return <TriangleAlert aria-hidden className="h-3.5 w-3.5 text-error-text" />;
   }
   // Idle: a quiet flat dot (no pulse) so the row still has a leading marker.
   return <span aria-hidden className="h-2 w-2 rounded-full bg-muted-foreground/40" />;
@@ -122,8 +123,8 @@ function Row({
       data-session-status={row.inTerminal ? "terminal" : row.status ?? "idle"}
       className={`relative h-auto w-full justify-start gap-0 rounded-none px-0 py-0 text-left transition-colors ${
         selected
-          ? "bg-accent hover:bg-accent"
-          : "bg-card hover:bg-background"
+          ? "bg-accent hover:bg-accent dark:hover:bg-accent"
+          : "bg-card hover:bg-background dark:hover:bg-background"
       }`}
     >
       {selected && (
@@ -141,7 +142,7 @@ function Row({
             {row.ideaAnchored && (
               <Badge
                 variant="secondary"
-                className="shrink-0 gap-1 border-0 bg-[#F3ECFB] dark:bg-[#221a30] px-1.5 py-0 text-[10px] font-medium text-[#7C5BC0] dark:text-[#B79AF0]"
+                className={`shrink-0 gap-1 px-1.5 py-0 text-[10px] font-medium ${kindTag("idea")}`}
               >
                 <Sparkles className="h-2.5 w-2.5" aria-hidden />
                 {t("badgeIdea")}
@@ -158,8 +159,8 @@ function Row({
                   row.inTerminal || row.status === "running"
                     ? "text-primary"
                     : row.status === "error"
-                      ? "text-destructive"
-                      : "text-[#B45309] dark:text-[#E0A34E]"
+                      ? "text-error-text"
+                      : "text-warning-text"
                 }`}
               >
                 {statusLabel}

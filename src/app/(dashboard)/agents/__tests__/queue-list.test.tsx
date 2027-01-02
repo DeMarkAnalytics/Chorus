@@ -7,11 +7,15 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { BlockingTask } from "@/services/dependency-blockers.service";
 import type { HumanGate } from "@/services/human-gates.service";
 import type { AgentQueue, InProgressEntry, NextUpEntry, NowEntry, QueueBlocker, QueueEntry } from "@/services/agent-queue.service";
-import en from "../../../../../messages/en.json";
+import enFile from "../../../../../messages/en.json";
 import ja from "../../../../../messages/ja.json";
 import ko from "../../../../../messages/ko.json";
 import zh from "../../../../../messages/zh.json";
 import { QueueList } from "../queue-list";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { withProductName } from "@/i18n/product-name";
+
+const en = withProductName(enFile);
 
 afterEach(cleanup);
 
@@ -168,8 +172,8 @@ describe("QueueList", () => {
     ] }));
     const [unavailable, outside] = rows("Next up");
     expect(unavailable).toHaveTextContent("Recipient unavailable");
-    expect(unavailable).not.toHaveTextContent("Outside Chorus");
-    expect(outside).toHaveTextContent("Outside Chorus");
+    expect(unavailable).not.toHaveTextContent(`Outside ${PRODUCT_NAME}`);
+    expect(outside).toHaveTextContent(`Outside ${PRODUCT_NAME}`);
   });
 
   it.each([["en", en, ". "], ["zh", zh, "。"], ["ja", ja, "。"], ["ko", ko, ". "]] as const)(
@@ -216,7 +220,7 @@ describe("QueueList", () => {
     }
     const [working] = rows("In progress, not active");
     expect(working).toHaveTextContent("A mention on this task waits for a reply from Mina (you).");
-    expect(working).toHaveTextContent("Blocked: Sandbox account pending. Outside Chorus · Until Jan 4, 2027, 9:00 AM · Set by Rowan.");
+    expect(working).toHaveTextContent(`Blocked: Sandbox account pending. Outside ${PRODUCT_NAME} · Until Jan 4, 2027, 9:00 AM · Set by Rowan.`);
     const links = within(working).getAllByRole("link", { name: "Open task" });
     expect(links).toHaveLength(2);
     for (const link of links) expect(link).toHaveAttribute("href", "/projects/project/tasks/b");

@@ -1,3 +1,5 @@
+import { PRODUCT_NAME } from "@/lib/brand";
+
 type LogLevel = "debug" | "info" | "warn" | "error";
 
 const LOG_LEVELS: Record<LogLevel, number> = {
@@ -18,16 +20,16 @@ function shouldLog(level: LogLevel): boolean {
 export const clientLogger = {
   /* eslint-disable no-console */
   debug: (msg: string, ...args: unknown[]) => {
-    if (shouldLog("debug")) console.debug(`[Chorus] ${msg}`, ...args);
+    if (shouldLog("debug")) console.debug(`[${PRODUCT_NAME}] ${msg}`, ...args);
   },
   info: (msg: string, ...args: unknown[]) => {
-    if (shouldLog("info")) console.info(`[Chorus] ${msg}`, ...args);
+    if (shouldLog("info")) console.info(`[${PRODUCT_NAME}] ${msg}`, ...args);
   },
   warn: (msg: string, ...args: unknown[]) => {
-    if (shouldLog("warn")) console.warn(`[Chorus] ${msg}`, ...args);
+    if (shouldLog("warn")) console.warn(`[${PRODUCT_NAME}] ${msg}`, ...args);
   },
   error: (msg: string, ...args: unknown[]) => {
-    if (shouldLog("error")) console.error(`[Chorus] ${msg}`, ...args);
+    if (shouldLog("error")) console.error(`[${PRODUCT_NAME}] ${msg}`, ...args);
   },
   /* eslint-enable no-console */
 };

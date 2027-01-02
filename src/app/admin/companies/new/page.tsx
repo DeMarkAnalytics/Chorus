@@ -154,7 +154,7 @@ export default function NewCompanyPage() {
         }
       }} className="space-y-6">
         {error && (
-          <div role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+          <div role="alert" className="rounded-lg border border-error-border bg-error-surface p-3 text-sm text-error-text">
             {error}
           </div>
         )}

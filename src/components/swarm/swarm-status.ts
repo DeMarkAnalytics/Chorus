@@ -1,14 +1,15 @@
 // src/components/swarm/swarm-status.ts
-// State pill classes for swarm runs / workers / attempts. Light hue + explicit dark:
-// pair for every pill (CLAUDE.md dark-theme rules) — these are status colors with no
-// semantic token.
+// State pill classes for swarm runs / workers / attempts. Every color is a role of
+// public/brand/colors.json (docs/BRAND.md), chosen by what the state means, and each
+// role has its light and its dark value.
 
-const GREY = "bg-[#ECEFF1] text-[#546E7A] dark:bg-[#22282b] dark:text-[#A7B6BE]";
-const BLUE = "bg-[#E3F2FD] text-[#1565C0] dark:bg-[#132536] dark:text-[#7DB8F0]";
-const AMBER = "bg-[#FFF3E0] text-[#B26A00] dark:bg-[#33240f] dark:text-[#F0B860]";
-const GREEN = "bg-[#E8F5E9] text-[#2E7D32] dark:bg-[#14281a] dark:text-[#6FD19A]";
-const RED = "bg-[#FFEBEE] text-[#C62828] dark:bg-[#331619] dark:text-[#F08078]";
-const PURPLE = "bg-[#F3E5F5] text-[#7B1FA2] dark:bg-[#2A1830] dark:text-[#CE93D8]";
+const GREY = "border-border bg-secondary text-muted-foreground";
+const BLUE = "border-info-border bg-info-surface text-info-text";
+const AMBER = "border-warning-border bg-warning-surface text-warning-text";
+const GREEN = "border-success-border bg-success-surface text-success-text";
+const RED = "border-error-border bg-error-surface text-error-text";
+/** No role of its own: a run that collects its results still works, and a recommendation is a hint. */
+const PURPLE = BLUE;
 
 export const SWARM_PILL = { GREY, BLUE, AMBER, GREEN, RED, PURPLE } as const;
 
@@ -86,14 +87,13 @@ const EVENT_TONE: Record<string, string> = {
 
 export const eventToneClass = (type: string) => EVENT_TONE[type] ?? GREY;
 
-/** A solid dot in the same hue as the event's pill (Activity rows). */
+/** A solid dot in the text role of the event's pill (Activity rows). */
 const DOT: Record<string, string> = {
-  [GREY]: "bg-[#90A4AE] dark:bg-[#6B7A82]",
-  [BLUE]: "bg-[#42A5F5] dark:bg-[#4A90D9]",
-  [AMBER]: "bg-[#FFA726] dark:bg-[#D9962E]",
-  [GREEN]: "bg-[#4CAF50] dark:bg-[#4CB874]",
-  [RED]: "bg-[#EF5350] dark:bg-[#D9605A]",
-  [PURPLE]: "bg-[#AB47BC] dark:bg-[#B37CC4]",
+  [GREY]: "bg-muted-foreground",
+  [BLUE]: "bg-info-text",
+  [AMBER]: "bg-warning-text",
+  [GREEN]: "bg-success-text",
+  [RED]: "bg-error-text",
 };
 export const eventDotClass = (type: string) => DOT[eventToneClass(type)] ?? DOT[GREY];
 
@@ -110,18 +110,16 @@ export const EVENT_TYPE_KEYS = [
 ];
 
 /**
- * Shared surfaces with no semantic token: the amber "act now" callout / warning banner,
- * the red failure callout, and the green Confirm button (pending view + plan dialog).
- * Light + hue-matched dark pairs, including the hover and border variants.
+ * Shared surfaces: the "act now" callout / warning banner, the failure callout, and the
+ * Confirm button (pending view + plan dialog), which is a main button like any other.
  */
 export const SWARM_CALLOUT = {
-  AMBER: "rounded-md border border-[#F3D9AE] bg-[#FFF8EC] text-[#8A5300] dark:border-[#4A3618] dark:bg-[#2A1F0E] dark:text-[#F0B860]",
-  RED: "rounded-md border border-[#F5C6C6] bg-[#FFF4F4] text-[#B42318] dark:border-[#4A2226] dark:bg-[#2A1416] dark:text-[#F08078]",
+  AMBER: "rounded-md border border-warning-border bg-warning-surface text-warning-text",
+  RED: "rounded-md border border-error-border bg-error-surface text-error-text",
   NEUTRAL: "rounded-md border border-border bg-secondary text-muted-foreground",
 } as const;
 
-export const SWARM_CONFIRM_BUTTON =
-  "bg-[#5A9E6F] text-white hover:bg-[#4A8E5F] focus-visible:ring-[#5A9E6F]/40 dark:bg-[#3F7A52] dark:text-white dark:hover:bg-[#4A8E5F]";
+export const SWARM_CONFIRM_BUTTON = "bg-primary text-primary-foreground hover:bg-primary/90";
 
 /**
  * Goal-request budget tiers (simplify-swarm-goal-entry). Mirrors SWARM_BUDGET_TIERS in

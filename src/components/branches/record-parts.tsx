@@ -21,18 +21,20 @@ type Status = BranchView["status"];
 type Problem = NonNullable<Status["problem"]>;
 
 const STATUS: Record<PullRequestStatus, { icon: LucideIcon; className: string }> = {
-  draft: { icon: GitPullRequestDraft, className: "bg-[#F1EFEA] text-[#57534E] dark:bg-[#37322F] dark:text-[#D6CFC7]" },
-  open: { icon: GitPullRequest, className: "bg-blue-100 text-blue-700 dark:bg-[#1B3552] dark:text-[#5AA9F0]" },
-  approved: { icon: CircleCheck, className: "bg-green-100 text-green-700 dark:bg-[#14281A] dark:text-[#6FD19A]" },
-  merged: { icon: GitMerge, className: "bg-purple-100 text-purple-700 dark:bg-[#2B1F3D] dark:text-[#C4A1F5]" },
-  closed: { icon: GitPullRequestClosed, className: "bg-red-100 text-red-700 dark:bg-[#3A1A1A] dark:text-[#F28B8B]" },
+  draft: { icon: GitPullRequestDraft, className: "border-border bg-secondary text-muted-foreground" },
+  open: { icon: GitPullRequest, className: "border-status-open-border bg-status-open-surface text-status-open-text" },
+  approved: { icon: CircleCheck, className: "border-success-border bg-success-surface text-success-text" },
+  merged: { icon: GitMerge, className: "border-status-done-border bg-status-done-surface text-status-done-text" },
+  closed: { icon: GitPullRequestClosed, className: "border-status-closed-border bg-status-closed-surface text-status-closed-text" },
 };
+// A state is a round pill with an outline in the color of its family.
+const WARNING = "border-warning-border bg-warning-surface text-warning-text";
 const dashed = "border-dashed border-border bg-transparent text-muted-foreground";
 const REVIEW_STATE: Record<PrState, { icon: LucideIcon; className: string }> = {
   unknown: { icon: Clock, className: dashed },
   draft: STATUS.draft,
-  not_finished: { icon: TriangleAlert, className: "bg-amber-100 text-amber-800 dark:bg-[#33290F] dark:text-[#F2C46D]" },
-  new_commits: { icon: GitCommitHorizontal, className: "bg-[#FFF3E0] text-[#E65100] dark:bg-[#3a2a12] dark:text-[#F0A050]" },
+  not_finished: { icon: TriangleAlert, className: WARNING },
+  new_commits: { icon: GitCommitHorizontal, className: WARNING },
   in_review: { icon: Eye, className: STATUS.open.className },
   ready: { icon: CircleCheck, className: STATUS.approved.className },
   merged: STATUS.merged,
@@ -53,7 +55,7 @@ const ROW_PROBLEMS: Problem[] = ["no_access", "timeout", "upstream"];
 
 const DAY_MS = 24 * 60 * 60_000;
 export const badgeClass = "h-[19px] rounded-full px-2 py-0 text-[11px]";
-const warningText = "text-xs leading-[18px] text-amber-800 dark:text-[#F2C26B]";
+const warningText = "text-xs leading-[18px] text-warning-text";
 
 /** The problem that is said under the record itself, or null. */
 export const rowProblem = (status: Pick<Status, "problem">): Problem | null =>
@@ -71,14 +73,14 @@ export function Warning({ children }: { children: string }) {
 export function PullRequestStatusBadge({ status }: { status: PullRequestStatus }) {
   const t = useTranslations("branches");
   const { icon: Icon, className } = STATUS[status];
-  return <Badge className={cn(badgeClass, "border-0", className)}><Icon aria-hidden="true" />{t(`status.${status}`)}</Badge>;
+  return <Badge className={cn(badgeClass, className)}><Icon aria-hidden="true" />{t(`status.${status}`)}</Badge>;
 }
 
 /** The label of a pull request of its own, from `shownPullRequest`. */
 export function PullRequestLabelBadge({ label }: { label: PullRequestLabel }) {
   const t = useTranslations("branches.label");
   const { icon: Icon, className } = LABEL[label];
-  return <Badge className={cn(badgeClass, "border-0", className)}><Icon aria-hidden="true" />{t(label)}</Badge>;
+  return <Badge className={cn(badgeClass, className)}><Icon aria-hidden="true" />{t(label)}</Badge>;
 }
 
 /** The review state of a pull request on a shared branch, as the server worked it out. */
@@ -91,13 +93,10 @@ export function ReviewStateBadge({ state }: { state: PrState }) {
 /** Beside "Done": every task of the idea is finished, but a pull request still has to be merged. `row`: in a list of ideas. */
 export function NotMergedYetBadge({ row = false }: { row?: boolean }) {
   const t = useTranslations("branches");
-  const Tag = row ? "span" : Badge;
   return (
-    <Tag data-testid="pr-not-merged-yet" className={row
-      ? "flex shrink-0 items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-[11px] text-[#C47A20] dark:text-[#E0A050]"
-      : "bg-amber-100 text-amber-800 dark:bg-[#33290F] dark:text-[#F2C46D]"}>
+    <Badge data-testid="pr-not-merged-yet" className={cn(WARNING, row && "shrink-0 gap-1 px-1.5 py-0.5 text-[11px]")}>
       <GitPullRequest aria-hidden="true" className={row ? "size-2.5" : undefined} />{t("notMergedYet")}
-    </Tag>
+    </Badge>
   );
 }
 
@@ -149,7 +148,7 @@ export function PullRequestLink({ pullRequest, muted }: { pullRequest: { number:
   if (!pullRequest.url) return <span className="text-xs font-medium text-muted-foreground">{name}</span>;
   return (
     <a href={pullRequest.url} target="_blank" rel="noopener noreferrer"
-      className={cn("flex items-center gap-1 text-xs font-medium hover:underline", muted ? "text-muted-foreground" : "text-primary")}>
+      className={cn("flex items-center gap-1 text-xs font-medium hover:underline", muted ? "text-muted-foreground" : "text-link")}>
       {name}<ExternalLink aria-hidden="true" className="size-3" />
     </a>
   );

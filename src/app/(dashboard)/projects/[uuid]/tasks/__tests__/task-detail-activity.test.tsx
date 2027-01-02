@@ -215,3 +215,36 @@ describe("who verified the task, in the header", () => {
     expect(screen.queryByTestId("task-verified-by")).toBeNull();
   });
 });
+
+describe("a created task and a recorded branch in the Activity list", () => {
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("are written out, not shown as the stored name, in %s", async (locale, messages) => {
+    mocks.activities.mockResolvedValue({ activities: [
+      row("a-1", "branch_recorded", { repo: "northwind-studio/website", branch: "feat/avif-fallback" }),
+      // An agent's tool stores "created", the page of a person "task_created".
+      row("a-2", "created", { title: "Build it" }),
+      row("a-3", "task_created"),
+    ] });
+    renderPanel(messages as typeof en, locale);
+
+    const texts = messages.activity;
+    expect(await screen.findByText(fill(texts.taskBranchRecorded, { actor: "Billie" }))).toBeTruthy();
+    expect(screen.getAllByText(fill(texts.taskCreated, { actor: "Billie" }))).toHaveLength(2);
+    expect(screen.queryByText(/branch_recorded|: created|task_created/)).toBeNull();
+  });
+
+  it("reads as in the approved picture in English", () => {
+    expect(fill(en.activity.taskBranchRecorded, { actor: "Scout" })).toBe("Scout recorded a branch");
+    expect(fill(en.activity.taskCreated, { actor: "Atlas" })).toBe("Atlas created this task");
+  });
+
+  it("gives each entry the dot of its action in Activity", async () => {
+    mocks.activities.mockResolvedValue({ activities: [
+      row("a-1", "branch_recorded"), row("a-2", "created"), row("a-3", "approval_requested"), row("a-4", "handed_off", handedOff),
+      row("a-5", "task_completed"),
+    ] });
+    const { container } = renderPanel(en, "en");
+    await screen.findByText("Billie recorded a branch");
+    const dots = [...container.querySelectorAll("div.h-2.w-2.rounded-full")].map((dot) => dot.className.split(" ").find((name) => name.startsWith("bg-")));
+    expect(dots).toEqual(["bg-success-text", "bg-success-text", "bg-warning-text", "bg-info-text", "bg-status-done-text"]);
+  });
+});

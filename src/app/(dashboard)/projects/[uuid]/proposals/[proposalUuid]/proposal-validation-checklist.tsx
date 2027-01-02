@@ -21,12 +21,14 @@ const levelIcons = {
   info: Info,
 } as const;
 
+// A line has the surface of its family, and its counter is a pill with the outline, so that it shows on the line.
+// Tailwind only finds whole class names, so none of them is put together from parts.
 const levelColors = {
-  error: { icon: "text-red-500 dark:text-[#F08078]", bg: "bg-red-50 dark:bg-[#331619]", badge: "bg-red-100 text-red-700 dark:bg-[#4A2024] dark:text-[#F08078]" },
-  warning: { icon: "text-amber-500 dark:text-[#F2C26B]", bg: "bg-amber-50 dark:bg-[#2E2310]", badge: "bg-amber-100 text-amber-700 dark:bg-[#4A3A14] dark:text-[#F2C26B]" },
-  info: { icon: "text-blue-500 dark:text-[#5AA9F0]", bg: "bg-blue-50 dark:bg-[#13253A]", badge: "bg-blue-100 text-blue-700 dark:bg-[#1B3552] dark:text-[#5AA9F0]" },
+  error: { icon: "text-error-text", bg: "bg-error-surface", badge: "border-error-border bg-error-surface text-error-text" },
+  warning: { icon: "text-warning-text", bg: "bg-warning-surface", badge: "border-warning-border bg-warning-surface text-warning-text" },
+  info: { icon: "text-info-text", bg: "bg-info-surface", badge: "border-info-border bg-info-surface text-info-text" },
 } as const;
-const passedBadge = "bg-green-100 text-green-700 dark:bg-[#14281A] dark:text-[#6FD19A]";
+const passedBadge = "border-success-border bg-success-surface text-success-text";
 
 export function ProposalValidationChecklist({ projectUuid, proposalUuid, status }: ProposalValidationChecklistProps) {
   const t = useTranslations("proposalValidation");
@@ -79,7 +81,7 @@ export function ProposalValidationChecklist({ projectUuid, proposalUuid, status 
 
   if (loading) {
     return (
-      <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0">
+      <Card className="border-border shadow-none rounded-2xl gap-0 py-0">
         <div className="flex items-center justify-between px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <ClipboardCheck className="h-4 w-4 text-primary" />
@@ -93,13 +95,13 @@ export function ProposalValidationChecklist({ projectUuid, proposalUuid, status 
 
   if (error) {
     return (
-      <Card className="border-red-200 dark:border-[#4A2024] shadow-none rounded-2xl gap-0 py-0">
+      <Card className="border-error-border shadow-none rounded-2xl gap-0 py-0">
         <div className="flex items-center justify-between px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <ClipboardCheck className="h-4 w-4 text-primary" />
             <span className="text-[13px] font-semibold text-foreground">{t("title")}</span>
           </div>
-          <div className="flex items-center gap-1.5 text-xs text-red-600 dark:text-[#F08078]">
+          <div className="flex items-center gap-1.5 text-xs text-error-text">
             <XCircle className="h-3.5 w-3.5" />
             <span>{error}</span>
           </div>
@@ -136,20 +138,20 @@ export function ProposalValidationChecklist({ projectUuid, proposalUuid, status 
       </div>
       <div className="flex items-center gap-2.5">
         {result.valid ? (
-          <Badge className={`border-0 text-[11px] font-medium ${passedBadge}`}>
+          <Badge className={`text-[11px] font-medium ${passedBadge}`}>
             <CheckCircle2 className="mr-1 h-3 w-3" />
             {t("passed")}
           </Badge>
         ) : (
           <>
             {errorCount > 0 && (
-              <Badge className={`border-0 text-[11px] font-medium ${levelColors.error.badge}`}>
+              <Badge className={`text-[11px] font-medium ${levelColors.error.badge}`}>
                 <XCircle className="mr-1 h-3 w-3" />
                 {t("errorCount", { count: errorCount })}
               </Badge>
             )}
             {warningCount > 0 && (
-              <Badge className={`border-0 text-[11px] font-medium ${levelColors.warning.badge}`}>
+              <Badge className={`text-[11px] font-medium ${levelColors.warning.badge}`}>
                 <AlertTriangle className="mr-1 h-3 w-3" />
                 {t("warningCount", { count: warningCount })}
               </Badge>
@@ -166,12 +168,12 @@ export function ProposalValidationChecklist({ projectUuid, proposalUuid, status 
   );
 
   return (
-    <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
+    <Card className="border-border shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
       {header}
       {expanded && (
         <CardContent className="px-4 pb-4 pt-0">
           {orderedIssues.length === 0 ? (
-            <div className="flex items-center gap-2 text-xs text-green-600 dark:text-[#6FD19A] px-1 py-2">
+            <div className="flex items-center gap-2 text-xs text-success-text px-1 py-2">
               <CheckCircle2 className="h-4 w-4" />
               <span>{t("passed")}</span>
             </div>
@@ -189,7 +191,7 @@ export function ProposalValidationChecklist({ projectUuid, proposalUuid, status 
                     <span className="flex-1 min-w-0 text-xs text-foreground">
                       {t(issue.id, { title: issue.field ?? "", ...issue.params })}
                     </span>
-                    <Badge className={`shrink-0 border-0 text-[10px] font-medium ${colors.badge}`}>
+                    <Badge className={`shrink-0 text-[10px] font-medium ${colors.badge}`}>
                       {t(issue.level)}
                     </Badge>
                   </div>

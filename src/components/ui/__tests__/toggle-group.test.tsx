@@ -256,12 +256,9 @@ describe("spacing", () => {
     expect(matches()).toBe(false);
   });
 
-  it("the joined outline group carries the shared shadow on the root, not the items", () => {
+  it("the outline group has no shadow, on the root or on the items", () => {
     render(<SingleGroup type="single" variant="outline" />);
-    expect(screen.getByRole("group").className).toContain(
-      "data-[spacing=0]:data-[variant=outline]:shadow-xs",
-    );
-    expect(item("A").className).toContain("data-[spacing=0]:shadow-none");
+    for (const { className } of [screen.getByRole("group"), item("A")]) expect(className).not.toMatch(/shadow-/);
   });
 });
 

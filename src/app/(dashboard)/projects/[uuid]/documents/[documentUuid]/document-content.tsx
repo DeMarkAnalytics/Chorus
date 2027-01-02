@@ -55,7 +55,6 @@ export function DocumentContent({ documentUuid, projectUuid, initialContent }: D
             <Button
               onClick={handleSave}
               disabled={isPending}
-              className="bg-[#5A9E6F] hover:bg-[#4A8E5F] text-white"
             >
               {isPending ? t("common.processing") : t("documents.saveChanges")}
             </Button>
@@ -63,7 +62,6 @@ export function DocumentContent({ documentUuid, projectUuid, initialContent }: D
         ) : canEdit && (
           <Button
             onClick={() => setIsEditing(true)}
-            className="bg-primary hover:bg-[#B56A42] text-white"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"

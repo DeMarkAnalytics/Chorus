@@ -49,7 +49,7 @@ import { SwarmRunsSection } from "../swarm-runs-section";
 import { UseSwarmButton } from "../use-swarm-button";
 import { SwarmSessionBackLink } from "../swarm-session-link";
 import { mergeEvents } from "../swarm-client";
-import { BUDGET_TIERS, tierBudgets } from "../swarm-status";
+import { BUDGET_TIERS, SWARM_PILL, tierBudgets } from "../swarm-status";
 import { SWARM_BUDGET_TIERS, deriveTierBudgets } from "@/services/swarm-run.types";
 import { swarmRunUuidOf } from "@/components/notification-popup";
 
@@ -799,6 +799,8 @@ describe("SwarmRunModal", () => {
     const details = screen.getByTestId("swarm-worker-details");
     expect(within(details).getAllByTestId("swarm-attempt")).toHaveLength(1);
     expect(within(details).getByTestId("swarm-signal-connection").textContent).toContain(en.swarm.signal.offline);
+    // Offline is a neutral badge, not an error.
+    expect(within(within(details).getByTestId("swarm-signal-connection")).getByText(en.swarm.signal.offline).className).toContain(SWARM_PILL.GREY);
     expect(within(details).getByTestId("swarm-signal-delivery").textContent).toContain(en.swarm.delivery.accepted_succeeded);
     expect(within(details).getByText(en.swarm.codes.readonly.harness_sandbox)).toBeTruthy();
     expect(within(details).getByText(en.swarm.codes.isolation.full)).toBeTruthy();

@@ -6,11 +6,15 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import en from "../../../../../messages/en.json";
+import enFile from "../../../../../messages/en.json";
 import zh from "../../../../../messages/zh.json";
 import ja from "../../../../../messages/ja.json";
 import ko from "../../../../../messages/ko.json";
 import type { PendingItem, PendingWake } from "@/services/pending-actions.service";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { withProductName } from "@/i18n/product-name";
+
+const en = withProductName(enFile);
 
 const actions = vi.hoisted(() => ({
   approveProposalFromPending: vi.fn(),
@@ -263,7 +267,7 @@ describe("stopped-agent rows: buttons and states", () => {
     expect(labels(waiting)).toEqual(["Cancel wake", "Open session", "Open", "Dismiss"]);
     expect(notices(waiting)).toEqual(["waiting"]);
     expect(row(waiting).getByText("Waiting for the agent to come online")).toBeTruthy();
-    expect(row(waiting).getByText("Chorus sends the wake when Atlas is back online.")).toBeTruthy();
+    expect(row(waiting).getByText(`${PRODUCT_NAME} sends the wake when Atlas is back online.`)).toBeTruthy();
   });
 
   it("shows a waiting wake alone, also when the agent is at its limit", () => {
@@ -546,7 +550,7 @@ describe("Wake", () => {
     expect(toast.success).not.toHaveBeenCalled();
     expect(pendingCount.refresh).toHaveBeenCalledTimes(1);
     // A screen reader hears the change, and the focus stays on the button that changed.
-    expect(announcement()).toBe("Waiting for the agent to come online Chorus sends the wake when Atlas is back online.");
+    expect(announcement()).toBe(`Waiting for the agent to come online ${PRODUCT_NAME} sends the wake when Atlas is back online.`);
     expect(document.activeElement).toBe(row(run).getByTestId("pending-action-cancel_wake"));
   });
 
@@ -558,7 +562,7 @@ describe("Wake", () => {
     await waitFor(() => expect(labels(run)).toEqual(["Cancel wake", "Open session", "Open", "Dismiss"]));
     expect(notices(run)).toEqual(["waiting"]);
     expect(toast.success).not.toHaveBeenCalled();
-    expect(announcement()).toBe("Waiting for the agent to come online Chorus sends the wake when Atlas is back online.");
+    expect(announcement()).toBe(`Waiting for the agent to come online ${PRODUCT_NAME} sends the wake when Atlas is back online.`);
     // It has asked for the list once more before.
     expect(mockAuthFetch).toHaveBeenCalledTimes(2);
   });
@@ -620,7 +624,7 @@ describe("Wake", () => {
   it.each([
     ["says the wake is sent when that list has dropped the row", [turn], "Wake sent to Atlas", ""],
     ["says the wake is waiting when that list keeps the row", [{ ...waiting, key: run.key, entity: run.entity }, turn], undefined,
-      "Waiting for the agent to come online Chorus sends the wake when Atlas is back online."],
+      `Waiting for the agent to come online ${PRODUCT_NAME} sends the wake when Atlas is back online.`],
   ])("waits for the list of a later action that is still on its way, and %s", async (_name, newerList, sent, heard) => {
     actions.wakeFromPending.mockResolvedValue({ success: true, wake: { state: "waiting", wakeAt: null, limitResetsAt: null, error: null } });
     actions.dismissFromPending.mockResolvedValue({ success: true });
@@ -665,11 +669,11 @@ describe("Wake", () => {
     renderList([run]);
     fireEvent.click(row(run).getByTestId("pending-action-wake"));
     await waitFor(() => expect(notices(run)).toEqual(["failed"]));
-    expect(row(run).getByText("Chorus could not send the wake.")).toBeTruthy();
+    expect(row(run).getByText(`${PRODUCT_NAME} could not send the wake.`)).toBeTruthy();
     expect(labels(run)).toEqual(["Wake", "Open session", "Open", "Dismiss"]);
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
-    expect(announcement()).toBe("The wake didn't work Chorus could not send the wake.");
+    expect(announcement()).toBe(`The wake didn't work ${PRODUCT_NAME} could not send the wake.`);
     expect(mockAuthFetch).toHaveBeenCalledTimes(1);
   });
 
@@ -1151,8 +1155,8 @@ describe("a pull request that can be merged", () => {
   it("has the label of a pull request that is ready, and no button in the main colour", () => {
     renderList([ready, proposal]);
     const own = row(ready);
-    expect(own.getByText("Ready to merge").className).toContain("green");
-    expect(own.getByText("Pull request").className).not.toContain("green");
+    expect(own.getByText("Ready to merge").className).toContain("bg-success-surface");
+    expect(own.getByText("Pull request").className).not.toContain("bg-success-surface");
     expect(own.getByRole("link", { name: "Open PR" }).getAttribute("data-variant") ?? own.getByRole("link", { name: "Open PR" }).className).toMatch(/outline|border/);
     // High enough for a finger on a phone.
     for (const control of [own.getByRole("link", { name: "Open PR" }), own.getByRole("button", { name: "Not now" })]) expect(control.className).toContain("max-sm:h-11");

@@ -15,6 +15,8 @@ import { PresenceIndicator } from "@/components/ui/presence-indicator";
 import { motion } from "framer-motion";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 import { useOpenQuestionTargets } from "@/hooks/use-open-question-targets";
+import { statusPill } from "@/lib/status-colors";
+import { TYPE_TAG } from "@/lib/type-tag";
 import { fetchProposalsAction } from "./actions";
 
 interface Proposal {
@@ -50,14 +52,6 @@ const columnConfigs = [
     statuses: ["approved", "closed"],
   },
 ];
-
-// Status badge colors — same palette as task kanban
-const statusColors: Record<string, string> = {
-  draft: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
-  pending: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]",
-  approved: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#2E7D32] dark:text-[#5FD07E]",
-  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
-};
 
 const statusI18nKeys: Record<string, string> = {
   draft: "draft",
@@ -103,17 +97,13 @@ function ProposalCard({
       <Card className="cursor-pointer border-border bg-card p-4 transition-all hover:border-primary hover:shadow-sm">
         {/* Row 1: Status badge + Type tag */}
         <div className="mb-2 flex items-start justify-between">
-          <Badge
-            className={
-              statusColors[proposal.status] || statusColors.draft
-            }
-          >
+          <Badge className={statusPill("proposal", proposal.status)}>
             {t(
               `status.${statusI18nKeys[proposal.status] || proposal.status}`
             )}
           </Badge>
           {typeTagKey && (
-            <span className="rounded bg-[#FFF3E0] dark:bg-[#3a2a12] px-2 py-0.5 text-xs font-medium text-[#E65100] dark:text-[#F0A050]">
+            <span className={`${TYPE_TAG} px-2 py-0.5 text-xs font-medium`}>
               {t(typeTagKey)}
             </span>
           )}
@@ -202,15 +192,15 @@ export function ProposalKanban({ projectUuid, proposals: initialProposals }: Pro
                 onClick={() => setActiveFilter(tab.id)}
                 className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
                   isActive
-                    ? "bg-primary text-white"
-                    : "bg-secondary text-muted-foreground hover:bg-[#EDE9E1] dark:hover:bg-[#2a2a2e]"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-muted-foreground hover:bg-accent"
                 }`}
               >
                 {t(tab.labelKey)}
                 <span
                   className={`rounded-full px-1.5 py-0.5 text-xs ${
                     isActive
-                      ? "bg-card/20 text-white"
+                      ? "bg-card/20 text-primary-foreground"
                       : "bg-card text-muted-foreground"
                   }`}
                 >

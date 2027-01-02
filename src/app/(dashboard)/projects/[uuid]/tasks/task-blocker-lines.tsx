@@ -2,7 +2,7 @@ import { Ban, Lock } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AwaitedPullRequest } from "@/components/branches/record-parts";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { BLOCKED_SURFACE, BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
+import { BLOCKED_OUTLINE, BLOCKED_SURFACE, BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
 import type { TaskDependencyInfo } from "@/services/task.service";
 
 interface TaskBlockerLinesProps {
@@ -31,7 +31,7 @@ export function TaskBlockerLines({ block, unfinished, variant }: TaskBlockerLine
   );
 
   return (
-    <div className={`${spacing} space-y-0.5 rounded-md px-2 py-1 ${BLOCKED_SURFACE} ${BLOCKED_TEXT}`}>
+    <div className={`${spacing} space-y-0.5 rounded-md px-2 py-1 ${BLOCKED_OUTLINE} ${BLOCKED_SURFACE} ${BLOCKED_TEXT}`}>
       {block && board ? (
         <TooltipProvider delayDuration={300}>
           <Tooltip>

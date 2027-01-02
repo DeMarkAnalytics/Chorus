@@ -5,7 +5,8 @@ How to write the name, how to use the logo and the colors, who may use them, and
 All files are in [`public/brand/`](../public/brand/). No file, folder or color name contains the product name, so a new
 name or a new logo changes the content of the files and never their names.
 
-> The app does not use these files yet. It still shows its earlier name, logo and colors.
+The app takes its name, links, logo, colors and icons from this folder. In code, `src/lib/brand.ts` has the name, the links
+and the addresses of the pictures, and `src/components/brand-logo.tsx` shows the logo.
 
 ## The name
 
@@ -83,12 +84,21 @@ These pictures are full squares, except the browser, search and plugin icons. Do
 [`colors.json`](../public/brand/colors.json) is the list. Each color has a name that says what it is for, and a light
 and a dark value. Use the name, never the value.
 
-- **`background` to `sidebar-ring`** are the names that `src/app/globals.css` uses too.
-- **`link`, `ring-halo`, `highlight`, `highlight-foreground`** are new. `highlight` is only for the count of unread items.
+`pnpm brand:build` writes all of them into `src/app/globals.css`. Each one is a class name there, for example
+`bg-success-surface`, `text-link` or `border-border`. A test fails when a color is typed in somewhere in `src/`. Files that
+still have typed-in colors are listed in `src/__tests__/typed-in-colors.not-done.json`. Take a file off the list when it is done.
+
+- **`background` to `sidebar-ring`** are the colors of pages, cards, texts, buttons, charts and the sidebar.
+- **`link`** is for links in a text, and **`ring-halo`** for the soft edge around `ring`.
+- **`highlight`, `highlight-foreground`** are for the count of unread items and the Yolo button, and for nothing else.
 - **`logo`, `logo-dot`, `logo-tile`, `logo-on-tile`** are the colors of the drawings.
 - **`status-…`** are the task statuses. **`success`, `warning`, `error`, `info`** are the messages. Each has three
   colors: `-surface` for the background, `-text` and `-border`. Some have the same values today. Keep their own names,
-  so that each can change alone.
+  so that each can change alone. `src/lib/status-colors.ts` has the class names for each status of a task, a proposal and
+  an idea.
+- **`icon-1` to `icon-8`** are pairs of `-surface` and `-text` for the letters of a person, an agent, a project or a
+  workspace. `nameIconColors()` in `src/lib/icon-colors.ts` gives the pair for a name.
+- **`kind-idea`, `kind-proposal`, `kind-task`, `kind-document`** say what an item is. Put them on `card`, not on `secondary`.
 
 The states of an idea have no colors of their own:
 
@@ -104,7 +114,8 @@ The states of an idea have no colors of their own:
 - `foreground`, `muted-foreground` and `link` on `background`, `card`, `secondary` and `accent`
 - `destructive` on `background` and `card`
 - `primary-foreground`, `destructive-foreground`, `sidebar-accent-foreground` and `highlight-foreground` on their color
-- the text of each status and message on its own surface
+- the text of each status, message and icon on its own surface
+- the `kind-…` colors on `card`
 
 Do not use `destructive` for text on `secondary`, `accent` or `sidebar-accent`, or `muted-foreground` on
 `sidebar-accent`. In dark they are hard to read. An error message on a colored surface uses the `error-…` colors.
@@ -129,8 +140,8 @@ build command are code.
 
 ## Replace the brand
 
-You change up to six files by hand: the five drawings in `public/brand/source/`, and `colors.json`. One command makes
-all the others.
+You change up to seven files by hand: the five drawings in `public/brand/source/`, `colors.json` and `identity.json`.
+One command makes all the others.
 
 1. **Replace the drawings** in `public/brand/source/` and keep their file names.
 
@@ -165,7 +176,10 @@ all the others.
    pnpm brand:build
    ```
 
-   To try a new brand first, copy the folder and give the command the copy:
+   This also writes the colors into `src/app/globals.css` and replaces the browser icon `src/app/favicon.ico`. No other file
+   of the app has to change.
+
+   To try a new brand first, copy the folder and give the command the copy. The app stays as it is:
 
    ```bash
    rm -rf /tmp/brand-test
@@ -182,8 +196,16 @@ all the others.
 
 5. **Look at the pictures**, also at their real size: the browser icon at 16 px, and the logo on light and dark.
 
-6. **For a new name,** also change this page, and add the name to `PRODUCT_NAMES` in
-   `scripts/brand/__tests__/brand.test.mjs`. That test keeps product names out of the file and color names.
+6. **For a new name,** change `name` in `identity.json`, and this page. All texts of the app follow. Texts in code read
+   the name from `src/lib/brand.ts`, and the files in `messages/` hold the marker `%PRODUCT%` in its place. Then read the
+   Korean texts: the particle after the name follows its last sound. `pnpm vitest run src/__tests__/product-name.test.ts`
+   finds a name that is typed in somewhere else. A name has letters, digits, spaces and hyphens. Add the name that you
+   replaced to `FORMER_NAMES` in that test, so that it cannot come back, and to `PRODUCT_NAMES` in
+   `scripts/brand/__tests__/brand.test.mjs`. `docs/LOGGING.md` and `docs/CONNECT_OPENPENCIL.md` quote texts of the app with
+   the name.
 
-7. **Commit** the drawings, `colors.json` and all made files together. Upload the new pictures by hand where another
+   **For a new address,** change `links` in the same file. `sourceCode` must name the `repository` of
+   [`config/publishing.json`](../config/publishing.json).
+
+7. **Commit** the files that you changed and all made files together, also the two in `src/app/`. Upload the new pictures by hand where another
    service keeps its own copy, for example GitHub and Slack.

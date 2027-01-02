@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -75,20 +74,17 @@ const ForceGraphCanvas = dynamic(
   },
 );
 
-// Per-type filter swatch (just a small color dot). The rich type colors
-// live inside the node painter; this is purely for the filter UI. The `dark`
-// hue mirrors the canvas painter's `TYPE_COLOR_DARK` (lifted for the charcoal
-// surface) so the legend dot matches the card chip in both themes. Applied via
-// a CSS custom property + a `.dark`-scoped rule (inline styles carry no `dark:`
-// — same pattern as `.project-icon`); see the `.graph-swatch` rule in globals.css.
+// The color of each kind in the filter and in the bar of a selected card: the
+// same `kind-*` roles as the card chips that the canvas paints. Tailwind only
+// finds whole class names, so none of them is put together from parts.
 const FILTER_SWATCH: Record<
   NodeType,
-  { color: string; darkColor: string; textColor?: string; Icon: typeof Lightbulb }
+  { dot: string; text: string; tile: string; Icon: typeof Lightbulb }
 > = {
-  idea: { color: "#7C4DFF", darkColor: "#9B82FF", Icon: Lightbulb },
-  proposal: { color: "#2563EB", darkColor: "#5A8DEF", Icon: ClipboardList },
-  task: { color: "#E8833A", darkColor: "#F0964E", textColor: "#A74F13", Icon: CheckSquare },
-  document: { color: "#00897B", darkColor: "#1CA695", textColor: "#00766B", Icon: FileText },
+  idea: { dot: "bg-kind-idea", text: "text-kind-idea", tile: "bg-kind-idea text-card", Icon: Lightbulb },
+  proposal: { dot: "bg-kind-proposal", text: "text-kind-proposal", tile: "bg-kind-proposal text-card", Icon: ClipboardList },
+  task: { dot: "bg-kind-task", text: "text-kind-task", tile: "bg-kind-task text-card", Icon: CheckSquare },
+  document: { dot: "bg-kind-document", text: "text-kind-document", tile: "bg-kind-document text-card", Icon: FileText },
 };
 
 // --- Component -------------------------------------------------------------
@@ -829,7 +825,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     return (
       <div className="p-4 md:p-8">
         <Header t={t} />
-        <Card className="border-border p-6 text-sm text-[#B71C1C] dark:text-[#F08078]">{error}</Card>
+        <Card className="border-border p-6 text-sm text-error-text">{error}</Card>
         {panels}
       </div>
     );
@@ -909,7 +905,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
               <SlidersHorizontal className="h-4 w-4" />
             </Button>
           ) : (
-          <Card className="w-[208px] border-border bg-card/95 p-2.5 shadow-sm backdrop-blur">
+          <Card className="w-[240px] border-border bg-card/95 p-2.5 shadow-sm backdrop-blur">
             {/* Collapse control — mobile only; desktop keeps the panel pinned. */}
             {isMobile && (
               <div className="mb-1.5 flex justify-end">
@@ -1019,7 +1015,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
                       </span>
                     ) : (
                       <span
-                        className="text-[11px] text-[#B07B00] dark:text-[#E0A050]"
+                        className="text-[11px] text-warning-text"
                         data-testid="graph-search-no-matches"
                       >
                         {t("graph.search.noMatches")}
@@ -1069,10 +1065,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
                       checked={visible[type]}
                       onCheckedChange={() => toggleType(type)}
                     />
-                    <span
-                      className="graph-swatch h-2 w-2 shrink-0 rounded-full"
-                      style={nodeTypeStyle(type)}
-                    />
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${FILTER_SWATCH[type].dot}`} />
                     <Label htmlFor={id} className="cursor-pointer text-xs text-foreground">
                       {t(`graph.filters.${type}` as const)}
                     </Label>
@@ -1095,7 +1088,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
                 <div className="text-xs text-muted-foreground">
                   {chainRoot
                     ? t("graph.chain.showingOnly")
-                    : <span className="font-semibold uppercase text-[var(--swatch-text)] dark:text-[var(--swatch-dark)]" style={nodeTypeStyle(actionTarget.type)}>
+                    : <span className={`font-semibold uppercase ${FILTER_SWATCH[actionTarget.type].text}`}>
                         {t(`graph.nodeType.${actionTarget.type}`)}
                       </span>}
                 </div>
@@ -1154,23 +1147,10 @@ function revealMatches(
   };
 }
 
-function nodeTypeStyle(type: NodeType): CSSProperties {
-  const { color, darkColor, textColor = color } = FILTER_SWATCH[type];
-  return {
-    "--swatch": color,
-    "--swatch-dark": darkColor,
-    "--swatch-text": textColor,
-  } as CSSProperties;
-}
-
 function ChainTypeIcon({ type }: { type: NodeType }) {
-  const { Icon } = FILTER_SWATCH[type];
+  const { Icon, tile } = FILTER_SWATCH[type];
   return (
-    <span
-      className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[var(--swatch)] text-white dark:bg-[color-mix(in_srgb,var(--swatch-dark)_22%,transparent)] dark:text-[var(--swatch-dark)]"
-      style={nodeTypeStyle(type)}
-      aria-hidden="true"
-    >
+    <span className={`flex size-7 shrink-0 items-center justify-center rounded-lg ${tile}`} aria-hidden="true">
       <Icon className="size-4" />
     </span>
   );

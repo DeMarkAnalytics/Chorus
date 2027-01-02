@@ -245,7 +245,7 @@ export function AssignIdeaModal({
           <Button
             onClick={handleSubmit}
             disabled={isLoading || !canSubmit}
-            className="bg-primary hover:bg-[#B56A42] text-white"
+            className="bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             {isLoading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -263,16 +263,16 @@ export function AssignIdeaModal({
     >
           {/* Current Assignee (if assigned) */}
           {isAssigned && (
-            <div className="rounded-lg bg-[#E3F2FD] dark:bg-[#13253a] p-3">
-              <p className="text-xs text-[#1976D2] dark:text-[#5AA9F0]">
+            <div className="rounded-lg border border-info-border bg-info-surface p-3">
+              <p className="text-xs text-info-text">
                 {t("common.currentAssignee")}: <span className="font-medium">{idea.assignee?.name}</span>
               </p>
             </div>
           )}
 
           {error && (
-            <div className="rounded-lg bg-[#FEE2E2] dark:bg-[#331619] p-3">
-              <p className="text-xs text-[#D32F2F] dark:text-[#F08078]">{error}</p>
+            <div className="rounded-lg border border-error-border bg-error-surface p-3">
+              <p className="text-xs text-error-text">{error}</p>
             </div>
           )}
 
@@ -294,7 +294,7 @@ export function AssignIdeaModal({
               <div
                 className={`rounded-[10px] p-4 transition-colors cursor-pointer ${
                   selectedOption === "self"
-                    ? "bg-[#FDF8F6] dark:bg-[#201d1b] border-2 border-primary"
+                    ? "bg-secondary border-2 border-primary"
                     : "bg-card border border-border hover:border-primary/50"
                 }`}
                 onClick={() => setSelectedOption("self")}
@@ -314,7 +314,7 @@ export function AssignIdeaModal({
               <div
                 className={`rounded-[10px] p-4 transition-colors ${
                   selectedOption === "agent"
-                    ? "bg-[#FDF8F6] dark:bg-[#201d1b] border-2 border-primary"
+                    ? "bg-secondary border-2 border-primary"
                     : "bg-card border border-border"
                 }`}
               >
@@ -376,7 +376,7 @@ export function AssignIdeaModal({
                           />
                         )}
                         {resolvedTarget?.source !== "project_fixed" && (
-                          <div className="flex items-start gap-1.5 text-[11px] leading-relaxed text-[#9A8C7E]">
+                          <div className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
                             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
                             <span>{t("assignInstance.ideaPinNote")}</span>
                           </div>
@@ -391,7 +391,7 @@ export function AssignIdeaModal({
               <div
                 className={`rounded-[10px] p-4 transition-colors ${
                   selectedOption === "user"
-                    ? "bg-[#FDF8F6] dark:bg-[#201d1b] border-2 border-primary"
+                    ? "bg-secondary border-2 border-primary"
                     : "bg-card border border-border"
                 }`}
               >
@@ -440,7 +440,7 @@ export function AssignIdeaModal({
                 <div
                   className={`rounded-[10px] p-4 transition-colors cursor-pointer ${
                     selectedOption === "release"
-                      ? "bg-[#FDF8F6] dark:bg-[#201d1b] border-2 border-primary"
+                      ? "bg-secondary border-2 border-primary"
                       : "bg-card border border-border hover:border-primary/50"
                   }`}
                   onClick={() => setSelectedOption("release")}
