@@ -13,6 +13,7 @@ import {
   Check,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TYPE_TAG } from "@/lib/type-tag";
 import { Input } from "@/components/ui/input";
 import {
   Collapsible,
@@ -173,7 +174,7 @@ function RoundCard({ round, targetType, targetUuid, isOpener, onAnswered }: Roun
           <button
             type="button"
             className={`flex w-full items-center justify-between px-4 py-3 text-left transition-colors cursor-pointer hover:bg-background ${
-              isOpen ? "bg-[#F7F6F3] dark:bg-[#1e1d1b] border-b border-border" : ""
+              isOpen ? "bg-secondary border-b border-border" : ""
             }`}
           >
             <div className="flex items-center gap-2">
@@ -186,8 +187,8 @@ function RoundCard({ round, targetType, targetUuid, isOpener, onAnswered }: Roun
 
               {/* Round number badge */}
               <span
-                className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white ${
-                  isPending ? "bg-primary" : "bg-[#888780]"
+                className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
+                  isPending ? "bg-primary text-primary-foreground" : "bg-muted-foreground text-card"
                 }`}
               >
                 {round.roundNumber}
@@ -201,7 +202,7 @@ function RoundCard({ round, targetType, targetUuid, isOpener, onAnswered }: Roun
               {/* Appended (follow-up) badge — muted accent, distinct from
                   the round-number badge and the status badge */}
               {round.isAppended && (
-                <span className="rounded bg-[#EDE7F6] dark:bg-[#221833] px-2 py-0.5 text-[10px] font-medium text-[#6A4FB6] dark:text-[#A99FF0]">
+                <span className={`${TYPE_TAG} px-2 py-0.5 text-[10px] font-medium`}>
                   {t("appendedBadge")}
                 </span>
               )}
@@ -216,19 +217,19 @@ function RoundCard({ round, targetType, targetUuid, isOpener, onAnswered }: Roun
 
             {/* Status badge */}
             {isResolved ? (
-              <span className="rounded bg-[#E0F2F1] dark:bg-[#12292a] px-2 py-0.5 text-[10px] font-medium text-[#00796B] dark:text-[#4FD1C0]">
+              <span className="rounded-full border px-2 py-px text-[10px] font-medium border-status-done-border bg-status-done-surface text-status-done-text">
                 {tQuestions("statusResolved")}
               </span>
             ) : isWithdrawn ? (
-              <span className="rounded bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              <span className="rounded-full border px-2 py-px text-[10px] font-medium border-border bg-secondary text-muted-foreground">
                 {tQuestions("statusWithdrawn")}
               </span>
             ) : isDone ? (
-              <span className="rounded bg-[#E8F5E9] dark:bg-[#14281a] px-2 py-0.5 text-[10px] font-medium text-[#2E7D32] dark:text-[#5FD07E]">
+              <span className="rounded-full border px-2 py-px text-[10px] font-medium border-success-border bg-success-surface text-success-text">
                 {t("statusAnswered")}
               </span>
             ) : (
-              <span className="rounded bg-[#FFF3E0] dark:bg-[#3a2a12] px-2 py-0.5 text-[10px] font-medium text-[#E65100] dark:text-[#F0A050]">
+              <span className="rounded-full border px-2 py-px text-[10px] font-medium border-warning-border bg-warning-surface text-warning-text">
                 {t("pendingAnswers")}
               </span>
             )}
@@ -301,7 +302,7 @@ function AnsweredRoundContent({ round }: AnsweredRoundContentProps) {
               <span className="text-xs leading-relaxed text-muted-foreground">
                 Q: {question.text}
               </span>
-              <span className="shrink-0 text-[11px] italic text-[#B0B0B0]">
+              <span className="shrink-0 text-[11px] italic text-muted-foreground">
                 {t(`category.${categoryKey}`)}
               </span>
             </div>
@@ -311,7 +312,7 @@ function AnsweredRoundContent({ round }: AnsweredRoundContentProps) {
             </p>
             {/* Divider (not after last) */}
             {index < round.questions.length - 1 && (
-              <div className="mt-4 h-px bg-[#F0EEEA] dark:bg-[#1f1e1c]" />
+              <div className="mt-4 h-px bg-border" />
             )}
           </div>
         );
@@ -528,7 +529,7 @@ function PendingRoundContent({
                 }
                 className={`flex w-full items-start justify-between gap-2.5 px-3.5 py-3 h-auto text-left transition-colors rounded-none ${
                   isSelected
-                    ? "bg-[#F7F6F3] dark:bg-[#1e1d1b]"
+                    ? "bg-secondary"
                     : "hover:bg-background"
                 }`}
               >
@@ -554,19 +555,19 @@ function PendingRoundContent({
                 )}
               </Button>
               {idx < question.options.length - 1 && (
-                <div className="h-px bg-[#F0EEEA] dark:bg-[#1f1e1c]" />
+                <div className="h-px bg-border" />
               )}
             </div>
           );
         })}
 
         {/* Divider before Other */}
-        <div className="h-px bg-[#F0EEEA] dark:bg-[#1f1e1c]" />
+        <div className="h-px bg-border" />
 
         {/* Something else (Other) option — inline editable */}
         <div
           className={`flex w-full items-center gap-2.5 px-3.5 py-3 transition-colors ${
-            isOtherSelected ? "bg-[#F7F6F3] dark:bg-[#1e1d1b]" : "hover:bg-background"
+            isOtherSelected ? "bg-secondary" : "hover:bg-background"
           }`}
         >
           <span
@@ -588,7 +589,7 @@ function PendingRoundContent({
                 }
                 onKeyDown={handleOtherInputKeyDown}
                 placeholder={t("somethingElse")}
-                className="flex-1 border-none bg-transparent text-[13px] text-foreground placeholder:italic placeholder:text-[#B4B2A9] shadow-none focus-visible:ring-0"
+                className="flex-1 border-none bg-transparent text-[13px] text-foreground placeholder:italic placeholder:text-muted-foreground shadow-none focus-visible:ring-0"
                 autoFocus
               />
               {!isLastQuestion && (
@@ -629,14 +630,14 @@ function PendingRoundContent({
 
       {/* Category (left) + Submit (right) */}
       <div className="mt-3 flex items-center justify-between">
-        <span className="flex items-center gap-1.5 text-[11px] text-[#B0B0B0]">
+        <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-primary" />
           {t(`category.${categoryKey}`)}
         </span>
         <Button
           onClick={handleSubmit}
           disabled={!allRequiredAnswered || isSubmitting}
-          className="bg-primary hover:bg-[#B56A42] text-white text-[13px]"
+          className="bg-primary hover:bg-primary/90 text-primary-foreground text-[13px]"
         >
           {isSubmitting ? (
             <>
@@ -702,7 +703,7 @@ function RoundOwnerActions({ round, targetType, targetUuid, onClosed }: RoundOwn
             size="sm"
             onClick={() => run("resolve")}
             disabled={busy !== null}
-            className="bg-primary hover:bg-[#B56A42] text-white text-[13px]"
+            className="bg-primary hover:bg-primary/90 text-primary-foreground text-[13px]"
           >
             {busy === "resolve" ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : null}
             {t("resolve")}

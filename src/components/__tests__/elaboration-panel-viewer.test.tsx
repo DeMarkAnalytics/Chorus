@@ -78,3 +78,38 @@ describe("ElaborationPanel — skipped Idea round", () => {
     expect(screen.getByText(messages.questions.statusResolved)).toBeTruthy();
   });
 });
+
+describe("ElaborationPanel — the state of a round", () => {
+  const base = (elaboration as { rounds: object[] }).rounds[0];
+  const open = (round: object) =>
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectAccessProvider accessLevel="editor">
+          <ElaborationPanel targetType="idea" targetUuid="i1" elaboration={{ ...(elaboration as object), rounds: [{ ...base, ...round }] } as never} />
+        </ProjectAccessProvider>
+      </NextIntlClientProvider>,
+    );
+
+  it.each([
+    // A person has to answer: yellow. Answered: green. Closed for good: the color of a finished item. Taken back: gray.
+    ["pending_answers", messages.elaboration.pendingAnswers, "border-warning-border bg-warning-surface text-warning-text"],
+    ["answered", messages.elaboration.statusAnswered, "border-success-border bg-success-surface text-success-text"],
+    ["resolved", messages.questions.statusResolved, "border-status-done-border bg-status-done-surface text-status-done-text"],
+    ["withdrawn", messages.questions.statusWithdrawn, "border-border bg-secondary text-muted-foreground"],
+  ])("shows a round that is %s as the pill '%s' in its color", (status, word, family) => {
+    open({ status });
+
+    const pill = screen.getByText(word);
+    const classes = pill.className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["rounded-full", "border", ...family.split(" ")]));
+    expect(classes.filter((name) => name.startsWith("dark:") || name.includes("#"))).toEqual([]);
+  });
+
+  it("marks a follow-up round with a gray square tag: it is a kind of round, not a state", () => {
+    open({ isAppended: true });
+
+    const classes = screen.getByText(messages.elaboration.appendedBadge).className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["rounded-sm", "bg-secondary", "text-muted-foreground"]));
+    expect(classes).not.toContain("rounded-full");
+  });
+});

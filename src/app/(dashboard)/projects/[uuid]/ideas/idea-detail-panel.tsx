@@ -118,9 +118,9 @@ interface IdeaDetailPanelProps {
 
 // Status color configuration
 const statusColors: Record<string, string> = {
-  open: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]",
-  elaborating: "bg-[#E3F2FD] dark:bg-[#13253a] text-[#1976D2] dark:text-[#5AA9F0]",
-  elaborated: "bg-[#E0F2F1] dark:bg-[#12292a] text-[#00796B] dark:text-[#4FD1C0]",
+  open: "border-border bg-secondary text-muted-foreground",
+  elaborating: "border-info-border bg-info-surface text-info-text",
+  elaborated: "border-success-border bg-success-surface text-success-text",
 };
 
 const statusI18nKeys: Record<string, string> = {
@@ -700,7 +700,7 @@ export function IdeaDetailPanel({
                     ) : (
                       activities.map((activity) => (
                         <div key={activity.uuid} className="flex items-start gap-2.5">
-                          <div className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#9A9A9A]" />
+                          <div className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-muted-foreground" />
                           <div className="flex-1">
                             <p className="text-[13px] text-foreground">
                               {formatActivityMessage(activity, t)}
@@ -780,7 +780,7 @@ export function IdeaDetailPanel({
                   {t("common.cancel")}
                 </Button>
                 <Button
-                  className="bg-primary hover:bg-[#B56A42] text-white"
+                  className="bg-primary hover:bg-primary/90 text-primary-foreground"
                   onClick={handleSaveEdit}
                   disabled={isSaving || !editTitle.trim()}
                 >
@@ -843,7 +843,7 @@ export function IdeaDetailPanel({
                   {fixedTarget && <FixedCwdAnchor target={fixedTarget} />}
                   {canVerify && !verified && (
                     <Button
-                      className="bg-primary hover:bg-[#B56A42] text-white"
+                      className="bg-primary hover:bg-primary/90 text-primary-foreground"
                       onClick={handleVerify}
                       disabled={isVerifying || isResolvingVerify}
                     >
@@ -861,7 +861,7 @@ export function IdeaDetailPanel({
                     </Button>
                   )}
                   {verified && (
-                    <span className="text-[11px] text-[#00796B] dark:text-[#4FD1C0]">
+                    <span className="text-[11px] text-info-text">
                       {t("elaboration.verifiedQueuedHint")}
                     </span>
                   )}
@@ -904,7 +904,7 @@ export function IdeaDetailPanel({
                     <Button
                       variant="outline"
                       size="icon"
-                      className="shrink-0 h-8 w-8 border-border text-[#EF4444] dark:text-[#F0897E] hover:bg-[#FFEBEE] dark:hover:bg-[#331619] hover:text-[#EF4444] hover:border-[#EF4444]"
+                      className="shrink-0 h-8 w-8 border-border text-destructive hover:bg-accent hover:text-destructive dark:border-border dark:hover:bg-accent"
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -977,7 +977,7 @@ export function IdeaDetailPanel({
                 handleSkipElaboration();
               }}
               disabled={isSkipping || !skipReason.trim()}
-              className="bg-primary hover:bg-[#B56A42] text-white"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {isSkipping ? (
                 <>

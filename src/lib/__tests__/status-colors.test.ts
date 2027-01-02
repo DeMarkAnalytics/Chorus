@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import colors from "../../../public/brand/colors.json";
 import { ICON_COLORS, nameIconColors } from "@/lib/icon-colors";
-import { IDEA_STATUS_COLORS, PROPOSAL_STATUS_COLORS, TASK_STATUS_COLORS, statusColors, statusPill } from "@/lib/status-colors";
+import { IDEA_GROUP_COLORS, IDEA_STATUS_COLORS, PROPOSAL_STATUS_COLORS, TASK_STATUS_COLORS, statusColors, statusPill } from "@/lib/status-colors";
 
 const roleOf = (className: string) => className.replace(/^(?:bg|text|border|outline)-/, "");
 const statusesInSchema = (model: string) => {
@@ -14,7 +14,7 @@ const statusesInSchema = (model: string) => {
 
 describe("status colors", () => {
   it("use only roles of the color list", () => {
-    const all = [TASK_STATUS_COLORS, PROPOSAL_STATUS_COLORS, IDEA_STATUS_COLORS].flatMap((list) => Object.values(list));
+    const all = [TASK_STATUS_COLORS, PROPOSAL_STATUS_COLORS, IDEA_STATUS_COLORS, IDEA_GROUP_COLORS].flatMap((list) => Object.values(list));
     const roles = all.flatMap(({ surface, text, outline }) => [surface, text, outline]).map(roleOf);
     expect(roles.filter((role) => !Object.hasOwn(colors.roles, role))).toEqual([]);
   });
@@ -41,6 +41,16 @@ describe("status colors", () => {
     for (const status of ["done", "closed"]) expect(statusPill("idea", status)).toBe(`bg-status-${status}-surface text-status-${status}-text border-status-${status}-border`);
     for (const status of ["researching", "planning", "building"]) expect(statusPill("idea", status)).toBe("bg-info-surface text-info-text border-info-border");
     for (const status of ["answer_questions", "review_proposal", "verify_work"]) expect(statusPill("idea", status)).toBe("bg-warning-surface text-warning-text border-warning-border");
+  });
+
+  it("give a group of the idea tracker the color of its ideas", () => {
+    expect(Object.fromEntries(Object.keys(IDEA_GROUP_COLORS).map((group) => [group, statusPill("idea_group", group)]))).toEqual({
+      todo: statusPill("idea", "open"),
+      in_progress: statusPill("idea", "researching"),
+      human_conduct_required: statusPill("idea", "answer_questions"),
+      done: statusPill("idea", "done"),
+    });
+    expect(statusColors("idea_group", "elaborating")).toBe(IDEA_GROUP_COLORS.todo);
   });
 
   it("are neutral for a status that is not known", () => {

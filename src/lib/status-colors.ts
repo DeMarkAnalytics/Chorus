@@ -43,7 +43,20 @@ export const IDEA_STATUS_COLORS: Record<NonNullable<BadgeHint> | "closed", Statu
   closed: CLOSED,
 };
 
-const LISTS = { task: TASK_STATUS_COLORS, proposal: PROPOSAL_STATUS_COLORS, idea: IDEA_STATUS_COLORS as Record<string, StatusColors> };
+/** By the group of the idea tracker, which is the derived status of an idea. */
+export const IDEA_GROUP_COLORS: Record<string, StatusColors> = {
+  todo: NEUTRAL,
+  in_progress: AGENT_WORKS,
+  human_conduct_required: PERSON_ACTS,
+  done: DONE,
+};
+
+const LISTS = {
+  task: TASK_STATUS_COLORS,
+  proposal: PROPOSAL_STATUS_COLORS,
+  idea: IDEA_STATUS_COLORS as Record<string, StatusColors>,
+  idea_group: IDEA_GROUP_COLORS,
+};
 
 /** The colors of a state. An unknown one is neutral. */
 export function statusColors(kind: keyof typeof LISTS, status: string | null | undefined): StatusColors {

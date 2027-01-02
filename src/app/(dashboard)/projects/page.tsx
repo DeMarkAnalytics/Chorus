@@ -84,32 +84,12 @@ interface ProjectGroupData {
   canCreateProject?: boolean;
 }
 
-// Progress colors. `bar` is the (theme-invariant) saturated indicator fill.
-// `text` / `textDark` are the percentage-label colors: the light-mode values are
-// deep tints (dark text) that would be near-invisible on the dark surface, so a
-// lighter same-hue `textDark` is applied under `.dark` via the `.progress-pct`
-// CSS-variable rule (inline styles can't carry a `dark:` variant).
-function getProgressColor(percent: number): {
-  bar: string;
-  text: string;
-  textDark: string;
-} {
-  if (percent >= 100) return { bar: "#1D9E75", text: "#0F6E56", textDark: "#4FD1A0" };
-  if (percent >= 60) return { bar: "#5DCAA5", text: "#0F6E56", textDark: "#6FD1A8" };
-  if (percent >= 30) return { bar: "#FAC775", text: "#854F0B", textDark: "#E0B44E" };
-  return { bar: "#F09595", text: "#A32D2D", textDark: "#F0897E" };
-}
-
-// Inline style exposing both percentage-label colors as CSS vars; `.progress-pct`
-// picks light by default and dark under `.dark`.
-function progressTextStyle(c: {
-  text: string;
-  textDark: string;
-}): React.CSSProperties {
-  return {
-    ["--pct-text" as string]: c.text,
-    ["--pct-text-dark" as string]: c.textDark,
-  };
+// The bar has the main color and the number is gray. Only a finished project is
+// green, bar and number, so that a color always names a state. `bar` is the class
+// of the bar: without it, the bar keeps the main color.
+function getProgressColor(percent: number): { bar: string; text: string } {
+  if (percent >= 100) return { bar: "[--progress-indicator:var(--success-text)]", text: "text-success-text" };
+  return { bar: "", text: "text-muted-foreground" };
 }
 
 function useRelativeDate() {
@@ -138,15 +118,15 @@ function ProjectStats({ counts, compact = false }: { counts: ProjectData["counts
   return (
     <span className={`flex items-center gap-2 text-muted-foreground ${compact ? "text-[10px]" : "text-[11px]"}`}>
       <span className="inline-flex items-center gap-1">
-        <SquareCheckBig className={`text-[#BDBDBD] ${compact ? "h-[11px] w-[11px]" : "h-3 w-3"}`} />
+        <SquareCheckBig className={`text-muted-foreground ${compact ? "h-[11px] w-[11px]" : "h-3 w-3"}`} />
         {counts.tasks}{!compact && ` ${t("projects.tasks")}`}
       </span>
       <span className="inline-flex items-center gap-1">
-        <Lightbulb className={`text-[#BDBDBD] ${compact ? "h-[11px] w-[11px]" : "h-3 w-3"}`} />
+        <Lightbulb className={`text-muted-foreground ${compact ? "h-[11px] w-[11px]" : "h-3 w-3"}`} />
         {counts.ideas}{!compact && ` ${t("projects.ideas")}`}
       </span>
       <span className="inline-flex items-center gap-1">
-        <FileText className={`text-[#BDBDBD] ${compact ? "h-[11px] w-[11px]" : "h-3 w-3"}`} />
+        <FileText className={`text-muted-foreground ${compact ? "h-[11px] w-[11px]" : "h-3 w-3"}`} />
         {counts.documents}{!compact && ` ${t("projects.docs")}`}
       </span>
     </span>
@@ -206,7 +186,7 @@ function ProjectGridCard({ project }: { project: ProjectData }) {
   const isComplete = progress === 100 && !isEmpty;
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-[#E5E2DC] dark:border-[#2a2a2e] bg-card p-4 transition-colors hover:bg-secondary">
+    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-secondary">
       {/* Header */}
       <div className="flex items-start gap-2.5">
         <div
@@ -223,12 +203,12 @@ function ProjectGridCard({ project }: { project: ProjectData }) {
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               <ProjectLockIndicator visibility={project.visibility} showLabel />
               {isEmpty && (
-                <Badge variant="outline" className="shrink-0 border-0 bg-[#FEF3C7] dark:bg-[#33270f] px-1.5 py-0 text-[10px] font-medium text-[#92400E] dark:text-[#E0A34E]">
+                <Badge variant="outline" className="shrink-0 border-border bg-secondary px-1.5 py-0 text-[10px] font-medium text-muted-foreground">
                   {t("projects.empty")}
                 </Badge>
               )}
               {isComplete && (
-                <Badge variant="outline" className="shrink-0 border-0 bg-[#D1FAE5] dark:bg-[#12291f] px-1.5 py-0 text-[10px] font-medium text-[#065F46] dark:text-[#4FD1A0]">
+                <Badge variant="outline" className="shrink-0 border-success-border bg-success-surface px-1.5 py-0 text-[10px] font-medium text-success-text">
                   {t("projects.complete")}
                 </Badge>
               )}
@@ -247,11 +227,10 @@ function ProjectGridCard({ project }: { project: ProjectData }) {
       <div className="flex flex-col gap-1.5">
         <Progress
           value={progress}
-          className="h-1.5 w-full bg-[#F0EDE8] dark:bg-[#1f1e1c]"
-          style={{ '--progress-indicator': progressColor.bar } as React.CSSProperties}
+          className={`h-1.5 w-full ${progressColor.bar}`}
         />
         <div className="flex justify-between">
-          <span className="progress-pct text-[11px] font-semibold" style={progressTextStyle(progressColor)}>
+          <span className={`text-[11px] font-semibold ${progressColor.text}`}>
             {progress}%
           </span>
           <span className="text-[11px] text-muted-foreground">
@@ -277,8 +256,7 @@ function ProjectListRow({ project, showDivider = true }: { project: ProjectData;
 
   return (
     <div
-      className="flex w-full flex-col gap-1.5 px-4 py-2.5 md:flex-row md:items-center md:gap-4 md:px-6 md:py-2"
-      style={showDivider ? { borderBottom: '1px solid #0000000a' } : undefined}
+      className={`flex w-full flex-col gap-1.5 px-4 py-2.5 md:flex-row md:items-center md:gap-4 md:px-6 md:py-2 ${showDivider ? "border-b border-border" : ""}`}
     >
       {/* Line 1: Icon + Name + Badge */}
       <div className="flex items-center gap-2.5 md:min-w-0 md:flex-1 md:gap-4">
@@ -297,12 +275,12 @@ function ProjectListRow({ project, showDivider = true }: { project: ProjectData;
               <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                 <ProjectLockIndicator visibility={project.visibility} showLabel />
                 {isEmpty && (
-                  <Badge variant="outline" className="shrink-0 border-0 bg-[#FEF3C7] dark:bg-[#33270f] px-1.5 py-0 text-[10px] font-medium text-[#92400E] dark:text-[#E0A34E]">
+                  <Badge variant="outline" className="shrink-0 border-border bg-secondary px-1.5 py-0 text-[10px] font-medium text-muted-foreground">
                     {t("projects.empty")}
                   </Badge>
                 )}
                 {isComplete && (
-                  <Badge variant="outline" className="shrink-0 border-0 bg-[#D1FAE5] dark:bg-[#12291f] px-1.5 py-0 text-[10px] font-medium text-[#065F46] dark:text-[#4FD1A0]">
+                  <Badge variant="outline" className="shrink-0 border-success-border bg-success-surface px-1.5 py-0 text-[10px] font-medium text-success-text">
                     {t("projects.complete")}
                   </Badge>
                 )}
@@ -326,7 +304,7 @@ function ProjectListRow({ project, showDivider = true }: { project: ProjectData;
           <span>&middot;</span>
           <span>{formatRelative(project.updatedAt)}</span>
         </span>
-        <span className="progress-pct text-[10px] font-semibold" style={progressTextStyle(progressColor)}>
+        <span className={`text-[10px] font-semibold ${progressColor.text}`}>
           {progress}%
         </span>
       </div>
@@ -335,8 +313,7 @@ function ProjectListRow({ project, showDivider = true }: { project: ProjectData;
       <div className="md:hidden">
         <Progress
           value={progress}
-          className="h-1 w-full bg-[#F0EDE8] dark:bg-[#1f1e1c]"
-          style={{ '--progress-indicator': progressColor.bar } as React.CSSProperties}
+          className={`h-1 w-full ${progressColor.bar}`}
         />
       </div>
 
@@ -344,10 +321,9 @@ function ProjectListRow({ project, showDivider = true }: { project: ProjectData;
       <div className="hidden w-[200px] shrink-0 items-center gap-2 md:flex">
         <Progress
           value={progress}
-          className="h-1.5 flex-1 bg-[#F0EDE8] dark:bg-[#1f1e1c]"
-          style={{ '--progress-indicator': progressColor.bar } as React.CSSProperties}
+          className={`h-1.5 flex-1 ${progressColor.bar}`}
         />
-        <span className="progress-pct w-9 text-right text-[11px] font-semibold" style={progressTextStyle(progressColor)}>
+        <span className={`w-9 text-right text-[11px] font-semibold ${progressColor.text}`}>
           {progress}%
         </span>
       </div>
@@ -397,7 +373,7 @@ function GroupSection({
         <div ref={provided.innerRef} {...provided.droppableProps}>
           <Collapsible open={open} onOpenChange={onOpenChange}>
             <Card
-              className={`overflow-hidden rounded-2xl border-[#E5E2DC] dark:border-[#2a2a2e] gap-0 py-0 shadow-none transition-colors hover:border-primary/40 ${
+              className={`overflow-hidden rounded-2xl border-border gap-0 py-0 shadow-none transition-colors hover:border-primary/40 ${
                 snapshot.isDraggingOver
                   ? "border-primary bg-primary/[0.03]"
                   : ""
@@ -427,7 +403,7 @@ function GroupSection({
                       <ProjectLockIndicator kind="group" visibility={group.visibility} />
                       <Badge
                         variant="secondary"
-                        className="shrink-0 border-0 bg-[#F0EDE8] dark:bg-[#1f1e1c] text-[10px] font-medium text-muted-foreground md:text-[11px]"
+                        className="shrink-0 border-0 bg-secondary text-[10px] font-medium text-muted-foreground md:text-[11px]"
                       >
                         {projects.length}
                       </Badge>
@@ -457,7 +433,7 @@ function GroupSection({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="text-xs text-primary hover:text-[#B56A42]"
+                      className="text-xs text-primary hover:text-primary/90"
                       aria-label={t("projectGroups.viewDashboard")}
                     >
                       <span className="hidden md:inline">{t("projectGroups.viewDashboard")}</span>
@@ -467,7 +443,7 @@ function GroupSection({
                   {group.canCreateProject && <Button
                     variant="outline"
                     size="sm"
-                    className="order-3 hidden border-[#E5E2DC] dark:border-[#2a2a2e] text-xs md:order-2 md:flex"
+                    className="order-3 hidden border-border text-xs md:order-2 md:flex"
                     onClick={onNewProject}
                   >
                     <Plus className="mr-1 h-3 w-3" />
@@ -485,7 +461,7 @@ function GroupSection({
 
               {/* Projects Content */}
               <CollapsibleContent>
-                <div className="border-t border-[#0000000a] py-0">
+                <div className="border-t border-border py-0">
                   {projects.length === 0 && !snapshot.isDraggingOver ? (
                     <p className="py-4 text-center text-sm text-muted-foreground">
                       {t("projectGroups.noProjectsInGroup")}
@@ -570,7 +546,7 @@ function UngroupedSection({ projects, onNewProject, viewMode, open, onOpenChange
           <div ref={provided.innerRef} {...provided.droppableProps}>
             <Collapsible open={open} onOpenChange={onOpenChange}>
               <Card
-                className={`overflow-hidden rounded-2xl border-[#E5E2DC] dark:border-[#2a2a2e] gap-0 py-0 shadow-none transition-colors hover:border-primary/40 ${
+                className={`overflow-hidden rounded-2xl border-border gap-0 py-0 shadow-none transition-colors hover:border-primary/40 ${
                   snapshot.isDraggingOver
                     ? "border-primary bg-primary/[0.03]"
                     : ""
@@ -579,7 +555,7 @@ function UngroupedSection({ projects, onNewProject, viewMode, open, onOpenChange
                 {/* Header */}
                 <div className="flex items-center justify-between px-4 py-2.5 md:px-6 md:py-3">
                   <CollapsibleTrigger className="flex flex-1 cursor-pointer items-center gap-2.5 text-left md:gap-3">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F0EDE8] dark:bg-[#1f1e1c] md:h-9 md:w-9">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-secondary md:h-9 md:w-9">
                       <FolderOpen className="h-4 w-4 text-muted-foreground" />
                     </div>
                     <div className="flex items-center gap-1.5 md:gap-2">
@@ -588,7 +564,7 @@ function UngroupedSection({ projects, onNewProject, viewMode, open, onOpenChange
                       </h2>
                       <Badge
                         variant="secondary"
-                        className="shrink-0 border-0 bg-[#F0EDE8] dark:bg-[#1f1e1c] text-[10px] font-medium text-muted-foreground md:text-[11px]"
+                        className="shrink-0 border-0 bg-secondary text-[10px] font-medium text-muted-foreground md:text-[11px]"
                       >
                         {projects.length}
                       </Badge>
@@ -607,7 +583,7 @@ function UngroupedSection({ projects, onNewProject, viewMode, open, onOpenChange
                     <Button
                       variant="outline"
                       size="sm"
-                      className="order-3 hidden shrink-0 border-[#E5E2DC] dark:border-[#2a2a2e] text-xs md:order-2 md:flex"
+                      className="order-3 hidden shrink-0 border-border text-xs md:order-2 md:flex"
                       onClick={onNewProject}
                     >
                       <Plus className="mr-1 h-3 w-3" />
@@ -625,7 +601,7 @@ function UngroupedSection({ projects, onNewProject, viewMode, open, onOpenChange
 
                 {/* Projects */}
                 <CollapsibleContent>
-                  <div className="border-t border-[#0000000a] py-0">
+                  <div className="border-t border-border py-0">
                     {projects.length === 0 ? (
                       <p className="py-4 text-center text-sm text-muted-foreground">
                         {t("projectGroups.noProjectsInGroup")}
@@ -990,7 +966,7 @@ export default function ProjectsPage() {
               </h1>
               <div className="flex items-center gap-3">
                 {/* View toggle — desktop only, mobile always uses list */}
-                <div className="hidden overflow-hidden rounded-lg border border-[#E5E2DC] dark:border-[#2a2a2e] md:flex">
+                <div className="hidden overflow-hidden rounded-lg border border-border md:flex">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -1019,7 +995,7 @@ export default function ProjectsPage() {
                   </Button>
                 </div>
                 <Button
-                  className="hidden rounded-xl bg-primary px-5 text-white hover:bg-[#B56A42] md:flex"
+                  className="hidden rounded-xl bg-primary px-5 text-primary-foreground hover:bg-primary/90 md:flex"
                   onClick={() => setShowCreateGroup(true)}
                 >
                   <Plus className="mr-2 h-4 w-4" />
@@ -1053,7 +1029,7 @@ export default function ProjectsPage() {
 
               {/* Concepts: Project Group vs Project */}
               <div className="grid gap-4 md:grid-cols-2">
-                <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] p-5">
+                <Card className="border-border p-5">
                   <div className="flex items-center gap-2.5 mb-2">
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/[0.08]">
                       <Layers className="h-4 w-4 text-primary" />
@@ -1066,7 +1042,7 @@ export default function ProjectsPage() {
                     {t("projects.onboarding.whatIsGroupDesc")}
                   </p>
                 </Card>
-                <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] p-5">
+                <Card className="border-border p-5">
                   <div className="flex items-center gap-2.5 mb-2">
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/[0.08]">
                       <FolderOpen className="h-4 w-4 text-primary" />
@@ -1082,15 +1058,15 @@ export default function ProjectsPage() {
               </div>
 
               {/* Step-by-step guide */}
-              <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] p-6 md:p-8">
+              <Card className="border-border p-6 md:p-8">
                 <div className="space-y-6">
                   {/* Step 1 */}
                   <div className="flex gap-4">
                     <div className="flex flex-col items-center">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-white">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                         1
                       </div>
-                      <div className="mt-2 h-full w-px bg-[#E5E2DC] dark:bg-[#26241f]" />
+                      <div className="mt-2 h-full w-px bg-border" />
                     </div>
                     <div className="flex-1 pb-6">
                       <h3 className="text-sm font-semibold text-foreground">
@@ -1100,7 +1076,7 @@ export default function ProjectsPage() {
                         {t("projects.onboarding.step1Desc")}
                       </p>
                       <Button
-                        className="mt-3 rounded-xl bg-primary text-white hover:bg-[#B56A42]"
+                        className="mt-3 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
                         onClick={() => setShowCreateGroup(true)}
                       >
                         <Layers className="mr-2 h-4 w-4" />
@@ -1112,7 +1088,7 @@ export default function ProjectsPage() {
                   {/* Step 2 */}
                   <div className="flex gap-4">
                     <div className="flex flex-col items-center">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E5E2DC] dark:bg-[#26241f] text-xs font-bold text-foreground">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-foreground">
                         2
                       </div>
                     </div>
@@ -1130,7 +1106,7 @@ export default function ProjectsPage() {
 
               {/* Admin agent tip */}
               {hasAdminAgent && (
-                <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] bg-secondary p-5 md:p-6">
+                <Card className="border-border bg-secondary p-5 md:p-6">
                   <div className="flex items-start gap-3">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/[0.08]">
                       <Bot className="h-4 w-4 text-primary" />
@@ -1143,7 +1119,7 @@ export default function ProjectsPage() {
                         {t("projects.onboarding.agentTipDesc")}
                       </p>
                       <div className="mt-3 relative">
-                        <pre className="rounded-lg bg-card border border-[#E5E2DC] dark:border-[#2a2a2e] p-3 pr-10 text-xs text-foreground whitespace-pre-wrap break-words">
+                        <pre className="rounded-lg bg-card border border-border p-3 pr-10 text-xs text-foreground whitespace-pre-wrap break-words">
                           {t("projects.onboarding.agentPromptDefault")}
                         </pre>
                         <Button
@@ -1163,14 +1139,14 @@ export default function ProjectsPage() {
                           }}
                         >
                           {promptCopied ? (
-                            <CheckIcon className="h-3.5 w-3.5 text-green-600" />
+                            <CheckIcon className="h-3.5 w-3.5 text-success-text" />
                           ) : (
                             <Copy className="h-3.5 w-3.5" />
                           )}
                         </Button>
                       </div>
                       {promptCopied && (
-                        <p className="mt-1.5 text-xs text-green-600">
+                        <p className="mt-1.5 text-xs text-success-text">
                           {t("projects.onboarding.copiedPrompt")}
                         </p>
                       )}
@@ -1233,7 +1209,7 @@ export default function ProjectsPage() {
 
               {/* Mobile: full-width New Project Group button */}
               <Button
-                className="w-full rounded-xl bg-primary text-white hover:bg-[#B56A42] md:hidden"
+                className="w-full rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 md:hidden"
                 onClick={() => setShowCreateGroup(true)}
               >
                 <Plus className="mr-2 h-4 w-4" />

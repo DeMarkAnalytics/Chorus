@@ -1,4 +1,4 @@
-// The agent colors of Pixel View. Comments, mind map and folder summary still use them.
+// The agent colors of Pixel View. The comments still use them.
 // New code takes nameIconColors() of icon-colors.ts.
 // Colors are chosen to be distinguishable on both light and dark backgrounds.
 

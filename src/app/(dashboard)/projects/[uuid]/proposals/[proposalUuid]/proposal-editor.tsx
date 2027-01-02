@@ -18,7 +18,9 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import dagre from "dagre";
-import { FileText, ListTodo, Zap, Plus, ChevronDown, ChevronRight, ClipboardCheck, Code, BookOpen, FileCheck, BookMarked, GitBranch, X } from "lucide-react";
+import { FileText, ListTodo, Zap, Plus, ChevronDown, ChevronRight, ClipboardCheck, GitBranch, X } from "lucide-react";
+// The editor has a state with the name docType, for the type of a new document.
+import { docType as knownDocType } from "../../documents/doc-type-config";
 import { usePresence, injectPresence } from "@/hooks/use-presence";
 import { useDarkClass } from "@/hooks/use-dark-class";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
@@ -92,13 +94,14 @@ const docTypeKeys: Record<string, string> = {
   guide: "Guide",
 };
 
-// The icon of a document type, and the key of its subtitle. The tile of every type is gray: a type has no color of its own.
-const docTypeConfig: Record<string, { icon: typeof FileText; subtitleKey: string }> = {
-  prd: { icon: FileText, subtitleKey: "proposals.docSubtitlePrd" },
-  tech_design: { icon: Code, subtitleKey: "proposals.docSubtitleTechDesign" },
-  adr: { icon: BookOpen, subtitleKey: "proposals.docSubtitleAdr" },
-  spec: { icon: FileCheck, subtitleKey: "proposals.docSubtitleSpec" },
-  guide: { icon: BookMarked, subtitleKey: "proposals.docSubtitleGuide" },
+// The long name under the title of a document draft. The icon comes from the list of document types, and its
+// tile is gray: a type has no color of its own. A type without a long name shows the name of its type.
+const docSubtitleKeys: Record<string, string> = {
+  prd: "proposals.docSubtitlePrd",
+  tech_design: "proposals.docSubtitleTechDesign",
+  adr: "proposals.docSubtitleAdr",
+  spec: "proposals.docSubtitleSpec",
+  guide: "proposals.docSubtitleGuide",
 };
 
 // ===== DAG View Components =====
@@ -640,8 +643,10 @@ export function ProposalEditor({
             <div className="space-y-0 divide-y divide-secondary">
               {docs.map((doc) => {
                 const isExpanded = expandedDocs.has(doc.uuid);
-                const typeConf = docTypeConfig[doc.type] || docTypeConfig.guide;
+                // A type that the list does not know is "Other", with the plain file icon.
+                const typeConf = knownDocType(doc.type);
                 const DocIcon = typeConf.icon;
+                const subtitleKey = Object.hasOwn(docSubtitleKeys, doc.type) ? docSubtitleKeys[doc.type] : typeConf.labelKey;
                 return (
                   <PresenceIndicator key={doc.uuid} entityType="proposal" entityUuid={proposalUuid} subEntityType="draft" subEntityUuid={doc.uuid} badgeInside>
                   <div className={`px-5 py-4 transition-all duration-500 ${
@@ -658,7 +663,7 @@ export function ProposalEditor({
                         </div>
                         <div className="min-w-0">
                           <div className="text-[13px] font-medium text-foreground truncate">{doc.title}</div>
-                          <div className="text-[11px] text-muted-foreground">{t(typeConf.subtitleKey)}</div>
+                          <div className="text-[11px] text-muted-foreground">{t(subtitleKey)}</div>
                         </div>
                         <span className="text-muted-foreground shrink-0">
                           {isExpanded ? (

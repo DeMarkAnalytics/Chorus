@@ -16,6 +16,7 @@ import { listReferencesAction } from "@/app/(dashboard)/projects/[uuid]/referenc
 import type { ReferenceArtifactResponse } from "@/services/reference-artifact.service";
 import { NotMergedYetBadge } from "@/components/branches/record-parts";
 import { cn } from "@/lib/utils";
+import { statusPill } from "@/lib/status-colors";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 import { OpenQuestionIdeasContext } from "./open-question-ideas-context";
 import { IdeaReferencesContent } from "./idea-references-panel";
@@ -64,28 +65,10 @@ const badgeHintI18n: Record<string, string> = {
   closed: "closed",
 };
 
-// Badge colors per hint. Status hues carry semantic meaning (no design token
-// exists for them), so each keeps its light hex and gains a lighter `dark:`
-// variant for legibility on the dark surface. Greys route to muted-foreground.
-const badgeHintColor: Record<string, string> = {
-  open: "text-muted-foreground",                          // Gray — not started
-  researching: "text-[#7F77DD] dark:text-[#A99FF0]",      // Purple — AI working
-  answer_questions: "text-[#C47A20] dark:text-[#E0A050]", // Orange — human action
-  planning: "text-[#7F77DD] dark:text-[#A99FF0]",         // Purple — AI working
-  review_proposal: "text-[#C47A20] dark:text-[#E0A050]",  // Orange — human action
-  building: "text-[#7F77DD] dark:text-[#A99FF0]",         // Purple — AI working
-  verify_work: "text-[#C47A20] dark:text-[#E0A050]",      // Orange — human action
-  done: "text-[#1D9E75] dark:text-[#4FD1A0]",             // Green — complete
-  closed: "text-muted-foreground",                        // Gray — closed
-};
-
 export function IdeaCard({ idea, onClick, depth = 0, showConnector = false }: IdeaRowProps) {
   const t = useTranslations("ideaTracker");
   const tRoot = useTranslations();
   const badgeKey = idea.badgeHint ? badgeHintI18n[idea.badgeHint] : null;
-  const badgeColor = idea.badgeHint
-    ? badgeHintColor[idea.badgeHint] || "text-muted-foreground"
-    : "text-muted-foreground";
   const childCount = idea.childCount ?? 0;
   const questionsPending = useContext(OpenQuestionIdeasContext).has(idea.uuid);
   const referenceCount = idea.referenceCount ?? 0;
@@ -153,7 +136,7 @@ export function IdeaCard({ idea, onClick, depth = 0, showConnector = false }: Id
           {/* On a phone two badges don't fit beside the title, so this takes the first line. */}
           {idea.awaitsMerge ? <div className="flex min-w-0 items-center gap-2.5 max-sm:w-full">{heading}</div> : heading}
           {badgeKey && (
-            <span className={`shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[11px] ${badgeColor}`}>
+            <span className={`shrink-0 rounded-full border px-2 py-px text-[11px] font-medium ${statusPill("idea", idea.badgeHint)}`}>
               {t(`badge.${badgeKey}`)}
             </span>
           )}

@@ -24,6 +24,8 @@ import type { IdeaResponse } from "@/services/idea.service";
 import { clientLogger } from "@/lib/logger-client";
 import { storedDraftCriteria } from "@/lib/acceptance-criteria";
 import { statusPill } from "@/lib/status-colors";
+import { TYPE_TAG } from "@/lib/type-tag";
+import { docType } from "../../documents/doc-type-config";
 
 interface AcceptanceCriteriaItem {
   description: string;
@@ -303,12 +305,7 @@ function ProposalContent({
                   onClick={() => doc.content && onDocClick?.({ title: doc.title, type: doc.type, content: doc.content })}
                 >
                   <ChevronLeft className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <Badge
-                    variant="outline"
-                    className="shrink-0 text-[10px] font-medium border-border text-muted-foreground bg-secondary px-2 py-0.5 font-mono"
-                  >
-                    {tDocs(DOC_TYPE_I18N_KEYS[doc.type] || "typeOther")}
-                  </Badge>
+                  <DocTypeTag type={doc.type} label={tDocs(DOC_TYPE_I18N_KEYS[doc.type] || "typeOther")} />
                   <span className="flex-1 min-w-0 text-left text-[13px] text-foreground truncate">
                     {doc.title}
                   </span>
@@ -423,6 +420,17 @@ function ProposalContent({
   );
 }
 
+/** The type of a document: the gray tag with square corners and the icon of the type, as in the documents list. */
+function DocTypeTag({ type, label }: { type: string; label: string }) {
+  const Icon = docType(type).icon;
+  return (
+    <Badge className={`shrink-0 text-[10px] ${TYPE_TAG}`}>
+      <Icon aria-hidden />
+      {label}
+    </Badge>
+  );
+}
+
 // The dot of a task has the text color of its status. An open task is a ring, because its work has not started.
 // Tailwind only finds whole class names, so none of them is put together from parts.
 const taskDotColor: Record<string, string> = {
@@ -443,7 +451,7 @@ const taskBadgeKey: Record<string, string | null> = {
   in_progress: "inProgress",
   to_verify: "toVerify",
   done: "done",
-  closed: "done",
+  closed: "closed",
 };
 
 /** Task draft row — opens task detail panel when materialized, expands inline for drafts */

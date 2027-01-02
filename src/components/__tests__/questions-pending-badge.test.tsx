@@ -65,14 +65,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("QuestionsPendingBadge", () => {
-  it.each(["light", "dark"])("renders the label with a hue-matched %s palette", (theme) => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
+  it("shows the label as a warning: a person has to answer", () => {
     wrap(<QuestionsPendingBadge />);
     const badge = screen.getByTestId("questions-pending-badge");
     expect(badge.textContent).toBe(BADGE);
-    expect(badge.className).toContain("bg-[#FFF3E0]");
-    expect(badge.className).toContain("dark:bg-[#3a2a12]");
-    document.documentElement.classList.remove("dark");
+    const classes = badge.className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["border-warning-border", "bg-warning-surface", "text-warning-text"]));
+    // The roles change with the theme themselves, and the outline is not switched off.
+    expect(classes.filter((name) => /^dark:(?:bg|text|border)-/.test(name) || name === "border-0" || name === "border-transparent")).toEqual([]);
   });
 });
 

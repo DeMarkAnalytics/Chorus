@@ -233,7 +233,7 @@ export function ProjectSettingsModal({
         <Button
           variant="outline"
           size="sm"
-          className="gap-1.5 rounded-lg border-[#E5E2DC] dark:border-[#2a2a2e] bg-card text-[12px] font-normal text-foreground hover:border-primary hover:bg-card"
+          className="gap-1.5 rounded-lg border-border bg-card text-[12px] font-normal text-foreground hover:border-primary hover:bg-card"
         >
           <Settings className="h-3.5 w-3.5 text-muted-foreground" />
           {t("dashboard.settings")}
@@ -246,7 +246,7 @@ export function ProjectSettingsModal({
           </DialogTitle>
         </DialogHeader>
 
-        <Separator className="bg-[#E5E2DC] dark:bg-[#26241f]" />
+        <Separator className="bg-border" />
 
         <Tabs value={activeTab} onValueChange={navigateSettings} className="min-h-0 flex-1 gap-0">
         <div className="px-5 pt-4 sm:px-7">
@@ -290,7 +290,7 @@ export function ProjectSettingsModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 disabled={settingsLocked}
-                className="h-11 rounded-[10px] border-[#E5E2DC] dark:border-[#2a2a2e] text-[14px] text-foreground focus-visible:ring-primary"
+                className="h-11 rounded-[10px] border-border text-[14px] text-foreground focus-visible:ring-primary"
               />
             </div>
 
@@ -303,7 +303,7 @@ export function ProjectSettingsModal({
                 onChange={(e) => setDescription(e.target.value)}
                 disabled={settingsLocked}
                 rows={3}
-                className="resize-none rounded-[10px] border-[#E5E2DC] dark:border-[#2a2a2e] text-[14px] text-foreground focus-visible:ring-primary"
+                className="resize-none rounded-[10px] border-border text-[14px] text-foreground focus-visible:ring-primary"
               />
             </div>
 
@@ -331,7 +331,7 @@ export function ProjectSettingsModal({
             </div>
           </div>
 
-          <Separator className="bg-[#E5E2DC] dark:bg-[#26241f]" />
+          <Separator className="bg-border" />
 
           <ProjectAgentCwdSettings
             disabled={settingsLocked}
@@ -340,7 +340,7 @@ export function ProjectSettingsModal({
             agentError={cwdError}
           />
 
-          <Separator className="bg-[#E5E2DC] dark:bg-[#26241f]" />
+          <Separator className="bg-border" />
 
           <ProjectDesignSettings
             options={design}
@@ -352,7 +352,7 @@ export function ProjectSettingsModal({
             saveError={designSaveError}
           />
 
-          <Separator className="bg-[#E5E2DC] dark:bg-[#26241f]" />
+          <Separator className="bg-border" />
 
           <ProjectBranchSettings
             featureBranchPerIdea={featureBranchPerIdea}
@@ -363,7 +363,7 @@ export function ProjectSettingsModal({
           <Button
             onClick={handleSave}
             disabled={saving || settingsLocked || invalidDoneDays || !name.trim()}
-            className="w-fit rounded-[10px] bg-primary px-6 text-[13px] font-semibold text-white hover:bg-[#B56A42]"
+            className="w-fit rounded-[10px] bg-primary px-6 text-[13px] font-semibold text-primary-foreground hover:bg-primary/90"
           >
             {saving ? (
               <>
@@ -375,15 +375,15 @@ export function ProjectSettingsModal({
             )}
           </Button>
 
-          <Separator className="bg-[#E5E2DC] dark:bg-[#26241f]" />
+          <Separator className="bg-border" />
 
           {/* Danger Zone */}
           <div className="flex flex-col gap-4">
-            <h3 className="text-[14px] font-semibold text-[#C4574C] dark:text-[#F0897E]">
+            <h3 className="text-[14px] font-semibold text-destructive">
               {t("projectSettings.dangerZone")}
             </h3>
 
-            <div className="rounded-xl border border-[#C4574C40] bg-[#C4574C08] px-[18px] py-4">
+            <div className="rounded-xl border border-error-border bg-card px-[18px] py-4">
               <div className="flex items-center justify-between">
                 <div className="flex flex-col gap-1">
                   <span className="text-[13px] font-semibold text-foreground">
@@ -404,7 +404,7 @@ export function ProjectSettingsModal({
                       variant="destructive"
                       size="sm"
                       disabled={settingsLocked}
-                      className="ml-4 shrink-0 rounded-lg bg-[#C4574C] px-[18px] text-[12px] font-medium hover:bg-[#B3463B]"
+                      className="ml-4 shrink-0 rounded-lg px-[18px] text-[12px] font-medium"
                     >
                       {t("common.delete")}
                     </Button>

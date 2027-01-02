@@ -60,7 +60,7 @@ export function FeatureBranchCard({ featureBranch, branchName, hasSets, canEdit,
   return (
     <div
       data-testid="feature-branch-card"
-      className="mb-5 space-y-2 rounded-lg border border-[#EFEBE3] dark:border-[#2a2a2e] bg-background px-3.5 py-3"
+      className="mb-5 space-y-2 rounded-lg border border-border bg-background px-3.5 py-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <span id="feature-branch-label" className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">

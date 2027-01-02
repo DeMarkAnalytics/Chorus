@@ -48,10 +48,6 @@ interface ProposalActionsProps {
   approvalScope?: ApprovalScopeData | null;
 }
 
-// An entry that rejects or deletes: icon and word in destructive. Under the pointer the fill is the usual one,
-// where destructive is too weak in dark mode, so the word changes to error-text.
-const DESTRUCTIVE_ENTRY = "text-destructive focus:text-error-text";
-
 export function ProposalActions({ proposalUuid, projectUuid, status, materializedEntities, openQuestionRoundNumber = null, approvalScope }: ProposalActionsProps) {
   const t = useTranslations();
   const openRound = useOpenQuestionRound("proposal", proposalUuid, openQuestionRoundNumber);
@@ -221,7 +217,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
                 <Check className="h-4 w-4 text-muted-foreground" />
                 {t("common.approve")}
               </DropdownMenuItem>
-              <DropdownMenuItem className={DESTRUCTIVE_ENTRY} onClick={() => setRejectDialogOpen(true)}>
+              <DropdownMenuItem variant="destructive" onClick={() => setRejectDialogOpen(true)}>
                 <X className="h-4 w-4" />
                 {t("common.reject")}
               </DropdownMenuItem>
@@ -278,7 +274,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             </TooltipProvider>
           )}
           {(status === "draft" || status === "pending" || status === "approved" || (swarm.available && status !== "closed")) && <DropdownMenuSeparator />}
-          <DropdownMenuItem className={DESTRUCTIVE_ENTRY} onClick={() => setDeleteDialogOpen(true)}>
+          <DropdownMenuItem variant="destructive" onClick={() => setDeleteDialogOpen(true)}>
             <Trash2 className="h-4 w-4" />
             {t("proposals.deleteProposal")}
           </DropdownMenuItem>

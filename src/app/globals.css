@@ -251,29 +251,12 @@
   }
 }
 
-/* Hash-computed project/workspace icon avatars. The color pair is deterministic
-   by name and applied via CSS custom properties (see projectIconStyle); this rule
-   picks the light pair by default and the dark pair under `.dark`, so the pastel
-   light badges become deep muted badges (light text) in dark mode instead of
-   glowing bright on the dark surface. */
+/* The icon of a project or a workspace. The name decides its pair of colors, which
+   comes in as two custom properties (see projectIconStyle). Their values are color
+   roles, so they follow the theme. */
 .project-icon {
   background-color: var(--icon-bg);
   color: var(--icon-text);
-}
-.dark .project-icon {
-  background-color: var(--icon-bg-dark);
-  color: var(--icon-text-dark);
-}
-
-/* Project progress-bar percentage label — the light-theme tint (dark text) is
-   near-invisible on the dark surface, so swap to the lighter same-hue value
-   under `.dark`. Colors are provided inline as CSS vars (see progressTextStyle)
-   because the label color is data-driven and inline styles carry no `dark:`. */
-.progress-pct {
-  color: var(--pct-text);
-}
-.dark .progress-pct {
-  color: var(--pct-text-dark);
 }
 
 /* Streamdown code block fixes. Some of its classes miss a bracket (`bg-[var(--sdm-bg,inherit]`), so Tailwind skips them. */

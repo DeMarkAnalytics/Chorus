@@ -98,8 +98,12 @@ const links = (root: HTMLElement) =>
   within(root).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]);
 const linksWith = (root: HTMLElement, selector: string) =>
   within(root).getAllByRole("link").filter((link) => link.querySelector(selector)).map((link) => link.textContent);
-const highlighted = (root: HTMLElement) => linksWith(root, ".bg-secondary");
-const inActiveColor = (root: HTMLElement) => linksWith(root, ".text-foreground.font-medium:has(svg.text-primary)");
+// The selected entry: the fill of the sidebar's accent role, and the word in the role that belongs on that fill.
+const highlighted = (root: HTMLElement) => linksWith(root, ".bg-sidebar-accent");
+const inSelectedWord = (root: HTMLElement) => linksWith(root, ".text-sidebar-accent-foreground.hover\\:text-sidebar-accent-foreground");
+const inActiveColor = (root: HTMLElement) => linksWith(root, ".font-medium:has(svg.text-primary)");
+// An entry in the usual text color, without the fill of the selected entry.
+const inTextColor = (root: HTMLElement) => linksWith(root, ".text-foreground.font-medium:not(:has(.bg-sidebar-accent))");
 // The project name that the search in the sidebar and the one in the phone header get.
 const searchNames = () => screen.getAllByTestId("search").map((search) => search.dataset.project);
 // The pinned and recent projects, shown as an open list: a title that is not a control, and every row.
@@ -134,7 +138,9 @@ describe("outside a project", () => {
     const nav = screen.getByRole("navigation");
     expect(links(nav)).toEqual(MAIN_FOUR);
     expect(highlighted(nav)).toEqual([label]);
+    expect(inSelectedWord(nav)).toEqual([label]);
     expect(inActiveColor(nav)).toEqual([label]);
+    expect(inTextColor(nav)).toEqual([]);
     expectOpenProjectList(document.body);
     expect(screen.queryByRole("group")).not.toBeInTheDocument();
     expect(screen.queryByTestId("project-name-row")).not.toBeInTheDocument();
@@ -167,7 +173,9 @@ describe("inside a project", () => {
     const nav = screen.getByRole("navigation");
     expect(links(nav)).toHaveLength(10);
     expect(highlighted(nav)).toEqual([label]);
+    expect(inSelectedWord(nav)).toEqual([label]);
     expect(inActiveColor(nav)).toEqual([en.nav.projects, label]);
+    expect(inTextColor(nav)).toEqual([en.nav.projects]);
   });
 
   it("keeps the space of the project name while it loads", async () => {

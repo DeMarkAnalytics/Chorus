@@ -120,6 +120,9 @@ function ProjectVisitRecorder({
 
 // The swarm buttons and menu items hide themselves when this provider is missing.
 const SwarmShell = SWARM_ENABLED ? SwarmModalProvider : Fragment;
+
+/** The entry of the open page: its word on the fill of a selected sidebar entry, also under the pointer. */
+const SELECTED_ENTRY = "font-medium text-sidebar-accent-foreground hover:text-sidebar-accent-foreground";
 // Loaded when rendered, so that pages don't carry both dialogs while swarm is off.
 const SwarmRunModal = dynamic(() => import("@/components/swarm/swarm-run-modal").then((m) => m.SwarmRunModal));
 const SwarmPlanDialog = dynamic(() => import("@/components/swarm/swarm-plan-dialog").then((m) => m.SwarmPlanDialog));
@@ -371,15 +374,17 @@ export default function DashboardLayout({
             variant="ghost"
             size="sm"
             className={`relative w-full justify-start gap-2.5 ${navTextSize} ${navItemPy} ${
-              hasActiveColor
-                ? "font-medium text-foreground"
-                : "text-muted-foreground hover:text-foreground"
+              isActive
+                ? SELECTED_ENTRY
+                : hasActiveColor
+                  ? "font-medium text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
             }`}
           >
             {isActive && (
               <motion.div
                 layoutId="nav-active"
-                className="absolute inset-0 rounded-md bg-secondary"
+                className="absolute inset-0 rounded-md bg-sidebar-accent"
                 transition={{ type: "spring", stiffness: 500, damping: 30 }}
               />
             )}
@@ -491,14 +496,14 @@ export default function DashboardLayout({
             size="sm"
             className={`relative w-full justify-start gap-2.5 ${navTextSize} ${navItemPy} ${
               isNavActive("/settings")
-                ? "font-medium text-foreground"
+                ? SELECTED_ENTRY
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
             {isNavActive("/settings") && (
               <motion.div
                 layoutId="nav-active"
-                className="absolute inset-0 rounded-md bg-secondary"
+                className="absolute inset-0 rounded-md bg-sidebar-accent"
                 transition={{ type: "spring", stiffness: 500, damping: 30 }}
               />
             )}

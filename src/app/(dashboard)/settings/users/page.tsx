@@ -180,7 +180,7 @@ export default function WorkspaceUsersPage() {
                 {user.status === "active" && <DropdownMenuItem onSelect={() => openDialog({ action: "reset", user })}>{t("actions.reset")}</DropdownMenuItem>}
                 {user.status === "disabled" && <DropdownMenuItem onSelect={() => openDialog({ action: "enable", user })}>{t("actions.enable")}</DropdownMenuItem>}
                 {user.status === "invited" && <DropdownMenuItem onSelect={() => openDialog({ action: "reinvite", user })}>{t("actions.reinvite")}</DropdownMenuItem>}
-                <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => openDialog({ action: "remove", user })}>{t("actions.remove")}</DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={() => openDialog({ action: "remove", user })}>{t("actions.remove")}</DropdownMenuItem>
               </DropdownMenuContent></DropdownMenu>}
             </TableCell></TableRow>
           ))}</TableBody></Table>

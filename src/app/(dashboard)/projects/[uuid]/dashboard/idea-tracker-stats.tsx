@@ -39,18 +39,21 @@ interface StatsData {
   recentActivities: ActivityItem[];
 }
 
+// A part of the bar has the text color of its task status, which is readable on a card.
+// Tailwind only finds whole class names, so none of them is put together from parts.
 const pipelineColors = [
-  { key: "todo", bg: "#E65100" },
-  { key: "inProgress", bg: "#5A9E6F" },
-  { key: "toVerify", bg: "#7B1FA2" },
-  { key: "done", bg: "#00796B" },
+  { key: "todo", bg: "bg-status-open-text" },
+  { key: "inProgress", bg: "bg-status-in-progress-text" },
+  { key: "toVerify", bg: "bg-status-to-verify-text" },
+  { key: "done", bg: "bg-status-done-text" },
 ] as const;
 
+// The dot of an entry says what kind of item it is about.
 const activityDotColors: Record<string, string> = {
-  idea: "bg-primary",
-  task: "bg-[#5A9E6F]",
-  proposal: "bg-[#1976D2]",
-  document: "bg-[#9A9A9A]",
+  idea: "bg-kind-idea",
+  task: "bg-kind-task",
+  proposal: "bg-kind-proposal",
+  document: "bg-kind-document",
 };
 
 
@@ -108,17 +111,15 @@ export function IdeaTrackerStats({ projectUuid, initialData }: IdeaTrackerStatsP
       badgeStyle: "bg-primary/[0.13] text-primary",
       // Idea browsing lives in this Dashboard (the /ideas page was removed).
       href: `/projects/${projectUuid}/dashboard`,
-      iconBg: "bg-[#FFF3E0] dark:bg-[#3a2a12]",
-      icon: <Lightbulb className="h-5 w-5 text-[#E65100] dark:text-[#F0A050]" />,
+      icon: <Lightbulb className="h-5 w-5 text-kind-idea" />,
     },
     {
       label: t("stats.totalTasks"),
       value: stats.tasks.total,
       badge: stats.tasks.inProgress > 0 ? t("stats.activeCount", { count: stats.tasks.inProgress }) : null,
-      badgeStyle: "bg-[#5A9E6F20] text-[#5A9E6F] dark:text-[#6FD19A]",
+      badgeStyle: "bg-success-surface text-success-text",
       href: `/projects/${projectUuid}/tasks`,
-      iconBg: "bg-[#E3F2FD] dark:bg-[#13253a]",
-      icon: <LayoutGrid className="h-5 w-5 text-[#1976D2] dark:text-[#5AA9F0]" />,
+      icon: <LayoutGrid className="h-5 w-5 text-kind-task" />,
     },
     {
       label: t("stats.totalProposals"),
@@ -126,8 +127,7 @@ export function IdeaTrackerStats({ projectUuid, initialData }: IdeaTrackerStatsP
       badge: stats.proposals.pending > 0 ? t("stats.pendingCount", { count: stats.proposals.pending }) : null,
       badgeStyle: "bg-primary/[0.13] text-primary",
       href: `/projects/${projectUuid}/proposals`,
-      iconBg: "bg-[#F3E5F5] dark:bg-[#281630]",
-      icon: <ClipboardList className="h-5 w-5 text-[#7B1FA2] dark:text-[#C98FE0]" />,
+      icon: <ClipboardList className="h-5 w-5 text-kind-proposal" />,
     },
     {
       label: t("stats.totalDocuments"),
@@ -135,8 +135,7 @@ export function IdeaTrackerStats({ projectUuid, initialData }: IdeaTrackerStatsP
       badge: null,
       badgeStyle: "",
       href: `/projects/${projectUuid}/documents`,
-      iconBg: "bg-[#E8F5E9] dark:bg-[#14281a]",
-      icon: <FileText className="h-5 w-5 text-[#5A9E6F] dark:text-[#6FD19A]" />,
+      icon: <FileText className="h-5 w-5 text-kind-document" />,
     },
   ];
 
@@ -144,10 +143,10 @@ export function IdeaTrackerStats({ projectUuid, initialData }: IdeaTrackerStatsP
   const pipelineTotal = stats.tasks.total;
 
   const pipelineLegend = [
-    { label: t("stats.todoCount", { count: stats.tasks.todo }), color: "#E65100" },
-    { label: t("stats.inProgressCount", { count: stats.tasks.inProgress }), color: "#5A9E6F" },
-    { label: t("stats.toVerifyCount", { count: stats.tasks.toVerify }), color: "#7B1FA2" },
-    { label: t("stats.doneCount", { count: stats.tasks.done }), color: "#00796B" },
+    { key: "todo", label: t("stats.todoCount", { count: stats.tasks.todo }) },
+    { key: "inProgress", label: t("stats.inProgressCount", { count: stats.tasks.inProgress }) },
+    { key: "toVerify", label: t("stats.toVerifyCount", { count: stats.tasks.toVerify }) },
+    { key: "done", label: t("stats.doneCount", { count: stats.tasks.done }) },
   ];
 
   return (
@@ -158,7 +157,8 @@ export function IdeaTrackerStats({ projectUuid, initialData }: IdeaTrackerStatsP
           <Link key={stat.label} href={stat.href}>
             <Card className="cursor-pointer rounded-2xl border-0 bg-card p-3 shadow-none transition-all hover:shadow-md md:p-5">
               <div className="mb-2 flex items-center justify-between md:mb-3.5">
-                <div className={`flex h-8 w-8 items-center justify-center rounded-lg md:h-10 md:w-10 md:rounded-xl ${stat.iconBg}`}>
+                {/* The icon has the color of its kind, on a quiet tile. */}
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary md:h-10 md:w-10 md:rounded-xl">
                   {stat.icon}
                 </div>
                 {stat.badge && (
@@ -193,11 +193,9 @@ export function IdeaTrackerStats({ projectUuid, initialData }: IdeaTrackerStatsP
                   count > 0 ? (
                     <div
                       key={pipelineColors[i].key}
-                      className="h-full"
-                      style={{
-                        width: `${(count / pipelineTotal) * 100}%`,
-                        backgroundColor: pipelineColors[i].bg,
-                      }}
+                      data-testid={`pipeline-part-${pipelineColors[i].key}`}
+                      className={`h-full ${pipelineColors[i].bg}`}
+                      style={{ width: `${(count / pipelineTotal) * 100}%` }}
                     />
                   ) : null
                 )}
@@ -205,9 +203,9 @@ export function IdeaTrackerStats({ projectUuid, initialData }: IdeaTrackerStatsP
 
               {/* Legend */}
               <div className="flex flex-wrap gap-5">
-                {pipelineLegend.map((item) => (
-                  <div key={item.color} className="flex items-center gap-1.5">
-                    <div className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: item.color }} />
+                {pipelineLegend.map((item, i) => (
+                  <div key={item.key} className="flex items-center gap-1.5">
+                    <div className={`h-2.5 w-2.5 rounded-sm ${pipelineColors[i].bg}`} />
                     <span className="text-[12px] text-muted-foreground">{item.label}</span>
                   </div>
                 ))}
@@ -232,7 +230,7 @@ export function IdeaTrackerStats({ projectUuid, initialData }: IdeaTrackerStatsP
           {recentActivities.length > 0 ? (
             <div className="flex flex-col">
               {recentActivities.map((activity, i) => {
-                const dotColor = activityDotColors[activity.targetType] || "bg-[#9A9A9A]";
+                const dotColor = Object.hasOwn(activityDotColors, activity.targetType) ? activityDotColors[activity.targetType] : "bg-muted-foreground";
                 return (
                   <div key={activity.uuid} className={`flex items-start gap-3 py-3 ${i < recentActivities.length - 1 ? "border-b border-secondary" : ""}`}>
                     <div className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotColor}`} />

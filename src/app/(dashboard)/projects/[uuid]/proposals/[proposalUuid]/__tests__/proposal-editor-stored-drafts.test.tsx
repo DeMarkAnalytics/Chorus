@@ -581,4 +581,25 @@ describe("a document draft", () => {
 
     await waitFor(() => expect(screen.queryByText("Old document")).toBeNull());
   });
+
+  it.each([
+    ["prd", "lucide-clipboard-list", "proposals.docSubtitlePrd"],
+    ["guide", "lucide-book-marked", "proposals.docSubtitleGuide"],
+    // A type without a long name shows the name of its type.
+    ["design", "lucide-palette", "documents.typeDesign"],
+    // A type that the list does not know is "Other" with the plain file icon, not a guide.
+    ["memo", "lucide-file", "documents.typeOther"],
+    ["constructor", "lucide-file", "documents.typeOther"],
+  ])("shows a document of the type %s with the icon %s on a gray tile", (type, icon, words) => {
+    server.docs = [{ ...doc, type }];
+    open();
+
+    const row = screen.getByText("Old document").closest("button")!;
+    const icons = [...row.querySelectorAll("svg")].filter((svg) => svg.parentElement!.classList.contains("bg-secondary"));
+    expect(icons).toHaveLength(1);
+    expect(icons[0].classList.contains(icon)).toBe(true);
+    // A type has no color of its own.
+    expect(icons[0].classList.contains("text-muted-foreground")).toBe(true);
+    expect(within(row).getByText(words)).toBeDefined();
+  });
 });
