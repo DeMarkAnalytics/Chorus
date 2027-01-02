@@ -55,6 +55,15 @@ const rules = [
   // The two rules for trouble
   "**If the idea's branch fails its tests because of another task,** comment on that task and mention its agent. Do not fix it silently.",
   "**If you cannot push,** say so on your task and ask the idea's assigned agent. Do not open a pull request elsewhere.",
+  // A merge that Chorus doesn't know about
+  "read its state from the Git host before step 1 and again right before every push to `$BRANCH`, for example with `gh pr view '<pullRequestUrl>' --json state --jq .state`.",
+  "**It is merged:** do not push to `$BRANCH`, and do not create that branch again.",
+  'chorus_record_branch({ ideaUuid: "<idea-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>", pullRequestUrl: "<pullRequestUrl>", status: "merged" })',
+  "Then read `delivery` again and follow it.",
+  "If it still gives `idea_branch` with the merged one, treat the repository as `own_pr`.",
+  "take along only those of your commits that the merged pull request does not have.",
+  "**Its state can't be read:** go on with the steps below, and say so in your work report.",
+  "4. Check again that the pull request is not merged, as described before step 1. Then push, never with force:",
   // The steps
   "If git refuses this push, another agent has just created the branch, which is fine.",
   'chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>" })',

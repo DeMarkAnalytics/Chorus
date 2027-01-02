@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { deliverySection } from "./helpers/delivery-section";
@@ -78,6 +78,7 @@ const TRY_MERGE = 'git merge --no-commit --no-ff "origin/$BASE"';
 const DELETE_SAVED =
   'git push --force-with-lease="refs/heads/$TASK_BRANCH:$(git rev-parse --verify --quiet "$SAVED")" origin ":refs/heads/$TASK_BRANCH"';
 const DELETE_BLOCK = `${DELETE_SAVED} &&\n  ${CLEAR_MARK}`;
+const PR_STATE = "gh pr view '<pullRequestUrl>' --json state --jq .state";
 const MY_COMMITS = `git log "origin/$BASE..origin/$BRANCH" --grep="^Chorus-Task: $TASK" --format='%h %s'`;
 const ALL_COMMITS = `git log "origin/$BASE..origin/$BRANCH" --format='%h %s %(trailers:key=Chorus-Task,valueonly)'`;
 
@@ -838,6 +839,64 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
     expect(existsSync(marker)).toBe(false);
     setVariables(block.replace("'<delivery.branch>'", '"<delivery.branch>"'));
     expect(existsSync(marker)).toBe(true); // in double quotes it would have run
+  });
+
+  describe("a merge that nobody reported", () => {
+    /** A is delivered, B has a commit of its own, and then the pull request is merged as one commit and its branch deleted. `gh` answers for the host. */
+    function mergedScene(name: string, answer: string) {
+      const { remote, clone, moveMain } = scene(name);
+      const a = clone("a", TASK_A);
+      start(a);
+      commit(a, "a.txt", "from a\n", "a: first");
+      deliver(a);
+      const b = clone("b", TASK_B);
+      start(b);
+      commit(b, "b.txt", "from b\n", "b: first");
+      const mergedHead = remoteRef(remote, `refs/heads/${BRANCH}`);
+      moveMain("a.txt", "from a\n", "Idea (#1)");
+      git(remote, "update-ref", "-d", `refs/heads/${BRANCH}`);
+
+      const bin = path.join(sandbox, name, "bin");
+      mkdirSync(bin);
+      writeFileSync(path.join(bin, "gh"), `#!/bin/sh\n[ "$3" = "https://git.example/acme/web/pull/1" ] && ${answer}\n`, { mode: 0o755 });
+      const isMerged = (agent: Agent) =>
+        run(agent, PR_STATE, { pullRequestUrl: "https://git.example/acme/web/pull/1" }, { PATH: `${bin}:${gitEnv.PATH}` }).stdout === "MERGED";
+      return { remote, b, c: clone("c", "33333333-3333-4333-8333-333333333333"), mergedHead, isMerged };
+    }
+
+    it("without the check, a later task would create the merged branch again", () => {
+      const { remote, c } = mergedScene("unreported-without-check", "echo MERGED");
+      expect(start(c)).toBe("new");
+      expect(remoteHeads(remote).split("\n")).toContain(BRANCH);
+    });
+
+    it("a later task sees it before step 1 and works on a branch of its own", () => {
+      const { remote, c, isMerged } = mergedScene("unreported-before-start", "echo MERGED");
+      expect(section.indexOf(PR_STATE)).toBeLessThan(section.indexOf("### 1. Start\n"));
+      if (!isMerged(c)) start(c);
+      expect(remoteHeads(remote)).toBe(BASE);
+    });
+
+    it("a task that had started sees it before the push, and takes only its own commits along", () => {
+      const { remote, b, mergedHead, isMerged } = mergedScene("unreported-before-push", "echo MERGED");
+      const deliverStep = section.slice(section.indexOf("### 4. Deliver\n"), section.indexOf("### 5. Pull request\n"));
+      expect(deliverStep.indexOf("Check again that the pull request is not merged")).toBeGreaterThan(-1);
+      expect(deliverStep.indexOf("Check again that the pull request is not merged")).toBeLessThan(deliverStep.indexOf(DELIVER));
+      ok(b, FETCH);
+      ok(b, REBASE);
+      if (!isMerged(b)) ok(b, DELIVER);
+      git(b.dir, "switch", "--quiet", "-c", "own", "--no-track", "origin/main");
+      git(b.dir, "cherry-pick", `${mergedHead}..chorus-task/${TASK_B}`);
+      git(b.dir, "push", "--quiet", "origin", "own");
+      expect(subjects(b.dir, "origin/main..own")).toEqual(["b: first"]);
+      expect(remoteHeads(remote).split("\n").sort()).toEqual([BASE, "own"]);
+    });
+
+    it("goes on as before when the state can't be read", () => {
+      const { c, isMerged } = mergedScene("unreported-unreadable", "exit 1");
+      expect(isMerged(c)).toBe(false);
+      expect(start(c)).toBe("new");
+    });
   });
 
   it("every git command of the section was run by a test above", () => {
