@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   authFetch: vi.fn(),
   pathname: "/projects",
   recordVisit: vi.fn(async () => {}),
+  realQuickAccess: false,
   wrapper: ({ children }: { children?: ReactNode }) => <>{children}</>,
   nothing: () => null,
 }));
@@ -18,7 +19,7 @@ vi.mock("next/link", () => import("@/__test-utils__/next-link"));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("@/lib/auth-client", () => ({ authFetch: mocks.authFetch, logout: vi.fn(), clearUserManager: vi.fn() }));
 vi.mock("@/contexts/auth-context", () => ({ AuthProvider: mocks.wrapper }));
-vi.mock("@/contexts/realtime-context", () => ({ RealtimeProvider: mocks.wrapper }));
+vi.mock("@/contexts/realtime-context", () => ({ RealtimeProvider: mocks.wrapper, useRealtimeEntityTypeEvent: mocks.nothing }));
 vi.mock("@/contexts/agent-presence-context", () => ({ AgentPresenceProvider: mocks.wrapper }));
 vi.mock("@/contexts/pixel-activity-context", () => ({ PixelActivityProvider: mocks.wrapper }));
 vi.mock("@/contexts/pixel-view-preference-context", () => ({ PixelViewPreferenceProvider: mocks.wrapper }));
@@ -26,14 +27,18 @@ vi.mock("@/contexts/unsent-text-context", () => ({ UnsentTextProvider: mocks.wra
 vi.mock("@/contexts/notification-context", () => ({ NotificationProvider: mocks.wrapper }));
 vi.mock("@/contexts/pending-count-context", () => ({ PendingCountProvider: mocks.wrapper }));
 vi.mock("@/contexts/dashboard-event-context", () => ({ DashboardEventProvider: mocks.wrapper }));
-vi.mock("@/contexts/project-quick-access-context", () => ({
-  ProjectQuickAccessProvider: mocks.wrapper,
-  useProjectQuickAccess: () => ({
-    recordVisit: mocks.recordVisit,
-    pinned: [{ uuid: "pinned", name: "Customer portal", groupUuid: null, groupName: null }],
-    recent: [{ uuid: "recent", name: "Newsletter", groupUuid: null, groupName: null }],
-  }),
-}));
+vi.mock("@/contexts/project-quick-access-context", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/contexts/project-quick-access-context")>();
+  return {
+    ProjectQuickAccessProvider: (props: { children: ReactNode }) =>
+      mocks.realQuickAccess ? <real.ProjectQuickAccessProvider {...props} /> : props.children,
+    useProjectQuickAccess: () => mocks.realQuickAccess ? real.useProjectQuickAccess() : {
+      recordVisit: mocks.recordVisit,
+      pinned: [{ uuid: "pinned", name: "Customer portal", groupUuid: null, groupName: null }],
+      recent: [{ uuid: "recent", name: "Newsletter", groupUuid: null, groupName: null }],
+    },
+  };
+});
 vi.mock("@/components/page-transition", () => ({ PageTransition: mocks.wrapper }));
 vi.mock("@/components/pixel-canvas-widget", () => ({ PixelCanvasWidget: mocks.nothing }));
 vi.mock("@/components/user-identity-avatar", () => ({ UserIdentityAvatar: mocks.nothing }));
@@ -125,6 +130,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  mocks.realQuickAccess = false;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -259,6 +265,29 @@ describe("inside a project", () => {
 
     goTo(`/projects/${PROJECT_B}/dashboard`);
     expect(mocks.recordVisit.mock.calls).toEqual([[PROJECT_A], [PROJECT_A], [PROJECT_B]]);
+  });
+
+  it("brings a project removed from Recent back when it is opened again", async () => {
+    mocks.realQuickAccess = true;
+    let recent: unknown[] = [];
+    const answer = mocks.authFetch.getMockImplementation()!;
+    mocks.authFetch.mockImplementation((url: string, init?: RequestInit) => {
+      if (!url.startsWith("/api/project-visits")) return answer(url);
+      if (init?.method === "POST") recent = [project(JSON.parse(String(init.body)).projectUuid, "Website relaunch")];
+      if (init?.method === "DELETE") recent = [];
+      return Promise.resolve(Response.json({ success: true, data: { pinned: [], recent } }));
+    });
+    const row = { name: /Website relaunch$/ };
+    const { goTo } = await open(`/projects/${PROJECT_A}/dashboard`);
+    await screen.findByRole("link", row);
+
+    goTo("/projects");
+    fireEvent.keyDown(screen.getByRole("button", { name: /Website relaunch/ }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: en.quickAccess.removeFromRecent }));
+    await vi.waitFor(() => expect(screen.queryByRole("link", row)).not.toBeInTheDocument());
+
+    goTo(`/projects/${PROJECT_A}/dashboard`);
+    expect(await screen.findByRole("link", row)).toBeInTheDocument();
   });
 
   it("shows the same content in the phone menu", async () => {
