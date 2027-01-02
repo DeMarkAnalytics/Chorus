@@ -4507,6 +4507,8 @@
     "noAnswerTitle": "デザインツールから応答がありませんでした",
     "uncheckedTitle": "デザインを確認できませんでした",
     "uncheckedText": "{count, plural, =1 {Chorus はこのデザインが変更されたかどうかを確認できませんでした。このまま承認できます。ここに表示されている画像が承認済みの画像になります。} other {Chorus はこれら # 件のデザインが変更されたかどうかを確認できませんでした。このまま承認できます。ここに表示されている画像が承認済みの画像になります。}}",
+    "uncheckedTextBesideChanges": "{count, plural, =1 {Chorus はこのデザインが変更されたかどうかを確認できませんでした。ここに表示されている画像が承認済みの画像になります。} other {Chorus はこれら # 件のデザインが変更されたかどうかを確認できませんでした。ここに表示されている画像が承認済みの画像になります。}}",
+    "uncheckedInListText": "{count, plural, other {「未確認」と表示されているデザインは、さらに変更されている可能性があります。}}",
     "failedText": "承認するときに Chorus がもう一度確認し、変更があれば先に表示します。",
     "checkAgain": "もう一度確認",
     "submittedPicture": "提出時の画像、{time}",

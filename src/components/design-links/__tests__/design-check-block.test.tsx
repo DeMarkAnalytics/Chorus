@@ -8,6 +8,9 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import en from "../../../../messages/en.json";
+import ja from "../../../../messages/ja.json";
+import ko from "../../../../messages/ko.json";
+import zh from "../../../../messages/zh.json";
 import type { DesignCheckState } from "@/hooks/use-design-check";
 import type { CheckedDesign, DesignCheck, DesignCheckPicture } from "@/services/design-plugins/design-check.service";
 import { DesignCheckBlock, DesignCheckConfirm, designCheckIsWide, designCheckParts } from "../design-check-block";
@@ -39,8 +42,8 @@ function state(over: Partial<DesignCheckState> | CheckedDesign[] = {}): DesignCh
     checkAgain: vi.fn(), shown: () => undefined, refuse: vi.fn(), ...given,
   };
 }
-const show = (given: DesignCheckState, busy = false) => render(
-  <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+const show = (given: DesignCheckState, busy = false, locale = "en", messages: typeof en = en) => render(
+  <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
     <DesignCheckBlock state={given} busy={busy} />
     <DesignCheckConfirm state={given} busy={busy} />
   </NextIntlClientProvider>,
@@ -165,7 +168,8 @@ describe("DesignCheckBlock", () => {
     expect(within(row).queryByTestId("design-check-picture")).toBeNull();
     // Its tool gave no answer, so the second box is there for Check again, without a row of its own.
     const second = screen.getByTestId("design-check-unchecked");
-    expect(second).toHaveTextContent("Chorus couldn't check whether this design changed.");
+    expect(second).toHaveTextContent('The design marked "Not checked" may have changed again.');
+    expect(second).not.toHaveTextContent("You can still approve");
     expect(within(second).queryAllByTestId("design-check-row")).toHaveLength(0);
   });
 
@@ -265,7 +269,9 @@ describe("DesignCheckBlock", () => {
       show(state([design("a", "changed"), unchecked("b"), design("c", "same")]));
       expect(within(screen.getByTestId("design-check-changed")).getAllByTestId("design-check-row")).toHaveLength(1);
       expect(within(screen.getByTestId("design-check-unchecked")).getAllByTestId("design-check-row")).toHaveLength(1);
-      expect(screen.getByTestId("design-check-unchecked")).toHaveTextContent("Chorus couldn't check whether this design changed. You can still approve: the picture shown here becomes the approved one.");
+      // Beside a list to confirm the box doesn't say "You can still approve": the confirmation comes first.
+      expect(screen.getByTestId("design-check-unchecked")).toHaveTextContent("Chorus couldn't check whether this design changed. The picture shown here becomes the approved one.");
+      expect(screen.getByTestId("design-check-unchecked")).not.toHaveTextContent("You can still approve");
       expect(screen.getByTestId("design-check-confirm")).toHaveTextContent("I have looked at this design");
       expect(announced()).toHaveTextContent("1 design changed after submission");
     });
@@ -277,6 +283,46 @@ describe("DesignCheckBlock", () => {
       const second = screen.getByTestId("design-check-unchecked");
       expect(within(second).queryAllByTestId("design-check-row")).toHaveLength(0);
       expect(within(second).getByRole("button", { name: "Check again" })).toBeEnabled();
+      expect(second).toHaveTextContent('The design marked "Not checked" may have changed again.');
+      expect(second).not.toHaveTextContent("You can still approve");
+    });
+
+    it("the text of the second box counts its own rows, not the designs without an answer that stand in the first box", () => {
+      const known = (linkUuid: string) => design(linkUuid, "changed", { checked: false, failure: "timeout" });
+      const first = show(state([known("a"), unchecked("b"), unchecked("c")]));
+      const box = screen.getByTestId("design-check-unchecked");
+      expect(within(box).getAllByTestId("design-check-row")).toHaveLength(2);
+      expect(box).toHaveTextContent("Chorus couldn't check whether these 2 designs changed. The pictures shown here become the approved ones.");
+      first.unmount();
+
+      // Without a row of its own, the box points to the marks in the first box.
+      show(state([known("a"), known("b")]));
+      const empty = screen.getByTestId("design-check-unchecked");
+      expect(within(empty).queryAllByTestId("design-check-row")).toHaveLength(0);
+      expect(empty).toHaveTextContent('The designs marked "Not checked" may have changed again.');
+      expect(empty).not.toHaveTextContent("Chorus couldn't check");
+    });
+
+    it.each([["zh", zh], ["ja", ja], ["ko", ko]] as const)("the three texts of the second box in %s", (locale, messages) => {
+      const known = (linkUuid: string) => design(linkUuid, "changed", { checked: false, failure: "timeout" });
+      const text = (designs: CheckedDesign[]) => {
+        const shown = show(state(designs), false, locale, messages);
+        const found = screen.getByTestId("design-check-unchecked").querySelector("p")!.textContent!;
+        shown.unmount();
+        return found;
+      };
+      const alone = text([unchecked("a"), unchecked("b")]);
+      const beside = text([known("a"), unchecked("b"), unchecked("c")]);
+      const inList = text([known("a"), known("b")]);
+      // Alone and beside a list both count the two rows. Only the text of the box alone says more: that Approve works.
+      expect(alone).toContain("2");
+      expect(beside).toContain("2");
+      expect(beside).not.toContain("3");
+      expect(alone.length).toBeGreaterThan(beside.length);
+      // Without rows the text names the mark that the designs carry in the first box.
+      expect(inList).toContain(messages.designCheck.marks.unchecked);
+      expect(new Set([alone, beside, inList]).size).toBe(3);
+      for (const each of [alone, beside, inList]) expect(each).not.toMatch(/[{}#]|plural/);
     });
   });
 

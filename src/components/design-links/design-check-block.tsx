@@ -353,6 +353,10 @@ export const DesignCheckBlock = memo(function DesignCheckBlock({ state, busy }: 
     const uncompared = toConfirm.length > 0 && toConfirm.every((design) => design.result === "no_submitted_picture");
     const changedTitle = t(uncompared ? "uncomparedTitle" : "changedTitle", { count: toConfirm.length });
     const uncheckedTitle = notChecked.every((design) => NO_ANSWER.has(design.failure ?? "")) ? t("noAnswerTitle") : t("uncheckedTitle");
+    // The text of the second box counts its own rows. Without rows, every design without an answer stands in the
+    // first box. Beside the first box it doesn't say "you can still approve": the confirmation comes first.
+    const uncheckedText = !uncheckedRows.length ? t("uncheckedInListText", { count: notChecked.length })
+      : t(toConfirm.length ? "uncheckedTextBesideChanges" : "uncheckedText", { count: uncheckedRows.length });
     const refusal = state.refused && (
       <div role="alert" className={cn("flex items-start gap-2 rounded-lg border p-3", AMBER_PILL)} data-testid="design-check-refused">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -383,7 +387,7 @@ export const DesignCheckBlock = memo(function DesignCheckBlock({ state, busy }: 
         ) : refusal}
         {notChecked.length > 0 && (
           <div className={BOX} data-testid="design-check-unchecked">
-            <BoxHead title={uncheckedTitle} action={checkAgain}>{t("uncheckedText", { count: notChecked.length })}</BoxHead>
+            <BoxHead title={uncheckedTitle} action={checkAgain}>{uncheckedText}</BoxHead>
             {uncheckedRows.length > 0 && (
               <ul className="space-y-3">
                 {uncheckedRows.map((design) => <UncheckedRow key={design.linkUuid} design={design} submittedAt={check.submittedAt} onOpen={openLarge} busy={busy} />)}

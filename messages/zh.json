@@ -4507,6 +4507,8 @@
     "noAnswerTitle": "设计工具没有响应",
     "uncheckedTitle": "无法检查设计稿",
     "uncheckedText": "{count, plural, =1 {Chorus 无法检查这个设计稿是否发生了变化。你仍然可以批准：这里显示的图片将成为已批准的图片。} other {Chorus 无法检查这 # 个设计稿是否发生了变化。你仍然可以批准：这里显示的图片将成为已批准的图片。}}",
+    "uncheckedTextBesideChanges": "{count, plural, =1 {Chorus 无法检查这个设计稿是否发生了变化。这里显示的图片将成为已批准的图片。} other {Chorus 无法检查这 # 个设计稿是否发生了变化。这里显示的图片将成为已批准的图片。}}",
+    "uncheckedInListText": "{count, plural, other {标有“未检查”的设计稿可能又发生了变化。}}",
     "failedText": "你批准时 Chorus 会再次检查，并先向你显示所有变化。",
     "checkAgain": "重新检查",
     "submittedPicture": "提交时的图片，{time}",

@@ -4507,6 +4507,8 @@
     "noAnswerTitle": "The design tool didn't answer",
     "uncheckedTitle": "The designs could not be checked",
     "uncheckedText": "{count, plural, one {Chorus couldn't check whether this design changed. You can still approve: the picture shown here becomes the approved one.} other {Chorus couldn't check whether these # designs changed. You can still approve: the pictures shown here become the approved ones.}}",
+    "uncheckedTextBesideChanges": "{count, plural, one {Chorus couldn't check whether this design changed. The picture shown here becomes the approved one.} other {Chorus couldn't check whether these # designs changed. The pictures shown here become the approved ones.}}",
+    "uncheckedInListText": "{count, plural, one {The design marked \"Not checked\" may have changed again.} other {The designs marked \"Not checked\" may have changed again.}}",
     "failedText": "Chorus checks them again when you approve, and shows you any change first.",
     "checkAgain": "Check again",
     "submittedPicture": "Picture from the submission, {time}",
