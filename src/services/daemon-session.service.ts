@@ -3141,15 +3141,15 @@ async function advanceExactWake(params: WakeReport): Promise<AdvanceTurnForWakeR
       const fence = {
         companyUuid: params.companyUuid, agentUuid: params.agentUuid,
       };
-      const sessions = await tx.$queryRaw<Array<{ uuid: string }>>`
-        SELECT "uuid" FROM "DaemonSession"
-        WHERE "companyUuid" = ${params.companyUuid} AND "agentUuid" = ${params.agentUuid}
-          AND "uuid" IN (SELECT "sessionUuid" FROM "DaemonSessionTurn" WHERE "uuid" = ${params.turnUuid})
-          AND ("sessionId" = ${params.sessionId} OR "directIdeaUuid" = ${params.sessionId})
-        FOR UPDATE`;
-      if (!sessions.length) return { ok: false, reason: "not_found" };
+      const primary = await tx.daemonSessionTurn.findFirst({
+        where: {
+          uuid: params.turnUuid!,
+          session: { ...fence, OR: [{ sessionId: params.sessionId }, { directIdeaUuid: params.sessionId }] },
+        },
+      });
+      if (!primary) return { ok: false, reason: "not_found" };
       const session = await tx.daemonSession.findFirst({
-        where: { uuid: sessions[0].uuid, ...fence }, include: { agent: { select: { ownerUuid: true } } },
+        where: { uuid: primary.sessionUuid, ...fence }, include: { agent: { select: { ownerUuid: true } } },
       });
       const connection = await tx.daemonConnection.findFirst({
         where: { uuid: params.connectionUuid, companyUuid: params.companyUuid, agentUuid: params.agentUuid },
@@ -3158,8 +3158,6 @@ async function advanceExactWake(params: WakeReport): Promise<AdvanceTurnForWakeR
       if (!session || !connection) return { ok: false, reason: "not_found" };
       // isCliLeased admission gate: no exact admission while the CLI holds the session.
       if (params.status === "running" && isCliLeased(session)) return conflict("cli_leased");
-      const primary = await tx.daemonSessionTurn.findFirst({ where: { uuid: params.turnUuid!, sessionUuid: session.uuid } });
-      if (!primary) return { ok: false, reason: "not_found" };
       const stored = primary.admissionTurnUuids;
       const members = requested ?? (Array.isArray(stored) && stored.every((value) => typeof value === "string") ? stored as string[] : []);
       if (!members.length || !members.includes(primary.uuid)) return conflict();
@@ -3175,6 +3173,16 @@ async function advanceExactWake(params: WakeReport): Promise<AdvanceTurnForWakeR
           return { ok: false, reason: "not_found" };
         }
       }
+      const ideaUuid = session.directIdeaUuid;
+      const researchIdea = params.status === "running" && primary.status === "pending" &&
+        !primary.admissionUuid && ideaUuid && isResearchTurn(primary)
+        ? await tx.idea.findFirst({ where: { uuid: ideaUuid, companyUuid: params.companyUuid }, select: { projectUuid: true } })
+        : null;
+      // Research dispatch and legacy admission both take the project lock before the session.
+      if (researchIdea) await lockResearchProject(tx, params.companyUuid, researchIdea.projectUuid);
+      const sessions = await tx.$queryRaw<Array<{ uuid: string }>>`
+        SELECT "uuid" FROM "DaemonSession" WHERE "uuid" = ${session.uuid} FOR UPDATE`;
+      if (!sessions.length) return { ok: false, reason: "not_found" };
       if (primary.admissionUuid) {
         if (primary.admissionConnectionUuid !== params.connectionUuid) return { ok: false, reason: "not_found" };
         if (primary.admissionUuid !== params.admissionUuid || JSON.stringify(stored) !== JSON.stringify(members) ||
@@ -3203,11 +3211,8 @@ async function advanceExactWake(params: WakeReport): Promise<AdvanceTurnForWakeR
           } catch { return { ok: false, reason: "invalid_operation_payload" }; }
         }
         if (isResearchTurn(primary)) {
-          if (!session.directIdeaUuid) return conflict();
-          const idea = await tx.idea.findFirst({ where: { uuid: session.directIdeaUuid, companyUuid: params.companyUuid }, select: { projectUuid: true } });
-          if (!idea) return conflict();
-          await lockResearchProject(tx, params.companyUuid, idea.projectUuid);
-          if (!(await getResearchEligibility(params.companyUuid, session.directIdeaUuid, tx)).eligible) return conflict("research_stage_changed");
+          if (!researchIdea || !ideaUuid) return conflict();
+          if (!(await getResearchEligibility(params.companyUuid, ideaUuid, tx)).eligible) return conflict("research_stage_changed");
         }
         if (primary.backendSessionId && primary.backendSessionId !== params.backendSessionId) {
           return { ok: false, reason: "backend_session_conflict" };

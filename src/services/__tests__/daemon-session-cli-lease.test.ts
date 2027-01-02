@@ -173,6 +173,7 @@ describe("D8 — cli_session turns are invisible to daemon turn machinery", () =
       ...sessionRow({ cliLeaseHolder: "h", cliLeaseExpiresAt: new Date(Date.now() + 60_000) }), agent: { ownerUuid: "o" },
     });
     mockPrisma.daemonConnection.findFirst.mockResolvedValue({ uuid: connectionUuid });
+    mockPrisma.daemonSessionTurn.findFirst.mockResolvedValueOnce(turnRow({ uuid: "turn-2", status: "pending" }));
     const leased = await advanceTurnForWake({
       companyUuid, agentUuid, connectionUuid, sessionId: "sid-1", status: "running", wakeRecoveryProtocol: 1,
       turnUuid: "turn-2", turnUuids: ["turn-2"], admissionUuid: "adm-1",

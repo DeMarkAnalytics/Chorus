@@ -48,7 +48,7 @@ describe.skipIf(!url)("Research real database integration", () => {
   const params = () => ({ companyUuid: state.company, actorUuid: state.actor, actorType: "user", ideaUuid: idea });
   beforeAll(async () => {
     if (!url || !url.includes(":5435/")) throw new Error("Research tests require the isolated :5435 database");
-    pool = new pg.Pool({ connectionString: url, max: 1 });
+    pool = new pg.Pool({ connectionString: url, max: 2 });
     db = new PrismaClient({ adapter: new PrismaPg(pool) });
     state.db = db;
     ({ requestResearch } = await import("../research.service"));
@@ -217,6 +217,83 @@ describe.skipIf(!url)("Research real database integration", () => {
     const turns = await db.daemonSessionTurn.findMany({ where: { sessionUuid: first.sessionUuid }, orderBy: { seq: "asc" } });
     expect(turns.map((turn) => turn.status)).toEqual(query ? ["ended", "ended"] : ["ended", "merged"]);
   });
+  it("admits a Research turn once when legacy and exact HTTP reports race", async () => {
+    const { POST } = await import("../../app/api/daemon/turn-advance/route");
+    const eligibility = await import("../research-eligibility.service");
+    const { sessionUuid, turnUuid } = await requestResearch(params());
+    const legacyHasProject = Promise.withResolvers<void>();
+    const resumeLegacy = Promise.withResolvers<void>();
+    const exactReachedProject = Promise.withResolvers<void>();
+    const lockProject = eligibility.lockResearchProject;
+    const lock = vi.spyOn(eligibility, "lockResearchProject")
+      .mockImplementationOnce(async (...args) => {
+        await lockProject(...args);
+        legacyHasProject.resolve();
+        await resumeLegacy.promise;
+      })
+      .mockImplementationOnce(async (...args) => {
+        exactReachedProject.resolve();
+        await lockProject(...args);
+      });
+    const report = (body: Record<string, unknown>) => POST(new NextRequest("http://localhost/api/daemon/turn-advance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ connectionUuid: connection, sessionId: idea, status: "running",
+        backendSessionId: "research-backend", ...body }),
+    }), { params: Promise.resolve({}) });
+
+    const legacy = report({});
+    try {
+      await Promise.race([legacyHasProject.promise, legacy.then((response) => {
+        throw new Error(`Legacy report returned ${response.status} before taking the project lock`);
+      })]);
+      const exact = report({ turnUuid, wakeRecoveryProtocol: 1, turnUuids: [turnUuid], admissionUuid: randomUUID() });
+      try {
+        await Promise.race([exactReachedProject.promise, exact.then((response) => {
+          throw new Error(`Exact report returned ${response.status} before reaching the project lock`);
+        })]);
+      } finally {
+        resumeLegacy.resolve();
+        await Promise.all([legacy, exact]);
+      }
+      expect([(await legacy).status, (await exact).status]).toEqual([200, 409]);
+      expect(await db.daemonSessionTurn.findUniqueOrThrow({ where: { uuid: turnUuid } }))
+        .toMatchObject({ status: "running", backendSessionId: "research-backend", admissionUuid: null });
+      expect(events.emit.mock.calls.filter(([name, event]) => name === `transcript:${sessionUuid}` &&
+        event.trigger === "turn_status_changed" && event.turn.uuid === turnUuid)).toHaveLength(1);
+    } finally {
+      resumeLegacy.resolve();
+      await legacy;
+      lock.mockRestore();
+    }
+  });
+
+  it("checks the exact Research wake target before locking its project", async () => {
+    const eligibility = await import("../research-eligibility.service");
+    const { turnUuid } = await requestResearch(params());
+    const sibling = await db.daemonConnection.create({ data: {
+      companyUuid: state.company, agentUuid: agent, host: "research-sibling", cwd: "/tmp/research-sibling",
+      clientType: "claude_code", status: "online",
+    } });
+    const report = {
+      companyUuid: state.company, agentUuid: agent, sessionId: idea, status: "running" as const,
+      turnUuid, wakeRecoveryProtocol: 1 as const, turnUuids: [turnUuid], admissionUuid: randomUUID(),
+    };
+    const lock = vi.spyOn(eligibility, "lockResearchProject");
+    try {
+      expect(await advanceTurnForWake({ ...report, connectionUuid: sibling.uuid }))
+        .toEqual({ ok: false, reason: "not_found" });
+      expect(lock).not.toHaveBeenCalled();
+
+      expect(await advanceTurnForWake({ ...report, connectionUuid: connection }))
+        .toMatchObject({ ok: true, turn: { uuid: turnUuid, status: "running" } });
+      expect(lock).toHaveBeenCalledTimes(1);
+    } finally {
+      lock.mockRestore();
+      await db.daemonConnection.delete({ where: { uuid: sibling.uuid } });
+    }
+  });
+
   it("admits and settles each queued Research turn separately without consuming its neighbor", async () => {
     const first = await requestResearch(params());
     const second = await requestResearch(params());
