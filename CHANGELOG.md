@@ -24,6 +24,7 @@
 - The input tokens and the estimated costs of Codex and TRAE sessions are no longer too low. Cached tokens were taken off twice, and writing to the cache was not priced.
 - A company can be deleted when several of its agents have reported their capabilities.
 - A `NEXTAUTH_URL` that doesn't begin with `http://` or `https://` is now reported in one error in the server's log at the start. Chorus doesn't use a value such as `chorus.example.com`, and said nothing about it before.
+- The search no longer shows the name of the project or project group that was open before. The list under a project's name no longer opens by itself in the next project, and a project removed from Recent returns there when it is opened again.
 
 ## [0.25.0] - 2026-12-18
 

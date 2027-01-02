@@ -164,16 +164,17 @@ export default function DashboardLayout({
   const [currentGroupName, setCurrentGroupName] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!currentGroupUuid) {
-      setCurrentGroupName(null);
-      return;
-    }
+    setCurrentGroupName(null);
+    if (!currentGroupUuid) return;
+
+    let cancelled = false;
     authFetch(`/api/project-groups/${currentGroupUuid}`)
       .then((res) => res.ok ? res.json() : null)
       .then((data) => {
-        if (data?.success) setCurrentGroupName(data.data.name);
+        if (data?.success && !cancelled) setCurrentGroupName(data.data.name);
       })
-      .catch(() => setCurrentGroupName(null));
+      .catch(() => {});
+    return () => { cancelled = true; };
   }, [currentGroupUuid]);
 
   // The page the workspace view is opened from: the current project, or none. The view decides where it opens.

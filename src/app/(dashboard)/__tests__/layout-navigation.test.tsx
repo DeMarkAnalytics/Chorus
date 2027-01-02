@@ -46,7 +46,9 @@ vi.mock("@/components/pending-nav-badge", () => ({ PendingNavBadge: () => <span 
 vi.mock("@/components/pending-header-button", () => ({ PendingHeaderButton: mocks.nothing }));
 vi.mock("@/components/notification-bell", () => ({ NotificationBell: mocks.nothing }));
 vi.mock("@/components/global-search", () => ({
-  GlobalSearch: ({ currentProjectName }: { currentProjectName?: string }) => <i data-testid="search" data-project={currentProjectName} />,
+  GlobalSearch: ({ currentProjectName, currentGroupName }: { currentProjectName?: string; currentGroupName?: string }) => (
+    <i data-testid="search" data-project={currentProjectName} data-group={currentGroupName} />
+  ),
 }));
 vi.mock("@/components/swarm/swarm-modal-context", () => ({
   SwarmModalProvider: ({ children }: { children?: ReactNode }) => <div data-testid="swarm-provider">{children}</div>,
@@ -100,8 +102,8 @@ const linksWith = (root: HTMLElement, selector: string) =>
   within(root).getAllByRole("link").filter((link) => link.querySelector(selector)).map((link) => link.textContent);
 const highlighted = (root: HTMLElement) => linksWith(root, ".bg-secondary");
 const inActiveColor = (root: HTMLElement) => linksWith(root, ".text-foreground.font-medium:has(svg.text-primary)");
-// The project name that the search in the sidebar and the one in the phone header get.
-const searchNames = () => screen.getAllByTestId("search").map((search) => search.dataset.project);
+// The project or group name that the search in the sidebar and the one in the phone header get.
+const searchNames = (kind: "project" | "group" = "project") => screen.getAllByTestId("search").map((search) => search.dataset[kind]);
 // The pinned and recent projects, shown as an open list: a title that is not a control, and every row.
 function expectOpenProjectList(root: HTMLElement) {
   const title = within(root).getByText(en.quickAccess.title);
@@ -270,6 +272,41 @@ describe("inside a project", () => {
     expect(links(within(menu).getByRole("group", { name: "Website relaunch" }))).toEqual(projectOptions(PROJECT_A));
     expect(highlighted(within(menu).getByRole("navigation"))).toEqual([en.nav.tasks]);
     expectOpenProjectList(menu);
+  });
+});
+
+describe("the group name in the search", () => {
+  const GROUP_A = PROJECT_A, GROUP_B = PROJECT_B;
+
+  it.each([
+    ["while the next group loads", () => new Promise<Response>(() => {})],
+    ["when the next group can't be loaded", async () => Response.json({ success: false }, { status: 500 })],
+  ])("is not the old group's %s", async (_when, answer) => {
+    replies[`/api/project-groups/${GROUP_A}`] = { name: "Marketing" };
+    const { goTo } = await open(`/project-groups/${GROUP_A}`);
+    await vi.waitFor(() => expect(searchNames("group")).toEqual(["Marketing", "Marketing"]));
+    mocks.authFetch.mockImplementation(answer);
+
+    goTo(`/project-groups/${GROUP_B}`);
+    await act(async () => {});
+
+    expect(mocks.authFetch).toHaveBeenLastCalledWith(`/api/project-groups/${GROUP_B}`);
+    expect(searchNames("group")).toEqual([undefined, undefined]);
+  });
+
+  it("stays right when the group that was left answers last", async () => {
+    let answerLate = (_: Response) => {};
+    const late = new Promise<Response>((resolve) => { answerLate = resolve; });
+    const answer = mocks.authFetch.getMockImplementation()!;
+    mocks.authFetch.mockImplementation((url: string) => (url === `/api/project-groups/${GROUP_A}` ? late : answer(url)));
+    replies[`/api/project-groups/${GROUP_B}`] = { name: "Research" };
+    const { goTo } = await open(`/project-groups/${GROUP_A}`);
+
+    goTo(`/project-groups/${GROUP_B}`);
+    await vi.waitFor(() => expect(searchNames("group")).toEqual(["Research", "Research"]));
+    await act(async () => answerLate(Response.json({ success: true, data: { name: "Marketing" } })));
+
+    expect(searchNames("group")).toEqual(["Research", "Research"]);
   });
 });
 
