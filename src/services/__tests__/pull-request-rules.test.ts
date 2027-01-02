@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PullRequestReview } from "@/services/git-hosts/provider";
 import {
   approvalWithComments, changeRequests, clearedMarks, marksAfter, newsOf, NOTHING_TOLD, otherReviews, quietMarks, readyMarks, readyState,
-  type PullRequestNews, type Told, type WatchedFacts,
+  type MissingForMerge, type PullRequestNews, type Told, type WatchedFacts,
 } from "../pull-request-rules";
 
 const [A, B] = ["a", "b"].map((digit) => digit.repeat(40));
@@ -178,6 +178,9 @@ describe("the quiet start", () => {
     expect(quietMarks(facts({ approvedSha: A, canMerge: false })).readyToldSha).toBeNull();
     expect(quietMarks(facts({ approvedSha: B })).readyToldSha).toBeNull();
   });
+  it.each<[string, Partial<WatchedFacts>]>([["changes are requested", REQUESTED], ["it is a draft", { status: "draft" }]])("readiness doesn't count as told while %s", (_name, over) => {
+    for (const canMerge of [true, null]) expect(quietMarks(facts({ approvedSha: A, canMerge, ...over })).readyToldSha).toBeNull();
+  });
 });
 
 describe("whether it can be merged", () => {
@@ -201,10 +204,18 @@ describe("whether it can be merged", () => {
     expect(readyMarks(ready, A, since, at(9))).toEqual({});
     expect(readyMarks(ready, B, since, at(9))).toEqual({ readySha: B, readySince: at(9) });
     expect(readyMarks({ ready: false, missing: ["merge_unknown"] }, A, since, at(9))).toEqual({});
-    const gone = { readySha: null, readySince: null };
+    const gone = { readySha: null };
     expect(readyMarks({ ready: false, missing: ["merge_unknown"] }, B, since, at(9))).toEqual(gone);
     expect(readyMarks({ ready: false, missing: ["draft", "merge_unknown"] }, A, since, at(9))).toEqual(gone);
     expect(readyMarks({ ready: false, missing: [] }, A, since, at(9))).toEqual(gone);
     expect(readyMarks({ ready: false, missing: ["approval"] }, A, told(), at(9))).toEqual({});
+  });
+  it("takes back what the quiet start assumed once the merge is refused, but never what was ready before", () => {
+    const assumed = told({ readyToldSha: A });
+    const after = (missing: MissingForMerge[], before = assumed) => readyMarks({ ready: false, missing }, A, before, at(9));
+    expect(after(["merge_not_allowed"])).toEqual({ readyToldSha: null });
+    expect(after(["changes_requested", "merge_unknown"])).toEqual({ readyToldSha: null });
+    for (const unclear of ["merge_unknown", "status_unknown", "approval"] as const) expect(after([unclear])).toEqual({});
+    expect(after(["merge_not_allowed"], told({ readyToldSha: A, readySince: at(1) }))).toEqual({});
   });
 });

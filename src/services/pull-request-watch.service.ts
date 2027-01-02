@@ -10,7 +10,7 @@ import { workOf } from "@/services/idea-branches/finished-work";
 import { hostNameInMarkdown } from "@/services/idea-branches/host-name";
 import { workInclude } from "@/services/idea-branches/work-include";
 import { personOf, plain, sendOnce, wantsPullRequests, type NoticeOutcome, type NoticeTarget, type Recipient, type SystemNotice } from "@/services/idea-notice.service";
-import { isAboutToStart, markReadyAsTold, saveMarks, startWatches, watchedFacts } from "@/services/pull-request-watch-marks.service";
+import { forgetAssumedReady, isAboutToStart, markReadyAsTold, saveMarks, startWatches, watchedFacts } from "@/services/pull-request-watch-marks.service";
 import { loadReviewGroups, lockReviewState, openRecord, type PrState } from "@/services/pull-request-review.service";
 import {
   approvalWithComments, changeRequests, clearedMarks, isFinishedStatus, marksAfter, missingMerge, newsOf, NOTHING_TOLD, otherReviews, readyMarks, readyState, standingRequests,
@@ -320,7 +320,11 @@ async function plan(db: ResearchDb, ideaUuid: string): Promise<Plan | null> {
     // Nothing to say about the end, so the timer doesn't have to come back to it.
     if (!isDue && isFinishedStatus(facts.status) && told.finishedTold !== facts.status && (told.startedAt || !await isAboutToStart(db, row, repository.hostId))) quietly.finishedTold = facts.status;
     if (!isSame(pullRequest.told, quietly) || !row.watches.length) {
-      silent.push({ row, mark: (tx) => saveMarks(tx, branchUuid, quietly), changesReady: "readySha" in quietly });
+      const mark: Mark = async (tx) => {
+        await saveMarks(tx, branchUuid, quietly);
+        if (quietly.readyToldSha === null) await forgetAssumedReady(tx, branchUuid);
+      };
+      silent.push({ row, mark, changesReady: "readySha" in quietly });
     }
   }
   return { companyUuid, idea, projectName, notices, silent };

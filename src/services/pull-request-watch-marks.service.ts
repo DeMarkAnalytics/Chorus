@@ -46,6 +46,10 @@ export async function markReadyAsTold(
   if (person) await enqueuePullRequestNotice(tx, { companyUuid, branchUuid, sha }, person.uuid);
 }
 
+/** The quiet start assumed that a shared pull request could be merged, and the host refuses it: it is told when that changes. */
+export const forgetAssumedReady = (tx: ResearchDb, branchUuid: string) =>
+  tx.pullRequestReviewState.updateMany({ where: { branchUuid }, data: { readyToldAt: null } });
+
 /** Everything that the messages about shared pull requests would say now about these ones. The final review of a group stays due. */
 async function countSharedAsTold(tx: ResearchDb, companyUuid: string, ideaUuid: string, branchUuids: string[], now: Date): Promise<void> {
   for (const { group, records } of await loadReviewGroups(tx, companyUuid, ideaUuid)) {
@@ -53,9 +57,12 @@ async function countSharedAsTold(tx: ResearchDb, companyUuid: string, ideaUuid: 
     for (const { branchUuid, state, headSha, reviewedSha, size } of quiet) {
       const isMergeUnknown = records.find(({ uuid }) => uuid === branchUuid)?.facts.canMerge === null;
       const isUncovered = headSha !== reviewedSha && group.pullRequests.some((other) => other.reviewedSha);
+      // The host often says only at the second question whether it allows the merge.
+      const isReady = state === "ready" || (state === "in_review" && isMergeUnknown);
+      // `forgetAssumedReady` needs it when the host then says no.
+      if (isReady) await saveMarks(tx, branchUuid, { readyToldSha: headSha });
       const marks = {
-        // The host often says only at the second question whether it allows the merge.
-        ...((state === "ready" || (state === "in_review" && isMergeUnknown)) && { readyToldAt: now }),
+        ...(isReady && { readyToldAt: now }),
         ...(size?.tooLarge && { sizeToldAt: now }),
         ...(isUncovered && { unreviewedSince: now, unreviewedToldAt: now }),
       };

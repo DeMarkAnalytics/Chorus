@@ -1774,7 +1774,7 @@ model PullRequestWatch {
   approvedToldSha String?
   finishedTold    String? // merged | closed
   readySha        String? // Ready since this commit; null = not ready
-  readySince      DateTime?
+  readySince      DateTime? // When readySha was last set. Stays when readySha is cleared
   readyToldSha    String?
   hiddenSha       String? // "Not now" was chosen for this commit
   hiddenByUuid    String? // by this person, the last one who chose it

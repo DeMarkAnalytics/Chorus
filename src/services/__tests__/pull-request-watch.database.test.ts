@@ -715,6 +715,30 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       expect(await notices()).toMatchObject([{ recipientUuid: scout.actorUuid }]);
     });
 
+    it.each<[string, Answer, Answer]>([
+      ["a request for changes was withdrawn", { changesRequested: true }, { changesRequested: true }],
+      ["the host didn't know and then refused the merge", { canMerge: null }, { canMerge: false }],
+      ["it left draft", { status: "draft", canMerge: null }, { status: "draft", canMerge: false }],
+    ])("tells once that an earlier approved one can be merged after %s", async (_name, first, second) => {
+      const uuid = await seed(1, old);
+      await connect();
+      await says({ approvedSha: A, ...first });
+      await says({ approvedSha: A, ...second });
+      expect(await notices("pull_request_ready")).toEqual([]);
+      // Then it is refused and allowed again: the same commit is not told twice.
+      for (const canMerge of [true, false, false, true]) await says({ approvedSha: A, canMerge });
+      expect(await notices("pull_request_ready")).toHaveLength(1);
+      expect(await watch(uuid)).toMatchObject({ readySha: A, readyToldSha: A });
+    });
+
+    it("an earlier one that was ready stays quiet, also after the host refused the merge for a while", async () => {
+      await seed(1, old);
+      await connect();
+      for (const canMerge of [null, true, false, false, true]) await says({ approvedSha: A, canMerge });
+      expect(await notices("pull_request_ready")).toEqual([]);
+      expect(await pending()).toHaveLength(1);
+    });
+
     it.skipIf(!concurrent)("its record can be corrected while the watch of an earlier closed one starts", async () => {
       const uuid = await seed(1, old);
       await db.gitHostWatchStart.create({ data: { companyUuid: w.companyUuid, hostId: "forge", watchedSince: minutes(-10) } });
@@ -761,6 +785,18 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       await says(answer);
       expect(await notices()).toEqual([]);
       expect(await pending()).toHaveLength(1);
+    });
+
+    it("tells once that an earlier shared one can be merged when the host didn't know and then refused the merge", async () => {
+      await editIdea({ useFeatureBranch: true, featureBranchName: "idea/exports" });
+      await editTask({ status: "done", completedAt: minutes(-60) });
+      const uuid = await seed(1, { ...old, over: { branch: "idea/exports" } });
+      await db.pullRequestReviewState.create({ data: { branchUuid: uuid, reviewedSha: A, reviewedAt: minutes(-90) } });
+      await connect();
+      for (const canMerge of [null, false]) await says({ headBranch: "idea/exports", canMerge });
+      expect(await notices("pull_request_ready")).toEqual([]);
+      for (const canMerge of [true, false, false, true]) await says({ headBranch: "idea/exports", canMerge });
+      expect(await notices("pull_request_ready")).toHaveLength(1);
     });
 
     it.each<[string, (uuid: string) => Promise<unknown>]>([

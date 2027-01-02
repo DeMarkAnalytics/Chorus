@@ -113,9 +113,11 @@ export function clearedMarks(facts: WatchedFacts, told: Told): Marks {
 
 /** For a record from before the workspace was connected: all facts of the first read count as told. */
 export function quietMarks(facts: WatchedFacts): Marks {
-  const { headSha, canMerge, status, reviews: [newest] } = facts;
+  const { headSha, status, reviews: [newest] } = facts;
   // Also an approval whose commit isn't known. The status alone doesn't say so for a draft.
   const isApproved = isNewestApproved(facts) || facts.approvalUnread || (facts.approvedSha === null && status === "approved");
+  // Assumes that a merge the host doesn't know about yet is possible. `readyMarks` takes that back when it isn't.
+  const { ready } = readyState({ ...facts, approvedSha: isApproved ? headSha : null, canMerge: facts.canMerge ?? true });
   return {
     reviewToldAt: newest?.submittedAt ?? null,
     changesToldSha: facts.changesRequested ? headSha : null,
@@ -123,7 +125,7 @@ export function quietMarks(facts: WatchedFacts): Marks {
     conflictToldSha: facts.hasConflict === false ? null : headSha,
     checksToldSha: headSha,
     approvedToldSha: isApproved ? headSha : null,
-    readyToldSha: isApproved && canMerge !== false ? headSha : null,
+    readyToldSha: ready ? headSha : null,
     finishedTold: isFinishedStatus(status) ? status : null,
   };
 }
@@ -152,9 +154,16 @@ export function readyState(facts: Pick<WatchedFacts, "status" | "headSha" | "app
   return { ready: !missing.length, missing };
 }
 
-/** Since which commit it is ready. While only the host's word on the merge is missing, nothing changes: it often doesn't know for a moment. */
+/**
+ * Since which commit it is ready. While only the host's word on the merge is missing, nothing changes: it often doesn't know for a moment.
+ * `readySince` stays afterwards: while it is null, `readyToldSha` is only what `quietMarks` assumed.
+ */
 export function readyMarks({ ready, missing }: Readiness, headSha: string | null, told: Told, now: Date): Marks {
   if (ready && headSha !== null) return told.readySha === headSha ? {} : { readySha: headSha, readySince: now };
-  if (told.readySha === null || (told.readySha === headSha && missing.length === 1 && missing[0] === "merge_unknown")) return {};
-  return { readySha: null, readySince: null };
+  const isUnknown = told.readySha === headSha && missing.length === 1 && missing[0] === "merge_unknown";
+  const isRefused = missing.includes("merge_not_allowed") || missing.includes("changes_requested");
+  return {
+    ...(told.readySha !== null && !isUnknown && { readySha: null }),
+    ...(told.readyToldSha !== null && told.readySince === null && isRefused && { readyToldSha: null }),
+  };
 }
