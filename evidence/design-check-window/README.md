@@ -40,7 +40,7 @@ Screenshots of the built approve window next to the approved design. This folder
 
 1. **Name of the design tool.** The approved frames say "OpenPencil". The pictures say "Fake design provider" or "sketchpad": the test build has only made-up design tools.
 2. **Font.** The app draws its text in the system font. The pictures were taken with Geist forced, the font of the design.
-3. **Colors of the app.** The Approve button and the amber title of a box have the colors that the app uses today for its Approve button and its review notice. The approved frames show the colors of the design file.
+3. **Colors of the app.** The Approve button, the set checkbox (sheet 4) and the amber title of a box have the colors that the app uses today for its Approve button, its checkboxes and its review notice. The approved frames show the colors of the design file: there the button and the set checkbox are dark teal.
 4. **Review notice.** "No current PASS" comes from an edited reply: the made-up project has no review team.
 5. **Two states need an edited reply of the check**, because the made-up design tool can't produce them: "The design tool didn't answer" (row 6) and "Not found". One word, or one design, of the real reply was changed. All other states are real replies of the server.
 6. **Large view.** The hint for the arrow keys is at the bottom of the view. A picture is not drawn larger than its own size. On a phone the picture is in the middle of the view.
@@ -53,6 +53,7 @@ Screenshots of the built approve window next to the approved design. This folder
 12. **While the approval runs**, the pictures can't be opened large. No frame shows this state, and nothing looks different.
 
 13. **The text of the box of unchecked designs** (sheets 14, 16 and 24). It counts the rows of its own box. Beside a list to confirm it leaves out "You can still approve". When every design without an answer already stands in the first box, the box has no row and says: The design marked "Not checked" may have changed again. No frame shows these texts.
+14. **The title of the second box on sheets 14 and 24.** The made-up design tool can't be stopped, so the design without an answer fails there for another reason than an outage, and the box is titled "The designs could not be checked". When the design tool doesn't answer, the same box is titled "The design tool didn't answer", as on sheet 6.
 
 ## Contrast
 
