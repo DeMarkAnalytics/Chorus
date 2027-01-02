@@ -108,7 +108,7 @@ A file that is not saved again is always drawn the same way. Another shape or bo
 - Usual effect: when such a save comes between the submission and the approval, the check reports the
   design as changed, and the approver is asked to confirm it once more than needed.
 - Rare effect: if the submitted version and the current version both store such text as boxes, an
-  edit inside that text gives the same picture, and the check reports the design as unchanged.
+  edit inside that text can give the same picture, and the check then reports the design as unchanged.
 - An approver who confirms while the text is stored as boxes approves a picture with boxes. Saving
   the design again and checking again gives a new picture, if that save stores the real shapes.
 
