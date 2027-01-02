@@ -1,0 +1,844 @@
+{
+ "projects": {
+  "sha256": {
+   "before.fig": "0331abeaf30fb85ad7f3d8dd8b7de6ba5539bac5fc4243ed8788f4ff6982279a",
+   "after.fig": "1db4250f047e4c1f9f839c1af710795c049078a07c4cbf698493ad56471c0de7"
+  },
+  "layers": [
+   8115,
+   8043
+  ],
+  "gone": 72,
+  "plannedGone": 72,
+  "added": 0,
+  "outsideCompared": 7403,
+  "outsideDiffer": 0,
+  "frames": {
+   "projects-light": {
+    "layersBefore": 356,
+    "layersAfter": 320,
+    "differ": 39,
+    "byKind": {
+     "ancestor: derivedLayout,height": 10,
+     "caption: derivedTextGlyphs,text": 3,
+     "ancestor: height": 9,
+     "ancestor: childIds,height": 6,
+     "other: derivedLayout,y": 3,
+     "other: y": 6,
+     "ancestor: height,y": 1,
+     "ancestor+renamed: height,name": 1
+    },
+    "notAllowed": [],
+    "notesLeft": 0,
+    "textsWithoutOutlines": 0,
+    "size": [
+     1886,
+     2231,
+     1886,
+     2103
+    ],
+    "cuts": [
+     [
+      16,
+      38
+     ],
+     [
+      16,
+      58
+     ],
+     [
+      16,
+      38
+     ],
+     [
+      16,
+      38
+     ],
+     [
+      16,
+      38
+     ],
+     [
+      16,
+      38
+     ]
+    ],
+    "captions": 3
+   },
+   "projects-dark": {
+    "layersBefore": 356,
+    "layersAfter": 320,
+    "differ": 39,
+    "byKind": {
+     "ancestor: derivedLayout,height": 10,
+     "caption: derivedTextGlyphs,text": 3,
+     "ancestor: height": 9,
+     "ancestor: childIds,height": 6,
+     "other: derivedLayout,y": 3,
+     "other: y": 6,
+     "ancestor: height,y": 1,
+     "ancestor+renamed: height,name": 1
+    },
+    "notAllowed": [],
+    "notesLeft": 0,
+    "textsWithoutOutlines": 0,
+    "size": [
+     1886,
+     2231,
+     1886,
+     2103
+    ],
+    "cuts": [
+     [
+      16,
+      38
+     ],
+     [
+      16,
+      58
+     ],
+     [
+      16,
+      38
+     ],
+     [
+      16,
+      38
+     ],
+     [
+      16,
+      38
+     ],
+     [
+      16,
+      38
+     ]
+    ],
+    "captions": 3
+   }
+  },
+  "s1": {
+   "projects-light": {
+    "before": [
+     1886,
+     2231
+    ],
+    "after": [
+     1886,
+     2103
+    ],
+    "captionChanges": [
+     {
+      "id": "109859348:12",
+      "box": [
+       32,
+       59,
+       1200,
+       16
+      ],
+      "differ": 787,
+      "from": [
+       836.0,
+       3.0
+      ],
+      "to": [
+       996.0,
+       12.0
+      ]
+     },
+     {
+      "id": "109859348:15",
+      "box": [
+       32,
+       107,
+       668,
+       32
+      ],
+      "differ": 844,
+      "from": [
+       214.0,
+       19.0
+      ],
+      "to": [
+       361.0,
+       31.0
+      ]
+     },
+     {
+      "id": "109859348:315",
+      "box": [
+       32,
+       1844,
+       580,
+       16
+      ],
+      "differ": 3466,
+      "from": [
+       18.0,
+       3.0
+      ],
+      "to": [
+       579.0,
+       15.0
+      ]
+     }
+    ],
+    "captionBoxes": 3,
+    "pixelsInCaptionBoxes": 59648,
+    "differInCaptionBoxes": 5097,
+    "differOutside": 0,
+    "differUpTo4Levels": 0,
+    "differByMore": 0,
+    "largestDifference": 0
+   },
+   "projects-dark": {
+    "before": [
+     1886,
+     2231
+    ],
+    "after": [
+     1886,
+     2103
+    ],
+    "captionChanges": [
+     {
+      "id": "109859348:368",
+      "box": [
+       32,
+       59,
+       1200,
+       16
+      ],
+      "differ": 796,
+      "from": [
+       836.0,
+       3.0
+      ],
+      "to": [
+       996.0,
+       12.0
+      ]
+     },
+     {
+      "id": "109859348:371",
+      "box": [
+       32,
+       107,
+       668,
+       32
+      ],
+      "differ": 853,
+      "from": [
+       214.0,
+       19.0
+      ],
+      "to": [
+       361.0,
+       31.0
+      ]
+     },
+     {
+      "id": "109859348:671",
+      "box": [
+       32,
+       1844,
+       580,
+       16
+      ],
+      "differ": 3489,
+      "from": [
+       18.0,
+       3.0
+      ],
+      "to": [
+       579.0,
+       15.0
+      ]
+     }
+    ],
+    "captionBoxes": 3,
+    "pixelsInCaptionBoxes": 59648,
+    "differInCaptionBoxes": 5138,
+    "differOutside": 0,
+    "differUpTo4Levels": 0,
+    "differByMore": 0,
+    "largestDifference": 0
+   }
+  },
+  "s2": {
+   "projects-light-row0": {
+    "before": [
+     3644,
+     86
+    ],
+    "after": [
+     3644,
+     86
+    ],
+    "captionChanges": [
+     {
+      "id": "109859348:12",
+      "box": [
+       0,
+       27,
+       1200,
+       16
+      ],
+      "differ": 2514,
+      "from": [
+       836.0,
+       3.5
+      ],
+      "to": [
+       996.0,
+       12.5
+      ]
+     }
+    ],
+    "captionBoxes": 1,
+    "pixelsInCaptionBoxes": 81600,
+    "differInCaptionBoxes": 2514,
+    "differOutside": 0,
+    "differUpTo4Levels": 0,
+    "differByMore": 0,
+    "largestDifference": 0
+   },
+   "projects-light-row1": {
+    "before": [
+     3644,
+     3578
+    ],
+    "after": [
+     3644,
+     3430
+    ],
+    "rowsBelowTheBox": 20,
+    "stripBelowDiffers": 0,
+    "captionChanges": [
+     {
+      "id": "109859348:15",
+      "box": [
+       0,
+       0,
+       668,
+       32
+      ],
+      "differ": 2768,
+      "from": [
+       214.0,
+       19.5
+      ],
+      "to": [
+       361.0,
+       30.5
+      ]
+     }
+    ],
+    "captionBoxes": 1,
+    "pixelsInCaptionBoxes": 88176,
+    "differInCaptionBoxes": 2768,
+    "differOutside": 6,
+    "differUpTo4Levels": 6,
+    "differByMore": 0,
+    "largestDifference": 3,
+    "box": [
+     1050,
+     2965,
+     1194,
+     2974
+    ],
+    "rowsWithDifferences": 5
+   },
+   "projects-light-row2": {
+    "before": [
+     3644,
+     562
+    ],
+    "after": [
+     3644,
+     454
+    ],
+    "captionChanges": [
+     {
+      "id": "109859348:315",
+      "box": [
+       0,
+       0,
+       580,
+       16
+      ],
+      "differ": 11478,
+      "from": [
+       18.0,
+       3.0
+      ],
+      "to": [
+       579.0,
+       14.5
+      ]
+     }
+    ],
+    "captionBoxes": 1,
+    "pixelsInCaptionBoxes": 39440,
+    "differInCaptionBoxes": 11478,
+    "differOutside": 0,
+    "differUpTo4Levels": 0,
+    "differByMore": 0,
+    "largestDifference": 0
+   },
+   "projects-dark-row0": {
+    "before": [
+     3644,
+     86
+    ],
+    "after": [
+     3644,
+     86
+    ],
+    "captionChanges": [
+     {
+      "id": "109859348:368",
+      "box": [
+       0,
+       27,
+       1200,
+       16
+      ],
+      "differ": 2524,
+      "from": [
+       836.0,
+       3.5
+      ],
+      "to": [
+       996.0,
+       12.5
+      ]
+     }
+    ],
+    "captionBoxes": 1,
+    "pixelsInCaptionBoxes": 81600,
+    "differInCaptionBoxes": 2524,
+    "differOutside": 0,
+    "differUpTo4Levels": 0,
+    "differByMore": 0,
+    "largestDifference": 0
+   },
+   "projects-dark-row1": {
+    "before": [
+     3644,
+     3578
+    ],
+    "after": [
+     3644,
+     3430
+    ],
+    "rowsBelowTheBox": 20,
+    "stripBelowDiffers": 0,
+    "captionChanges": [
+     {
+      "id": "109859348:371",
+      "box": [
+       0,
+       0,
+       668,
+       32
+      ],
+      "differ": 2770,
+      "from": [
+       214.0,
+       19.5
+      ],
+      "to": [
+       361.0,
+       30.5
+      ]
+     }
+    ],
+    "captionBoxes": 1,
+    "pixelsInCaptionBoxes": 88176,
+    "differInCaptionBoxes": 2770,
+    "differOutside": 6,
+    "differUpTo4Levels": 6,
+    "differByMore": 0,
+    "largestDifference": 3,
+    "box": [
+     1050,
+     2965,
+     1194,
+     2974
+    ],
+    "rowsWithDifferences": 5
+   },
+   "projects-dark-row2": {
+    "before": [
+     3644,
+     562
+    ],
+    "after": [
+     3644,
+     454
+    ],
+    "captionChanges": [
+     {
+      "id": "109859348:671",
+      "box": [
+       0,
+       0,
+       580,
+       16
+      ],
+      "differ": 11507,
+      "from": [
+       18.0,
+       3.0
+      ],
+      "to": [
+       579.0,
+       14.5
+      ]
+     }
+    ],
+    "captionBoxes": 1,
+    "pixelsInCaptionBoxes": 39440,
+    "differInCaptionBoxes": 11507,
+    "differOutside": 0,
+    "differUpTo4Levels": 0,
+    "differByMore": 0,
+    "largestDifference": 0
+   }
+  },
+  "tops": {
+   "pages": [
+    "Projects: 42",
+    "Icons: 8",
+    "OpenPencil library definitions (hidden): 3",
+    "Archive: 3"
+   ],
+   "pagesAfter": [
+    "Projects: 42",
+    "Icons: 8",
+    "OpenPencil library definitions (hidden): 3",
+    "Archive: 3"
+   ],
+   "topLayers": [
+    56,
+    56
+   ],
+   "others": 54,
+   "samePlaceSizeName": true,
+   "drawn": 54,
+   "atScale1": [
+    "1:1861 1886x2797",
+    "1:2296 1886x2797"
+   ],
+   "noPicture": []
+  },
+  "topsPix": {
+   "compared": 54,
+   "equalInEveryPixel": 54,
+   "differ": {},
+   "onlyInA": [],
+   "onlyInB": []
+  },
+  "olderHead": "layers in both files: 8043 older, 0 with the new prefix",
+  "older": [
+   "107 layers | OLD pluginData open-pencil/textDirection | e.g. undefined -> \"AUTO\" at 109859348:12 TEXT \"State caption\"",
+   "54 layers | OLD source.fig.rawSize.y | e.g. 2231 -> 2103 at 109859348:9 FRAME \"Project settings \u2014 Branches se\"",
+   "20 layers | OLD source.fig.rawTransform.m12 | e.g. 1186 -> 1132 at 109859348:103 FRAME \"Button \u2014 Save changes (existin\"",
+   "6 layers | OLD source.fig.rawNodeFields.textData.characters | e.g. \"As built on demark/main 9ad65d8a9 (Chorus#236). The switch  -> \"As built on demark/main 9ad65d8a9 (Chorus#236). The switch  at 109859348:12 TEXT \"State caption\"",
+   "6 layers | OLD source.fig.rawNodeFields.derivedTextData.baselines[].width | e.g. 832.80029296875 -> 996.4068603515625 at 109859348:12 TEXT \"State caption\"",
+   "6 layers | OLD source.fig.rawNodeFields.derivedTextData.baselines[].endCharacter | e.g. 165 -> 194 at 109859348:12 TEXT \"State caption\"",
+   "6 layers | OLD source.fig.rawNodeFields.derivedTextData.glyphs.length | e.g. 165 -> 194 at 109859348:12 TEXT \"State caption\"",
+   "6 layers | OLD source.fig.rawNodeFields.derivedTextData.fontMetaData[].fontDigest | e.g. bytes:20 -> bytes:20 at 109859348:12 TEXT \"State caption\"",
+   "6 layers | OLD source.fig.rawNodeFields.derivedTextData.logicalIndexToCharacterOffsetMap.length | e.g. 165 -> 194 at 109859348:12 TEXT \"State caption\""
+  ],
+  "olderWhere": [
+   "in: 43 \u00d7 1491748012:277 \"Project settings, Team, role Helper, Light\"; 12 \u00d7 1491748012:86 \"Project settings, General, switch Swarm, Light\"; 12 \u00d7 1491748012:162 \"Project settings, General, switch Swarm, Dark\"; 12 \u00d7 1491748012:202 \"Project settings, General, switch Swarm, phone, Light\"; 11 \u00d7 1491748012:126 \"Switch Swarm, three states, Light\"; 10 \u00d7 1491748012:242 \"Question: switching off while swarms exist, Light\"; 3 \u00d7 109859348:9 \"Project settings \u2014 Branches section (One feature branch per \"; 3 \u00d7 109859348:365 \"Project settings \u2014 Branches section (One feature branch per \" \u2026 (9 top-level layers)",
+   "in: 27 \u00d7 109859348:9 \"Project settings \u2014 Branches section (One feature branch per \"; 27 \u00d7 109859348:365 \"Project settings \u2014 Branches section (One feature branch per \"",
+   "in: 10 \u00d7 109859348:9 \"Project settings \u2014 Branches section (One feature branch per \"; 10 \u00d7 109859348:365 \"Project settings \u2014 Branches section (One feature branch per \"",
+   "in: 3 \u00d7 109859348:9 \"Project settings \u2014 Branches section (One feature branch per \"; 3 \u00d7 109859348:365 \"Project settings \u2014 Branches section (One feature branch per \"",
+   "in: 3 \u00d7 109859348:9 \"Project settings \u2014 Branches section (One feature branch per \"; 3 \u00d7 109859348:365 \"Project settings \u2014 Branches section (One feature branch per \"",
+   "in: 3 \u00d7 109859348:9 \"Project settings \u2014 Branches section (One feature branch per \"; 3 \u00d7 109859348:365 \"Project settings \u2014 Branches section (One feature branch per \"",
+   "in: 3 \u00d7 109859348:9 \"Project settings \u2014 Branches section (One feature branch per \"; 3 \u00d7 109859348:365 \"Project settings \u2014 Branches section (One feature branch per \"",
+   "in: 3 \u00d7 109859348:9 \"Project settings \u2014 Branches section (One feature branch per \"; 3 \u00d7 109859348:365 \"Project settings \u2014 Branches section (One feature branch per \"",
+   "in: 3 \u00d7 109859348:9 \"Project settings \u2014 Branches section (One feature branch per \"; 3 \u00d7 109859348:365 \"Project settings \u2014 Branches section (One feature branch per \""
+  ],
+  "root": "document root FRAME \"Document\" 1001:4057: 179 fields and 2 -> 2 stored entries compared; differences: 0 on the root, 0 pages new, gone or changed"
+ },
+ "ideas": {
+  "sha256": {
+   "before.fig": "df92d4842618188a38c5456abc37a046749d74d5b1a2ed9190d6d7ab86d2dcc8",
+   "after.fig": "4e22ef438ad558aaecc74383794a27b192527a9d99affef264652fd6f6a862d4"
+  },
+  "layers": [
+   11601,
+   11583
+  ],
+  "gone": 18,
+  "plannedGone": 18,
+  "added": 0,
+  "outsideCompared": 10623,
+  "outsideDiffer": 0,
+  "frames": {
+   "ideas-light": {
+    "layersBefore": 489,
+    "layersAfter": 480,
+    "differ": 42,
+    "byKind": {
+     "ancestor: derivedLayout,height": 10,
+     "ancestor: height": 14,
+     "stretched: height": 2,
+     "ancestor: childIds,derivedLayout,height": 9,
+     "other: y": 4,
+     "ancestor: height,y": 3
+    },
+    "notAllowed": [],
+    "notesLeft": 0,
+    "textsWithoutOutlines": 0,
+    "size": [
+     1440,
+     2073,
+     1440,
+     1951
+    ],
+    "cuts": [
+     [
+      8,
+      18
+     ],
+     [
+      8,
+      36
+     ],
+     [
+      8,
+      18
+     ],
+     [
+      8,
+      18
+     ],
+     [
+      8,
+      18
+     ],
+     [
+      8,
+      18
+     ],
+     [
+      8,
+      18
+     ],
+     [
+      8,
+      18
+     ],
+     [
+      8,
+      18
+     ]
+    ],
+    "captions": 0
+   },
+   "ideas-dark": {
+    "layersBefore": 489,
+    "layersAfter": 480,
+    "differ": 42,
+    "byKind": {
+     "ancestor: derivedLayout,height": 10,
+     "ancestor: height": 14,
+     "stretched: height": 2,
+     "ancestor: childIds,derivedLayout,height": 9,
+     "other: y": 4,
+     "ancestor: height,y": 3
+    },
+    "notAllowed": [],
+    "notesLeft": 0,
+    "textsWithoutOutlines": 0,
+    "size": [
+     1440,
+     2073,
+     1440,
+     1951
+    ],
+    "cuts": [
+     [
+      8,
+      18
+     ],
+     [
+      8,
+      36
+     ],
+     [
+      8,
+      18
+     ],
+     [
+      8,
+      18
+     ],
+     [
+      8,
+      18
+     ],
+     [
+      8,
+      18
+     ],
+     [
+      8,
+      18
+     ],
+     [
+      8,
+      18
+     ],
+     [
+      8,
+      18
+     ]
+    ],
+    "captions": 0
+   }
+  },
+  "s1": {
+   "ideas-light": {
+    "before": [
+     1440,
+     2073
+    ],
+    "after": [
+     1440,
+     1951
+    ],
+    "captionChanges": [],
+    "captionBoxes": 0,
+    "pixelsInCaptionBoxes": 0,
+    "differInCaptionBoxes": 0,
+    "differOutside": 18,
+    "differUpTo4Levels": 18,
+    "differByMore": 0,
+    "largestDifference": 1,
+    "box": [
+     532,
+     986,
+     533,
+     1004
+    ],
+    "rowsWithDifferences": 18
+   },
+   "ideas-dark": {
+    "before": [
+     1440,
+     2073
+    ],
+    "after": [
+     1440,
+     1951
+    ],
+    "captionChanges": [],
+    "captionBoxes": 0,
+    "pixelsInCaptionBoxes": 0,
+    "differInCaptionBoxes": 0,
+    "differOutside": 0,
+    "differUpTo4Levels": 0,
+    "differByMore": 0,
+    "largestDifference": 0
+   }
+  },
+  "s2": {
+   "ideas-light": {
+    "before": [
+     2880,
+     4146
+    ],
+    "after": [
+     2880,
+     3902
+    ],
+    "captionChanges": [],
+    "captionBoxes": 0,
+    "pixelsInCaptionBoxes": 0,
+    "differInCaptionBoxes": 0,
+    "differOutside": 138,
+    "differUpTo4Levels": 138,
+    "differByMore": 0,
+    "largestDifference": 1,
+    "box": [
+     64,
+     1899,
+     2809,
+     3708
+    ],
+    "rowsWithDifferences": 68
+   },
+   "ideas-dark": {
+    "before": [
+     2880,
+     4146
+    ],
+    "after": [
+     2880,
+     3902
+    ],
+    "captionChanges": [],
+    "captionBoxes": 0,
+    "pixelsInCaptionBoxes": 0,
+    "differInCaptionBoxes": 0,
+    "differOutside": 7,
+    "differUpTo4Levels": 7,
+    "differByMore": 0,
+    "largestDifference": 1,
+    "box": [
+     66,
+     1901,
+     1951,
+     3393
+    ],
+    "rowsWithDifferences": 4
+   }
+  },
+  "tops": {
+   "pages": [
+    "Ideas: 64",
+    "Icons: 4",
+    "Internal Only Canvas (hidden): 0",
+    "OpenPencil library definitions (hidden): 1"
+   ],
+   "pagesAfter": [
+    "Ideas: 64",
+    "Icons: 4",
+    "Internal Only Canvas (hidden): 0",
+    "OpenPencil library definitions (hidden): 1"
+   ],
+   "topLayers": [
+    69,
+    69
+   ],
+   "others": 67,
+   "samePlaceSizeName": true,
+   "drawn": 67,
+   "atScale1": [],
+   "noPicture": []
+  },
+  "topsPix": {
+   "compared": 67,
+   "equalInEveryPixel": 67,
+   "differ": {},
+   "onlyInA": [],
+   "onlyInB": []
+  },
+  "olderHead": "layers in both files: 11583 older, 0 with the new prefix",
+  "older": [
+   "76 layers | OLD source.fig.rawSize.y | e.g. 2073 -> 1951 at 623432062:7 FRAME \"Idea panel \u2014 Feature branch (D\"",
+   "14 layers | OLD source.fig.rawTransform.m12 | e.g. 397 -> 371 at 623432062:95 FRAME \"OverviewTimeline (existing, sh\""
+  ],
+  "olderWhere": [
+   "in: 38 \u00d7 623432062:7 \"Idea panel \u2014 Feature branch (Default / On / Off, theme, work\"; 38 \u00d7 623432062:496 \"Idea panel \u2014 Feature branch (Default / On / Off, theme, work\"",
+   "in: 7 \u00d7 623432062:7 \"Idea panel \u2014 Feature branch (Default / On / Off, theme, work\"; 7 \u00d7 623432062:496 \"Idea panel \u2014 Feature branch (Default / On / Off, theme, work\""
+  ],
+  "root": "document root FRAME \"Document\" 1002:4024: 179 fields and 2 -> 2 stored entries compared; differences: 0 on the root, 0 pages new, gone or changed"
+ }
+}
