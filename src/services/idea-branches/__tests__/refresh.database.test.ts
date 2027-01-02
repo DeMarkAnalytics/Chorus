@@ -889,9 +889,10 @@ describe.each(backends)("reading pull requests on $name", { timeout: 30_000 }, (
       host.answers.set(1, UNKNOWN);
       pause.delay.mockImplementationOnce(async (...args) => {
         const { signal } = args[2] as { signal: AbortSignal };
-        const aborted = new Promise<never>((_resolve, reject) => { signal.addEventListener("abort", () => reject(signal.reason)); });
+        const aborted = new Promise<void>((resolve) => { signal.addEventListener("abort", () => resolve(), { once: true }); });
         await db.$queryRaw`SELECT pg_terminate_backend(pid)::text FROM pg_locks WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
         await aborted;
+        signal.throwIfAborted();
       });
       await refresh.runPullRequestRefresh();
       expect(pause.delay).toHaveBeenCalledOnce();
