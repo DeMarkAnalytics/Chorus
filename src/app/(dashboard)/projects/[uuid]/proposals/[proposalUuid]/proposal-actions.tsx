@@ -48,6 +48,10 @@ interface ProposalActionsProps {
   approvalScope?: ApprovalScopeData | null;
 }
 
+// An entry that rejects or deletes: icon and word in destructive. Under the pointer the fill is the usual one,
+// where destructive is too weak in dark mode, so the word changes to error-text.
+const DESTRUCTIVE_ENTRY = "text-destructive focus:text-error-text";
+
 export function ProposalActions({ proposalUuid, projectUuid, status, materializedEntities, openQuestionRoundNumber = null, approvalScope }: ProposalActionsProps) {
   const t = useTranslations();
   const openRound = useOpenQuestionRound("proposal", proposalUuid, openQuestionRoundNumber);
@@ -184,7 +188,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
         >
           {status === "draft" && !submitBlockedReason && (
             <DropdownMenuItem onClick={() => setSubmitDialogOpen(true)}>
-              <Send className="h-4 w-4" />
+              <Send className="h-4 w-4 text-muted-foreground" />
               {t("proposals.submitForReview")}
             </DropdownMenuItem>
           )}
@@ -199,7 +203,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
                     className="cursor-default text-muted-foreground focus:text-muted-foreground"
                     onSelect={(event) => event.preventDefault()}
                   >
-                    <Send className="h-4 w-4" />
+                    <Send className="h-4 w-4 text-muted-foreground" />
                     {t("proposals.submitForReview")}
                     <span id={submitBlockedId} className="sr-only">{submitBlockedReason}</span>
                   </DropdownMenuItem>
@@ -214,29 +218,29 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
           {status === "pending" && (
             <>
               <DropdownMenuItem onClick={() => setApproveDialogOpen(true)}>
-                <Check className="h-4 w-4 text-[#5A9E6F] dark:text-[#6FD19A]" />
+                <Check className="h-4 w-4 text-muted-foreground" />
                 {t("common.approve")}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setRejectDialogOpen(true)}>
-                <X className="h-4 w-4 text-[#D32F2F] dark:text-[#F08078]" />
+              <DropdownMenuItem className={DESTRUCTIVE_ENTRY} onClick={() => setRejectDialogOpen(true)}>
+                <X className="h-4 w-4" />
                 {t("common.reject")}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setCloseDialogOpen(true)}>
-                <Archive className="h-4 w-4" />
+                <Archive className="h-4 w-4 text-muted-foreground" />
                 {t("proposals.closeProposal")}
               </DropdownMenuItem>
             </>
           )}
           {status === "approved" && (
             <DropdownMenuItem onClick={() => setRevokeDialogOpen(true)}>
-              <Undo2 className="h-4 w-4" />
+              <Undo2 className="h-4 w-4 text-muted-foreground" />
               {t("proposals.revokeProposal")}
             </DropdownMenuItem>
           )}
           {swarm.available && swarm.activeRun && (
             <>
               <DropdownMenuItem onSelect={swarm.onSelect} data-testid="proposal-use-swarm">
-                <Network className="h-4 w-4" />
+                <Network className="h-4 w-4 text-muted-foreground" />
                 {swarm.label}
               </DropdownMenuItem>
               {swarm.startAnother && status !== "closed" && (
@@ -245,7 +249,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
                   onSelect={swarm.startAnother.onSelect}
                   data-testid="proposal-swarm-start-another"
                 >
-                  <Network className="h-4 w-4" />
+                  <Network className="h-4 w-4 text-muted-foreground" />
                   {swarm.startAnother.label}
                 </DropdownMenuItem>
               )}
@@ -264,7 +268,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
                     }}
                     data-testid="proposal-use-swarm"
                   >
-                    <Network className="h-4 w-4" />
+                    <Network className="h-4 w-4 text-muted-foreground" />
                     {swarm.label}
                     {swarm.disabledReason && <span className="sr-only">{swarm.disabledReason}</span>}
                   </DropdownMenuItem>
@@ -274,10 +278,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             </TooltipProvider>
           )}
           {(status === "draft" || status === "pending" || status === "approved" || (swarm.available && status !== "closed")) && <DropdownMenuSeparator />}
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => setDeleteDialogOpen(true)}
-          >
+          <DropdownMenuItem className={DESTRUCTIVE_ENTRY} onClick={() => setDeleteDialogOpen(true)}>
             <Trash2 className="h-4 w-4" />
             {t("proposals.deleteProposal")}
           </DropdownMenuItem>
@@ -301,7 +302,6 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             <Button
               onClick={handleSubmit}
               disabled={isPending || !!submitBlockedReason}
-              className="bg-primary hover:bg-[#B56A42] text-white"
             >
               {isPending ? t("common.processing") : t("proposals.submitForReview")}
             </Button>
@@ -327,7 +327,6 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
                 ref={approveConfirmRef}
                 onClick={handleApprove}
                 disabled={isPending}
-                className="bg-[#5A9E6F] hover:bg-[#4A8E5F] text-white"
               >
                 {isPending ? t("common.processing") : t("common.approve")}
               </Button>
@@ -368,7 +367,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
                 ref={rejectConfirmRef}
                 onClick={handleReject}
                 disabled={isPending || !rejectReason.trim()}
-                className="bg-[#D32F2F] hover:bg-[#B71C1C] text-white"
+                variant="destructive"
               >
                 {isPending ? t("common.processing") : t("common.reject")}
               </Button>
@@ -406,7 +405,6 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
                 ref={closeConfirmRef}
                 onClick={handleClose}
                 disabled={isPending || !closeReason.trim()}
-                className="bg-muted-foreground hover:bg-[#555555] text-white"
               >
                 {isPending ? t("common.processing") : t("proposals.closeProposal")}
               </Button>
@@ -444,7 +442,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
                 ref={revokeConfirmRef}
                 onClick={handleRevoke}
                 disabled={isPending}
-                className="bg-[#D32F2F] hover:bg-[#B71C1C] text-white"
+                variant="destructive"
               >
                 {isPending ? t("common.processing") : t("proposals.revokeProposal")}
               </Button>
@@ -456,10 +454,10 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             <DialogDescription>{t("proposals.revokeProposalDesc")}</DialogDescription>
           </DialogHeader>
           {materializedEntities && (materializedEntities.tasks.length > 0 || materializedEntities.documents.length > 0) && (
-            <div className="space-y-3 rounded-lg border border-[#FFCDD2] dark:border-[#3a181c] bg-[#FFF5F5] dark:bg-[#33191b] p-3">
+            <div className="space-y-3 rounded-lg border border-error-border bg-error-surface p-3">
               {materializedEntities.tasks.length > 0 && (
                 <div>
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#D32F2F] dark:text-[#F08078] mb-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-error-text mb-1.5">
                     <ListChecks className="h-3.5 w-3.5" />
                     {t("proposals.revokeTasksToClose", { count: materializedEntities.tasks.length })}
                   </div>
@@ -475,7 +473,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
               )}
               {materializedEntities.documents.length > 0 && (
                 <div>
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#D32F2F] dark:text-[#F08078] mb-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-error-text mb-1.5">
                     <FileText className="h-3.5 w-3.5" />
                     {t("proposals.revokeDocsToDelete", { count: materializedEntities.documents.length })}
                   </div>
@@ -516,7 +514,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             <Button
               onClick={handleDelete}
               disabled={isPending}
-              className="bg-[#D32F2F] hover:bg-[#B71C1C] text-white"
+              variant="destructive"
             >
               {isPending ? t("common.processing") : t("common.delete")}
             </Button>

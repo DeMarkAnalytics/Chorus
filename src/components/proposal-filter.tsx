@@ -133,7 +133,7 @@ export function ProposalFilter({ projectUuid, clientSide = false }: ProposalFilt
             aria-expanded={open}
             className={cn(
               "justify-between gap-1 min-w-[120px] max-w-[200px] md:min-w-[160px] md:max-w-none",
-              hasSelection && "border-primary bg-[#FFF8F4] dark:bg-[#2a2016]"
+              hasSelection && "border-primary bg-secondary dark:border-primary dark:bg-secondary"
             )}
           >
             <span className="truncate">
@@ -169,7 +169,7 @@ export function ProposalFilter({ projectUuid, clientSide = false }: ProposalFilt
                           className={cn(
                             "flex size-4 shrink-0 items-center justify-center rounded-sm border",
                             isSelected
-                              ? "border-primary bg-primary text-white"
+                              ? "border-primary bg-primary text-primary-foreground"
                               : "border-muted-foreground/30"
                           )}
                         >
@@ -200,7 +200,7 @@ export function ProposalFilter({ projectUuid, clientSide = false }: ProposalFilt
                 <Badge
                   key={p.uuid}
                   variant="outline"
-                  className="gap-1 border-primary bg-[#FFF8F4] dark:bg-[#2a2016] text-primary"
+                  className="gap-1 border-primary bg-secondary text-primary"
                 >
                   {p.title}
                   <button

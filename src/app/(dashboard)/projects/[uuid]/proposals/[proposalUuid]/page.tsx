@@ -43,23 +43,15 @@ import { designsSectionStart } from "@/services/design-plugins/designs-section.s
 import { canWriteDesign } from "@/services/design-plugins/permissions";
 import { listReferences } from "@/services/reference-artifact.service";
 import { batchCommentCounts } from "@/services/comment.service";
+import { statusPill } from "@/lib/status-colors";
 import { normalizeNewlines } from "../../dashboard/panels/utils";
 
-// Status color configuration
-const statusColors: Record<string, string> = {
-  draft: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
-  pending: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]",
-  approved: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#5A9E6F] dark:text-[#6FD19A]",
-  rejected: "bg-[#FFEBEE] dark:bg-[#331619] text-[#C4574C] dark:text-[#F0897E]",
-  revised: "bg-[#E3F2FD] dark:bg-[#13253a] text-[#1976D2] dark:text-[#5AA9F0]",
-  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
-};
-
-// Review note background per status
+// The note of a review, by the status it led to: a message box of that family.
+const REVIEW_NOTE_NEUTRAL = "border-border bg-secondary text-muted-foreground";
 const reviewNoteColors: Record<string, string> = {
-  approved: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#5A9E6F] dark:text-[#6FD19A]",
-  rejected: "bg-[#FFEBEE] dark:bg-[#331619] text-[#C4574C] dark:text-[#F0897E]",
-  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
+  approved: "border-success-border bg-success-surface text-success-text",
+  rejected: "border-error-border bg-error-surface text-error-text",
+  closed: REVIEW_NOTE_NEUTRAL,
 };
 
 // Status to i18n key mapping
@@ -160,7 +152,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
         <Link href={`/projects/${projectUuid}/proposals`} className="text-muted-foreground hover:text-foreground transition-colors">
           {t("nav.proposals")}
         </Link>
-        <ChevronRight className="h-3.5 w-3.5 text-[#D0CCC4]" />
+        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
         <span className="font-medium text-muted-foreground">{proposal.title}</span>
       </div>
 
@@ -172,7 +164,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
           </div>
           <div>
             <div className="mb-2 flex flex-wrap items-center gap-2.5">
-              <Badge className={`text-[11px] font-semibold border-0 ${statusColors[proposal.status] || ""}`}>
+              <Badge className={`text-[11px] font-semibold ${statusPill("proposal", proposal.status)}`}>
                 {t(`status.${statusI18nKeys[proposal.status] || proposal.status}`)}
               </Badge>
               {sourceIdeas.length > 0 ? (
@@ -201,7 +193,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
               <span>{t("common.created")} <FormattedDateTime date={proposal.createdAt} /></span>
               {proposal.createdBy && (
                 <>
-                  <span className="text-[#D0CCC4]">·</span>
+                  <span className="text-muted-foreground">·</span>
                   <span className="flex items-center gap-1">
                     {proposal.createdByType === "agent" ? (
                       <AgentAvatar name={proposal.createdBy.name} size={16} className="rounded-full" />
@@ -240,7 +232,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
         <div className="min-w-0 flex-1 space-y-6">
           {/* Description */}
           {proposal.description && (
-            <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0">
+            <Card className="border-border shadow-none rounded-2xl gap-0 py-0">
               <CardHeader className="border-b border-secondary px-5 py-4">
                 <CardTitle className="text-[13px] font-semibold text-foreground">
                   {t("common.description")}
@@ -257,13 +249,13 @@ export default async function ProposalDetailPage({ params }: PageProps) {
           <ApprovalRequestsSection
             targetType="proposal"
             targetUuid={proposalUuid}
-            className="rounded-2xl border border-[#E5E2DC] dark:border-[#2a2a2e] bg-card px-5 py-4"
+            className="rounded-2xl border border-border bg-card px-5 py-4"
           />
 
           <QuestionRoundsSection
             targetType="proposal"
             targetUuid={proposalUuid}
-            className="rounded-2xl border border-[#E5E2DC] dark:border-[#2a2a2e] bg-card px-5 py-4"
+            className="rounded-2xl border border-border bg-card px-5 py-4"
           />
 
           {/* Validation Checklist (draft only) */}
@@ -302,7 +294,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
         {/* Sidebar */}
         <div className="w-full lg:w-80 lg:shrink-0 space-y-5">
           {/* Details Card */}
-          <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
+          <Card className="border-border shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
             <CardHeader className="border-b border-secondary px-5 py-4">
               <CardTitle className="text-[13px] font-semibold text-foreground">
                 {t("common.details")}
@@ -311,7 +303,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
             <CardContent className="space-y-3 px-5 py-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground">{t("common.status")}</span>
-                <Badge className={`text-[11px] font-medium border-0 ${statusColors[proposal.status] || ""}`}>
+                <Badge className={`text-[11px] font-medium ${statusPill("proposal", proposal.status)}`}>
                   {t(`status.${statusI18nKeys[proposal.status] || proposal.status}`)}
                 </Badge>
               </div>
@@ -376,7 +368,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
           />
 
           {/* References Card — external evidence linked to this proposal */}
-          <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
+          <Card className="border-border shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
             <CardHeader className="border-b border-secondary px-5 py-4">
               <div className="flex items-center gap-2">
                 <LinkIcon className="h-4 w-4 text-primary" />
@@ -397,7 +389,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
 
           {/* Review Info */}
           {proposal.review && (
-            <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
+            <Card className="border-border shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
               <CardHeader className="border-b border-secondary px-5 py-4">
                 <CardTitle className="text-[13px] font-semibold text-foreground">
                   {t("proposals.reviewInfo")}
@@ -423,7 +415,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
                     <Separator className="bg-secondary" />
                     <div>
                       <span className="text-[11px] text-muted-foreground">{t("proposals.reviewNote")}</span>
-                      <div className={`mt-1.5 rounded-lg px-3 py-2 text-xs font-medium ${reviewNoteColors[proposal.status] || "bg-secondary text-muted-foreground"}`}>
+                      <div className={`mt-1.5 rounded-lg border px-3 py-2 text-xs font-medium ${reviewNoteColors[proposal.status] || REVIEW_NOTE_NEUTRAL}`}>
                         {proposal.review.reviewNote}
                       </div>
                     </div>
@@ -435,12 +427,12 @@ export default async function ProposalDetailPage({ params }: PageProps) {
 
           {/* Rejection / Review Note (shown on draft after reject) */}
           {proposal.status === "draft" && proposal.review?.reviewNote && (
-            <Card className="border-[#C4574C] bg-[#FFEBEE] dark:bg-[#331619] shadow-none rounded-2xl gap-0 py-0">
+            <Card className="border-error-border bg-error-surface shadow-none rounded-2xl gap-0 py-0">
               <CardContent className="p-4">
                 <div className="flex items-start gap-2.5">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#C4574C] dark:text-[#F0897E]" />
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-error-text" />
                   <div>
-                    <h3 className="text-xs font-semibold text-[#C4574C] dark:text-[#F0897E]">{t("proposals.rejectionReason")}</h3>
+                    <h3 className="text-xs font-semibold text-error-text">{t("proposals.rejectionReason")}</h3>
                     <p className="mt-1 text-xs text-muted-foreground">{proposal.review.reviewNote}</p>
                     {proposal.review.reviewedBy && (
                       <p className="mt-2 text-[11px] text-muted-foreground">
@@ -456,7 +448,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
 
           {/* Closed Reason */}
           {proposal.status === "closed" && proposal.review?.reviewNote && (
-            <Card className="border-[#D0CCC4] dark:border-[#33322c] bg-secondary shadow-none rounded-2xl gap-0 py-0">
+            <Card className="border-border bg-secondary shadow-none rounded-2xl gap-0 py-0">
               <CardContent className="p-4">
                 <div className="flex items-start gap-2.5">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
@@ -477,7 +469,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
 
           {/* Draft Notice */}
           {proposal.status === "draft" && (
-            <Card className="border-[#D0CCC4] dark:border-[#33322c] bg-secondary shadow-none rounded-2xl gap-0 py-0">
+            <Card className="border-border bg-secondary shadow-none rounded-2xl gap-0 py-0">
               <CardContent className="p-4">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Pencil className="h-3.5 w-3.5" />
@@ -492,9 +484,9 @@ export default async function ProposalDetailPage({ params }: PageProps) {
 
           {/* Pending Review Notice */}
           {proposal.status === "pending" && (
-            <Card className="border-primary bg-[#FFFBF8] dark:bg-[#241d17] shadow-none rounded-2xl gap-0 py-0">
+            <Card className="border-warning-border bg-warning-surface shadow-none rounded-2xl gap-0 py-0">
               <CardContent className="p-4">
-                <div className="flex items-center gap-2 text-xs text-[#E65100] dark:text-[#F0A050]">
+                <div className="flex items-center gap-2 text-xs text-warning-text">
                   <AlertCircle className="h-3.5 w-3.5" />
                   <span className="font-medium">{t("proposals.awaitingReview")}</span>
                 </div>
@@ -507,7 +499,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
 
           {/* Closed Notice */}
           {proposal.status === "closed" && (
-            <Card className="border-[#D0CCC4] dark:border-[#33322c] bg-secondary shadow-none rounded-2xl gap-0 py-0">
+            <Card className="border-border bg-secondary shadow-none rounded-2xl gap-0 py-0">
               <CardContent className="p-4">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <AlertCircle className="h-3.5 w-3.5" />

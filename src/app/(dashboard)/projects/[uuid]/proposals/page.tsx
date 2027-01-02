@@ -43,12 +43,12 @@ export default async function ProposalsPage({ params }: PageProps) {
         </div>
         <div className="flex items-center gap-3">
           {pendingCount > 0 && (
-            <Badge className="bg-primary text-white border-transparent px-2.5 py-1 text-xs font-medium">
+            <Badge className="px-2.5 py-1 text-xs font-medium">
               {pendingCount} {t("proposals.pendingReview")}
             </Badge>
           )}
           {canEdit && (
-            <Button asChild className="bg-primary hover:bg-[#B56A42] text-white">
+            <Button asChild>
               <Link href={`/projects/${projectUuid}/proposals/new`}>
                 <Plus className="mr-2 h-4 w-4" />
                 {t("proposals.createProposal")}

@@ -23,6 +23,7 @@ import { getProposalsForIdeaAction, getTasksForProposalAction } from "./actions"
 import type { IdeaResponse } from "@/services/idea.service";
 import { clientLogger } from "@/lib/logger-client";
 import { storedDraftCriteria } from "@/lib/acceptance-criteria";
+import { statusPill } from "@/lib/status-colors";
 
 interface AcceptanceCriteriaItem {
   description: string;
@@ -142,8 +143,8 @@ export function ProposalView({ idea, projectUuid, onTaskClick, onDocClick, initi
   if (proposals.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F3E5F5] dark:bg-[#281630]">
-          <ClipboardList className="h-5 w-5 text-[#7B1FA2] dark:text-[#C98FE0]" />
+        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary">
+          <ClipboardList className="h-5 w-5 text-kind-proposal" />
         </div>
         <p className="text-sm text-muted-foreground">{t("panel.noProposals")}</p>
       </div>
@@ -170,15 +171,6 @@ interface MaterializedTask {
   title: string;
   status: string;
 }
-
-const PROPOSAL_STATUS_COLORS: Record<string, string> = {
-  draft: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
-  pending: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]",
-  approved: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#5A9E6F] dark:text-[#6FD19A]",
-  rejected: "bg-[#FFEBEE] dark:bg-[#331619] text-[#C4574C] dark:text-[#F0897E]",
-  revised: "bg-[#E3F2FD] dark:bg-[#13253a] text-[#1976D2] dark:text-[#5AA9F0]",
-  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
-};
 
 function ProposalContent({
   proposal,
@@ -272,7 +264,7 @@ function ProposalContent({
         <h3 className="text-[14px] font-semibold text-foreground truncate flex-1">
           {proposal.title}
         </h3>
-        <Badge className={`text-[11px] font-semibold border-0 shrink-0 ${PROPOSAL_STATUS_COLORS[proposal.status] || ""}`}>
+        <Badge className={`text-[11px] font-semibold shrink-0 ${statusPill("proposal", proposal.status)}`}>
           {tRoot(`status.${proposal.status}`)}
         </Badge>
       </div>
@@ -350,7 +342,7 @@ function ProposalContent({
 
           {/* Cards/DAG toggle (only when deps exist) */}
           {dagEdges.length > 0 && (
-            <div className="flex gap-0.5 rounded-lg border border-border bg-[#F7F6F3] dark:bg-[#1e1d1b] p-0.5 mt-3 w-fit">
+            <div className="flex gap-0.5 rounded-lg border border-border bg-secondary p-0.5 mt-3 w-fit">
               <Button
                 variant="ghost"
                 size="sm"
@@ -431,24 +423,27 @@ function ProposalContent({
   );
 }
 
-// Dot color per task status
+// The dot of a task has the text color of its status. An open task is a ring, because its work has not started.
+// Tailwind only finds whole class names, so none of them is put together from parts.
 const taskDotColor: Record<string, string> = {
-  open: "border-[#D9D9D9] dark:border-[#3a3a40] bg-card",                 // hollow gray — not started
-  assigned: "border-[#1976D2] bg-[#1976D2]",         // blue — assigned
-  in_progress: "border-[#5A9E6F] bg-[#5A9E6F]",     // green — building
-  to_verify: "border-[#7B1FA2] bg-[#7B1FA2]",       // purple — needs verify
-  done: "border-[#00796B] bg-[#00796B]",             // teal — done
-  closed: "border-[#9A9A9A] bg-[#9A9A9A] dark:border-[#6b6862] dark:bg-[#6b6862]",          // gray — closed
+  open: "border-status-open-text bg-card",
+  assigned: "border-status-assigned-text bg-status-assigned-text",
+  in_progress: "border-status-in-progress-text bg-status-in-progress-text",
+  to_verify: "border-status-to-verify-text bg-status-to-verify-text",
+  done: "border-status-done-text bg-status-done-text",
+  closed: "border-status-closed-text bg-status-closed-text",
 };
+/** A draft that is no task yet: a ring without a color. */
+const DRAFT_DOT = "border-border bg-card";
 
-// Badge style per task status (only shown for notable states)
-const taskBadgeStyle: Record<string, { className: string; key: string } | null> = {
+// The statuses that get a pill on the row, with the key of the word in it.
+const taskBadgeKey: Record<string, string | null> = {
   open: null,
   assigned: null,
-  in_progress: { className: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#5A9E6F] dark:text-[#6FD19A]", key: "inProgress" },
-  to_verify: { className: "bg-[#F3E5F5] dark:bg-[#281630] text-[#7B1FA2] dark:text-[#C98FE0]", key: "toVerify" },
-  done: { className: "bg-[#E0F2F1] dark:bg-[#12292a] text-[#00796B] dark:text-[#4FD1C0]", key: "done" },
-  closed: { className: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground", key: "done" },
+  in_progress: "inProgress",
+  to_verify: "toVerify",
+  done: "done",
+  closed: "done",
 };
 
 /** Task draft row — opens task detail panel when materialized, expands inline for drafts */
@@ -473,8 +468,8 @@ function TaskDraftRow({
 
   const dotClass = taskStatus
     ? taskDotColor[taskStatus] || taskDotColor.open
-    : "border-[#D9D9D9] dark:border-[#3a3a40] bg-card";
-  const badge = taskStatus ? taskBadgeStyle[taskStatus] : null;
+    : DRAFT_DOT;
+  const badgeKey = taskStatus ? taskBadgeKey[taskStatus] : null;
 
   const dotEl = (
     <span className={`shrink-0 h-2 w-2 rounded-full border-[1.5px] ${dotClass} transition-colors`} />
@@ -486,9 +481,9 @@ function TaskDraftRow({
     </span>
   );
 
-  const badgeEl = badge ? (
-    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${badge.className}`}>
-      {tStatus(badge.key)}
+  const badgeEl = badgeKey ? (
+    <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${statusPill("task", taskStatus)}`}>
+      {tStatus(badgeKey)}
     </span>
   ) : null;
 
@@ -550,7 +545,7 @@ function TaskDraftRow({
                       {ac.description}
                     </p>
                     {ac.required !== false && (
-                      <span className="shrink-0 text-[10px] font-medium text-[#E65100] dark:text-[#F0A050]">
+                      <span className="shrink-0 text-[10px] font-medium text-foreground">
                         {tAC("required")}
                       </span>
                     )}

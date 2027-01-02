@@ -125,7 +125,7 @@ export function CreateProposalForm({
                 onClick={() => toggleIdeaSelection(idea.uuid)}
                 className={`flex cursor-pointer items-center justify-between rounded-lg border p-3 transition-colors ${
                   selectedIdeaUuids.includes(idea.uuid)
-                    ? "border-primary bg-[#FFFBF8] dark:bg-[#241d17]"
+                    ? "border-primary bg-secondary"
                     : "border-border hover:border-primary"
                 }`}
               >
@@ -133,7 +133,7 @@ export function CreateProposalForm({
                   <div
                     className={`flex h-5 w-5 items-center justify-center rounded border ${
                       selectedIdeaUuids.includes(idea.uuid)
-                        ? "border-primary bg-primary text-white"
+                        ? "border-primary bg-primary text-primary-foreground"
                         : "border-border"
                     }`}
                   >
@@ -154,7 +154,7 @@ export function CreateProposalForm({
 
       {/* Error Message */}
       {error && (
-        <div className="rounded-lg bg-[#FFEBEE] dark:bg-[#331619] p-3 text-sm text-[#D32F2F] dark:text-[#F08078]">
+        <div className="rounded-lg border border-error-border bg-error-surface p-3 text-sm text-error-text">
           {error}
         </div>
       )}
@@ -172,7 +172,6 @@ export function CreateProposalForm({
         <Button
           onClick={handleSubmit}
           disabled={isPending}
-          className="bg-primary hover:bg-[#B56A42] text-white"
         >
           {isPending ? t("common.creating") : t("proposals.createAndEdit")}
         </Button>

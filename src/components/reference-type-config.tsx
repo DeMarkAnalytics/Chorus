@@ -1,14 +1,9 @@
-// Shared reference-type presentation config (icon + hue-matched badge palette +
-// i18n label key) for the four supported web-link reference types. Extracted so
-// the editable ReferencesSection (idea/proposal/task detail panels) and the
-// read-only idea-tracker references panel render identical type badges without
-// duplicating the palette.
-//
-// Dark-mode: every badge class carries a hue-matched `dark:` variant so it reads
-// correctly in BOTH light and dark (a fixed-light-only class would render
-// pale-on-dark). Types not in this map fall back to a semantic-token badge.
+// The four types of a web-link reference, each with its icon and the key of its name.
+// The lists of references on an idea, a proposal and a task draw the same tag from it.
+// A type is a gray tag with square corners (TYPE_TAG); it has no color of its own.
 
 import { BookText, Github, GitPullRequest, Newspaper } from "lucide-react";
+import { TYPE_TAG } from "@/lib/type-tag";
 
 // Reference types must match REFERENCE_TYPES in reference-artifact.service.ts.
 export const REFERENCE_TYPE_OPTIONS = [
@@ -25,25 +20,22 @@ export const referenceTypeConfig: Record<
 > = {
   docs: {
     labelKey: "references.typeDocs",
-    badgeClass: "bg-blue-50 text-blue-700 dark:bg-[#13253a] dark:text-[#5AA9F0]",
+    badgeClass: TYPE_TAG,
     icon: BookText,
   },
   repo: {
     labelKey: "references.typeRepo",
-    badgeClass:
-      "bg-green-50 text-green-700 dark:bg-[#14281a] dark:text-[#6FD19A]",
+    badgeClass: TYPE_TAG,
     icon: Github,
   },
   issue_pr: {
     labelKey: "references.typeIssuePr",
-    badgeClass:
-      "bg-purple-50 text-purple-700 dark:bg-[#281630] dark:text-[#C98FE0]",
+    badgeClass: TYPE_TAG,
     icon: GitPullRequest,
   },
   paper_blog: {
     labelKey: "references.typePaperBlog",
-    badgeClass:
-      "bg-amber-50 text-amber-700 dark:bg-[#332a12] dark:text-[#E0B44E]",
+    badgeClass: TYPE_TAG,
     icon: Newspaper,
   },
 };

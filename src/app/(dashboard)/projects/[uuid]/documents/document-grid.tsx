@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { FileText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
 import { ExportDropdown } from "@/components/export-dropdown";
 import { formatDateTime } from "@/lib/format-date";
-import { docTypeConfig } from "./doc-type-config";
+import { TYPE_TAG } from "@/lib/type-tag";
+import { docType } from "./doc-type-config";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 import { useOpenQuestionTargets } from "@/hooks/use-open-question-targets";
 import type { ProjectDesignSource } from "@/services/design-plugins/project-designs.service";
@@ -37,7 +37,7 @@ const META_CLASS = "mt-1 text-xs text-muted-foreground";
 // It has what a document card has in the same places, without a presence marker, a version, an export button or an open-question badge.
 function DesignsCard({ entry, projectUuid }: { entry: DesignsEntry; projectUuid: string }) {
   const t = useTranslations();
-  const { icon: Icon, color, labelKey } = docTypeConfig.design;
+  const { icon: Icon, labelKey } = docType("design");
   return (
     // The grid stretches its cells to the height of their row. This cell takes that, and the card keeps its own height, as document cards do.
     <div>
@@ -65,7 +65,7 @@ function DesignsCard({ entry, projectUuid }: { entry: DesignsEntry; projectUuid:
           <div className="border-t border-secondary px-5 py-2.5">
             {/* As tall as the export button of a document card. That button sits on a text line there, which makes its row about 3px taller than this one. */}
             <div className="flex min-h-6 items-center">
-              <Badge className={`text-[11px] ${color}`}>{t(labelKey)}</Badge>
+              <Badge className={`text-[11px] ${TYPE_TAG}`}><Icon aria-hidden />{t(labelKey)}</Badge>
             </div>
           </div>
         </Card>
@@ -83,8 +83,7 @@ export function DocumentGrid({ documents, projectUuid }: DocumentGridProps) {
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {documents.map((doc) => {
         if (doc.kind === "designs") return <DesignsCard key={`designs:${doc.type}:${doc.uuid}`} entry={doc} projectUuid={projectUuid} />;
-        const typeConf = docTypeConfig[doc.type];
-        const Icon = typeConf?.icon || FileText;
+        const { icon: Icon, labelKey } = docType(doc.type);
         return (
           <PresenceIndicator key={doc.uuid} entityType="document" entityUuid={doc.uuid}>
             <Card className="group relative flex flex-col border-border transition-all hover:border-primary hover:shadow-md">
@@ -110,8 +109,9 @@ export function DocumentGrid({ documents, projectUuid }: DocumentGridProps) {
               </Link>
               <div className="flex items-center justify-between border-t border-secondary px-5 py-2.5">
                 <div className="flex items-center gap-1.5">
-                  <Badge className={`text-[11px] ${typeConf?.color || ""}`}>
-                    {t(typeConf?.labelKey || "documents.typeOther")}
+                  <Badge className={`text-[11px] ${TYPE_TAG}`}>
+                    <Icon aria-hidden />
+                    {t(labelKey)}
                   </Badge>
                   {openQuestionDocuments.has(doc.uuid) && <QuestionsPendingBadge />}
                 </div>
