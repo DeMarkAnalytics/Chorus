@@ -10,6 +10,20 @@ afterEach(cleanup);
 
 const classesOf = (name: string) => screen.getByRole("menuitem", { name }).className.split(" ");
 
+const RED = /text-(?:destructive|error-text|red-)/;
+// The names of the text constants of a file that hold a red class, as `const RED_ENTRY = "text-destructive"`.
+const redConstants = (source: string) =>
+  [...source.matchAll(/\bconst\s+(\w+)(?:\s*:\s*string)?\s*=\s*(["'`])([^"'`]*)\2/g)]
+    .filter(([, , , text]) => RED.test(text))
+    .map(([, name]) => name);
+// The menu entries of a file that are red by a class of their own: one written in the entry (a red icon in
+// it counts too), or one that comes from such a constant. A class from a function or from a field of an
+// object is not followed.
+const ownRedEntries = (source: string, constants: Set<string>) =>
+  [...source.matchAll(/<DropdownMenuItem\b[\s\S]*?<\/DropdownMenuItem>/g)]
+    .map(([entry]) => entry)
+    .filter((entry) => RED.test(entry) || (entry.match(/\b[A-Za-z_]\w*\b/g) ?? []).some((word) => constants.has(word)));
+
 describe("a red menu entry", () => {
   it("has a red word, the usual fill under the pointer and a stronger red there", () => {
     render(
@@ -38,17 +52,28 @@ describe("a red menu entry", () => {
 
   it("is never made red by a class of its own in a menu of the app", () => {
     const root = path.resolve(__dirname, "../../..");
-    const files = (readdirSync(root, { recursive: true }) as string[])
-      .filter((file) => file.endsWith(".tsx") && !file.includes("__tests__"));
+    const sources = (readdirSync(root, { recursive: true }) as string[])
+      .filter((file) => /\.tsx?$/.test(file) && !file.includes("__tests__"))
+      .map((file) => ({ file, source: readFileSync(path.join(root, file), "utf8") }));
+    const files = sources.filter(({ file }) => file.endsWith(".tsx"));
     expect(files.length).toBeGreaterThan(200);
-    let entries = 0;
-    const own = files.filter((file) => {
-      const source = readFileSync(path.join(root, file), "utf8");
-      entries += source.match(/<DropdownMenuItem\b/g)?.length ?? 0;
-      // Each menu entry with what is in it, so that a red icon in an entry counts too.
-      return [...source.matchAll(/<DropdownMenuItem\b[\s\S]*?<\/DropdownMenuItem>/g)].some(([entry]) => /text-(?:destructive|error-text|red-)/.test(entry));
-    });
+    // A constant can be imported, so the names of all files count.
+    const constants = new Set(sources.flatMap(({ source }) => redConstants(source)));
+    const entries = files.reduce((sum, { source }) => sum + (source.match(/<DropdownMenuItem\b/g)?.length ?? 0), 0);
     expect(entries).toBeGreaterThan(20);
-    expect(own).toEqual([]);
+    expect(files.filter(({ source }) => ownRedEntries(source, constants).length > 0).map(({ file }) => file)).toEqual([]);
+  });
+
+  it("finds a red class in the entry, in an icon of the entry and in a text constant", () => {
+    const inline = '<DropdownMenuItem className="text-destructive">Reject</DropdownMenuItem>';
+    const icon = '<DropdownMenuItem><Trash2 className="text-red-600" />Delete</DropdownMenuItem>';
+    const constant = 'const RED_ENTRY = "text-destructive focus:text-destructive";\n<DropdownMenuItem className={RED_ENTRY}>Reject</DropdownMenuItem>';
+    const shared = '<DropdownMenuItem variant="destructive" onClick={remove}><Trash2 />Delete</DropdownMenuItem>';
+
+    expect(redConstants(constant)).toEqual(["RED_ENTRY"]);
+    expect(ownRedEntries(inline, new Set())).toHaveLength(1);
+    expect(ownRedEntries(icon, new Set())).toHaveLength(1);
+    expect(ownRedEntries(constant, new Set(redConstants(constant)))).toHaveLength(1);
+    expect(ownRedEntries(shared, new Set(["RED_ENTRY"]))).toEqual([]);
   });
 });

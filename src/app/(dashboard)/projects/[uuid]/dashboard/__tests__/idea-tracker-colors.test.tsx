@@ -80,6 +80,28 @@ describe("dot of a group of ideas", () => {
   });
 });
 
+describe("heading of a group of ideas", () => {
+  // A text role with an opacity is weaker than the role: "muted-foreground/60" was under 4.5 to 1.
+  const weakened = (element: HTMLElement) => element.className.split(" ").filter((name) => /(?:^|:)text-[a-z-]+\/|(?:^|:)opacity-/.test(name));
+
+  it("has the usual text color when the group has ideas", () => {
+    show(<IdeaStatusGroup status="in_progress" ideas={[idea()]} />);
+    const heading = screen.getByText(en.ideaTracker.status.inProgress);
+    expect(heading).toHaveClass("text-foreground");
+    expect(weakened(heading)).toEqual([]);
+  });
+
+  it("has the full gray of secondary text when the group is empty", () => {
+    show(<IdeaStatusGroup status="done" ideas={[]} />);
+    const heading = screen.getByText(en.ideaTracker.status.done);
+    expect(heading).toHaveClass("text-muted-foreground");
+    expect(heading).not.toHaveClass("text-foreground");
+    expect(weakened(heading)).toEqual([]);
+    // The number beside it is secondary text too.
+    expect(weakened(heading.nextElementSibling as HTMLElement)).toEqual([]);
+  });
+});
+
 describe("colors of a group and of a task as class names", () => {
   it("gives the four groups the pill of their state", () => {
     expect(DERIVED_STATUS_COLORS.todo.split(" ")).toEqual(NEUTRAL);

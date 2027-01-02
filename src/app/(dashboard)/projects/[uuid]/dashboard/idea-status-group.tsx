@@ -57,7 +57,7 @@ export function IdeaStatusGroup({
         )}
         {/* Status dot */}
         <span data-testid={`idea-group-dot-${status}`} className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
-        <span className={`text-[13px] font-medium transition-colors group-hover:text-foreground ${hasIdeas ? "text-foreground/80" : "text-muted-foreground/60"}`}>
+        <span className={`text-[13px] font-medium transition-colors group-hover:text-foreground ${hasIdeas ? "text-foreground" : "text-muted-foreground"}`}>
           {t(`status.${statusKey}`)}
         </span>
         <span className="text-[12px] text-muted-foreground transition-colors group-hover:text-foreground">

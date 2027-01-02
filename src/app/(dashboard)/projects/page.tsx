@@ -386,7 +386,7 @@ function GroupSection({
                     {...dragHandleProps}
                     aria-label={t("projectGroups.reorderHandle", { name: group.name })}
                     data-testid="group-drag-handle"
-                    className="-ml-2 flex h-8 w-6 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground/60 hover:text-muted-foreground active:cursor-grabbing md:h-9"
+                    className="-ml-2 flex h-8 w-6 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground hover:text-foreground active:cursor-grabbing md:h-9"
                   >
                     <GripVertical className="h-4 w-4" />
                   </span>

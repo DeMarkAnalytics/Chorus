@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ChevronLeft, Loader2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { clientLogger } from "@/lib/logger-client";
 import { DOC_TYPE_I18N_KEYS } from "./utils";
+import { DocTypeTag } from "./doc-type-tag";
 import { getReportsForIdeaAction } from "./actions";
 import type { ProposalData } from "./proposal-view";
 
@@ -145,12 +145,7 @@ export function ReportsList({
             }
           >
             <ChevronLeft className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <Badge
-              variant="outline"
-              className="shrink-0 text-[10px] font-medium border-border text-muted-foreground bg-secondary px-2 py-0.5 font-mono"
-            >
-              {tDocs(DOC_TYPE_I18N_KEYS[r.type] || "typeOther")}
-            </Badge>
+            <DocTypeTag type={r.type} label={tDocs(DOC_TYPE_I18N_KEYS[r.type] || "typeOther")} />
             <span className="flex-1 min-w-0 text-left text-[13px] text-foreground truncate">
               {r.title}
             </span>

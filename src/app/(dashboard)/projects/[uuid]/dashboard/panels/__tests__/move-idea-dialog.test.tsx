@@ -338,6 +338,10 @@ describe("MoveIdeaDialog", () => {
       expect(warning.textContent).toContain("(1 ideas, 0 tasks)");
       expect(warning.textContent).toContain("Root idea");
       expect(warning.textContent).toContain("Reassign or release these items first");
+      // The counts are small text on the warning fill: at 80 % they were under 4.5 to 1.
+      expect(warning.className.split(" ")).toEqual(expect.arrayContaining(["bg-warning-surface", "text-warning-text"]));
+      const weakened = [warning, ...warning.querySelectorAll("*")].filter((part) => /(?:^|[\s:])opacity-|text-[a-z-]+\/\d/.test(part.getAttribute("class") ?? ""));
+      expect(weakened).toEqual([]);
 
       // Counts still render, but Confirm stays disabled.
       expect(

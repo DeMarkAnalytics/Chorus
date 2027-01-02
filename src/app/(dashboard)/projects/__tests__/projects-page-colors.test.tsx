@@ -91,3 +91,18 @@ describe.each(["list", "grid"])("the project %s", (viewMode) => {
     }
   });
 });
+
+describe("the handle that moves a project group", () => {
+  it("has the full gray of secondary text, and the usual text color under the pointer", async () => {
+    const group = { uuid: "g1", name: "Shop", description: null, projectCount: 0, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z", visibility: "public", canManage: true };
+    const list = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url: string) =>
+      String(url).startsWith("/api/project-groups") ? ({ json: async () => ({ success: true, data: { groups: [group] } }) } as Response) : list(url)) as unknown as typeof fetch;
+    render(<ProjectsPage />);
+
+    const handle = await screen.findByTestId("group-drag-handle");
+    expect(classes(handle)).toEqual(expect.arrayContaining(["text-muted-foreground", "hover:text-foreground"]));
+    // A role with an opacity is weaker than the role: "muted-foreground/60" was under 3 to 1 in the light theme.
+    expect(classes(handle).filter((name) => /text-[a-z-]+\/|opacity-/.test(name))).toEqual([]);
+  });
+});

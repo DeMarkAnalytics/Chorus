@@ -75,7 +75,7 @@ export function BlockedAssigneesWarning({ blockedAssignees }: { blockedAssignees
                 <li key={`${b.assigneeType}:${b.assigneeUuid}`} className="space-y-1">
                   <p>
                     <span className="font-medium">{b.name ?? t("moveDialog.blockedUnknownAssignee")}</span>{" "}
-                    <span className="text-[12px] opacity-80">
+                    <span className="text-[12px]">
                       {t("moveDialog.blockedCounts", { ideas, tasks })}
                     </span>
                   </p>

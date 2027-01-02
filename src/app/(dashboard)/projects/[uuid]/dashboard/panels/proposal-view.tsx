@@ -24,8 +24,7 @@ import type { IdeaResponse } from "@/services/idea.service";
 import { clientLogger } from "@/lib/logger-client";
 import { storedDraftCriteria } from "@/lib/acceptance-criteria";
 import { statusPill } from "@/lib/status-colors";
-import { TYPE_TAG } from "@/lib/type-tag";
-import { docType } from "../../documents/doc-type-config";
+import { DocTypeTag } from "./doc-type-tag";
 
 interface AcceptanceCriteriaItem {
   description: string;
@@ -417,17 +416,6 @@ function ProposalContent({
         </p>
       )}
     </div>
-  );
-}
-
-/** The type of a document: the gray tag with square corners and the icon of the type, as in the documents list. */
-function DocTypeTag({ type, label }: { type: string; label: string }) {
-  const Icon = docType(type).icon;
-  return (
-    <Badge className={`shrink-0 text-[10px] ${TYPE_TAG}`}>
-      <Icon aria-hidden />
-      {label}
-    </Badge>
   );
 }
 

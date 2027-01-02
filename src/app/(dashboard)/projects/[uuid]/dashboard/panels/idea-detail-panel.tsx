@@ -1138,7 +1138,7 @@ function IdeaDetailPanelContent({
                                       <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                                       <span className="truncate text-[12px] text-foreground">{child.title}</span>
                                     </span>
-                                    <Badge className={`shrink-0 border-0 text-[10px] ${derivedStatusColors[child.derivedStatus] || derivedStatusColors.todo}`}>
+                                    <Badge className={`shrink-0 text-[10px] ${derivedStatusColors[child.derivedStatus] || derivedStatusColors.todo}`}>
                                       {tStatus(derivedStatusI18nKeys[child.derivedStatus] || "todo")}
                                     </Badge>
                                   </button>
