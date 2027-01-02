@@ -14,6 +14,7 @@ Contrast numbers are read from the computed colors of the open page.
 | `setup-install-before-light.png` | The same step with the notice at its old place: it lies over "Skip for now". |
 | `api-key-390-before-after-light-dark.png` | Window "Create API Key" at 390 px: before, after in Light, after in Dark. |
 | `notifications-light.png`, `-dark.png` | The bell list, five pages of it side by side. |
+| `sign-in-callback-error-light-dark.png` | The sign-in callback page with an error: the logo in place of the music note, the error box in the error family (5.02 in Light, 5.50 in Dark). |
 | `search-*.png`, `activity-*.png`, `branches-*.png` | Search results, the Activity page, branches and pull requests of an idea. |
 
 ## Measured
