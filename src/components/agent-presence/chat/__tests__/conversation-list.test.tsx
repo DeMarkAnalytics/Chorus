@@ -108,6 +108,25 @@ describe("ConversationList body state", () => {
     expect(status.classList.contains("text-warning-text")).toBe(true);
   });
 
+  it("shows Error in the error text role, also on the selected row, and keeps the row fill under the pointer in Dark", () => {
+    const failed = makeRow("failed-1", "Failed conversation");
+    failed.status = "error";
+    const other = makeRow("other-1", "Other conversation");
+    renderList({ loading: false, rows: [failed, other], selectedSessionUuid: "failed-1" });
+    const selected = screen.getByRole("button", { name: /Failed conversation/ });
+    // `destructive` reaches only 3.50 on the fill of the selected row in Dark.
+    expect(screen.getByText("Error").classList.contains("text-error-text")).toBe(true);
+    expect(selected.querySelector("svg")?.classList.contains("text-error-text")).toBe(true);
+    // A ghost button has a Dark pointer fill of its own, which would win over a fill without `dark:`.
+    for (const className of ["bg-accent", "hover:bg-accent", "dark:hover:bg-accent"]) {
+      expect(selected.classList.contains(className)).toBe(true);
+    }
+    const unselected = screen.getByRole("button", { name: /Other conversation/ });
+    for (const className of ["bg-card", "hover:bg-background", "dark:hover:bg-background"]) {
+      expect(unselected.classList.contains(className)).toBe(true);
+    }
+  });
+
   it("loading=true → renders skeleton rows, NOT the empty state", () => {
     renderList({ loading: true, rows: [] });
     // Skeleton container present.

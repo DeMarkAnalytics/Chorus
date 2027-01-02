@@ -261,8 +261,8 @@ function RailRow({
       aria-current={selected ? "true" : undefined}
       className={`relative h-auto w-full justify-start gap-0 rounded-none px-0 py-0 text-left transition-colors ${
         selected
-          ? "bg-secondary hover:bg-accent"
-          : "bg-card hover:bg-background"
+          ? "bg-secondary hover:bg-accent dark:hover:bg-accent"
+          : "bg-card hover:bg-background dark:hover:bg-background"
       }`}
     >
       {selected && (

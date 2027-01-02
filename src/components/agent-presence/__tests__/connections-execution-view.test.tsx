@@ -379,6 +379,10 @@ describe("Agent Connections modal — interrupt control", () => {
       name: "Interrupt this running execution",
     });
     expect(interruptButtons.length).toBeGreaterThan(0);
+    // The pointer fill needs its `dark:` twin: a ghost button has a Dark pointer fill of its own.
+    for (const className of ["text-warning-text", "hover:bg-warning-surface", "dark:hover:bg-warning-surface"]) {
+      expect(interruptButtons[0].classList.contains(className)).toBe(true);
+    }
     // Exactly one running execution → button count equals running-row count.
     const runningRowCount = screen.getAllByText("Task run").length;
     expect(interruptButtons.length).toBe(runningRowCount);
@@ -487,6 +491,9 @@ describe("Agent Connections modal — interrupted rows + resume control", () => 
       name: "Resume this interrupted execution",
     });
     expect(resumeButtons.length).toBeGreaterThan(0);
+    for (const className of ["text-success-text", "hover:bg-success-surface", "dark:hover:bg-success-surface"]) {
+      expect(resumeButtons[0].classList.contains(className)).toBe(true);
+    }
     expect(
       screen.queryAllByRole("button", { name: "Interrupt this running execution" }).length,
     ).toBe(0);

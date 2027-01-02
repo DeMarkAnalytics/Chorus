@@ -163,7 +163,7 @@ export function InterruptButton({
           variant="ghost"
           size="sm"
           aria-label={stuck ? t("clearStuckTurnAria") : t("interruptAria")}
-          className="h-7 shrink-0 gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-warning-text hover:bg-warning-surface hover:text-warning-text"
+          className="h-7 shrink-0 gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-warning-text hover:bg-warning-surface hover:text-warning-text dark:hover:bg-warning-surface"
         >
           <OctagonX className="h-3.5 w-3.5" aria-hidden />
           {t("interrupt")}
@@ -269,7 +269,7 @@ export function ResumeButton({ exec }: { exec: ExecutionView }) {
       disabled={pending}
       aria-label={t("resumeAria")}
       onClick={() => void handleResume()}
-      className="h-7 shrink-0 gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-success-text hover:bg-success-surface hover:text-success-text"
+      className="h-7 shrink-0 gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-success-text hover:bg-success-surface hover:text-success-text dark:hover:bg-success-surface"
     >
       {pending ? (
         <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden />

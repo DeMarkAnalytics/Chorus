@@ -82,7 +82,7 @@ function SessionStatusIndicator({
     return <PauseCircle aria-hidden className="h-3.5 w-3.5 text-warning-text" />;
   }
   if (status === "error") {
-    return <TriangleAlert aria-hidden className="h-3.5 w-3.5 text-destructive" />;
+    return <TriangleAlert aria-hidden className="h-3.5 w-3.5 text-error-text" />;
   }
   // Idle: a quiet flat dot (no pulse) so the row still has a leading marker.
   return <span aria-hidden className="h-2 w-2 rounded-full bg-muted-foreground/40" />;
@@ -123,8 +123,8 @@ function Row({
       data-session-status={row.inTerminal ? "terminal" : row.status ?? "idle"}
       className={`relative h-auto w-full justify-start gap-0 rounded-none px-0 py-0 text-left transition-colors ${
         selected
-          ? "bg-accent hover:bg-accent"
-          : "bg-card hover:bg-background"
+          ? "bg-accent hover:bg-accent dark:hover:bg-accent"
+          : "bg-card hover:bg-background dark:hover:bg-background"
       }`}
     >
       {selected && (
@@ -159,7 +159,7 @@ function Row({
                   row.inTerminal || row.status === "running"
                     ? "text-primary"
                     : row.status === "error"
-                      ? "text-destructive"
+                      ? "text-error-text"
                       : "text-warning-text"
                 }`}
               >
