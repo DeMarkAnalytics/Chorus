@@ -2583,7 +2583,6 @@
         "agy": "Antigravity CLI",
         "pi": "Pi",
         "dsh": "DeepSeek Harness",
-        "opencode": "OpenCode",
         "openClaw": "OpenClaw",
         "hermes": "Hermes",
         "other": "その他のエージェント"
@@ -2656,25 +2655,6 @@
         "step4Title": "ステップ 4：起動して確認",
         "step4Desc": "dsh --profile {name} を実行し、「check in to chorus」と依頼してください。"
       },
-      "opencode": {
-        "step1Title": "ステップ 1：環境変数を設定",
-        "step1Tip": "ヒント：OpenCode 起動時にプラグインが読み取れるよう、~/.bashrc または ~/.zshrc に追加してください。",
-        "step2Title": "ステップ 2：chorus agents add を実行",
-        "step2Tip": "<code>chorus agents add</code> は <code>~/.config/opencode/opencode.json</code> の <code>plugin</code> 配列に <code>opencode-chorus</code> を冪等に追加します。シェルの rc は変更しません。OpenCode は初回起動時に Bun 経由でプラグインをインストールします。<code>CHORUS_URL</code> と <code>CHORUS_API_KEY</code> は環境変数（ステップ 1）から読み取ります。 最初のコマンドは最新の %PRODUCT% CLI をグローバルにインストールします。",
-        "troubleshootingTitle": "トラブルシューティング",
-        "issueCache": {
-          "title": "プラグインが読み込まれない",
-          "fix": "`rm -rf ~/.cache/opencode/packages/opencode-chorus@latest` でプラグインキャッシュをクリアし、OpenCode を再起動してください。"
-        },
-        "issueEnv": {
-          "title": "環境変数が反映されない",
-          "fix": "CHORUS_URL と CHORUS_API_KEY がエクスポートされているシェルから OpenCode を起動したか確認してください。必要に応じてシェルの rc ファイルを再読み込みしてください。"
-        },
-        "issueCheckin": {
-          "title": "チェックインが応答しない",
-          "fix": "CHORUS_API_KEY のタイプミスや末尾の空白を再確認してください。それでもプラグインが読み込まれない場合は、OpenCode のアップグレードをお試しください。"
-        }
-      },
       "openClaw": {
         "step1Title": "ステップ 1：プラグインをインストール",
         "step2Title": "ステップ 2：~/.openclaw/openclaw.json を編集",
@@ -2685,7 +2665,9 @@
         "troubleshootingFix": "このエラーはフックが有効になっていないことを意味します。openclaw.json の設定で「hooks.enabled」を true に設定し、ゲートウェイを再起動してください。"
       },
       "other": {
-        "description": "以下のプロンプトをコピーして AI エージェントに送信し、%PRODUCT% 接続を設定してください。"
+        "description": "以下のプロンプトをコピーして AI エージェントに送信し、%PRODUCT% 接続を設定してください。",
+        "openCodeNote": "OpenCode はまだ %PRODUCT% で使えないため、ここにタブはありません。",
+        "openCodeLink": "理由を読む（CONNECT_OPENCODE.md）"
       }
     },
     "testConnection": {

@@ -2583,7 +2583,6 @@
         "agy": "Antigravity CLI",
         "pi": "Pi",
         "dsh": "DeepSeek Harness",
-        "opencode": "OpenCode",
         "openClaw": "OpenClaw",
         "hermes": "Hermes",
         "other": "Other Agents"
@@ -2656,25 +2655,6 @@
         "step4Title": "Step 4: Launch and verify",
         "step4Desc": "Run dsh --profile {name}, then ask it to \"check in to chorus\"."
       },
-      "opencode": {
-        "step1Title": "Step 1: Set environment variables",
-        "step1Tip": "Tip: Add these to ~/.bashrc or ~/.zshrc so the plugin can read them on OpenCode startup.",
-        "step2Title": "Step 2: Run chorus agents add",
-        "step2Tip": "<code>chorus agents add</code> idempotently adds <code>opencode-chorus</code> to the <code>plugin</code> array in <code>~/.config/opencode/opencode.json</code>. It does not touch your shell rc; OpenCode installs the plugin via Bun on first launch. It reads <code>CHORUS_URL</code> and <code>CHORUS_API_KEY</code> from your environment (Step 1). The first command installs the latest %PRODUCT% CLI globally.",
-        "troubleshootingTitle": "Troubleshooting",
-        "issueCache": {
-          "title": "Plugin not loaded",
-          "fix": "Clear the plugin cache with `rm -rf ~/.cache/opencode/packages/opencode-chorus@latest` and restart OpenCode."
-        },
-        "issueEnv": {
-          "title": "Environment variables not taking effect",
-          "fix": "Confirm you launched OpenCode from a shell where CHORUS_URL and CHORUS_API_KEY are exported. Re-source your shell rc file if needed."
-        },
-        "issueCheckin": {
-          "title": "check-in not responding",
-          "fix": "Double-check CHORUS_API_KEY for typos or trailing whitespace. If the plugin still fails to load, try upgrading OpenCode."
-        }
-      },
       "openClaw": {
         "step1Title": "Step 1: Install plugin",
         "step2Title": "Step 2: Edit ~/.openclaw/openclaw.json",
@@ -2685,7 +2665,9 @@
         "troubleshootingFix": "This error means hooks are not enabled. Set \"hooks.enabled\" to true in your openclaw.json configuration and restart the gateway."
       },
       "other": {
-        "description": "Copy the prompt below and send it to your AI agent to configure the %PRODUCT% connection."
+        "description": "Copy the prompt below and send it to your AI agent to configure the %PRODUCT% connection.",
+        "openCodeNote": "OpenCode does not work with %PRODUCT% yet, so it has no tab here.",
+        "openCodeLink": "Read why (CONNECT_OPENCODE.md)"
       }
     },
     "testConnection": {

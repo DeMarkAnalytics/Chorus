@@ -47,14 +47,13 @@ const TAB_NAMES = [
   "Antigravity CLI",
   "Pi",
   "DeepSeek Harness",
-  "OpenCode",
   "OpenClaw",
   "Hermes",
   "Other Agents",
 ];
 
 describe("AgentInstallGuide dsh onboarding", () => {
-  it("renders eleven ordered, non-shrinking tabs in a horizontally scrollable row", () => {
+  it("renders ten ordered, non-shrinking tabs in a horizontally scrollable row, without OpenCode", () => {
     const { container } = render(<AgentInstallGuide apiKey={null} />);
     const tabList = container.querySelector<HTMLElement>('[data-slot="tabs-list"]');
 
@@ -65,6 +64,7 @@ describe("AgentInstallGuide dsh onboarding", () => {
     const tabs = within(tabList!).getAllByRole("tab");
     expect(tabs.map((tab) => tab.textContent)).toEqual(TAB_NAMES);
     for (const tab of tabs) expect(tab.className).toContain("shrink-0");
+    expect(screen.queryByRole("tab", { name: /OpenCode/i })).toBeNull();
   });
 
   it("shows the complete dsh setup flow with a live key", async () => {
@@ -171,7 +171,6 @@ describe("AgentInstallGuide dsh onboarding", () => {
       { tab: "TRAE CLI", init: /chorus agents add --agents trae/ },
       { tab: "Kiro", init: /chorus agents add --agents kiro/ },
       { tab: "DeepSeek Harness", init: /chorus agents add --agents dsh/ },
-      { tab: "OpenCode", init: /chorus agents add --agents opencode/ },
     ];
 
     for (const { tab, init } of initTabs) {
@@ -195,7 +194,7 @@ describe("AgentInstallGuide dsh onboarding", () => {
     expect(screen.queryByText(PROFILE_TITLE)).toBeNull();
     expect(screen.queryByText(/export CHORUS_AGENT_PROFILE="<agent-uuid>"/)).toBeNull();
 
-    for (const tab of ["Kiro", "OpenCode"]) {
+    for (const tab of ["Kiro", "Pi"]) {
       await user.click(screen.getByRole("tab", { name: tab }));
       expect(screen.getByText(PROFILE_TITLE)).toBeTruthy();
       expect(screen.getByText(/export CHORUS_AGENT_PROFILE="<agent-uuid>"/)).toBeTruthy();
@@ -323,7 +322,7 @@ describe("AgentInstallGuide dsh onboarding", () => {
     expect(hints).not.toMatch(/<\/?code>/);
     expect([...inCode]).toEqual(expect.arrayContaining([
       "chorus agents add", "chorus agents add --agents agy", "chorus agents add --agents hermes", "chorus", "chorus-mcp",
-      "chorus@chorus-plugins", "opencode-chorus", "CHORUS_URL", "CHORUS_API_KEY", "CHORUS_AGENT_PROFILE",
+      "chorus@chorus-plugins", "CHORUS_URL", "CHORUS_API_KEY", "CHORUS_AGENT_PROFILE",
       "~/.claude/settings.json", "~/.codex/.env", "~/.chorus/daemon.json", "--dsh-profile <name>",
     ]));
   });
@@ -334,7 +333,7 @@ describe("AgentInstallGuide dsh onboarding", () => {
     const tagged = (node: unknown, path: string): string[] => typeof node === "string"
       ? (/<\/?[a-zA-Z]/.test(node) ? [path] : [])
       : Object.entries(node ?? {}).flatMap(([key, value]) => tagged(value, path ? `${path}.${key}` : key));
-    expect(rich).toHaveLength(10);
+    expect(rich).toHaveLength(9);
     for (const messages of Object.values(LOCALES)) expect(tagged(messages.onboarding.install, "").sort()).toEqual(rich);
   });
 
@@ -359,5 +358,78 @@ describe("AgentInstallGuide dsh onboarding", () => {
     expect(prompt).toContain(`${PRODUCT_NAME} URL: ${window.location.origin}`);
     expect(prompt).toContain("/skill/chorus/SKILL.md");
     expect(prompt).toContain("chorus_checkin()");
+  });
+
+  const DOCS = `https://github.com/${publishing.repository}/blob/${publishing.defaultBranch}/docs`;
+
+  it.each([
+    ["en", `OpenCode does not work with ${PRODUCT_NAME} yet, so it has no tab here.`, "Read why (CONNECT_OPENCODE.md)", "CONNECT_OPENCODE.md"],
+    ["zh", `OpenCode 目前还不能与 ${PRODUCT_NAME} 配合使用，所以这里没有它的标签页。`, "查看原因（CONNECT_OPENCODE.zh.md）", "CONNECT_OPENCODE.zh.md"],
+    ["ja", `OpenCode はまだ ${PRODUCT_NAME} で使えないため、ここにタブはありません。`, "理由を読む（CONNECT_OPENCODE.md）", "CONNECT_OPENCODE.md"],
+    ["ko", `OpenCode는 아직 ${PRODUCT_NAME}에서 작동하지 않아 여기에 탭이 없습니다.`, "이유 보기(CONNECT_OPENCODE.md)", "CONNECT_OPENCODE.md"],
+  ] as const)("says in %s, as the last line of the last tab, that OpenCode has no tab, with a link to the page in the reader's language", async (locale, sentence, linkText, page) => {
+    const { container } = render(<AgentInstallGuide apiKey={null} />, locale);
+    await userEvent.setup().click(screen.getAllByRole("tab").at(-1)!);
+    const panel = container.querySelector<HTMLElement>('[data-slot="tabs-content"][data-state="active"]')!;
+    const note = panel.lastElementChild!;
+    expect(note.tagName).toBe("P");
+    expect(note.textContent).toBe(`${sentence} ${linkText}`);
+    // The size and the color of the hints under the code blocks.
+    expect(note.className).toBe("text-xs text-muted-foreground");
+    expect(note.previousElementSibling?.tagName).toBe("PRE");
+    const link = within(panel).getByRole("link", { name: linkText });
+    expect(link.getAttribute("href")).toBe(`${DOCS}/${page}`);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  it("links to pages about OpenCode that exist", () => {
+    for (const page of ["CONNECT_OPENCODE.md", "CONNECT_OPENCODE.zh.md"]) {
+      expect(readFileSync(join(__dirname, "../../../../docs", page), "utf8")).toContain("OpenCode");
+    }
+  });
+
+  it("gives the three links of the guide one look: the link color, always underlined", async () => {
+    const user = userEvent.setup();
+    render(<AgentInstallGuide apiKey={null} />);
+    const links: HTMLElement[] = [];
+    for (const tab of screen.getAllByRole("tab")) {
+      await user.click(tab);
+      links.push(...screen.queryAllByRole("link"));
+    }
+    expect(links.map((link) => link.textContent)).toEqual([
+      "the Antigravity CLI setup guide (CONNECT_AGY.md)", "Hermes installation guide", "Read why (CONNECT_OPENCODE.md)",
+    ]);
+    for (const link of links) {
+      // Nothing for a state only, such as hover:underline, and the line where the drawing has it: directly under the words.
+      expect(link.className).toBe("text-link underline");
+      expect(link.getAttribute("target")).toBe("_blank");
+    }
+  });
+
+  it("has no text about the OpenCode setup left in any language", () => {
+    for (const [locale, messages] of Object.entries(LOCALES)) {
+      const install = messages.onboarding.install as Record<string, unknown>;
+      expect(Object.keys(install), locale).not.toContain("opencode");
+      expect(Object.keys(install.tabs as object), locale).not.toContain("opencode");
+      expect(Object.keys(install.other as object), locale).toEqual(["description", "openCodeNote", "openCodeLink"]);
+      // The name stays only in the sentence that says why the tab is gone, and in the name of its page.
+      const named = (node: unknown, path: string): string[] => typeof node === "string"
+        ? (/opencode/i.test(node) ? [path] : [])
+        : Object.entries(node ?? {}).flatMap(([key, value]) => named(value, path ? `${path}.${key}` : key));
+      expect(named(install, ""), locale).toEqual(["other.openCodeNote", "other.openCodeLink"]);
+    }
+  });
+
+  it("reads every text it shows from the messages, and every text of the messages is shown", () => {
+    const guide = readFileSync(join(__dirname, "../AgentInstallGuide.tsx"), "utf8");
+    const read = new Set([...guide.matchAll(/t(?:\.rich)?\("install\.([\w.]+)"/g)].map(([, key]) => key));
+    const keys = (node: unknown, path: string): string[] => typeof node === "string"
+      ? [path]
+      : Object.entries(node ?? {}).flatMap(([key, value]) => keys(value, path ? `${path}.${key}` : key));
+    // The title and the description of the step are read by the pages around the guide.
+    const own = keys(en.onboarding.install, "").filter((key) => key.includes("."));
+    expect(own.filter((key) => !read.has(key))).toEqual([]);
+    expect([...read].filter((key) => !own.includes(key))).toEqual([]);
   });
 });
