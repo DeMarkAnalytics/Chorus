@@ -21,10 +21,12 @@ const log = logger.child({ module: "pending-wake" });
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 /** Agents that share an account report the reset a little apart. */
-const AFTER_RESET_MS = 2 * MINUTE_MS;
+export const AFTER_RESET_MS = 2 * MINUTE_MS;
+/** When a wake that a plan limit holds back can go out. */
+export const afterReset = (limitResetsAt: Date) => new Date(limitResetsAt.getTime() + AFTER_RESET_MS);
 const START_LIMIT_MS = 5 * MINUTE_MS;
 const JOINED_AFTER_MS = MINUTE_MS;
-const WAIT_LIMIT_MS = 7 * 24 * HOUR_MS;
+export const WAIT_LIMIT_MS = 7 * 24 * HOUR_MS;
 const SENDS_PER_POLL = 20;
 
 const RUN_KEY = "exec_interrupted:";
@@ -159,7 +161,7 @@ async function trySend(decision: PendingStopDecision, now: Date): Promise<"sent"
   if (facts.unavailableReason || !facts.session || !target.connectionUuid) {
     return { wakeState: "failed", lastError: facts.unavailableReason ?? WAKE_ERROR.notSent, blockedSince: null };
   }
-  if (facts.limitResetsAt) return { ...wait, wakeAt: new Date(facts.limitResetsAt.getTime() + AFTER_RESET_MS) };
+  if (facts.limitResetsAt) return { ...wait, wakeAt: afterReset(facts.limitResetsAt) };
   if (!facts.online) return wait;
 
   // The server refuses the run's report while a terminal holds the conversation, and another pending message

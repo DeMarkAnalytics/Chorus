@@ -152,6 +152,7 @@ model Agent {
   projectAgentCwdPreferences ProjectAgentCwdPreference[]
   daemonDirectoryRequests    DaemonDirectoryRequest[]
   pendingStopDecisions       PendingStopDecision[]
+  missedWakes                MissedWake[]
 
   @@unique([companyUuid, builtInKind])
   @@index([companyUuid])
@@ -1000,6 +1001,33 @@ model DaemonDirectoryRequest {
   @@index([deadlineAt])
 }
 
+// A message that found its agent, or the folder it was meant for, offline. Chorus wakes the agent for it when that is back.
+model MissedWake {
+  uuid             String       @id @default(uuid())
+  companyUuid      String
+  agentUuid        String
+  agent            Agent        @relation(fields: [agentUuid], references: [uuid], onDelete: Cascade)
+  notificationUuid String       @unique
+  notification     Notification @relation(fields: [notificationUuid], references: [uuid], onDelete: Cascade)
+  // The task or idea that the message belongs to. A proposal or a document counts to its direct idea, and to itself without one.
+  itemType         String
+  itemUuid         String
+  // MissedWakeTarget: what chose the connection when the message was sent and isn't on the notification.
+  target           Json
+  // The item as it was when the message was sent: nothing else records when it was closed or given away.
+  closedWhenSent   Boolean
+  assignedWhenSent Boolean
+  // [{ hostId, repoKey, number }]: the pull requests that the message is about and that were open then.
+  openPullRequests Json         @default("[]")
+  state            String       @default("waiting") // waiting | sent | settled | expired
+  sentAt           DateTime // when the message was sent
+  endedAt          DateTime? // when it left `waiting`
+  turnUuid         String? // the wake it went into
+
+  @@index([state, sentAt])
+  @@index([agentUuid, state])
+}
+
 // What a person decided about one stop of an agent in the Pending list. The list itself is computed.
 model PendingStopDecision {
   uuid              String    @id @default(uuid())
@@ -1284,6 +1312,8 @@ model Notification {
   // NotificationDetails: what the text for a person names, such as a pull request.
   details         Json?
   wakeTurn DaemonSessionTurn?
+  // At most one. As a list, because Prisma can't cascade a one-to-one relation from several rows at once.
+  missedWakes MissedWake[]
   actorType       String // user | agent
   actorUuid       String
   actorName       String // Denormalized to avoid joins

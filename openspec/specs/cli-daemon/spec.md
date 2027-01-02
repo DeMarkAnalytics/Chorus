@@ -164,7 +164,7 @@ The daemon's subprocess spawning SHALL work on Linux, macOS, and Windows without
 
 When the notification subscription drops, ends, errors, or delivers no bytes for 75 seconds, the daemon SHALL abort that stream and reconnect with its existing bounded backoff. Any non-empty byte chunk, including an SSE comment heartbeat or partial frame, SHALL refresh the 75-second deadline. Reconnect and explicit disconnect SHALL clear the prior connection's watchdog so an obsolete timer cannot affect a replacement stream.
 
-Legacy reconnect behavior SHALL retain notification backfill. Protocol-1 recovery SHALL instead reconcile already-materialized pending turns after connection registration, using durable context and current authorization; it MUST NOT reconstruct work from unread notifications. This includes short disconnects: a notification whose target selection returned `none` or `offline_pin` without creating a turn remains notify-only after reconnect, regardless of the gap's duration. An already-materialized pending turn remains recoverable independently of notification read status.
+Legacy reconnect behavior SHALL retain notification backfill. Protocol-1 recovery SHALL instead reconcile already-materialized pending turns after connection registration, using durable context and current authorization; it MUST NOT reconstruct work from unread notifications. A notification whose target selection returned `none` or `offline_pin` has no turn at that moment, also in a short disconnect. The server keeps it as a missed message and materializes its turn itself once the agent or the pinned folder is back (see "Messages that find no online target are kept and delivered later"); the daemon receives that turn like every other pending turn. An already-materialized pending turn remains recoverable independently of notification read status.
 
 #### Scenario: Missed dispatch is recovered on reconnect
 
@@ -176,13 +176,14 @@ Legacy reconnect behavior SHALL retain notification backfill. Protocol-1 recover
 
 - **WHEN** a protocol-1 connection registers after reconnect and an authorized pending turn already has durable source context
 - **THEN** recovery SHALL re-dispatch that exact turn even if its source notification is already read
-- **AND** notifications without a materialized turn SHALL NOT become new executions through reconnect recovery
+- **AND** the daemon SHALL NOT make an execution of its own from a notification without a materialized turn: the server materializes the turn of a kept message
 
-#### Scenario: A short disconnect leaves a notification without a turn
+#### Scenario: A mention during a short disconnect is delivered after the reconnect
 
 - **WHEN** a mention arrives during a short disconnect and target selection returns `none` or `offline_pin` without materializing a turn
-- **THEN** the notification SHALL remain visible under ordinary access rules
-- **AND** protocol-1 reconnect SHALL NOT automatically execute it or manufacture a turn
+- **THEN** the notification SHALL remain visible under ordinary access rules and SHALL be kept as a missed message
+- **AND** the server's next delivery pass after the reconnect SHALL materialize one turn for it, which the daemon receives as a pending turn
+- **AND** the daemon itself SHALL NOT manufacture a turn from the notification
 
 #### Scenario: Silent stream triggers deterministic reconnect
 
@@ -426,7 +427,7 @@ The daemon SHALL distinguish in-flight routing from successfully accepted work. 
 
 ### Requirement: Recover delivery independently of SSE disconnection
 
-For already-materialized protocol-supported turns with reliable identity, the daemon SHALL retry transient delivery failures independently of SSE stream health, using bounded request deadlines, capped backoff, coalesced connection-scoped requests, and retained recovery responsibility. Permanent authorization or identity failures MUST be diagnosed rather than hot-looped or redirected. Pending recovery SHALL NOT scan a notification outbox or materialize turns from offline notify-only notifications.
+For already-materialized protocol-supported turns with reliable identity, the daemon SHALL retry transient delivery failures independently of SSE stream health, using bounded request deadlines, capped backoff, coalesced connection-scoped requests, and retained recovery responsibility. Permanent authorization or identity failures MUST be diagnosed rather than hot-looped or redirected. Pending recovery SHALL NOT scan a notification outbox or materialize turns itself: the turn of a message that found no online target is materialized by the server's delivery pass, and recovery then handles it like every other materialized turn.
 
 #### Scenario: Heartbeats continue while REST fails
 - **WHEN** SSE heartbeat bytes continue while REST delivery reads fail temporarily
@@ -505,23 +506,62 @@ A transport reconnect followed by registration of the same connection UUID SHALL
 - **WHEN** the daemon registers a different connection UUID while old admission is unresolved
 - **THEN** old unstarted work SHALL be cancelled without model execution, and cleanup SHALL report using the old identity, never the new one
 
-### Requirement: Offline autonomous notifications preserve notify-only compatibility
+### Requirement: Messages that find no online target are kept and delivered later
 
-When target selection returns `none` or `offline_pin` (including for a hard Task or Idea assignment pin), an autonomous notification SHALL retain the existing notify-only semantics without deferred recovery responsibility. Reconnect and protocol-1 pending reads MUST NOT materialize a turn from that notification, immediately or after indefinite waiting. Hard pins SHALL NOT fall back to another connection; proposal ambiguity and access denial SHALL NOT produce execution.
+When target selection returns `none` (the agent has no online connection) or `offline_pin` (the folder that the message is meant for has none, including for a hard Task or Idea assignment pin), an autonomous notification SHALL create no turn at that moment. The server SHALL keep it as a missed message in the `MissedWake` table: the notification, the task or idea it belongs to (a proposal or a document counts to its direct idea, and to itself without one), every input of target selection that is not on the notification (the typed folder, the temporary folder, the sender's fixed project folder with its availability, the conversation hint and the two flags for resuming and for the pin order), whether the item was finished and whether it was the agent's at that time, and the pull requests that the message is about and that were neither merged nor closed then. The row SHALL be written in the transaction that stores the notification where the sender has one, and otherwise right after it; a failure to write it outside a transaction SHALL be logged and SHALL NOT fail the notification.
 
-If notification persistence succeeds but turn materialization fails, the notification SHALL remain notify-only and the failure SHALL be logged. There SHALL be no notification outbox, guaranteed later materialization or guessed replay. This boundary SHALL NOT weaken recovery for already-materialized pending turns, which remains independent of notification `readAt`, archive state and unread-list windows.
+A message SHALL NOT be kept when:
+- the agent has never had a daemon connection;
+- its action is `human_instruction`, `start_development`, `yolo_requested`, `swarm_requested` or `swarm_run_completed`, or it is an operation that stores its own turn;
+- it is a request for an independent review;
+- it is a task assignment whose own delivery record still holds it (the recovery after a restart waits for the agent's connection), or whose delivery says that it must not wake (the task is blocked or no longer `assigned`);
+- the sender's fixed project folder is `invalid`, which no connection can ever match.
 
-Ordinary MCP notification reads SHALL retain the full access-filtered notification set subject to their existing status, pagination and auto-mark behavior, without a legacy-only or protocol-owner visibility predicate. Browser/UI history and legacy notification backfill, pending/SSE delivery and lifecycle/coalescing compatibility SHALL remain intact. Those legacy paths SHALL NOT gain exact-identity guarantees or imply a new server-side deferred-turn recovery guarantee.
+Hard pins SHALL NOT fall back to another connection, at the time of the message or later. Proposal ambiguity (the agent is online in two or more folders and nothing names one) is not a missed message and stays notify-only. A recipient without access to the project gets no notification, as before.
+
+**Delivery.** A pass of the server's 30-second scheduler loop SHALL, in this order:
+1. **Expire** every waiting message that is older than 7 days. It stays in the agent's notifications and wakes nobody.
+2. **Settle** every waiting message that needs no wake any more (the table below). This SHALL also run while the agent is offline.
+3. **Choose** the connection and the folder for each waiting message by itself, with its stored inputs and with the assignment and the project access of that moment. A message without an online target, or whose agent has no access to the project now, SHALL stay waiting and SHALL NOT hold back any other message.
+4. **Send** one turn per agent, task or idea, connection and folder. The folder is the one that the run really starts in, also without a pin. Groups SHALL be sent in the order of their oldest message. The turn SHALL be made from the newest message of the group that is not a mention, else from the newest answer to an approval request, else from the newest mention, and SHALL store its target connection and folder also without a pin.
+
+A group SHALL stay waiting while the agent's client is at its plan limit, until 2 minutes after the reset, and while the conversation that the turn would go to is open in a terminal (CLI lease). Another pending turn is no reason to wait.
+
+The turn and the change of every message of the group from `waiting` to `sent` SHALL be one transaction with the state as a condition: when one of the messages is no longer waiting, nothing SHALL be written, and the next pass plans the rest again. A server that stops before the commit sends the turn on the next pass; one that stops after it has a stored pending turn. A group that fails SHALL be logged and SHALL NOT hold up the others. After the commit the server SHALL publish what a new message publishes: the `deliver_turn` ping for the origin connection and the `new_notification` event of the turn's notification with the turn. To a connection of client type `openclaw` it SHALL publish only one of the two, because that plugin starts a run for each: the event while the message is unread and among the agent's 50 newest unread ones, read with the filter and order of `chorus_get_notifications`, and the ping in every other case.
+
+The wake context of such a turn SHALL carry a `missed` list: for each message of the group its action, its sender, its text (at most 500 characters), its time, and the type, UUID and title of what it is about, with `approvalRequestUuid` for an answer to an approval request. The daemon's prompt SHALL add a block that names these messages, oldest first, and tells the agent to check what is still open before it acts. A batch prompt that shows only the newest of several events SHALL keep the lists of all of them. A wake context without the list SHALL give the prompt it gave before. A client that does not know the list ignores it.
+
+**Settled.** A waiting message SHALL end as settled when one of these holds:
+
+| Rule | Check |
+|---|---|
+| finished or closed | the item is terminal or deleted now, and was not when the message came. A document that still exists never is |
+| pull requests merged or closed | the message named pull requests that were open then, and all of them are merged or closed now |
+| given to someone else or released | the item was the agent's when the message came, and the agent is no longer its assignee. A folder of the agent counts as the agent |
+| assigned again | only for `task_assigned`: the task has a newer assignment |
+| blocked | only for `task_assigned` and `task_reopened`: the task is blocked now. The end of the block sends a message of its own |
+| the agent acted | the agent commented on, or changed, what the message is about after the message, in a run that started after the message and before that action, in the conversation of the task or of its idea |
+
+A run that was already going when the message came never got it, so what that run writes SHALL NOT settle the message. When no such run can be found, the agent is woken.
+
+If notification persistence succeeds but turn materialization fails for a message that had an online target, the notification SHALL remain notify-only and the failure SHALL be logged: only a message whose target selection found nobody online is kept, and there SHALL be no guessed replay. This boundary SHALL NOT weaken recovery for already-materialized pending turns, which remains independent of notification `readAt`, archive state and unread-list windows.
+
+Ordinary MCP notification reads SHALL retain the full access-filtered notification set subject to their existing status, pagination and auto-mark behavior, without a legacy-only or protocol-owner visibility predicate. Browser/UI history and legacy notification backfill, pending/SSE delivery and lifecycle/coalescing compatibility SHALL remain intact. Hermes receives the ping and the event of a kept message's turn and starts one run for the two; when the message was read in the meantime, it still wakes the agent from the stored turn, possibly with another message of the conversation. The OpenClaw plugin receives one of the two as stated above: it runs an unread message with that message's own prompt, and a read one, or one older than its 50 newest unread messages, with its general prompt for a stored turn. A message that is marked as read between the send and the plugin's lookup SHALL keep its stored turn, which the plugin runs at its next reconnect. Those legacy paths SHALL NOT gain exact-identity guarantees.
 
 #### Scenario: Comment arrives with no online target
 - **WHEN** a mention is persisted and target selection returns `none` or `offline_pin`
-- **THEN** it SHALL remain notify-only without a deferred turn obligation
-- **AND** a later reconnect or protocol-1 pending read MUST NOT manufacture a turn from it
+- **THEN** no turn SHALL be created at that moment and the message SHALL be kept as waiting
+- **AND** once a connection that its own target selection accepts is online, the next pass SHALL create exactly one turn for it
+
+#### Scenario: Several messages on one task give one wake
+- **WHEN** an assignment and two mentions on one task are waiting and the agent comes back
+- **THEN** one turn SHALL be created from the assignment, and its `missed` list SHALL name all three with sender, time and subject
+- **AND** messages on three tasks of one idea SHALL give three turns, in the order of their oldest message
 
 #### Scenario: Notification exists but turn materialization fails
-- **WHEN** the notification is persisted but creation of its turn fails
+- **WHEN** the notification of a message with an online target is persisted but creation of its turn fails
 - **THEN** the notification SHALL remain visible under ordinary access and query filters and the failure SHALL be logged
-- **AND** recovery MUST NOT guess a turn or promise eventual execution from an outbox
+- **AND** recovery MUST NOT guess a turn for it
 
 #### Scenario: Ordinary MCP notification visibility remains compatible
 - **WHEN** a caller lists notifications through MCP
@@ -529,9 +569,26 @@ Ordinary MCP notification reads SHALL retain the full access-filtered notificati
 - **AND** legacy compatibility SHALL remain unchanged rather than enforcing a protocol-1-only cutover
 
 #### Scenario: Another cwd connects before an offline hard-pinned target
-- **WHEN** target selection returns `offline_pin` and another daemon connects
-- **THEN** target selection MUST NOT fall back to that daemon
-- **AND** even a later matching connection SHALL NOT trigger deferred materialization through pending recovery
+- **WHEN** target selection returns `offline_pin` and another daemon of the agent connects
+- **THEN** the message MUST NOT be delivered to that daemon and SHALL stay waiting
+- **AND** when a connection that matches the pin is online, the next pass SHALL create the turn for that connection and start the run in the pinned folder
+
+#### Scenario: A kept message reaches the OpenClaw plugin
+- **GIVEN** a kept message for an agent whose only connection is of client type `openclaw`
+- **WHEN** the connection is online again and the message is unread and among the agent's 50 newest unread ones
+- **THEN** the server SHALL publish the `new_notification` event and no `deliver_turn` ping, and the plugin SHALL start one run with the message's own prompt
+- **WHEN** instead the message was read, or 50 newer unread messages exist
+- **THEN** the server SHALL publish the ping and no event, and the plugin SHALL start one run from the stored turn
+- **AND** in both cases a later reconnect of the plugin SHALL start no second run
+
+#### Scenario: The work was done before the agent came back
+- **WHEN** a mention on a task is waiting and the task is done, handed to someone else, or answered by the agent in a later run before the agent's target is online again
+- **THEN** the message SHALL be settled and no turn SHALL be created for it
+- **AND** a mention on a task that was already done when it was written SHALL still wake the agent
+
+#### Scenario: Two passes plan the same message
+- **WHEN** two passes, on one server or on two, plan the same waiting messages at the same time
+- **THEN** exactly one turn SHALL be stored for them
 
 ### Requirement: Materialized turns retain unique source and hard-target identity
 

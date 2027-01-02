@@ -53,8 +53,9 @@ is unchanged.
 #### Scenario: Pinned and directed wakes are never narrowed
 
 - **WHEN** a wake carries an instance/mention cwd pin, or is a `human_instruction`
-- **THEN** the narrow does not apply: an online pin is delivered to its pinned connection, an
-  offline pin stays notify-only, and `human_instruction` follows its own send path
+- **THEN** the narrow does not apply: an online pin is delivered to its pinned connection, a
+  message for an offline pin is kept and delivered to that pin when it is online again, and
+  `human_instruction` follows its own send path
 
 #### Scenario: Un-pinned mention narrows but a pinned mention stays directed
 

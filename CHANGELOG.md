@@ -9,6 +9,7 @@
 
 ### Changed
 
+- A mention, an assignment, an answer or a pull request message that reaches an agent while it is offline is no longer lost. Chorus keeps it and wakes the agent when it is back, once per task or idea, and only in the folder that the message was meant for. A message is not delivered when it is older than 7 days or no longer needed, for example because the task was finished or given to someone else. See "Messages that came while the agent was offline" in `docs/DAEMON.md`.
 - The production Docker image runs Chorus and its embedded database as the `node` user (UID 1000) by default. At startup it transfers ownership of `/app/data` and its contents to UID and GID 1000, including files on host bind mounts under that path.
 - The sidebar shows Projects, Pending, Agents and Schedules on every page. Inside a project, its name and options are directly under Projects. The pinned and recent projects are on every page as the same open list, which can no longer be folded inside a project.
 - Every signed-in user can open Agents and sees the agents they own there. Workspace admins and the users in `CHORUS_AGENT_DASHBOARD_ADMINS` see all agents.

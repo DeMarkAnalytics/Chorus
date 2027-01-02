@@ -8,7 +8,8 @@ import { RESOURCES } from "@/lib/authz/types";
 import type { Notification, Prisma } from "@/generated/prisma/client";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
 import type { NotificationDetails } from "@/types/notification-details";
-import { createTurnAndResolveTarget, triggerForAction } from "@/services/notification-turn";
+import { createTurnAndResolveTarget, triggerForAction, type MissedWakeNote } from "@/services/notification-turn";
+import { recordMissedWake, type PullRequestRef } from "@/services/missed-wake-store";
 import { createWakeContext } from "@/services/daemon-wake-context";
 import { notificationDeliveries, type IdeaBranchDelivery } from "@/services/task-delivery.service";
 import { answerableRequestUuids } from "@/services/approval-request-target";
@@ -60,6 +61,11 @@ export interface NotificationCreateParams {
   approvalRequestUuid?: string;
   /** What the text for a person names, such as a pull request. */
   details?: NotificationDetails;
+  /**
+   * The pull requests that a message from Chorus to an agent is about. Not stored on the notification: when the agent
+   * is offline, the kept message is settled once all of those that were open are merged or closed.
+   */
+  pullRequests?: PullRequestRef[];
   // Pinned target daemon instance carried by a `mentioned` wake (cwd-addressable
   // instances). The mention markup encodes the owner-chosen `(host, cwd)` and
   // mention.service threads it here so the autonomous wake (notification-turn.ts)
@@ -543,6 +549,27 @@ function notificationData(params: NotificationCreateParams) {
   };
 }
 
+/** Holds what the wake chokepoint says about a message that woke nobody and is kept. In an object, because a callback sets it. */
+function keptNote() {
+  const kept: { missed: MissedWakeNote | null; note: (note: MissedWakeNote) => void } = {
+    missed: null, note: (note) => { kept.missed = note; },
+  };
+  return kept;
+}
+
+/**
+ * Keeps a message right after its notification was stored outside a transaction. The notification stands also
+ * when this fails: the message is then lost as every message to an offline agent was before.
+ */
+async function keepMissedWake(notification: Notification, params: NotificationCreateParams, missed: MissedWakeNote | null): Promise<void> {
+  if (!missed) return;
+  try {
+    await recordMissedWake(prisma, notification, params, missed);
+  } catch (err) {
+    logger.error({ err, notificationUuid: notification.uuid }, "Could not keep a message for an offline agent");
+  }
+}
+
 /**
  * Create a single notification, emit its SSE event, and run the wake-turn chokepoint —
  * returning BOTH the notification and the `DaemonSessionTurn` the chokepoint created (or
@@ -580,8 +607,10 @@ export async function createReturningTurn(
   // born, so human and autonomous wakes are handled symmetrically. The bridge is
   // failure-isolated (logs + swallows): a turn-creation/ping failure MUST NOT abort or
   // block this already-created notification.
+  const kept = keptNote();
   const { turn, sessionId, targetConnectionUuid, runtimeCwd, suppressWake, wakeContext } =
-    await createTurnAndResolveTarget({ ...params, wakeContext: createWakeContext(notification) });
+    await createTurnAndResolveTarget({ ...params, wakeContext: createWakeContext(notification), onMissed: kept.note });
+  await keepMissedWake(notification, params, kept.missed);
 
   publishNotification(params, notification.uuid, unreadCount, {
     turn, sessionId, targetConnectionUuid, runtimeCwd, suppressWake, wakeContext,
@@ -634,7 +663,8 @@ export async function createNotificationInCommit(
     return { notification, created: true };
   };
 
-  const wake = await createTurnAndResolveTarget(params, async (writeWake) => {
+  const kept = keptNote();
+  const wake = await createTurnAndResolveTarget({ ...params, onMissed: kept.note }, async (writeWake) => {
     delivery.attemptedWake = true;
     const stored = await commit(async (db, state = NEW_DELIVERY) => {
       const result = await writeNotification(db, state);
@@ -658,8 +688,16 @@ export async function createNotificationInCommit(
   });
 
   // During recovery, an unpinned daemon may still be reconnecting to the restarted server.
+  const deferred = recovering && wake.awaitingConnection;
+  // Nobody could be woken. The message is kept in the same transaction, unless the caller keeps its own event
+  // (deferred) or says that it must not wake (`mayWake`).
+  const writeAndKeep: typeof writeNotification = async (db, state = NEW_DELIVERY) => {
+    const stored = await writeNotification(db, state);
+    if (stored && kept.missed && state.mayWake && !deferred) await recordMissedWake(db, stored.notification, params, kept.missed);
+    return stored;
+  };
   const result = delivery.attemptedWake ? delivery.storedNotification
-    : await commit(writeNotification, recovering && wake.awaitingConnection);
+    : await commit(writeAndKeep, deferred);
   if (!result || (!result.created && !wake.turn)) return;
   const { companyUuid, recipientType, recipientUuid } = params;
   const unreadCount = await getUnreadCount(companyUuid, recipientType, recipientUuid);
@@ -678,9 +716,11 @@ export async function storeNotificationInTx(
   const notification = await tx.notification.create({ data: notificationData(params) });
   let publishDirectedWake: (() => void) | undefined;
   const wakeContext = wakeAgent ? createWakeContext(notification) : null;
+  const kept = keptNote();
   const wake = wakeContext
-    ? await createTurnAndResolveTarget(params, write => write(tx, wakeContext), publish => { publishDirectedWake = publish; })
+    ? await createTurnAndResolveTarget({ ...params, onMissed: kept.note }, write => write(tx, wakeContext), publish => { publishDirectedWake = publish; })
     : { suppressWake: !wakeAgent };
+  if (kept.missed) await recordMissedWake(tx, notification, params, kept.missed);
   return {
     publish: async () => {
       publishDirectedWake?.();
@@ -699,8 +739,39 @@ export function createInAppNotificationInTx(tx: ExtendedTransactionClient, param
   return storeNotificationInTx(tx, params, false);
 }
 
+type PublishedFields = Pick<NotificationCreateParams,
+  "recipientType" | "recipientUuid" | "action" | "message" | "actorName" | "entityTitle" | "entityType" | "entityUuid" | "projectUuid" | "details">;
+
+/**
+ * Whether a client that looks a message up among the recipient's `limit` newest unread ones finds this one. Reads with
+ * the filter and the order of `list`, which the MCP tool `chorus_get_notifications` calls.
+ */
+export async function isAmongNewestUnread(
+  { uuid, companyUuid, recipientType, recipientUuid }: Pick<Notification, "uuid" | "companyUuid" | "recipientType" | "recipientUuid">,
+  limit: number,
+): Promise<boolean> {
+  const where = { ...await recipientNotificationWhere(companyUuid, recipientType, recipientUuid), readAt: null };
+  const newest = await prisma.notification.findMany({ where, take: limit, orderBy: { createdAt: "desc" }, select: { uuid: true } });
+  return newest.some((one) => one.uuid === uuid);
+}
+
+/**
+ * The live event of a stored notification whose wake was created later, for a message that found the agent offline.
+ * It is what the notification would have published with that wake when it was new.
+ */
+export async function publishLaterWake(
+  notification: Notification,
+  wake: Pick<Awaited<ReturnType<typeof createTurnAndResolveTarget>>, "turn" | "sessionId" | "wakeContext" | "targetConnectionUuid" | "runtimeCwd" | "suppressWake">,
+): Promise<void> {
+  const { companyUuid, recipientType, recipientUuid, details } = notification;
+  const unreadCount = await getUnreadCount(companyUuid, recipientType, recipientUuid);
+  publishNotification(
+    { ...notification, details: details ? details as unknown as NotificationDetails : undefined }, notification.uuid, unreadCount, wake,
+  );
+}
+
 function publishNotification(
-  params: NotificationCreateParams,
+  params: PublishedFields,
   notificationUuid: string,
   unreadCount: number,
   wake: Partial<Awaited<ReturnType<typeof createTurnAndResolveTarget>>>,
@@ -780,7 +851,9 @@ export async function createBatchWithTurns(
   for (const [index, params] of notifications.entries()) {
     const context = { ...params, wakeContext: createWakeContext(created[index]) };
     if (!persistWake || params.recipientType !== "agent" || params.recipientUuid !== persistWake.agentUuid) {
-      wakes.push(await createTurnAndResolveTarget(context));
+      const kept = keptNote();
+      wakes.push(await createTurnAndResolveTarget({ ...context, onMissed: kept.note }));
+      await keepMissedWake(created[index], params, kept.missed);
       continue;
     }
     const committed: { wake?: (typeof wakes)[number]; publish?: () => void } = {};

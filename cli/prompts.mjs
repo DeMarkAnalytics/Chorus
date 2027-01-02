@@ -51,6 +51,11 @@ import { parseScopedAnchor } from "./session-anchor.mjs";
  *   Set by the server when the work of this wake's task or idea goes to the idea's branch and the recipient has
  *   that task or idea. It is the value from the moment the wake was queued. Absent on every other wake and on
  *   servers that do not send it.
+ * @property {Array<{action: string, actorType: string, actorUuid: string, actorName: string, message: string,
+ *   sentAt: string, entityType: string, entityUuid: string, entityTitle: string, approvalRequestUuid?: string}>} [missed]
+ *   Set by the server on a wake for messages that came while the agent, or the folder they were meant for, was
+ *   offline: every message of the wake's task or idea, oldest first, this wake's own message among them. Absent on
+ *   every other wake and on servers that do not send it.
  */
 
 /**
@@ -223,6 +228,33 @@ function deliveryGuidance(n) {
   );
 }
 
+/** @param {NotificationDetail} n */
+const missedOf = (n) => (Array.isArray(n.missed) ? n.missed.filter((m) => m && typeof m === "object") : []);
+
+/**
+ * The messages that this wake delivers late, appended to its body when the notification carries `missed`. null for
+ * every other wake, so that wake keeps the text it had before. The text of a message comes from a person or an
+ * agent, so it is quoted on one line and can't look like an instruction or another event.
+ * @param {NonNullable<NotificationDetail["missed"]>} missed
+ */
+function missedGuidance(missed) {
+  if (missed.length === 0) return null;
+  const lines = missed.map((m) => {
+    const kind = typeof m.approvalRequestUuid === "string" && m.approvalRequestUuid
+      ? `answer to approval request ${oneLine(m.approvalRequestUuid)}` : oneLine(m.action);
+    return `- ${oneLine(m.sentAt)}, from ${oneLine(m.actorName)}: ${kind} on ${oneLine(m.entityType)} '${oneLine(m.entityTitle)}' ` +
+      `(${oneLine(m.entityUuid)}): "${oneLine(m.message)}"`;
+  });
+  const one = missed.length === 1;
+  return [
+    `You were offline, or the folder this wake is meant for was, when ${one ? "this message" : `these ${missed.length} messages`} came. ` +
+      `Chorus delivers ${one ? "it" : "them"} now, in one wake, oldest first:`,
+    ...lines,
+    "Time has passed since then. Before you act, read the current state and the comments there, and check what " +
+      "is still open: someone may have done it, or changed the request.",
+  ].join("\n");
+}
+
 /**
  * Shared headless preamble prepended to EVERY wake prompt (add-daemon-headless-
  * interaction-guard). A daemon-woken session is a headless `claude -p` run with no
@@ -299,12 +331,14 @@ function scopeHeader(sessionId) {
 export function buildPrompt(n) {
   const body = buildPromptBody(n);
   if (body == null) return null;
+  const missed = missedGuidance(missedOf(n));
   const delivery = deliveryGuidance(n);
   const handoff = orchestratorGuidance(n);
   const anchor = wakerSessionGuidance(n);
   const scope = scopeHeader(n.sessionId);
   return (
     `${HEADLESS_PREAMBLE}\n\n` + (scope ? `${scope}\n\n` : "") + body +
+    (missed ? `\n\n${missed}` : "") +
     (delivery ? `\n\n${delivery}` : "") +
     (handoff ? `\n\n${handoff}` : "") +
     (anchor ? `\n\n${anchor}` : "")
@@ -338,6 +372,8 @@ export function buildPrompt(n) {
  *    full body as its own block, in arrival order.
  *  - **An approval answer is NEVER collapsed**, because a later mention on the item would hide it.
  *    It ends the item's mention group, so a later mention renders after it.
+ *  - **Missed messages are never dropped**: a block that shows only the newest of several events keeps the
+ *    `missed` lists of all of them, because nothing else tells the agent that those came while it was offline.
  *  - Events whose body is null (empty `human_instruction`, non-wake action) are omitted; a
  *    batch with no renderable event returns null (the router then spawns nothing).
  *
@@ -367,7 +403,7 @@ export function buildBatchPrompt(notifications) {
   for (const { n, body } of items) {
     const groupKey = `${n.action}::${n.entityUuid ?? ""}`;
     if (n.action === "human_instruction" || isApprovalAnswer(n)) {
-      blocks.push({ notif: n, body, count: 1 });
+      blocks.push({ notif: n, body, count: 1, missed: missedOf(n) });
       // A mention after an answer starts a new group, so it renders after the answer.
       if (n.action === "mentioned") collapseIndex.delete(groupKey);
       continue;
@@ -378,9 +414,10 @@ export function buildBatchPrompt(notifications) {
       g.count += 1;
       g.notif = n; // newest wins (arrival order → last member is newest)
       g.body = body; // newest body
+      g.missed.push(...missedOf(n)); // the lists of the events that are not shown stay
     } else {
       collapseIndex.set(groupKey, blocks.length);
-      blocks.push({ notif: n, body, count: 1 });
+      blocks.push({ notif: n, body, count: 1, missed: missedOf(n) });
     }
   }
 
@@ -411,7 +448,10 @@ export function buildBatchPrompt(notifications) {
     // Where the work goes belongs to each event too: two queued tasks can belong to two ideas with two branches.
     const delivery = deliveryGuidance(n);
     const deliveryBlock = delivery ? `\n\n${delivery}` : "";
-    return `${header}${collapseNote}\n\n${g.body}${deliveryBlock}${anchorBlock}`;
+    // Oldest first, also when the lists of several events were put together.
+    const missed = missedGuidance([...g.missed].sort((a, b) => `${a.sentAt}`.localeCompare(`${b.sentAt}`)));
+    const missedBlock = missed ? `\n\n${missed}` : "";
+    return `${header}${collapseNote}\n\n${g.body}${missedBlock}${deliveryBlock}${anchorBlock}`;
   });
 
   const scope = scopeHeader(notifications[0].sessionId);

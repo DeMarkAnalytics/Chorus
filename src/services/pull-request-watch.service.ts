@@ -182,7 +182,7 @@ export function watchNote({ active, reason, wakes }: WatchStatus): string {
 
 type Mark = (tx: ResearchDb) => Promise<unknown>;
 
-interface Notice extends Pick<SystemNotice, "to" | "action" | "text" | "asComment" | "details"> {
+interface Notice extends Pick<SystemNotice, "to" | "action" | "text" | "asComment" | "details" | "pullRequests"> {
   /** The same message has the same key each time it is planned. */
   key: string;
   /** Saves that it was sent. */
@@ -296,6 +296,8 @@ async function plan(db: ResearchDb, ideaUuid: string): Promise<Plan | null> {
             // The comment is for an agent. A person has the notification.
             asComment: agents.length > 0,
             details: { ...details, news, ...(news.includes("checks_failed") && { failedChecks: facts.checksFailed.length }) },
+            // `repoKey` is the repository in lower case.
+            pullRequests: [{ hostId: repository.hostId, repoKey: repository.repo.toLowerCase(), number: prNumber! }],
             mark: (tx) => saveMarks(tx, branchUuid, marks),
           });
         }
@@ -356,11 +358,11 @@ async function saveSilent(ideaUuid: string): Promise<void> {
 const isSameTo = (a: Notice["to"], b: Notice["to"]) => a.length === b.length && a.every(({ recipient, target }, index) =>
   recipient.type === b[index].recipient.type && recipient.uuid === b[index].recipient.uuid && target.uuid === b[index].target.uuid);
 
-function send({ companyUuid, idea, projectName }: Plan, { key, to, action, text, asComment, details }: Notice): Promise<NoticeOutcome> {
+function send({ companyUuid, idea, projectName }: Plan, { key, to, action, text, asComment, details, pullRequests }: Notice): Promise<NoticeOutcome> {
   // From the plan inside the lock, so it covers exactly what the text says.
   let mark: Mark = async () => {};
   return sendOnce(
-    { companyUuid, projectUuid: idea.projectUuid, projectName, to, action, text, asComment, details },
+    { companyUuid, projectUuid: idea.projectUuid, projectName, to, action, text, asComment, details, pullRequests },
     async (tx) => {
       await lockReviewState(tx, idea.uuid);
       const now = await plan(tx, idea.uuid);

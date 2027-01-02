@@ -95,6 +95,21 @@ export async function awaitedStates(db: ResearchDb, companyUuid: string, awaited
   return awaited.map((one) => stateOf(one, records, connected.has(one.hostId)));
 }
 
+/** A pull request as a message names it: nothing about it is stored with the message. */
+export type PullRequestRef = Pick<AwaitedPullRequest, "hostId" | "repoKey" | "number">;
+
+/** The status of each of these pull requests, in the same order, read as `awaitedStates` reads it: from the recorded branch, else from the awaited row. */
+export async function pullRequestStatuses(db: ResearchDb, companyUuid: string, refs: PullRequestRef[]): Promise<CountedStatus[]> {
+  if (!refs.length) return [];
+  const known = await db.awaitedPullRequest.findMany({
+    where: { companyUuid, OR: refs.map(({ hostId, repoKey, number }) => ({ hostId, repoKey, number })) },
+  });
+  const awaited = refs.map(({ hostId, repoKey, number }) => ({
+    ...NEVER_READ, ...known.find((one) => one.hostId === hostId && one.repoKey === repoKey && one.number === number), hostId, repoKey, number,
+  }));
+  return (await awaitedStates(db, companyUuid, awaited)).map(({ status }) => status);
+}
+
 /** What the blocks show of the pull requests with these UUIDs. */
 export async function blockPullRequests(db: ResearchDb, companyUuid: string, uuids: string[]): Promise<Map<string, TaskBlockPullRequest>> {
   if (!uuids.length) return new Map();

@@ -103,8 +103,8 @@ connection, cwd, or Agent instance.
 
 #### Scenario: Autonomous wake targets an offline fixed host
 - **WHEN** an autonomous wake resolves to a fixed target whose host is offline
-- **THEN** the notification MUST remain notify-only and no turn is created
-- **AND** reconnect MUST NOT create a turn from that notification
+- **THEN** no turn is created at that moment, and the message MUST be kept (see cli-daemon, "Messages that find no online target are kept and delivered later")
+- **AND** it MUST be delivered once a connection on that fixed host is online, with the run in the fixed folder, and never to another host
 
 #### Scenario: Require-online action targets an unavailable fixed cwd
 - **WHEN** Start Development, Yolo, or another require-online action resolves an offline or invalid fixed target
@@ -172,8 +172,8 @@ For this fallback, "autonomous server-minted wakes" SHALL include the un-pinned 
 
 #### Scenario: Pinned cwd offline does not reroute
 - **WHEN** an autonomous wake resolves to the owner's fixed project cwd but that `(host, cwd)` has no online connection, while the same Agent is online in a different cwd
-- **THEN** the wake MUST NOT reroute to the other online cwd
-- **AND** the notification MUST remain notify-only through reconnect
+- **THEN** the wake MUST NOT reroute to the other online cwd, at that moment or later
+- **AND** the message MUST be kept and delivered once the owner's fixed `(host, cwd)` is online again
 
 #### Scenario: An online idea-session-origin outranks the project pin
 - **WHEN** an autonomous idea-anchored wake has no instance pin, the idea already has an online session-origin in cwd A, and the Agent owner's project pin names a different cwd B

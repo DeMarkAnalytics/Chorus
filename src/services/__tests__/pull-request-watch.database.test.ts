@@ -218,6 +218,26 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       expect(await notices()).toHaveLength(1);
     });
 
+    // The row that keeps the message for an offline agent names the pull request while it is open: a merge before the
+    // agent is back then ends the message. The news of a merge or a close names none, so it is still delivered.
+    it.each<[string, () => Answer, number[]]>([
+      ["requested changes", () => ({ changesRequested: true, reviews: [review("changes_requested")] }), [1]],
+      ["a merge", () => ({ status: "merged", mergedAt: new Date() }), []],
+      ["a close", () => ({ status: "closed" }), []],
+    ])("keeps the news of %s for an agent whose daemon is away, with the pull request only while it is open", async (_news, answer, numbers) => {
+      await online(scout);
+      await db.daemonConnection.updateMany({ where: { agentUuid: scout.actorUuid }, data: { status: "offline" } });
+      await seed(1);
+      await tick();
+      await says(answer());
+      expect(await notices()).toHaveLength(1);
+      expect(await turns()).toEqual([]);
+      const kept = await db.missedWake.findMany({ where: { companyUuid: w.companyUuid } });
+      expect(kept.map(({ agentUuid, itemType, itemUuid, openPullRequests }) => ({ agentUuid, itemType, itemUuid, openPullRequests }))).toEqual([{
+        agentUuid: scout.actorUuid, itemType: "task", itemUuid: taskUuid, openPullRequests: numbers.map((number) => ({ hostId: "forge", repoKey: REPO, number })),
+      }]);
+    });
+
     describe("when the host doesn't know at first whether there is a conflict", () => {
       const UNKNOWN = { hasConflict: null, canMerge: null };
       const CONFLICT = { hasConflict: true, canMerge: false };

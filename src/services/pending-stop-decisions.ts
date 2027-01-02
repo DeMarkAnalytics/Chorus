@@ -58,6 +58,10 @@ export interface WakeFacts {
   unavailableReason: string | null;
 }
 
+/** The readings that say whether these agents are at a plan limit now. A reading counts until its reset, so they go back as far as they are kept. */
+export const planLimitReadings = (companyUuid: string, agentUuids: string[], now: Date) =>
+  latestPlanLimitSamples(companyUuid, agentUuids, now, new Date(now.getTime() - PLAN_LIMIT_RETENTION_MS));
+
 /** Three queries for any number of targets. */
 export async function loadWakeFacts<K>(companyUuid: string, targets: ReadonlyMap<K, WakeTarget>, now: Date): Promise<Map<K, WakeFacts>> {
   if (targets.size === 0) return new Map();
@@ -74,7 +78,7 @@ export async function loadWakeFacts<K>(companyUuid: string, targets: ReadonlyMap
       where: { companyUuid, uuid: { in: all.flatMap((target) => target.connectionUuid ?? []) } },
       select: { uuid: true, clientType: true, status: true, lastSeenAt: true },
     }),
-    latestPlanLimitSamples(companyUuid, agentUuids, now, new Date(now.getTime() - PLAN_LIMIT_RETENTION_MS)),
+    planLimitReadings(companyUuid, agentUuids, now),
   ]);
   const sessionOf = new Map(sessions.map((session) => [`${session.agentUuid}:${session.sessionId}`, session]));
   const connectionOf = new Map(connections.map((connection) => [connection.uuid, connection]));

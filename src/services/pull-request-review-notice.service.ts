@@ -3,7 +3,7 @@ import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { recordedBranchNameWarning } from "@/services/idea-branches/branch-name";
 import { directIdeasOfTasks } from "@/services/idea-branches/direct-idea";
-import { personOf, plain, sendOnce, wantsPullRequests, type NoticeOutcome, type Recipient } from "@/services/idea-notice.service";
+import { personOf, plain, pullRequestsOfBranches, sendOnce, wantsPullRequests, type NoticeOutcome, type Recipient } from "@/services/idea-notice.service";
 import {
   findIdeasWithOpenReviews, isUnmerged, LARGE_PULL_REQUEST_FILES, LARGE_PULL_REQUEST_LINES, loadReviewGroups, lockReviewState, openRecord,
   type LoadedGroup, type ReviewedPullRequest, type ReviewGroup,
@@ -42,6 +42,8 @@ interface Notice {
   action: string;
   text: string;
   details?: NotificationDetails;
+  /** The branch records of the pull requests that a message to the agent is about. */
+  branchUuids?: string[];
   /** Saves that it was sent. */
   mark: Mark;
 }
@@ -98,8 +100,8 @@ function planGroup(
   const due: Due = { notices: [], silent: [] };
   const now = new Date();
   const mark = (marks: GroupMarks) => markGroup(ideaUuid, branch, marks);
-  const tell = (key: string, text: string, marks: GroupMarks) =>
-    due.notices.push({ key: `${key} ${branch}`, to: "agent", action: "mentioned", text, mark: mark(marks) });
+  const tell = (key: string, text: string, about: ReviewedPullRequest[], marks: GroupMarks) =>
+    due.notices.push({ key: `${key} ${branch}`, to: "agent", action: "mentioned", text, branchUuids: about.map(({ branchUuid }) => branchUuid), mark: mark(marks) });
   const unmerged = group.pullRequests.filter(isUnmerged);
 
   if (!everyTaskFinished(group) || unmerged.some(({ reviewedSha }) => reviewedSha)) {
@@ -107,7 +109,7 @@ function planGroup(
   } else if (agentUuid && group.tasks.total && !row?.finalAskedAt) {
     // Also before the pull request exists: the agent's skill already says what comes next.
     if (actor?.type === "agent" && actor.actorUuid === agentUuid) due.silent.push(mark({ finalAskedAt: now }));
-    else if (unmerged.length && (actor || isPast(lastFinishedAt, ACTOR_LOST_AFTER_MS))) tell("final_review", texts.finalReview(branch), { finalAskedAt: now });
+    else if (unmerged.length && (actor || isPast(lastFinishedAt, ACTOR_LOST_AFTER_MS))) tell("final_review", texts.finalReview(branch), unmerged, { finalAskedAt: now });
   }
 
   const drafts = unmerged.filter(({ state }) => state === "draft");
@@ -115,7 +117,7 @@ function planGroup(
     if (row?.canLeaveSince || row?.leaveDraftToldAt) due.silent.push(mark({ canLeaveSince: null, leaveDraftToldAt: null }));
   } else if (agentUuid && !row?.leaveDraftToldAt) {
     if (!row?.canLeaveSince) due.silent.push(mark({ canLeaveSince: now }));
-    else if (isPast(row.canLeaveSince, TELL_AFTER_MS)) tell("leave_draft", texts.leaveDraft(branch, drafts), { leaveDraftToldAt: now });
+    else if (isPast(row.canLeaveSince, TELL_AFTER_MS)) tell("leave_draft", texts.leaveDraft(branch, drafts), drafts, { leaveDraftToldAt: now });
   }
   return due;
 }
@@ -132,7 +134,7 @@ function planPullRequest(
   const mark = (marks: PullRequestMarks) => markPullRequest(branchUuid, marks);
   const details: NotificationDetails = { pullRequest: { repository, number, url } };
   const tell = (to: Notice["to"], action: string, text: string, marks: PullRequestMarks) =>
-    due.notices.push({ key: `${action} ${branchUuid}`, to, action, text, ...(to === "person" && { details }), mark: mark(marks) });
+    due.notices.push({ key: `${action} ${branchUuid}`, to, action, text, ...(to === "person" ? { details } : { branchUuids: [branchUuid] }), mark: mark(marks) });
 
   // Without any review in the group, message 1 asks for the final review instead.
   const isUncovered = isUnmerged(pullRequest) && (!reviewedSha || headSha !== reviewedSha)
@@ -204,14 +206,15 @@ const saveSilent = (ideaUuid: string, change?: ReviewChange): Promise<void> => p
   for (const mark of (await plan(tx, ideaUuid, change))?.silent ?? []) await mark(tx);
 });
 
-async function send({ companyUuid, idea, projectName }: Plan, recipient: Recipient, { key, to, action, text, details }: Notice, change?: ReviewChange): Promise<NoticeOutcome> {
+async function send({ companyUuid, idea, projectName }: Plan, recipient: Recipient, { key, to, action, text, details, branchUuids }: Notice, change?: ReviewChange): Promise<NoticeOutcome> {
   // From the plan inside the lock: a review can have been recorded since the first look, and the mark must be newer than it.
   let mark: Mark = async () => {};
+  const pullRequests = await pullRequestsOfBranches(prisma, branchUuids ?? []);
   return sendOnce(
     // The comment is for the agent. A person has the notification and the idea's page.
     {
       companyUuid, projectUuid: idea.projectUuid, projectName, to: [{ recipient, target: { type: "idea", uuid: idea.uuid, title: idea.title } }],
-      action, text, asComment: to === "agent", details,
+      action, text, asComment: to === "agent", details, pullRequests,
     },
     async (tx) => {
       await lockReviewState(tx, idea.uuid);

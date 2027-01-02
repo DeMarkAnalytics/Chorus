@@ -7,6 +7,7 @@ import { SYSTEM_ACTOR } from "@/lib/system-actor";
 import { createSystemCommentInTx } from "./comment.service";
 import type { NotificationDetails } from "@/types/notification-details";
 import { createNotificationInCommit, type CommitNotification, type StoredNotification } from "./notification.service";
+import type { PullRequestRef } from "./pull-request-wait.service";
 import type { ResearchDb } from "./research-eligibility.service";
 import { resolveLiveAssignee } from "./task.service";
 
@@ -87,6 +88,21 @@ export interface SystemNotice {
   /** Also saves the text as a comment on each target: a busy agent gets its waiting events together and is shown only the newest mention. */
   asComment: boolean;
   details?: NotificationDetails;
+  /**
+   * The pull requests that the message is about, for its agents. An agent that is offline is woken for the message
+   * later, unless all of those that are open now were merged or closed by then. Leave it out when the message isn't about any.
+   */
+  pullRequests?: PullRequestRef[];
+}
+
+/** The pull requests of these branch records, as `SystemNotice.pullRequests` names them. */
+export async function pullRequestsOfBranches(db: ResearchDb, branchUuids: string[]): Promise<PullRequestRef[]> {
+  if (!branchUuids.length) return [];
+  const rows = await db.ideaBranch.findMany({
+    where: { uuid: { in: branchUuids }, prNumber: { not: null } },
+    select: { prNumber: true, repository: { select: { hostId: true, repoKey: true } } },
+  });
+  return rows.map(({ prNumber, repository: { hostId, repoKey } }) => ({ hostId, repoKey, number: prNumber! }));
 }
 
 /**
@@ -95,7 +111,7 @@ export interface SystemNotice {
  * Both callbacks must use only the `tx` they get: PGlite has one connection and would hang.
  */
 export async function sendOnce(
-  { companyUuid, projectUuid, projectName, to, action, text, asComment, details }: SystemNotice,
+  { companyUuid, projectUuid, projectName, to, action, text, asComment, details, pullRequests }: SystemNotice,
   claim: (tx: ResearchDb) => Promise<"due" | Exclude<NoticeOutcome, "sent">>,
   mark: (tx: ResearchDb, sentAt: Date) => Promise<unknown>,
 ): Promise<NoticeOutcome> {
@@ -140,7 +156,7 @@ export async function sendOnce(
         // The sender is Chorus, also when the recipient caused the change: a message from an agent to itself is dropped.
         actorType: SYSTEM_ACTOR.type, actorUuid: SYSTEM_ACTOR.uuid, actorName: SYSTEM_ACTOR.name,
         message: text, details,
-        ...(recipient.type === "agent" ? { action: "mentioned", resumeOwnSession: true } : { action }),
+        ...(recipient.type === "agent" ? { action: "mentioned", resumeOwnSession: true, pullRequests } : { action }),
       }, commit);
     } catch (err) {
       // Delivery can also fail after the commit; the message is saved by then, and the other recipients still get theirs.

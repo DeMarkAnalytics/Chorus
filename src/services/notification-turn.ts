@@ -32,7 +32,9 @@
 // is HARD. Whether the pin came from a human-typed mention `(host, cwd)` OR from an
 // assignment (the Task's own `agent_instance` override, or the inherited instance of its
 // root Idea or own Idea), an offline pin is NOTIFY-ONLY, NO WAKE — no turn, no ping, no target; the
-// already-created Notification stands as the plain record. This is a deliberate REVERSAL of #354's
+// already-created Notification stands as the plain record. That is the answer at this moment: the message
+// is kept (`keepsMissedWake`) and `missed-wake.service.ts` delivers it when that place is back, never in
+// another one. This is a deliberate REVERSAL of #354's
 // "offline pin → online-first": silently re-routing a pinned wake to a cwd the owner did
 // NOT choose is the user-visible defect this preserves the fix for. There is NO SOFT
 // assignment pin any more — an assignment pin NEVER degrades to the agent's online-first
@@ -338,6 +340,11 @@ export interface WakeNotificationContext {
   resolvedCwdHost?: string | null;
   resolvedRuntimeCwd?: string | null;
   resolvedCwdAvailability?: "ready" | "offline" | "invalid" | null;
+  /**
+   * Called when nobody could be woken and the message is one that Chorus keeps (see `keepsMissedWake`). The caller
+   * stores it with its notification. The result of the chokepoint stays as it was.
+   */
+  onMissed?: (note: MissedWakeNote) => void;
 }
 
 /**
@@ -629,6 +636,9 @@ async function resolveIdeaInstancePin(
  *    back to online-first (REVERSES #354). `connection` is null.
  *  - `none` — the agent has NO online connection at all. NO turn (notification stands).
  *    `connection` is null.
+ *
+ * `offline_pin` and `none` are the two answers after which a message is kept for a later wake
+ * (`keepsMissedWake`): the delivery pass asks this choice again when the place or the agent is back.
  */
 type OriginSelection =
   | { kind: "directed"; connection: ConnectionView }
@@ -854,6 +864,9 @@ export interface WakeTurnResult {
   suppressWake: boolean;
 }
 
+/** What the chokepoint found out about a message that woke nobody and is kept for later. */
+export interface MissedWakeNote { directIdeaUuid: string | null }
+
 type StoredWake = {
   turn: TurnView;
   wakeContext: WakeContext | null;
@@ -864,6 +877,366 @@ type StoreWake = (write: (
   db?: ExtendedTransactionClient,
   wakeContext?: WakeContext | null,
 ) => Promise<StoredWake>) => Promise<StoredWake | null>;
+
+/** What the notification row itself holds, and the caller's callback. Everything else in the context has to be stored to choose again later. */
+type NotStoredFields =
+  | "companyUuid" | "recipientType" | "recipientUuid" | "entityType" | "entityUuid" | "action"
+  | "instructionText" | "projectUuid" | "actorType" | "actorUuid" | "wakeContext" | "onMissed";
+
+/**
+ * What a kept message needs to choose its connection again: every field of the context that isn't on the
+ * notification. Derived from the context, so a field that is added there must be added to `missedWakeTarget`.
+ */
+export type MissedWakeTarget = Required<Omit<WakeNotificationContext, NotStoredFields>>;
+
+export function missedWakeTarget(ctx: WakeNotificationContext): MissedWakeTarget {
+  return {
+    sessionAnchorHint: ctx.sessionAnchorHint ?? null,
+    pinnedHost: ctx.pinnedHost ?? null,
+    pinnedCwd: ctx.pinnedCwd ?? null,
+    temporaryAgentUuid: ctx.temporaryAgentUuid ?? null,
+    temporaryHost: ctx.temporaryHost ?? null,
+    temporaryRuntimeCwd: ctx.temporaryRuntimeCwd ?? null,
+    resolvedCwdAgentUuid: ctx.resolvedCwdAgentUuid ?? null,
+    resolvedCwdSource: ctx.resolvedCwdSource ?? null,
+    resolvedCwdHost: ctx.resolvedCwdHost ?? null,
+    resolvedRuntimeCwd: ctx.resolvedRuntimeCwd ?? null,
+    resolvedCwdAvailability: ctx.resolvedCwdAvailability ?? null,
+    resumeOwnSession: ctx.resumeOwnSession ?? false,
+    useAssignmentPinOrder: ctx.useAssignmentPinOrder ?? false,
+  };
+}
+
+/** These have their own way to reach an agent that is offline, or refuse while it is. */
+const NEVER_KEPT_ACTIONS = new Set([
+  "human_instruction", "start_development", "yolo_requested", "swarm_requested", "swarm_run_completed",
+]);
+
+/**
+ * Whether a message that woke nobody is kept and delivered when the agent or its folder is back. Not kept:
+ * a message to an agent that no daemon has ever run, a request for an independent review (the sender is
+ * told that the reviewer is offline), and a fixed project folder that isn't set up, which no computer can match.
+ */
+function keepsMissedWake(ctx: WakeNotificationContext, { selection, connections }: WakeChoice): boolean {
+  if (selection.kind !== "none" && selection.kind !== "offline_pin") return false;
+  if (connections.length === 0 || NEVER_KEPT_ACTIONS.has(ctx.action)) return false;
+  if (ctx.sessionAnchorHint && parseSessionAnchor(ctx.sessionAnchorHint).kind === "review") return false;
+  return ctx.resolvedCwdAvailability !== "invalid";
+}
+
+/**
+ * What steps 3 to 4b of `createTurnAndResolveTarget` decide: the connection, how it was chosen, and what the
+ * choice read on the way. `ambiguous` is a proposal approve or reject for an agent that is online in two or
+ * more folders with nothing that names one of them.
+ */
+export interface WakeChoice {
+  selection: OriginSelection | { kind: "ambiguous" };
+  pin: PinnedTarget | null;
+  directIdeaUuid: string | null;
+  connections: ConnectionView[];
+}
+
+/**
+ * Chooses the connection for a wake without creating anything, so that a message that found nobody online
+ * can be asked again later. The steps and their order are those of `createTurnAndResolveTarget`.
+ */
+export async function chooseWakeConnection(
+  ctx: WakeNotificationContext,
+  trigger: TurnTrigger,
+): Promise<WakeChoice> {
+  // (3) Resolve the agent's connections, then select the ONLINE origin (cwd-bound
+  // transcript owner) honoring any pinned target instance. listConnectionsForAgent is
+  // sorted online-first with stable identity ties.
+  const connections = await listConnectionsForAgent(
+    ctx.companyUuid,
+    ctx.recipientUuid,
+  );
+  // The wake's pinned (host, cwd), or null when un-pinned. DEC-5 (SCOPED): the
+  // assignment-lineage resolver NEVER infers cwd from the project; the ONE project-
+  // derived fallback — the agent-owner's fixed project cwd — is applied later in step 4a,
+  // BELOW the session-origin upgrade, replacing only the online-first pick.
+  let pin = await resolvePinnedTarget(ctx, trigger);
+  // Pin-aware selection, classified by HOW the origin was chosen (drives directed
+  // delivery). A PINNED wake whose pin matched no online connection is `offline_pin` →
+  // notify-only with NO online-first fallback (REVERSES #354).
+  let selection = selectOriginConnection(connections, pin);
+
+  // (3a) Session id = the entity's direct idea (when lineage-walkable), else the entity
+  // uuid for standalone project content (including comment sessions). Resolved
+  // BEFORE the elaboration_verified upgrade because that origin
+  // is keyed on the idea anchor.
+  let directIdeaUuid: string | null = null;
+  if (LINEAGE_ENTITY_TYPES.has(ctx.entityType)) {
+    directIdeaUuid = await resolveDirectIdeaUuid(
+      ctx.companyUuid,
+      ctx.entityType as LineageEntityType,
+      ctx.entityUuid,
+    );
+  }
+
+  // (4) Idea-session-origin upgrade for AUTONOMOUS idea-anchored wakes (the family in
+  // IDEA_SESSION_ORIGIN_UPGRADE_TRIGGERS: task_assigned — into which proposal_approved /
+  // proposal_rejected / idea_claimed / task_* collapse — plus elaboration /
+  // elaboration_verified). The idea's `agent_instance` assignee is the HIGHER-priority pin
+  // already resolved in step 3 (resolvePinnedTarget reads the root/own idea's assignee).
+  // When the idea IS instance-pinned, selection is already `directed` (instance online) or
+  // `offline_pin` (instance offline — HARD, notify-only) — either way this upgrade is
+  // SKIPPED (it only fires on `online_first`), so a HARD idea pin is NEVER re-routed to the
+  // session origin. ONLY when the idea has no assignee-instance does selection stay
+  // `online_first`, and THEN this LOWER-priority session-origin heuristic upgrades to the
+  // idea's existing ONLINE session origin (where the idea's conversation already lives),
+  // fixing the proposal approve/reject random-cwd wake. No session, an offline origin, or a
+  // non-idea-anchored wake (directIdeaUuid null) → stays online-first.
+  // Un-pinned `mentioned` is now INCLUDED via RESIDUAL_CWD_UPGRADE_TRIGGERS (a pinned mention
+  // already resolved a HARD pin above, so it is directed and skips this); `human_instruction`
+  // is still excluded — it owns its own send-path target.
+  if (
+    RESIDUAL_CWD_UPGRADE_TRIGGERS.has(trigger) &&
+    selection.kind === "online_first"
+  ) {
+    const originOf = (sessionId: string | null) =>
+      resolveIdeaSessionOriginTarget(ctx.companyUuid, ctx.recipientUuid, sessionId, connections);
+    const ownTarget = ctx.resumeOwnSession
+      ? await originOf(await resolveWakeSessionAnchor(ctx, directIdeaUuid)) : null;
+    const ideaTarget = ownTarget ?? await originOf(directIdeaUuid);
+    if (ideaTarget) {
+      selection = { kind: "directed", connection: ideaTarget };
+    }
+  }
+
+  // (4a) Project-owner fixed-cwd fallback (idea 5b8ee573 / project-cwd-anchoring): when
+  // the wake would OTHERWISE pick a raw first-online cwd — no instance pin (resolvePinned-
+  // Target) AND no online session-origin upgrade above (selection still `online_first`) —
+  // honor the AGENT OWNER's fixed project cwd instead of the arbitrary "first cwd". This is
+  // the ONE deliberate, SCOPED reversal of DEC-5 ("never infer cwd from project"): it runs
+  // only here, on the autonomous idea-anchored / stage-advance path, gated on the same
+  // trigger family as the session-origin upgrade — so it can never override an instance pin
+  // or a live online conversation (the b729713b fix wins, resolved above). HARD pin (owner
+  // elaboration Q3 = strict): an offline pinned cwd becomes `offline_pin` (notify-only,
+  // reconnect-backfill only to the original host+cwd), never re-routed. No owner or no
+  // preference → `makePinnedTarget` null → selection stays `online_first`, unchanged.
+  if (
+    selection.kind === "online_first" &&
+    RESIDUAL_CWD_UPGRADE_TRIGGERS.has(trigger) &&
+    ctx.projectUuid
+  ) {
+    const projectPin = await resolveProjectOwnerCwdPin(
+      ctx.companyUuid,
+      ctx.recipientUuid,
+      ctx.projectUuid,
+    );
+    if (projectPin) {
+      pin = projectPin;
+      selection = selectOriginConnection(connections, projectPin);
+    }
+  }
+
+  // (4a-bis) Proposal-review ambiguity suppression (idea 146a7a9b). Approving or rejecting a
+  // proposal in the UI must resolve the assignee wake WITHOUT ever popping a cwd picker (the
+  // client dialog is removed): honor a hard pin (step 3), an online idea session-origin (step
+  // 4), or the agent-owner project cwd pin (step 4a) — all of which already short-circuited to
+  // `directed` / `offline_pin` ABOVE and are NEVER overridden here — else wake ONLY when the
+  // online target is UNAMBIGUOUS. With NO such resolution (selection is STILL `online_first`)
+  // AND two-or-more online connections, there is no single determinable cwd, so SUPPRESS the
+  // wake as notify-only (the offline_pin-shaped result) rather than letting step 4b narrow to
+  // an arbitrary first-online connection — that arbitrary pick was the removed dialog's job and
+  // is exactly what the owner rejected at this review gate. With EXACTLY ONE online connection
+  // the target is unambiguous: fall through to step 4b, which promotes online_first → directed
+  // on that sole connection and wakes it.
+  //
+  // Discriminated on `ctx.action` (the RAW notification action) — NOT `trigger`, which
+  // collapses `proposal_approved` / `proposal_rejected` into `task_assigned`
+  // (NOTIFICATION_ACTION_TO_TURN_TRIGGER) — so ONLY the two proposal-review actions carve out
+  // of the narrow; every other residual trigger (task_assigned, elaboration, mentioned, …)
+  // still reaches step 4b and narrows as today. Gated ALSO on `selection.kind === "online_first"`
+  // so any hard pin, online session-origin, or project pin above (which produced `directed` /
+  // `offline_pin`) is preserved verbatim (elaboration Q5 precedence). No durable pin is
+  // persisted — the server never writes an idea pin; the removed client reassign was the only
+  // persist (elaboration Q4). The recipient (proposal.createdByUuid) is unchanged — out of scope.
+  const isProposalReviewAction =
+    ctx.action === "proposal_approved" || ctx.action === "proposal_rejected";
+  if (isProposalReviewAction && selection.kind === "online_first") {
+    const onlineCount = connections.filter(
+      (c) => c.effectiveStatus === "online",
+    ).length;
+    if (onlineCount >= 2) {
+      // Ambiguous: no pin / session-origin / project pin resolved a single cwd and the
+      // recipient agent is online in two-or-more cwds → notify-only. Same shape as an offline
+      // pin: NO turn, NO target, suppressWake TRUE so every connection suppresses its broadcast
+      // copy via cli/event-router.mjs. The already-created Notification stands as the plain
+      // record. No picker, no arbitrary online-first pick.
+      return { selection: { kind: "ambiguous" }, pin, directIdeaUuid, connections };
+    }
+    // Exactly one online → unambiguous. Deliberately fall through to step 4b, which promotes
+    // this online_first selection to `directed` on the sole connection and wakes it. No pin
+    // is persisted.
+  }
+
+  // (4b) Single-active-session narrow (idea 62920792 / daemon-single-active-session). When
+  // a residual-family wake (the RESIDUAL_CWD_UPGRADE_TRIGGERS set — the autonomous
+  // idea-anchored family task_assigned / elaboration / elaboration_verified /
+  // start_development / yolo_requested PLUS the un-pinned `mentioned` wake) is STILL
+  // `online_first` after steps 4 and 4a — no instance/mention cwd pin (step 3), no ONLINE
+  // idea session-origin (step 4), no agent-owner project cwd pin (step 4a) — it would emit
+  // `targetConnectionUuid: null, suppressWake: false` and the daemon would BROADCAST it to
+  // EVERY online connection of the agent (event-router Case 4). With the same agent online
+  // in multiple cwds/hosts, each connection then spawns its own headless session and each
+  // independently advances the same entity — the duplicate elaboration rounds / near-dup
+  // comments this idea fixes. Deterministically NARROW to the ONE online-first connection
+  // already chosen by `selectOriginConnection` and promote it to `directed`, so the wake is
+  // delivered to that single connection (the existing `deliver_turn` ping + `targetConnection-
+  // Uuid` stamp) and every OTHER connection suppresses its broadcast copy (Case 2).
+  //
+  // Convergence (the guarantee): `listConnectionsForAgent` orders connections via
+  // `sortConnectionViews`, which is online-first with a STABLE, timestamp-free identity
+  // tie-break — so "first online" is a pure function of the current online set. Two
+  // near-simultaneous wakes for the same (agent, idea) observe the same set and pick the
+  // SAME connection; its per-connection WakeQueue then coalesces them into one run
+  // (daemon-wake-coalescing), and once that connection builds the idea's DaemonSession
+  // origin, step 4 pins subsequent wakes there. Bootstrap + self-sustaining, keyed on
+  // (agent, idea) via the idea-anchored sessionId.
+  //
+  // Precedence & scope: this fires ONLY on `online_first`, i.e. after steps 3/4/4a all
+  // declined — a cwd pin, an online idea origin, or a project pin all short-circuit it
+  // (they yield `directed` / `offline_pin`), so the owner's cwd-pin → project-pin → narrow
+  // order holds exactly. Human-directed / pinned wakes never reach `online_first`
+  // (`directed` / `offline_pin` in step 3); `human_instruction` is excluded from the
+  // residual set and owns its own send path. `offline_pin` / `none` never have kind
+  // `online_first`, so they are untouched (offline degrade unchanged). A single online
+  // connection narrows to itself (behaviorally identical to the prior broadcast-to-one, now
+  // with an explicit target). No I/O — a pure in-memory selection promotion.
+  if (
+    RESIDUAL_CWD_UPGRADE_TRIGGERS.has(trigger) &&
+    selection.kind === "online_first"
+  ) {
+    selection = { kind: "directed", connection: selection.connection };
+  }
+
+  return { selection, pin, directIdeaUuid, connections };
+}
+
+/** Where a wake with an online connection runs: its conversation, its folder and the session it continues. */
+export interface WakeRunPlan {
+  origin: ConnectionView;
+  directed: boolean;
+  pin: PinnedTarget | null;
+  directIdeaUuid: string | null;
+  sessionId: string;
+  existing: { uuid: string; originConnectionUuid: string | null; runtimeCwd: string | null } | null;
+  /** The folder the run starts in. Null only for a wake that isn't directed. */
+  directedRuntimeCwd: string | null;
+  title: string | undefined;
+}
+
+export async function planWakeRun(
+  ctx: WakeNotificationContext,
+  { pin, directIdeaUuid }: Pick<WakeChoice, "pin" | "directIdeaUuid">,
+  selection: Extract<OriginSelection, { connection: ConnectionView }>,
+): Promise<WakeRunPlan> {
+  const origin = selection.connection;
+  const directed = selection.kind === "directed";
+  // The wake's spawn cwd. A pin that fixed an explicit runtime cwd (project_fixed /
+  // temporary / a task instance carrying its own runtimeCwd) keeps it on `pin.runtimeCwd`.
+  // For a DIRECTED wake resolved to a specific ONLINE connection by `(host, cwd)` — an
+  // explicit mention pin, an instance pin, or the idea session-origin upgrade — the spawn
+  // cwd is that RESOLVED connection's OWN cwd (`origin.cwd`), NEVER a stale `session.runtimeCwd`
+  // left over from a PREVIOUS origin (mention-wake-respect-pinned-cwd, idea e40f2b2c). That
+  // stale-fallback was the daemon-seam bug: a cross-cwd directed wake re-pointed the session's
+  // origin but not its runtimeCwd, so the daemon (`selectWaker`/`resolveCwd` prefer
+  // `notification.runtimeCwd` over the receiving connection's cwd) spawned in the OLD cwd.
+  // Owner rule: an explicit pin is FIXED to that pin — no fallback. Non-directed (online-first /
+  // offline / none) never stamps a runtime cwd (broadcast → the daemon uses each connection's
+  // own bound cwd), so it stays null there.
+  const runtimeCwd = pin?.runtimeCwd ?? null;
+  const sessionId = await resolveWakeSessionAnchor(ctx, directIdeaUuid);
+  const anchor = parseSessionAnchor(sessionId, directIdeaUuid);
+  const scoped = anchor.kind === "task" || anchor.kind === "review";
+  const ideaSession = scoped && !pin && directIdeaUuid
+    ? await prisma.daemonSession.findFirst({
+        where: { companyUuid: ctx.companyUuid, agentUuid: ctx.recipientUuid, sessionId: directIdeaUuid },
+        select: { originConnectionUuid: true, runtimeCwd: true },
+      }) : null;
+  const inheritedCwd = ideaSession?.originConnectionUuid === origin.uuid ? ideaSession.runtimeCwd : null;
+  const existing = directed ? await prisma.daemonSession.findFirst({
+    where: { companyUuid: ctx.companyUuid, agentUuid: ctx.recipientUuid, sessionId },
+    select: { uuid: true, originConnectionUuid: true, runtimeCwd: true },
+  }) : null;
+  // A session resumed on its own origin keeps its directory, which can differ from the connection's.
+  const resumedCwd = ctx.resumeOwnSession && !pin && existing?.originConnectionUuid === origin.uuid ? existing.runtimeCwd : null;
+  const directedRuntimeCwd = resumedCwd ?? inheritedCwd ?? (directed ? runtimeCwd ?? origin.cwd ?? null : runtimeCwd);
+  let title: string | undefined;
+  if (anchor.kind === "task" || anchor.kind === "review") {
+    const where = { companyUuid: ctx.companyUuid, uuid: anchor.entityUuid };
+    const target = anchor.entityType === "task" ? await prisma.task.findFirst({ where, select: { title: true } })
+      : anchor.entityType === "proposal" ? await prisma.proposal.findFirst({ where, select: { title: true } })
+      : await prisma.idea.findFirst({ where, select: { title: true } });
+    if (target?.title) title = `${anchor.kind === "task" ? "Task" : "Review"}: ${target.title}`.slice(0, 200);
+  }
+  return { origin, directed, pin, directIdeaUuid, sessionId, existing, directedRuntimeCwd, title };
+}
+
+/**
+ * The write of a planned wake: the session and its pending turn. `stampTarget` stores the connection and the
+ * folder on the turn. A wake from a pin always has them; one for a missed message asks for them too, because
+ * two of its groups can share a conversation and go to two connections.
+ */
+export function wakeWriter(
+  ctx: WakeNotificationContext,
+  trigger: TurnTrigger,
+  { origin, pin, directIdeaUuid, sessionId, existing, directedRuntimeCwd, title }: WakeRunPlan,
+  delivery: Awaited<ReturnType<typeof wakeDelivery>>,
+  stampTarget = !!pin,
+): (db?: ExtendedTransactionClient, initialWakeContext?: WakeContext | null) => Promise<StoredWake> {
+  return async (
+    db?: ExtendedTransactionClient,
+    initialWakeContext = ctx.wakeContext ?? null,
+  ): Promise<StoredWake> => {
+    const client = db ?? prisma;
+    if (existing && existing.originConnectionUuid !== origin.uuid) {
+      await client.daemonSession.update({
+        where: { uuid: existing.uuid, companyUuid: ctx.companyUuid },
+        data: {
+          originConnectionUuid: origin.uuid,
+          ...(directedRuntimeCwd ? { runtimeCwd: directedRuntimeCwd } : {}),
+        },
+      });
+    }
+
+    const session = await resolveOrCreateSession({
+      companyUuid: ctx.companyUuid,
+      agentUuid: ctx.recipientUuid,
+      sessionId,
+      directIdeaUuid,
+      ...(title ? { title } : {}),
+      originConnectionUuid: origin.uuid,
+      ...(directedRuntimeCwd ? { runtimeCwd: directedRuntimeCwd } : {}),
+    }, ...(db ? [db] as const : []));
+    const effectiveRuntimeCwd = directedRuntimeCwd ?? session.runtimeCwd ?? null;
+    const promptText = trigger === "human_instruction" ? ctx.instructionText ?? null : null;
+
+    // An identical human instruction can reuse a turn while it is still pending.
+    let turn = trigger === "human_instruction" && promptText
+      ? await findReusablePendingInstructionTurn(session.uuid, promptText)
+      : null;
+    let wakeContext = initialWakeContext && withDelivery(initialWakeContext, delivery);
+    if (turn && wakeContext) {
+      const persisted = await client.daemonSessionTurn.findUnique({
+        where: { uuid: turn.uuid }, select: { wakeContext: true },
+      });
+      wakeContext = parseWakeContext(persisted?.wakeContext);
+    }
+    if (!turn) {
+      turn = await createPendingTurn({
+        sessionUuid: session.uuid,
+        trigger,
+        promptText,
+        ...(wakeContext ? { wakeContext } : {}),
+        ...(stampTarget ? { wakeTargetConnectionUuid: origin.uuid, wakeRuntimeCwd: directedRuntimeCwd } : {}),
+      }, ...(db ? [db] as const : []));
+    }
+    return { turn, wakeContext, effectiveRuntimeCwd };
+  };
+}
 
 /**
  * The full wake-turn chokepoint: for a wake-triggering notification destined for a DAEMON
@@ -884,6 +1257,8 @@ type StoreWake = (write: (
  *       - `offline_pin`  — a HARD pin (mention OR assignment) matched NO online connection →
  *                          notify-only, NO turn, NO fallback (REVERSES #354).
  *       - `none`         — agent fully offline → NO turn (the notification stands).
+ *     After `offline_pin` and `none` the message is kept through `ctx.onMissed`, unless
+ *     `keepsMissedWake` says no, and `missed-wake.service.ts` delivers it later.
  *  4. `elaboration_verified` / `idea_claimed`: the idea's `agent_instance` assignee (step 3)
  *     is the HIGHER-priority pin and is resolved above. ONLY when the idea has no
  *     assignee-instance (selection stayed `online_first`) does the LOWER-priority
@@ -940,178 +1315,13 @@ export async function createTurnAndResolveTarget(
       ? Promise.resolve(true)
       : canActorAccessProject(ctx.companyUuid, { type: "agent", uuid: ctx.recipientUuid }, ctx.projectUuid, "viewer");
     if (!await canReceive()) return { ...empty, suppressWake: true };
-    // (3) Resolve the agent's connections, then select the ONLINE origin (cwd-bound
-    // transcript owner) honoring any pinned target instance. listConnectionsForAgent is
-    // sorted online-first with stable identity ties.
-    const connections = await listConnectionsForAgent(
-      ctx.companyUuid,
-      ctx.recipientUuid,
-    );
-    // The wake's pinned (host, cwd), or null when un-pinned. DEC-5 (SCOPED): the
-    // assignment-lineage resolver NEVER infers cwd from the project; the ONE project-
-    // derived fallback — the agent-owner's fixed project cwd — is applied later in step 4a,
-    // BELOW the session-origin upgrade, replacing only the online-first pick.
-    let pin = await resolvePinnedTarget(ctx, trigger);
-    // Pin-aware selection, classified by HOW the origin was chosen (drives directed
-    // delivery). A PINNED wake whose pin matched no online connection is `offline_pin` →
-    // notify-only with NO online-first fallback (REVERSES #354).
-    let selection = selectOriginConnection(connections, pin);
-
-    // (3a) Session id = the entity's direct idea (when lineage-walkable), else the entity
-    // uuid for standalone project content (including comment sessions). Resolved
-    // BEFORE the elaboration_verified upgrade because that origin
-    // is keyed on the idea anchor.
-    let directIdeaUuid: string | null = null;
-    if (LINEAGE_ENTITY_TYPES.has(ctx.entityType)) {
-      directIdeaUuid = await resolveDirectIdeaUuid(
-        ctx.companyUuid,
-        ctx.entityType as LineageEntityType,
-        ctx.entityUuid,
-      );
+    const choice = await chooseWakeConnection(ctx, trigger);
+    const { selection, pin } = choice;
+    // Ambiguous proposal review: the same result as an offline pin. Not a missed message.
+    if (selection.kind === "ambiguous") {
+      return { turn: null, targetConnectionUuid: null, runtimeCwd: null, suppressWake: true };
     }
-
-    // (4) Idea-session-origin upgrade for AUTONOMOUS idea-anchored wakes (the family in
-    // IDEA_SESSION_ORIGIN_UPGRADE_TRIGGERS: task_assigned — into which proposal_approved /
-    // proposal_rejected / idea_claimed / task_* collapse — plus elaboration /
-    // elaboration_verified). The idea's `agent_instance` assignee is the HIGHER-priority pin
-    // already resolved in step 3 (resolvePinnedTarget reads the root/own idea's assignee).
-    // When the idea IS instance-pinned, selection is already `directed` (instance online) or
-    // `offline_pin` (instance offline — HARD, notify-only) — either way this upgrade is
-    // SKIPPED (it only fires on `online_first`), so a HARD idea pin is NEVER re-routed to the
-    // session origin. ONLY when the idea has no assignee-instance does selection stay
-    // `online_first`, and THEN this LOWER-priority session-origin heuristic upgrades to the
-    // idea's existing ONLINE session origin (where the idea's conversation already lives),
-    // fixing the proposal approve/reject random-cwd wake. No session, an offline origin, or a
-    // non-idea-anchored wake (directIdeaUuid null) → stays online-first.
-    // Un-pinned `mentioned` is now INCLUDED via RESIDUAL_CWD_UPGRADE_TRIGGERS (a pinned mention
-    // already resolved a HARD pin above, so it is directed and skips this); `human_instruction`
-    // is still excluded — it owns its own send-path target.
-    if (
-      RESIDUAL_CWD_UPGRADE_TRIGGERS.has(trigger) &&
-      selection.kind === "online_first"
-    ) {
-      const originOf = (sessionId: string | null) =>
-        resolveIdeaSessionOriginTarget(ctx.companyUuid, ctx.recipientUuid, sessionId, connections);
-      const ownTarget = ctx.resumeOwnSession
-        ? await originOf(await resolveWakeSessionAnchor(ctx, directIdeaUuid)) : null;
-      const ideaTarget = ownTarget ?? await originOf(directIdeaUuid);
-      if (ideaTarget) {
-        selection = { kind: "directed", connection: ideaTarget };
-      }
-    }
-
-    // (4a) Project-owner fixed-cwd fallback (idea 5b8ee573 / project-cwd-anchoring): when
-    // the wake would OTHERWISE pick a raw first-online cwd — no instance pin (resolvePinned-
-    // Target) AND no online session-origin upgrade above (selection still `online_first`) —
-    // honor the AGENT OWNER's fixed project cwd instead of the arbitrary "first cwd". This is
-    // the ONE deliberate, SCOPED reversal of DEC-5 ("never infer cwd from project"): it runs
-    // only here, on the autonomous idea-anchored / stage-advance path, gated on the same
-    // trigger family as the session-origin upgrade — so it can never override an instance pin
-    // or a live online conversation (the b729713b fix wins, resolved above). HARD pin (owner
-    // elaboration Q3 = strict): an offline pinned cwd becomes `offline_pin` (notify-only,
-    // reconnect-backfill only to the original host+cwd), never re-routed. No owner or no
-    // preference → `makePinnedTarget` null → selection stays `online_first`, unchanged.
-    if (
-      selection.kind === "online_first" &&
-      RESIDUAL_CWD_UPGRADE_TRIGGERS.has(trigger) &&
-      ctx.projectUuid
-    ) {
-      const projectPin = await resolveProjectOwnerCwdPin(
-        ctx.companyUuid,
-        ctx.recipientUuid,
-        ctx.projectUuid,
-      );
-      if (projectPin) {
-        pin = projectPin;
-        selection = selectOriginConnection(connections, projectPin);
-      }
-    }
-
-    // (4a-bis) Proposal-review ambiguity suppression (idea 146a7a9b). Approving or rejecting a
-    // proposal in the UI must resolve the assignee wake WITHOUT ever popping a cwd picker (the
-    // client dialog is removed): honor a hard pin (step 3), an online idea session-origin (step
-    // 4), or the agent-owner project cwd pin (step 4a) — all of which already short-circuited to
-    // `directed` / `offline_pin` ABOVE and are NEVER overridden here — else wake ONLY when the
-    // online target is UNAMBIGUOUS. With NO such resolution (selection is STILL `online_first`)
-    // AND two-or-more online connections, there is no single determinable cwd, so SUPPRESS the
-    // wake as notify-only (the offline_pin-shaped result) rather than letting step 4b narrow to
-    // an arbitrary first-online connection — that arbitrary pick was the removed dialog's job and
-    // is exactly what the owner rejected at this review gate. With EXACTLY ONE online connection
-    // the target is unambiguous: fall through to step 4b, which promotes online_first → directed
-    // on that sole connection and wakes it.
-    //
-    // Discriminated on `ctx.action` (the RAW notification action) — NOT `trigger`, which
-    // collapses `proposal_approved` / `proposal_rejected` into `task_assigned`
-    // (NOTIFICATION_ACTION_TO_TURN_TRIGGER) — so ONLY the two proposal-review actions carve out
-    // of the narrow; every other residual trigger (task_assigned, elaboration, mentioned, …)
-    // still reaches step 4b and narrows as today. Gated ALSO on `selection.kind === "online_first"`
-    // so any hard pin, online session-origin, or project pin above (which produced `directed` /
-    // `offline_pin`) is preserved verbatim (elaboration Q5 precedence). No durable pin is
-    // persisted — the server never writes an idea pin; the removed client reassign was the only
-    // persist (elaboration Q4). The recipient (proposal.createdByUuid) is unchanged — out of scope.
-    const isProposalReviewAction =
-      ctx.action === "proposal_approved" || ctx.action === "proposal_rejected";
-    if (isProposalReviewAction && selection.kind === "online_first") {
-      const onlineCount = connections.filter(
-        (c) => c.effectiveStatus === "online",
-      ).length;
-      if (onlineCount >= 2) {
-        // Ambiguous: no pin / session-origin / project pin resolved a single cwd and the
-        // recipient agent is online in two-or-more cwds → notify-only. Same shape as an offline
-        // pin: NO turn, NO target, suppressWake TRUE so every connection suppresses its broadcast
-        // copy via cli/event-router.mjs. The already-created Notification stands as the plain
-        // record. No picker, no arbitrary online-first pick.
-        return {
-          turn: null,
-          targetConnectionUuid: null,
-          runtimeCwd: null,
-          suppressWake: true,
-        };
-      }
-      // Exactly one online → unambiguous. Deliberately fall through to step 4b, which promotes
-      // this online_first selection to `directed` on the sole connection and wakes it. No pin
-      // is persisted.
-    }
-
-    // (4b) Single-active-session narrow (idea 62920792 / daemon-single-active-session). When
-    // a residual-family wake (the RESIDUAL_CWD_UPGRADE_TRIGGERS set — the autonomous
-    // idea-anchored family task_assigned / elaboration / elaboration_verified /
-    // start_development / yolo_requested PLUS the un-pinned `mentioned` wake) is STILL
-    // `online_first` after steps 4 and 4a — no instance/mention cwd pin (step 3), no ONLINE
-    // idea session-origin (step 4), no agent-owner project cwd pin (step 4a) — it would emit
-    // `targetConnectionUuid: null, suppressWake: false` and the daemon would BROADCAST it to
-    // EVERY online connection of the agent (event-router Case 4). With the same agent online
-    // in multiple cwds/hosts, each connection then spawns its own headless session and each
-    // independently advances the same entity — the duplicate elaboration rounds / near-dup
-    // comments this idea fixes. Deterministically NARROW to the ONE online-first connection
-    // already chosen by `selectOriginConnection` and promote it to `directed`, so the wake is
-    // delivered to that single connection (the existing `deliver_turn` ping + `targetConnection-
-    // Uuid` stamp) and every OTHER connection suppresses its broadcast copy (Case 2).
-    //
-    // Convergence (the guarantee): `listConnectionsForAgent` orders connections via
-    // `sortConnectionViews`, which is online-first with a STABLE, timestamp-free identity
-    // tie-break — so "first online" is a pure function of the current online set. Two
-    // near-simultaneous wakes for the same (agent, idea) observe the same set and pick the
-    // SAME connection; its per-connection WakeQueue then coalesces them into one run
-    // (daemon-wake-coalescing), and once that connection builds the idea's DaemonSession
-    // origin, step 4 pins subsequent wakes there. Bootstrap + self-sustaining, keyed on
-    // (agent, idea) via the idea-anchored sessionId.
-    //
-    // Precedence & scope: this fires ONLY on `online_first`, i.e. after steps 3/4/4a all
-    // declined — a cwd pin, an online idea origin, or a project pin all short-circuit it
-    // (they yield `directed` / `offline_pin`), so the owner's cwd-pin → project-pin → narrow
-    // order holds exactly. Human-directed / pinned wakes never reach `online_first`
-    // (`directed` / `offline_pin` in step 3); `human_instruction` is excluded from the
-    // residual set and owns its own send path. `offline_pin` / `none` never have kind
-    // `online_first`, so they are untouched (offline degrade unchanged). A single online
-    // connection narrows to itself (behaviorally identical to the prior broadcast-to-one, now
-    // with an explicit target). No I/O — a pure in-memory selection promotion.
-    if (
-      RESIDUAL_CWD_UPGRADE_TRIGGERS.has(trigger) &&
-      selection.kind === "online_first"
-    ) {
-      selection = { kind: "directed", connection: selection.connection };
-    }
+    if (keepsMissedWake(ctx, choice)) ctx.onMissed?.({ directIdeaUuid: choice.directIdeaUuid });
 
     // offline_pin / none → NOTHING to wake. NO turn, NO ping, NO target. The already-
     // created Notification stands as the plain record. offline_pin specifically does NOT
@@ -1133,46 +1343,8 @@ export async function createTurnAndResolveTarget(
       return storeWake ? { ...empty, awaitingConnection: true } : empty;
     }
 
-    const origin = selection.connection;
-    const directed = selection.kind === "directed";
-    // The wake's spawn cwd. A pin that fixed an explicit runtime cwd (project_fixed /
-    // temporary / a task instance carrying its own runtimeCwd) keeps it on `pin.runtimeCwd`.
-    // For a DIRECTED wake resolved to a specific ONLINE connection by `(host, cwd)` — an
-    // explicit mention pin, an instance pin, or the idea session-origin upgrade — the spawn
-    // cwd is that RESOLVED connection's OWN cwd (`origin.cwd`), NEVER a stale `session.runtimeCwd`
-    // left over from a PREVIOUS origin (mention-wake-respect-pinned-cwd, idea e40f2b2c). That
-    // stale-fallback was the daemon-seam bug: a cross-cwd directed wake re-pointed the session's
-    // origin but not its runtimeCwd, so the daemon (`selectWaker`/`resolveCwd` prefer
-    // `notification.runtimeCwd` over the receiving connection's cwd) spawned in the OLD cwd.
-    // Owner rule: an explicit pin is FIXED to that pin — no fallback. Non-directed (online-first /
-    // offline / none) never stamps a runtime cwd (broadcast → the daemon uses each connection's
-    // own bound cwd), so it stays null there.
-    const runtimeCwd = pin?.runtimeCwd ?? null;
-    const sessionId = await resolveWakeSessionAnchor(ctx, directIdeaUuid);
-    const anchor = parseSessionAnchor(sessionId, directIdeaUuid);
-    const scoped = anchor.kind === "task" || anchor.kind === "review";
-    const ideaSession = scoped && !pin && directIdeaUuid
-      ? await prisma.daemonSession.findFirst({
-          where: { companyUuid: ctx.companyUuid, agentUuid: ctx.recipientUuid, sessionId: directIdeaUuid },
-          select: { originConnectionUuid: true, runtimeCwd: true },
-        }) : null;
-    const inheritedCwd = ideaSession?.originConnectionUuid === origin.uuid ? ideaSession.runtimeCwd : null;
-    const existing = directed ? await prisma.daemonSession.findFirst({
-      where: { companyUuid: ctx.companyUuid, agentUuid: ctx.recipientUuid, sessionId },
-      select: { uuid: true, originConnectionUuid: true, runtimeCwd: true },
-    }) : null;
-    // A session resumed on its own origin keeps its directory, which can differ from the connection's.
-    const resumedCwd = ctx.resumeOwnSession && !pin && existing?.originConnectionUuid === origin.uuid ? existing.runtimeCwd : null;
-    const directedRuntimeCwd = resumedCwd ?? inheritedCwd ?? (directed ? runtimeCwd ?? origin.cwd ?? null : runtimeCwd);
-    let title: string | undefined;
-    if (anchor.kind === "task" || anchor.kind === "review") {
-      const where = { companyUuid: ctx.companyUuid, uuid: anchor.entityUuid };
-      const target = anchor.entityType === "task" ? await prisma.task.findFirst({ where, select: { title: true } })
-        : anchor.entityType === "proposal" ? await prisma.proposal.findFirst({ where, select: { title: true } })
-        : await prisma.idea.findFirst({ where, select: { title: true } });
-      if (target?.title) title = `${anchor.kind === "task" ? "Task" : "Review"}: ${target.title}`.slice(0, 200);
-    }
-
+    const plan = await planWakeRun(ctx, choice, selection);
+    const { origin, directed, sessionId } = plan;
     // (5) Session business key — ONE conversation per idea per agent (fix idea 2ddd1d11:
     // "switching daemon cwd / agent splits the chat into two threads → can't interrupt").
     // An idea-anchored session keys on directIdeaUuid and is NEVER forked into a
@@ -1208,55 +1380,7 @@ export async function createTurnAndResolveTarget(
       action: ctx.action, entityType: ctx.entityType, entityUuid: ctx.entityUuid, projectUuid: ctx.projectUuid ?? null, sessionId,
     });
 
-    const writeWake = async (
-      db?: ExtendedTransactionClient,
-      initialWakeContext = ctx.wakeContext ?? null,
-    ): Promise<StoredWake> => {
-      const client = db ?? prisma;
-      if (existing && existing.originConnectionUuid !== origin.uuid) {
-        await client.daemonSession.update({
-          where: { uuid: existing.uuid, companyUuid: ctx.companyUuid },
-          data: {
-            originConnectionUuid: origin.uuid,
-            ...(directedRuntimeCwd ? { runtimeCwd: directedRuntimeCwd } : {}),
-          },
-        });
-      }
-
-      const session = await resolveOrCreateSession({
-        companyUuid: ctx.companyUuid,
-        agentUuid: ctx.recipientUuid,
-        sessionId,
-        directIdeaUuid,
-        ...(title ? { title } : {}),
-        originConnectionUuid: origin.uuid,
-        ...(directedRuntimeCwd ? { runtimeCwd: directedRuntimeCwd } : {}),
-      }, ...(db ? [db] as const : []));
-      const effectiveRuntimeCwd = directedRuntimeCwd ?? session.runtimeCwd ?? null;
-      const promptText = trigger === "human_instruction" ? ctx.instructionText ?? null : null;
-
-      // An identical human instruction can reuse a turn while it is still pending.
-      let turn = trigger === "human_instruction" && promptText
-        ? await findReusablePendingInstructionTurn(session.uuid, promptText)
-        : null;
-      let wakeContext = initialWakeContext && withDelivery(initialWakeContext, delivery);
-      if (turn && wakeContext) {
-        const persisted = await client.daemonSessionTurn.findUnique({
-          where: { uuid: turn.uuid }, select: { wakeContext: true },
-        });
-        wakeContext = parseWakeContext(persisted?.wakeContext);
-      }
-      if (!turn) {
-        turn = await createPendingTurn({
-          sessionUuid: session.uuid,
-          trigger,
-          promptText,
-          ...(wakeContext ? { wakeContext } : {}),
-          ...(pin ? { wakeTargetConnectionUuid: origin.uuid, wakeRuntimeCwd: directedRuntimeCwd } : {}),
-        }, ...(db ? [db] as const : []));
-      }
-      return { turn, wakeContext, effectiveRuntimeCwd };
-    };
+    const writeWake = wakeWriter(ctx, trigger, plan, delivery);
     const stored = storeWake ? await storeWake(writeWake) : await writeWake();
     if (!stored) return empty;
     const { turn, wakeContext, effectiveRuntimeCwd } = stored;
