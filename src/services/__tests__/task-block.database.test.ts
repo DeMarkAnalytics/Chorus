@@ -19,6 +19,7 @@ import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { enablePresence } from "@/mcp/tools/presence";
 import { pinActivityValue, resolveAssignmentTarget, type AssignmentPin } from "@/services/assignment-target.service";
+import { getWakeRecoveryDelivery } from "@/services/daemon-session.service";
 import { handleActivity, recoverTaskAssignments } from "@/services/notification-listener";
 import { closeProposal } from "@/services/proposal.service";
 import { handoffTask } from "@/services/task-handoff.service";
@@ -284,6 +285,30 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
         originConnectionUuid: next.connectionUuid, runtimeCwd: "/next",
       },
     }]);
+  });
+
+  it("delivers the relinked task's wake when its prior session outlives the old Idea", async () => {
+    const previous = await online("/previous");
+    const next = await online("/next");
+    const previousIdea = await world.newIdea();
+    const nextIdea = await world.newIdea();
+    const uuid = await newTask({ status: "assigned", ...owned });
+    const existing = await db.daemonSession.create({ data: {
+      companyUuid: world.companyUuid, agentUuid: worker.actorUuid, sessionId: `task:${uuid}`,
+      directIdeaUuid: previousIdea, originConnectionUuid: previous.connectionUuid, runtimeCwd: "/previous",
+    } });
+    await db.idea.delete({ where: { uuid: previousIdea } });
+    await db.idea.update({
+      where: { uuid: nextIdea },
+      data: { assigneeType: "agent_instance", assigneeUuid: next.instanceUuid },
+    });
+    await setTaskBlock(world.person, uuid, { reason: REASON });
+    expect(await callRoute(PATCH, { uuid }, { ideaUuid: nextIdea, status: "in_progress", force: true }, "PATCH"))
+      .toMatchObject({ status: 200 });
+    const [wake] = await turns(uuid);
+    expect(wake).toMatchObject({ sessionUuid: existing.uuid, wakeTargetConnectionUuid: next.connectionUuid });
+    expect(await getWakeRecoveryDelivery(world.companyUuid, worker.actorUuid, next.connectionUuid, wake.uuid))
+      .toMatchObject({ turnUuid: wake.uuid, runtimeCwd: "/next" });
   });
 
   it.each(["unfinished dependency only", "unassigned", "person"])("does not wake anyone on Start anyway with %s", async (mode) => {

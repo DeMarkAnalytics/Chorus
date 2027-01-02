@@ -3328,6 +3328,11 @@ async function canAgentReceiveSessionTurn(
       if (!currentProject ||
         !await canActorAccessProject(companyUuid, actor, currentProject, "viewer", db) ||
         !await canActorAccessProject(companyUuid, actor, notification.projectUuid, "viewer", db)) return false;
+      // A task session can predate a Quick Task's relink. For a wake sourced from
+      // that same task, its current and recorded projects above establish access.
+      const anchor = parseSessionAnchor(turn.session.sessionId, turn.session.directIdeaUuid);
+      if (notification.entityType === "task" && anchor.kind === "task" &&
+          anchor.entityType === "task" && anchor.entityUuid === notification.entityUuid) return true;
     } else if (notification.action !== "human_instruction" || notification.entityType !== "daemon_session") {
       return false;
     }
