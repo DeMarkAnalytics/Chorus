@@ -1004,14 +1004,14 @@
  },
  {
   "name": "locale-zh",
-  "text": "OpenCode 目前还不能与 LineShaft 配合使用，所以这里没有它的标签页。 查看原因（CONNECT_OPENCODE.zh.md）",
+  "text": "OpenCode 目前还不能与 LineShaft 配合使用，所以这里没有它的标签页。查看原因（CONNECT_OPENCODE.zh.md）",
   "href": "https://github.com/DeMarkAnalytics/Chorus/blob/demark/main/docs/CONNECT_OPENCODE.zh.md",
   "height": 32,
   "tabs": 10
  },
  {
   "name": "locale-ja",
-  "text": "OpenCode はまだ LineShaft で使えないため、ここにタブはありません。 理由を読む（CONNECT_OPENCODE.md）",
+  "text": "OpenCode はまだ LineShaft で使えないため、ここにタブはありません。理由を読む（CONNECT_OPENCODE.md）",
   "href": "https://github.com/DeMarkAnalytics/Chorus/blob/demark/main/docs/CONNECT_OPENCODE.md",
   "height": 32,
   "tabs": 10
