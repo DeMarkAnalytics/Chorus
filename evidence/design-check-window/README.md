@@ -5,7 +5,7 @@ Screenshots of the built approve window next to the approved design. This folder
 ## How the pictures were made
 
 - A local production build of the pull request, with a database that holds made-up data only: one project "Help center", one person, and proposals whose designs are simple wireframes drawn by a script.
-- All pictures are of the commit `a683ad9ad`, which has the fixes of the local review and the corrected text of the box of unchecked designs.
+- All pictures are of the commit `3f764a390`. Compared with the pictures of `a683ad9ad`, the window itself differs on sheets 6 and 17 only (the count line of difference 16); sheets 25 and 26 are new. On the other sheets nothing of the window changed: a few pictures differ in the page behind the window or in the position of the spinner.
 - Every state in Light, in Dark and in a window 390 px wide, on the proposal page and, where the two windows differ, on the Pending page.
 - Sheets whose title starts with "Row" show the approved frame first. Sheets that start with "Without a frame" show states of the table "States without a frame" of the Tech Design; they have no approved picture.
 
@@ -35,6 +35,8 @@ Screenshots of the built approve window next to the approved design. This folder
 - [A plan without a design change: no new block](22-no-change.png)
 - [A plan without designs: as today](23-no-designs.png)
 - [Without a frame: the only design without an answer has a known change, so the second box has no row](24-t-box-without-rows.png)
+- [Not in the table: refused, nothing is left to confirm, but a design could not be checked](25-t-refused-not-checked.png)
+- [Not in the table: no change, designs that could not be checked beside designs that look the same (count at the bottom of the box)](26-t-same-count-second-box.png)
 
 ## Differences from the approved pictures
 
@@ -54,6 +56,8 @@ Screenshots of the built approve window next to the approved design. This folder
 
 13. **The text of the box of unchecked designs** (sheets 14, 16 and 24). It counts the rows of its own box. Beside a list to confirm it leaves out "You can still approve". When every design without an answer already stands in the first box, the box has no row and says: The design marked "Not checked" may have changed again. No frame shows these texts.
 14. **The title of the second box on sheets 14 and 24.** The made-up design tool can't be stopped, so the design without an answer fails there for another reason than an outage, and the box is titled "The designs could not be checked". When the design tool doesn't answer, the same box is titled "The design tool didn't answer", as on sheet 6.
+15. **Refused, nothing is left to confirm, but a design could not be checked** (not in the table, sheet 25). The message under "Not approved" says: No change is left to confirm. The design below could not be checked. It does not say "You can approve"; the box below says that. No frame shows this state.
+16. **Count of the designs that look the same, without a list to confirm** (sheets 6, 17, 25 and 26). The line "3 other designs look the same as at submission." stands at the bottom of the box of unchecked designs when that box stands alone. The approved frame of row 6 shows two designs, both not checked, and no such line; the made-up plan has three more designs, which look the same. After a refusal the line carries the mark "New since you looked" under the same rule as in the first box (sheet 25).
 
 ## Contrast
 
