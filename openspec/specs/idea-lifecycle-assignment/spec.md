@@ -125,12 +125,13 @@ the calling agent as actor.
 - **AND** no daemon wake is delivered
 - **AND** the user receives an assignment notification through the existing path
 
-#### Scenario: Pinned instance that is offline stays notify-only
+#### Scenario: Pinned instance that is offline is woken when it is back
 
 - **WHEN** a caller assigns an Idea to an `agent_instance` that currently has no online
   connection
 - **THEN** the assignment is persisted
-- **AND** the wake is notify-only, consistent with the HARD assignment-pin offline policy
+- **AND** no wake is delivered at that moment and none goes to another instance, consistent with the HARD assignment-pin offline policy
+- **AND** the message is kept and delivered when that instance is online again, unless the Idea was given to someone else or closed meanwhile
 
 ### Requirement: An agent-initiated idea assignment wake identifies the assigner
 

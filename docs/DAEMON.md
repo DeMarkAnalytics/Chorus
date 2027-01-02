@@ -463,6 +463,28 @@ sessionId)`, so development and review of the same task cannot overwrite each ot
 Legacy execution rows retain `sessionId=""`; a scoped interrupt never falls back to
 that legacy row or another purpose's execution.
 
+**Messages that came while the agent was offline.** A mention, an assignment, an
+answer, a pull request message and every other message that wakes an agent is kept
+when the agent has no daemon online at that moment, or when the folder that the
+message is meant for has none. The server delivers it once that agent or folder is
+back: its 30-second loop then creates the wake, one per task or idea, connection and
+folder, the oldest first. A message for a fixed folder is never delivered to another
+folder, also while the agent is online elsewhere. The prompt of such a wake lists
+the messages it delivers, each with its time, its sender and what it is about, and
+tells the agent to check what is still open before it acts.
+
+Nothing is delivered for a message that is older than 7 days, or that needs no wake
+any more: the task or idea was finished, given to someone else, assigned again or
+blocked, the pull requests it names were merged or closed, or the agent already
+answered in a run that started after the message. An agent at its plan limit is
+woken 2 minutes after the reset, and a conversation that is open in a terminal is
+left alone until it is closed.
+
+Not kept: a message to an agent that no daemon has ever run, a request for an
+independent review, and a typed instruction, Start Development, Yolo and swarm
+requests, which have their own handling of an offline agent. A daemon from before
+this change, OpenClaw and Hermes are woken in the same way; they do not show the list.
+
 Task and review sessions have no Idea-session development memory. Fetch the task,
 proposal, source Ideas and comments explicitly. Review sessions are read-only.
 Orchestration keeps its Idea conversation. Session separation does **not** isolate

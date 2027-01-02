@@ -30,7 +30,7 @@ The system SHALL provide one shared server-side stage-advance helper that execut
 
 ### Requirement: The elaboration-verify path SHALL run on the stage-advance framework with unchanged behavior
 
-The existing human verify-elaboration path SHALL be migrated onto the shared stage-advance helper as its first definition. The migration SHALL be behavior-preserving: the same preconditions (at least one round, none `pending_answers`), the same state transition (Idea `status → elaborated`, `elaborationStatus → resolved`), the same `elaboration_verified` activity action, and the same queue-when-offline policy (resolution succeeds even when the assigned agent is offline; the wake is recovered by the existing reconnect backfill). The exported `verifyElaboration` service signature and the `verifyElaborationAction` server action SHALL remain callable unchanged.
+The existing human verify-elaboration path SHALL be migrated onto the shared stage-advance helper as its first definition. The migration SHALL be behavior-preserving: the same preconditions (at least one round, none `pending_answers`), the same state transition (Idea `status → elaborated`, `elaborationStatus → resolved`), the same `elaboration_verified` activity action, and the same queue-when-offline policy (resolution succeeds even when the assigned agent is offline; no turn exists then, so the server keeps the `elaboration_verified` message and delivers it when the agent, or the folder the Idea is pinned to, is back). The exported `verifyElaboration` service signature and the `verifyElaborationAction` server action SHALL remain callable unchanged.
 
 #### Scenario: Verify elaboration still succeeds when the agent is offline
 

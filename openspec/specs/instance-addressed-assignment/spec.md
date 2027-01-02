@@ -145,14 +145,14 @@ tokens SHALL require no migration.
 - **THEN** the mention resolves to that `AgentInstance` for wake targeting, with no change to
   the stored token
 
-### Requirement: An unreachable assignment-pinned instance stays notify-only
+### Requirement: A wake for an unreachable assignment-pinned instance waits for that instance
 
-An assignment pin (a Task `agent_instance` override or an inherited Idea instance) SHALL be a **HARD** pin, with the same offline policy as a mention's typed `?cwd=&host=` markup pin. When a HARD pin resolves to an instance that has no online connection, the system SHALL NOT hang, error opaquely, or silently re-route the wake to a different connection of the same agent; the wake SHALL be notify-only (no turn created and no wake delivered). For a `require_online` stage-advance action, the action SHALL fail with a distinguishable instance-offline error rather than waking a different cwd. A HARD assignment pin SHALL NOT degrade to an un-pinned `agent` for downstream inheritance: it remains the pinned instance, and later resolve wakes continue to target that instance (notify-only while it is offline). This unifies the offline policy of assignment pins with mention pins — there is no SOFT assignment pin.
+An assignment pin (a Task `agent_instance` override or an inherited Idea instance) SHALL be a **HARD** pin, with the same offline policy as a mention's typed `?cwd=&host=` markup pin. When a HARD pin resolves to an instance that has no online connection, the system SHALL NOT hang, error opaquely, or silently re-route the wake to a different connection of the same agent; no turn SHALL be created and no wake delivered at that moment, and the server SHALL keep the message and deliver it once the pinned instance is online again (see cli-daemon, "Messages that find no online target are kept and delivered later"). For a `require_online` stage-advance action, the action SHALL fail with a distinguishable instance-offline error rather than waking a different cwd. A HARD assignment pin SHALL NOT degrade to an un-pinned `agent` for downstream inheritance: it remains the pinned instance, and later resolve wakes continue to target that instance (kept while it is offline, and delivered there when it is back). This unifies the offline policy of assignment pins with mention pins — there is no SOFT assignment pin.
 
-#### Scenario: Assignment pin to an offline instance stays notify-only
+#### Scenario: Assignment pin to an offline instance is not re-routed
 
 - **WHEN** a wake for a Task/Idea assignment resolves to instance A, A has no online connection, and the agent has another online connection
-- **THEN** the wake MUST be notify-only and MUST NOT be re-routed to the agent's other online connection
+- **THEN** no turn MUST be created at that moment, and the wake MUST NOT be re-routed to the agent's other online connection, then or later
 
 #### Scenario: A require-online action on an offline pinned instance fails distinguishably
 
@@ -161,17 +161,19 @@ An assignment pin (a Task `agent_instance` override or an inherited Idea instanc
 - **THEN** the action MUST fail with an instance-offline error distinguishable from other precondition failures
 - **AND** no other cwd of the agent MUST be woken
 
-#### Scenario: Mention pin to an offline instance stays notify-only
+#### Scenario: Mention pin to an offline instance is not re-routed
 
 - **WHEN** a wake from a mention's `?cwd=&host=` markup resolves to an offline instance
-- **THEN** no wake is delivered (notify-only) and the wake is NOT re-routed to online-first
+- **THEN** no wake is delivered at that moment and the wake is NOT re-routed to online-first
+- **AND** the message is kept and delivered when the typed instance is online again
 
-#### Scenario: An offline assignment pin stays notify-only after reconnect
+#### Scenario: A message for an offline assignment pin is delivered when the instance is back
 
 - **GIVEN** an Idea pinned to instance A and an autonomous notification generated while A was offline
 - **AND** target selection returned `offline_pin` without creating a turn
 - **WHEN** instance A reconnects
-- **THEN** the notification MUST remain notify-only and reconnect recovery MUST NOT create a turn for it
+- **THEN** the server's next delivery pass MUST create one turn for the kept message on instance A, unless the message was settled meanwhile
+- **AND** the daemon's reconnect recovery MUST NOT create a turn from the notification by itself
 - **AND** a new eligible wake SHALL resolve against the same persisted pin
 
 A hard-pinned turn already created before a disconnect remains eligible for pending-turn recovery at its original target, as described in `cli-daemon`.

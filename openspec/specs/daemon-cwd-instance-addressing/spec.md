@@ -58,7 +58,7 @@ The UI SHALL provide a shared formatting rule for instance paths and hosts so th
 
 When an owner @-mentions an agent in a comment, the mention SHALL remain addressed to the agent. The picker-trigger behavior SHALL first honor the pin state of the comment's **root Idea** (resolved via the shared root-idea resolver) for the Idea's assignee agent:
 
-- **When the @-mentioned agent IS the root Idea's assignee agent AND the root Idea is pinned to an instance** (`assigneeType = "agent_instance"`), the mention SHALL inherit that idea's `(host, cwd)` pin with NO picker — even when that instance is currently offline (the inherited pin is HARD: the resulting wake is notify-only, never re-routed to another cwd). The system SHALL NOT prompt the owner to re-choose a cwd that the Idea already fixes.
+- **When the @-mentioned agent IS the root Idea's assignee agent AND the root Idea is pinned to an instance** (`assigneeType = "agent_instance"`), the mention SHALL inherit that idea's `(host, cwd)` pin with NO picker — even when that instance is currently offline (the inherited pin is HARD: the resulting wake creates no turn now, is kept and delivered when that instance is online again, and is never re-routed to another cwd). The system SHALL NOT prompt the owner to re-choose a cwd that the Idea already fixes.
 - **When the @-mentioned agent IS the root Idea's assignee agent AND the root Idea is NOT instance-pinned**, the picker SHALL follow the online-instance rule below (two or more online instances → picker; exactly one → auto-select; none → un-pinned).
 - **When the @-mentioned agent is NOT the root Idea's assignee agent** (a different agent, or the comment has no root Idea), the picker SHALL follow the online-instance rule below, and the chosen instance SHALL NOT be persisted to the Idea — the owner re-chooses on each such mention.
 
@@ -84,12 +84,12 @@ The online-instance rule (applied in the two non-inheriting cases above): when t
 - **THEN** the UI MUST present the secondary picker for H
 - **AND** the chosen instance MUST NOT change the Idea's assignee (it is re-chosen on the next such mention)
 
-#### Scenario: Inheriting an offline idea pin stays notify-only
+#### Scenario: Inheriting an offline idea pin waits for that instance
 
 - **GIVEN** a comment box whose root Idea is pinned to instance A of agent G, and instance A currently has no online connection
 - **WHEN** the owner @-mentions agent G and posts the comment
 - **THEN** the mention MUST carry instance A's pin
-- **AND** the resulting wake MUST be notify-only (not re-routed to another online cwd of G)
+- **AND** the resulting wake MUST NOT be re-routed to another online cwd of G: the message MUST be kept and delivered when instance A is online again
 
 #### Scenario: A single live instance is auto-selected
 
@@ -226,9 +226,9 @@ The immediate ad-hoc "send now" flow SHALL let the owner pick which online `(hos
 
 ### Requirement: The autonomous wake SHALL honor a pinned cwd and fall back to online-first
 
-When a `task_assigned` or `mentioned` notification wakes an agent, the connection-selection step SHALL honor a pinned target instance if one was recorded with the trigger: it SHALL resolve the `DaemonConnection` matching the pinned `(agentUuid, host, cwd)` AND being ONLINE, and pin the session origin to it. An eligible wake without a higher-priority pin SHALL first consider the online Idea session origin and then the agent owner's fixed project folder. When neither applies, a task assignment or mention SHALL target the first online connection. Proposal approvals and rejections use their own fallback below. A PINNED trigger whose pin matches NO online connection (the pinned instance is offline, or the place is not registered) SHALL create NO turn and SHALL wake NO instance: the already-recorded notification SHALL stand as the plain record (notify-only) — the wake SHALL NOT silently fall back to a different online instance, because routing a pinned wake to a cwd the user did not choose is the user-visible defect this change fixes. When the agent has NO online connection at all (pinned or not), the wake likewise SHALL create no turn and the notification SHALL stand as the plain record. Reconnect recovery applies only to turns that already exist.
+When a `task_assigned` or `mentioned` notification wakes an agent, the connection-selection step SHALL honor a pinned target instance if one was recorded with the trigger: it SHALL resolve the `DaemonConnection` matching the pinned `(agentUuid, host, cwd)` AND being ONLINE, and pin the session origin to it. An eligible wake without a higher-priority pin SHALL first consider the online Idea session origin and then the agent owner's fixed project folder. When neither applies, a task assignment or mention SHALL target the first online connection. Proposal approvals and rejections use their own fallback below. A PINNED trigger whose pin matches NO online connection (the pinned instance is offline, or the place is not registered) SHALL create NO turn at that moment and SHALL wake NO instance — the wake SHALL NOT silently fall back to a different online instance, now or later, because routing a pinned wake to a cwd the user did not choose is the user-visible defect this change fixes. When the agent has NO online connection at all (pinned or not), the wake likewise SHALL create no turn at that moment. In both cases the server SHALL keep the message and create its turn once a connection that the same selection accepts is online (see cli-daemon, "Messages that find no online target are kept and delivered later"). The daemon's reconnect recovery applies only to turns that already exist.
 
-Beyond selecting the origin connection, the LIVE wake for a PINNED `task_assigned` or `mentioned` notification SHALL be DIRECTED so that only the daemon at the resolved online `(host, cwd)` instance wakes and answers. The server SHALL emit a `deliver_turn` control ping on the resolved target connection's `control:{connectionUuid}` channel carrying the created turn's precise `turnUuid`, reusing the existing reverse-control / pending-turn machinery that already delivers `human_instruction` turns. Because the notification SSE stream is per-agent (every online connection of the agent receives the same `new_notification`), the resolved target connection SHALL ALSO be communicated to the daemon as transport-only data on the notification the daemon reads (NOT a persisted column) so that each daemon can compare it to its own registered connection identity: a daemon whose own connection identity is NOT the resolved target SHALL suppress the broadcast wake for that pinned notification; the daemon whose connection identity IS the target SHALL wake (and the target's broadcast copy and `deliver_turn` delivery SHALL collapse to exactly one wake via the shared dedup set). An unpinned wake with no selected target emits no `deliver_turn` ping. An offline hard pin SHALL instead suppress the broadcast wake on every connection, with no turn available for reconnect recovery. A daemon that has not yet learned its own connection identity (before the SSE handshake completes) SHALL treat a targeted wake as "not mine" and suppress it, relying on the `deliver_turn` delivery to the actual target and the reconnect pending-turn backfill. The directed-delivery transport SHALL reuse the existing reverse control channel and pending-turn machinery (`control:{connectionUuid}` / `deliver_turn` / the connection-scoped pending-turns read); it SHALL NOT add a new transport, a new permission bit, or a schema migration. A DIRECTED wake SHALL carry the RESOLVED target connection's OWN cwd as the daemon spawn cwd (the `runtimeCwd` the daemon reads to choose where to start the agent process), NEVER a stale cwd left on the session from a previous origin, so the agent PHYSICALLY spawns in the resolved pinned cwd rather than the daemon's startup cwd or a prior cwd. When the pin itself fixed an explicit runtime cwd (a project-fixed or temporary-runtime target), that explicit runtime cwd SHALL be used; otherwise the resolved online connection's own `(host, cwd)` SHALL be used. This is required because the daemon prefers the wake's `runtimeCwd` over the receiving connection's own bound cwd when selecting the spawn working directory, so a directed wake that omitted or carried a stale `runtimeCwd` would spawn the agent in the wrong cwd even though the wake was correctly routed to the right connection.
+Beyond selecting the origin connection, the LIVE wake for a PINNED `task_assigned` or `mentioned` notification SHALL be DIRECTED so that only the daemon at the resolved online `(host, cwd)` instance wakes and answers. The server SHALL emit a `deliver_turn` control ping on the resolved target connection's `control:{connectionUuid}` channel carrying the created turn's precise `turnUuid`, reusing the existing reverse-control / pending-turn machinery that already delivers `human_instruction` turns. Because the notification SSE stream is per-agent (every online connection of the agent receives the same `new_notification`), the resolved target connection SHALL ALSO be communicated to the daemon as transport-only data on the notification the daemon reads (NOT a persisted column) so that each daemon can compare it to its own registered connection identity: a daemon whose own connection identity is NOT the resolved target SHALL suppress the broadcast wake for that pinned notification; the daemon whose connection identity IS the target SHALL wake (and the target's broadcast copy and `deliver_turn` delivery SHALL collapse to exactly one wake via the shared dedup set). An unpinned wake with no selected target emits no `deliver_turn` ping. An offline hard pin SHALL instead suppress the broadcast wake on every connection; its turn exists only once the server delivers the kept message to the pinned instance. A daemon that has not yet learned its own connection identity (before the SSE handshake completes) SHALL treat a targeted wake as "not mine" and suppress it, relying on the `deliver_turn` delivery to the actual target and the reconnect pending-turn backfill. The directed-delivery transport SHALL reuse the existing reverse control channel and pending-turn machinery (`control:{connectionUuid}` / `deliver_turn` / the connection-scoped pending-turns read); it SHALL NOT add a new transport, a new permission bit, or a schema migration. A DIRECTED wake SHALL carry the RESOLVED target connection's OWN cwd as the daemon spawn cwd (the `runtimeCwd` the daemon reads to choose where to start the agent process), NEVER a stale cwd left on the session from a previous origin, so the agent PHYSICALLY spawns in the resolved pinned cwd rather than the daemon's startup cwd or a prior cwd. When the pin itself fixed an explicit runtime cwd (a project-fixed or temporary-runtime target), that explicit runtime cwd SHALL be used; otherwise the resolved online connection's own `(host, cwd)` SHALL be used. This is required because the daemon prefers the wake's `runtimeCwd` over the receiving connection's own bound cwd when selecting the spawn working directory, so a directed wake that omitted or carried a stale `runtimeCwd` would spawn the agent in the wrong cwd even though the wake was correctly routed to the right connection.
 
 For the session business key, a DIRECTED idea-anchored wake SHALL keep ONE conversation per idea per agent (`sessionId === directIdeaUuid`) and SHALL NOT fork a per-instance session. When the resolved online origin connection differs from the idea's existing canonical session origin (the cross-cwd case), the wake SHALL RE-POINT that canonical session's `originConnectionUuid` to the resolved online origin and create the turn on the SAME session row, so the user's turn and the daemon's transcript/turn-lifecycle reports land on the same conversation. This re-point is the second — and only other — deliberate, companyUuid-scoped reversal of the write-once `originConnectionUuid` invariant, alongside the explicit `repointSessionOriginAndSend` send path; the autonomous wake SHALL NOT create a `${directIdeaUuid}::${connectionUuid}` per-instance session. Re-pointing is safe because the daemon probes the on-disk transcript per-cwd and starts a fresh session in a new cwd rather than failing `claude --resume`; prior turns remain as read-only history on the same row. The cross-cwd re-point SHALL ALSO refresh the session's stored runtime cwd to the resolved origin connection's cwd, so a later wake that reads the stored value never re-uses the stale cwd of the previous origin. This re-point SHALL NOT add a schema migration, a new column, or a new endpoint.
 
@@ -239,13 +239,13 @@ For the session business key, a DIRECTED idea-anchored wake SHALL keep ONE conve
 - **WHEN** the wake selects a connection
 - **THEN** it MUST pin the session origin to that matching online connection rather than the first online connection
 
-#### Scenario: A pin matching an offline instance wakes no instance (notify-only)
+#### Scenario: A pin matching an offline instance wakes no other instance, and the message waits
 
 - **GIVEN** a `mentioned` (or `task_assigned`) wake whose pin matches an OFFLINE connection while another instance of the same agent is online
 - **WHEN** the wake resolves its target
-- **THEN** it MUST create no turn and wake NO instance (the already-recorded notification stands as the plain record)
+- **THEN** it MUST create no turn at that moment and wake NO instance
 - **AND** it MUST NOT silently fall back to the other online instance (routing to an unchosen cwd is the defect being fixed)
-- **AND** reconnect recovery MUST NOT create a turn from that notification
+- **AND** the server MUST keep the message and deliver it to the pinned instance once that is online again; the daemon's reconnect recovery MUST NOT create a turn from the notification by itself
 
 #### Scenario: An unpinned task assignment uses the online-first fallback
 
@@ -310,7 +310,7 @@ The daemon conversation transcript header SHALL display the session's working di
 
 An autonomous, idea-anchored wake SHALL be directed to the daemon instance where that idea's conversation already lives — its existing `DaemonSession.originConnectionUuid` for the idea-anchored session (`sessionId === directIdeaUuid`) — rather than fanning out to an arbitrary online instance of the agent, whenever the connection selection would otherwise fall to agent-overall online-first. This direction SHALL apply to the autonomous idea-anchored trigger family: the elaboration-resolve / "Verify Elaborate" handoff wake (`elaboration_verified`), the proposal-review wakes (`proposal_approved` and `proposal_rejected`), the idea-claimed wake (`idea_claimed`), the elaboration request/answer wakes (`elaboration_requested` / `elaboration_answered`), and the task-assignment wakes (`task_assigned` / `task_verified` / `task_reopened`) — every wake that resolves to an Idea anchor and is not already pinned. For an unpinned `mentioned` wake, the session lookup SHALL use the direct Idea and the mentioned agent. It SHALL use that agent's online origin for the Idea when one exists. If the mention has no direct Idea or the recipient has no online origin for it, resolution SHALL continue to the project-owner preference and then online-first. A `mentioned` wake that carries an explicit `(host, cwd)` pin SHALL still resolve as that hard pin and skip this upgrade. It SHALL NOT apply to a `human_instruction` wake (whose exact target session and live delivery are resolved by the instruction send path, not the wake chokepoint).
 
-An Idea assignment stores an instance pin as `assigneeType = "agent_instance"` and `assigneeUuid = AgentInstance.uuid`. Mention and Task or Idea assignment pins are hard and take precedence over the session origin. An online pin directs the wake to that instance. An offline pin leaves the notification notify-only and skips the session-origin fallback, even when that origin is online.
+An Idea assignment stores an instance pin as `assigneeType = "agent_instance"` and `assigneeUuid = AgentInstance.uuid`. Mention and Task or Idea assignment pins are hard and take precedence over the session origin. An online pin directs the wake to that instance. An offline pin creates no turn at that moment and skips the session-origin fallback, even when that origin is online; the message is kept and delivered when the pinned instance is online again.
 
 For an eligible wake without a hard pin, an online session origin takes precedence over the agent owner's fixed project folder. If the session is absent or its origin is offline, selection continues to the project-folder preference and then to the trigger's fallback. Proposal approvals and rejections use the unambiguous-online rule below. The session-origin wake reuses the directed-delivery transport for pinned wakes.
 
@@ -356,7 +356,8 @@ For an eligible wake without a hard pin, an online session origin takes preceden
 
 - **GIVEN** an idea pinned to instance A and an existing session at a different online instance B of the same agent
 - **WHEN** Verify Elaborate dispatches an `elaboration_verified` wake while A is offline
-- **THEN** the notification MUST remain notify-only and instance B MUST NOT wake
+- **THEN** no turn is created at that moment and instance B MUST NOT wake, then or later
+- **AND** the message MUST be kept and delivered when instance A is online again
 
 #### Scenario: Falls back to online-first when no session exists
 
@@ -446,7 +447,7 @@ Every daemon wake SHALL resolve exactly one runtime working directory before tra
 
 A `proposal_approved` / `proposal_rejected` wake SHALL resolve its target working directory entirely on the server, with no client-side cwd picker or preview, under all circumstances — a human approving or rejecting a proposal in the UI is never shown a cwd dialog. The resolution SHALL honor the existing wake precedence in this order:
 
-1. The applicable Idea assignment pin. An online pin yields a directed wake. An offline pin stays notify-only and ends selection.
+1. The applicable Idea assignment pin. An online pin yields a directed wake. An offline pin ends selection without a turn; the message is kept and delivered when that instance is online again.
 2. The idea's existing online session-origin connection.
 3. The agent owner's fixed project folder (`ProjectAgentCwdPreference`), with the same hard-pin offline policy.
 
@@ -464,11 +465,14 @@ creator == idea worker):
   stamped so every connection suppresses its broadcast copy, and the already-recorded
   notification stands as the plain record. The wake SHALL NOT be delivered to an arbitrary
   first-online connection and SHALL NOT present a picker.
-- If the recipient agent has **no** online connection, the wake is notify-only exactly as
-  before (no turn; the notification stands).
+- If the recipient agent has **no** online connection, no turn is created at that moment.
+  The message is kept and delivered when the agent is back, by the same resolution with the
+  connections that are online then; if two or more are online and nothing names one, it
+  keeps waiting.
 
 In every suppressed / notify-only case the in-app notification and activity record SHALL be
-preserved — only the daemon wake is suppressed. No confirmation dialog or cwd picker SHALL
+preserved — only the daemon wake is suppressed. Only the ambiguous case (two or more online
+connections when the proposal is reviewed) stays notify-only for good. No confirmation dialog or cwd picker SHALL
 be shown for a proposal approve/reject at any point.
 
 #### Scenario: Approve with no pin and two online cwds is notify-only
@@ -499,9 +503,10 @@ be shown for a proposal approve/reject at any point.
 - **WHEN** the proposal is approved
 - **THEN** the wake MUST be directed to that resolved connection exactly as for any autonomous idea-anchored wake, regardless of how many other connections are online
 
-#### Scenario: An offline assignee approve is notify-only
+#### Scenario: An offline assignee approve is delivered when the agent is back
 
 - **GIVEN** a pending proposal whose input idea's assignee agent has no online connection
 - **WHEN** the proposal is approved
-- **THEN** the wake MUST create no turn and the notification MUST stand as the plain record
+- **THEN** the wake MUST create no turn at that moment, and the message MUST be kept
+- **AND** when the agent is online again in exactly one folder, or in the folder that a pin or the session origin names, one turn MUST be created for it there
 

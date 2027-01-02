@@ -27,7 +27,7 @@ The system SHALL provide a `chorus_pm_validate_elaboration` MCP tool that marks 
 
 - **WHEN** a non-assignee `idea:admin` gateway resolves an Idea whose assigned agent has no online daemon connection
 - **THEN** the resolution still succeeds (status `elaborated`, `elaborationStatus` `resolved`)
-- **AND** the `elaboration_verified` wake is queued for the assignee and recovered on reconnect
+- **AND** the `elaboration_verified` message is kept for the assignee and delivered when the agent, or the folder the Idea is pinned to, is back
 
 #### Scenario: Resolution rejected without admin permission
 
@@ -95,5 +95,5 @@ An `idea:admin` gateway that is NOT the Idea's assignee SHALL be able to skip el
 
 - **WHEN** a non-assignee `idea:admin` gateway skips an Idea whose assigned agent has no online daemon connection
 - **THEN** the skip still succeeds
-- **AND** the `elaboration_verified` wake is queued for the assignee and recovered on reconnect
+- **AND** the `elaboration_verified` message is kept for the assignee and delivered when the agent, or the folder the Idea is pinned to, is back
 

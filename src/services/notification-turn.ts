@@ -32,7 +32,9 @@
 // is HARD. Whether the pin came from a human-typed mention `(host, cwd)` OR from an
 // assignment (the Task's own `agent_instance` override, or the inherited instance of its
 // root Idea or own Idea), an offline pin is NOTIFY-ONLY, NO WAKE — no turn, no ping, no target; the
-// already-created Notification stands as the plain record. This is a deliberate REVERSAL of #354's
+// already-created Notification stands as the plain record. That is the answer at this moment: the message
+// is kept (`keepsMissedWake`) and `missed-wake.service.ts` delivers it when that place is back, never in
+// another one. This is a deliberate REVERSAL of #354's
 // "offline pin → online-first": silently re-routing a pinned wake to a cwd the owner did
 // NOT choose is the user-visible defect this preserves the fix for. There is NO SOFT
 // assignment pin any more — an assignment pin NEVER degrades to the agent's online-first
@@ -634,6 +636,9 @@ async function resolveIdeaInstancePin(
  *    back to online-first (REVERSES #354). `connection` is null.
  *  - `none` — the agent has NO online connection at all. NO turn (notification stands).
  *    `connection` is null.
+ *
+ * `offline_pin` and `none` are the two answers after which a message is kept for a later wake
+ * (`keepsMissedWake`): the delivery pass asks this choice again when the place or the agent is back.
  */
 type OriginSelection =
   | { kind: "directed"; connection: ConnectionView }
@@ -1252,6 +1257,8 @@ export function wakeWriter(
  *       - `offline_pin`  — a HARD pin (mention OR assignment) matched NO online connection →
  *                          notify-only, NO turn, NO fallback (REVERSES #354).
  *       - `none`         — agent fully offline → NO turn (the notification stands).
+ *     After `offline_pin` and `none` the message is kept through `ctx.onMissed`, unless
+ *     `keepsMissedWake` says no, and `missed-wake.service.ts` delivers it later.
  *  4. `elaboration_verified` / `idea_claimed`: the idea's `agent_instance` assignee (step 3)
  *     is the HIGHER-priority pin and is resolved above. ONLY when the idea has no
  *     assignee-instance (selection stayed `online_first`) does the LOWER-priority

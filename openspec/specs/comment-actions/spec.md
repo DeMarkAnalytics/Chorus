@@ -66,7 +66,7 @@ Reply SHALL preserve any existing comment draft, append one structured mention o
 - **GIVEN** an Agent-authored comment whose Agent resolves to a project-fixed cwd or current direct-Idea pin
 - **WHEN** the user selects Reply
 - **THEN** the appended Agent mention MUST carry that resolved pin
-- **AND** an unavailable hard-pinned destination MUST remain notify-only rather than rerouting to another instance
+- **AND** a message for an unavailable hard-pinned destination MUST NOT be rerouted to another instance: it is kept and delivered when that destination is online again
 
 #### Scenario: Reply to an Agent with one online instance
 
