@@ -1,0 +1,1026 @@
+[
+ {
+  "name": "setup-first-desktop-light",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   409,
+   259.4,
+   622,
+   36
+  ],
+  "listScroll": [
+   817,
+   622
+  ],
+  "card": [
+   384,
+   210.4,
+   672,
+   576.3
+  ],
+  "font": "Geist",
+  "last": "DIV",
+  "noteText": "Step 2: Run chorus agents addbashnpm ins",
+  "note": [
+   409,
+   520.5,
+   622,
+   217.1
+  ],
+  "noteFont": [
+   "16px",
+   "24px",
+   "rgb(20, 33, 31)"
+  ],
+  "gap": 16,
+  "link": null,
+  "doc": [
+   1440,
+   1024,
+   1440,
+   1024
+  ],
+  "errors": [
+   "Failed to load resource: the server responded with a status of 404 (File not found)"
+  ]
+ },
+ {
+  "name": "setup-other-desktop-light",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   409,
+   285.7,
+   622,
+   36
+  ],
+  "listScroll": [
+   817,
+   622
+  ],
+  "card": [
+   384,
+   236.7,
+   672,
+   523.6
+  ],
+  "font": "Geist",
+  "last": "P",
+  "noteText": "OpenCode does not work with LineShaft ye",
+  "note": [
+   409,
+   695.3,
+   622,
+   16
+  ],
+  "noteFont": [
+   "12px",
+   "16px",
+   "rgb(85, 98, 95)"
+  ],
+  "gap": 16,
+  "link": {
+   "color": "rgb(23, 100, 94)",
+   "line": "underline",
+   "lineColor": "rgb(23, 100, 94)",
+   "offset": "auto",
+   "href": "https://github.com/DeMarkAnalytics/Chorus/blob/demark/main/docs/CONNECT_OPENCODE.md",
+   "target": "_blank"
+  },
+  "doc": [
+   1440,
+   1024,
+   1440,
+   1024
+  ],
+  "errors": []
+ },
+ {
+  "name": "setup-first-desktop-dark",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   409,
+   259.4,
+   622,
+   36
+  ],
+  "listScroll": [
+   817,
+   622
+  ],
+  "card": [
+   384,
+   210.4,
+   672,
+   576.3
+  ],
+  "font": "Geist",
+  "last": "DIV",
+  "noteText": "Step 2: Run chorus agents addbashnpm ins",
+  "note": [
+   409,
+   520.5,
+   622,
+   217.1
+  ],
+  "noteFont": [
+   "16px",
+   "24px",
+   "rgb(232, 240, 236)"
+  ],
+  "gap": 16,
+  "link": null,
+  "doc": [
+   1440,
+   1024,
+   1440,
+   1024
+  ],
+  "errors": []
+ },
+ {
+  "name": "setup-other-desktop-dark",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   409,
+   285.7,
+   622,
+   36
+  ],
+  "listScroll": [
+   817,
+   622
+  ],
+  "card": [
+   384,
+   236.7,
+   672,
+   523.6
+  ],
+  "font": "Geist",
+  "last": "P",
+  "noteText": "OpenCode does not work with LineShaft ye",
+  "note": [
+   409,
+   695.3,
+   622,
+   16
+  ],
+  "noteFont": [
+   "12px",
+   "16px",
+   "rgb(163, 181, 176)"
+  ],
+  "gap": 16,
+  "link": {
+   "color": "rgb(127, 211, 196)",
+   "line": "underline",
+   "lineColor": "rgb(127, 211, 196)",
+   "offset": "auto",
+   "href": "https://github.com/DeMarkAnalytics/Chorus/blob/demark/main/docs/CONNECT_OPENCODE.md",
+   "target": "_blank"
+  },
+  "doc": [
+   1440,
+   1024,
+   1440,
+   1024
+  ],
+  "errors": []
+ },
+ {
+  "name": "setup-first-phone-light",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   41,
+   264.9,
+   308,
+   36
+  ],
+  "listScroll": [
+   817,
+   308
+  ],
+  "card": [
+   16,
+   215.9,
+   358,
+   640.3
+  ],
+  "font": "Geist",
+  "last": "DIV",
+  "noteText": "Step 2: Run chorus agents addbashnpm ins",
+  "note": [
+   41,
+   542,
+   308,
+   265.1
+  ],
+  "noteFont": [
+   "16px",
+   "24px",
+   "rgb(20, 33, 31)"
+  ],
+  "gap": 16,
+  "link": null,
+  "doc": [
+   390,
+   1100,
+   390,
+   1100
+  ],
+  "errors": []
+ },
+ {
+  "name": "setup-other-phone-light",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   41,
+   305.2,
+   308,
+   36
+  ],
+  "listScroll": [
+   817,
+   308
+  ],
+  "card": [
+   16,
+   256.2,
+   358,
+   559.6
+  ],
+  "font": "Geist",
+  "last": "P",
+  "noteText": "OpenCode does not work with LineShaft ye",
+  "note": [
+   41,
+   734.8,
+   308,
+   32
+  ],
+  "noteFont": [
+   "12px",
+   "16px",
+   "rgb(85, 98, 95)"
+  ],
+  "gap": 16,
+  "link": {
+   "color": "rgb(23, 100, 94)",
+   "line": "underline",
+   "lineColor": "rgb(23, 100, 94)",
+   "offset": "auto",
+   "href": "https://github.com/DeMarkAnalytics/Chorus/blob/demark/main/docs/CONNECT_OPENCODE.md",
+   "target": "_blank"
+  },
+  "doc": [
+   390,
+   1100,
+   390,
+   1100
+  ],
+  "errors": []
+ },
+ {
+  "name": "setup-first-phone-dark",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   41,
+   264.9,
+   308,
+   36
+  ],
+  "listScroll": [
+   817,
+   308
+  ],
+  "card": [
+   16,
+   215.9,
+   358,
+   640.3
+  ],
+  "font": "Geist",
+  "last": "DIV",
+  "noteText": "Step 2: Run chorus agents addbashnpm ins",
+  "note": [
+   41,
+   542,
+   308,
+   265.1
+  ],
+  "noteFont": [
+   "16px",
+   "24px",
+   "rgb(232, 240, 236)"
+  ],
+  "gap": 16,
+  "link": null,
+  "doc": [
+   390,
+   1100,
+   390,
+   1100
+  ],
+  "errors": []
+ },
+ {
+  "name": "setup-other-phone-dark",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   41,
+   305.2,
+   308,
+   36
+  ],
+  "listScroll": [
+   817,
+   308
+  ],
+  "card": [
+   16,
+   256.2,
+   358,
+   559.6
+  ],
+  "font": "Geist",
+  "last": "P",
+  "noteText": "OpenCode does not work with LineShaft ye",
+  "note": [
+   41,
+   734.8,
+   308,
+   32
+  ],
+  "noteFont": [
+   "12px",
+   "16px",
+   "rgb(163, 181, 176)"
+  ],
+  "gap": 16,
+  "link": {
+   "color": "rgb(127, 211, 196)",
+   "line": "underline",
+   "lineColor": "rgb(127, 211, 196)",
+   "offset": "auto",
+   "href": "https://github.com/DeMarkAnalytics/Chorus/blob/demark/main/docs/CONNECT_OPENCODE.md",
+   "target": "_blank"
+  },
+  "doc": [
+   390,
+   1100,
+   390,
+   1100
+  ],
+  "errors": []
+ },
+ {
+  "name": "created-first-desktop-light",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   433,
+   334.9,
+   574,
+   36
+  ],
+  "listScroll": [
+   817,
+   574
+  ],
+  "card": [
+   408,
+   285.9,
+   624,
+   576.3
+  ],
+  "font": "Geist",
+  "last": "DIV",
+  "noteText": "Step 2: Run chorus agents addbashnpm ins",
+  "note": [
+   433,
+   596,
+   574,
+   217.1
+  ],
+  "noteFont": [
+   "16px",
+   "24px",
+   "rgb(20, 33, 31)"
+  ],
+  "gap": 16,
+  "link": null,
+  "doc": [
+   1440,
+   1024,
+   1440,
+   1024
+  ],
+  "errors": []
+ },
+ {
+  "name": "created-other-desktop-light",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   433,
+   343.2,
+   574,
+   36
+  ],
+  "listScroll": [
+   817,
+   574
+  ],
+  "card": [
+   408,
+   294.2,
+   624,
+   559.6
+  ],
+  "font": "Geist",
+  "last": "P",
+  "noteText": "OpenCode does not work with LineShaft ye",
+  "note": [
+   433,
+   772.8,
+   574,
+   32
+  ],
+  "noteFont": [
+   "12px",
+   "16px",
+   "rgb(85, 98, 95)"
+  ],
+  "gap": 16,
+  "link": {
+   "color": "rgb(23, 100, 94)",
+   "line": "underline",
+   "lineColor": "rgb(23, 100, 94)",
+   "offset": "auto",
+   "href": "https://github.com/DeMarkAnalytics/Chorus/blob/demark/main/docs/CONNECT_OPENCODE.md",
+   "target": "_blank"
+  },
+  "doc": [
+   1440,
+   1024,
+   1440,
+   1024
+  ],
+  "errors": []
+ },
+ {
+  "name": "created-first-desktop-dark",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   433,
+   334.9,
+   574,
+   36
+  ],
+  "listScroll": [
+   817,
+   574
+  ],
+  "card": [
+   408,
+   285.9,
+   624,
+   576.3
+  ],
+  "font": "Geist",
+  "last": "DIV",
+  "noteText": "Step 2: Run chorus agents addbashnpm ins",
+  "note": [
+   433,
+   596,
+   574,
+   217.1
+  ],
+  "noteFont": [
+   "16px",
+   "24px",
+   "rgb(232, 240, 236)"
+  ],
+  "gap": 16,
+  "link": null,
+  "doc": [
+   1440,
+   1024,
+   1440,
+   1024
+  ],
+  "errors": []
+ },
+ {
+  "name": "created-other-desktop-dark",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   433,
+   343.2,
+   574,
+   36
+  ],
+  "listScroll": [
+   817,
+   574
+  ],
+  "card": [
+   408,
+   294.2,
+   624,
+   559.6
+  ],
+  "font": "Geist",
+  "last": "P",
+  "noteText": "OpenCode does not work with LineShaft ye",
+  "note": [
+   433,
+   772.8,
+   574,
+   32
+  ],
+  "noteFont": [
+   "12px",
+   "16px",
+   "rgb(163, 181, 176)"
+  ],
+  "gap": 16,
+  "link": {
+   "color": "rgb(127, 211, 196)",
+   "line": "underline",
+   "lineColor": "rgb(127, 211, 196)",
+   "offset": "auto",
+   "href": "https://github.com/DeMarkAnalytics/Chorus/blob/demark/main/docs/CONNECT_OPENCODE.md",
+   "target": "_blank"
+  },
+  "doc": [
+   1440,
+   1024,
+   1440,
+   1024
+  ],
+  "errors": []
+ },
+ {
+  "name": "created-first-phone-light",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   49,
+   350.9,
+   292,
+   36
+  ],
+  "listScroll": [
+   817,
+   292
+  ],
+  "card": [
+   24,
+   301.9,
+   342,
+   640.3
+  ],
+  "font": "Geist",
+  "last": "DIV",
+  "noteText": "Step 2: Run chorus agents addbashnpm ins",
+  "note": [
+   49,
+   628,
+   292,
+   265.1
+  ],
+  "noteFont": [
+   "16px",
+   "24px",
+   "rgb(20, 33, 31)"
+  ],
+  "gap": 16,
+  "link": null,
+  "doc": [
+   390,
+   1100,
+   390,
+   1100
+  ],
+  "errors": []
+ },
+ {
+  "name": "created-other-phone-light",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   49,
+   383.2,
+   292,
+   36
+  ],
+  "listScroll": [
+   817,
+   292
+  ],
+  "card": [
+   24,
+   334.2,
+   342,
+   575.6
+  ],
+  "font": "Geist",
+  "last": "P",
+  "noteText": "OpenCode does not work with LineShaft ye",
+  "note": [
+   49,
+   812.8,
+   292,
+   48
+  ],
+  "noteFont": [
+   "12px",
+   "16px",
+   "rgb(85, 98, 95)"
+  ],
+  "gap": 16,
+  "link": {
+   "color": "rgb(23, 100, 94)",
+   "line": "underline",
+   "lineColor": "rgb(23, 100, 94)",
+   "offset": "auto",
+   "href": "https://github.com/DeMarkAnalytics/Chorus/blob/demark/main/docs/CONNECT_OPENCODE.md",
+   "target": "_blank"
+  },
+  "doc": [
+   390,
+   1100,
+   390,
+   1100
+  ],
+  "errors": []
+ },
+ {
+  "name": "created-first-phone-dark",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   49,
+   350.9,
+   292,
+   36
+  ],
+  "listScroll": [
+   817,
+   292
+  ],
+  "card": [
+   24,
+   301.9,
+   342,
+   640.3
+  ],
+  "font": "Geist",
+  "last": "DIV",
+  "noteText": "Step 2: Run chorus agents addbashnpm ins",
+  "note": [
+   49,
+   628,
+   292,
+   265.1
+  ],
+  "noteFont": [
+   "16px",
+   "24px",
+   "rgb(232, 240, 236)"
+  ],
+  "gap": 16,
+  "link": null,
+  "doc": [
+   390,
+   1100,
+   390,
+   1100
+  ],
+  "errors": []
+ },
+ {
+  "name": "created-other-phone-dark",
+  "tabs": [
+   "Claude Code",
+   "Codex",
+   "TRAE CLI",
+   "Kiro",
+   "Antigravity CLI",
+   "Pi",
+   "DeepSeek Harness",
+   "OpenClaw",
+   "Hermes",
+   "Other Agents"
+  ],
+  "tabsWidth": 810.6,
+  "listBox": [
+   49,
+   383.2,
+   292,
+   36
+  ],
+  "listScroll": [
+   817,
+   292
+  ],
+  "card": [
+   24,
+   334.2,
+   342,
+   575.6
+  ],
+  "font": "Geist",
+  "last": "P",
+  "noteText": "OpenCode does not work with LineShaft ye",
+  "note": [
+   49,
+   812.8,
+   292,
+   48
+  ],
+  "noteFont": [
+   "12px",
+   "16px",
+   "rgb(163, 181, 176)"
+  ],
+  "gap": 16,
+  "link": {
+   "color": "rgb(127, 211, 196)",
+   "line": "underline",
+   "lineColor": "rgb(127, 211, 196)",
+   "offset": "auto",
+   "href": "https://github.com/DeMarkAnalytics/Chorus/blob/demark/main/docs/CONNECT_OPENCODE.md",
+   "target": "_blank"
+  },
+  "doc": [
+   390,
+   1100,
+   390,
+   1100
+  ],
+  "errors": []
+ },
+ {
+  "name": "links-light",
+  "found": [
+   {
+    "text": "the Antigravity CLI setup guide (CONNECT_AGY.md)",
+    "color": "rgb(23, 100, 94)",
+    "line": "underline",
+    "offset": "auto",
+    "around": "rgb(85, 98, 95)",
+    "size": "14px"
+   },
+   {
+    "text": "Hermes installation guide",
+    "color": "rgb(23, 100, 94)",
+    "line": "underline",
+    "offset": "auto",
+    "around": "rgb(85, 98, 95)",
+    "size": "14px"
+   },
+   {
+    "text": "Read why (CONNECT_OPENCODE.md)",
+    "color": "rgb(23, 100, 94)",
+    "line": "underline",
+    "offset": "auto",
+    "around": "rgb(85, 98, 95)",
+    "size": "12px"
+   }
+  ]
+ },
+ {
+  "name": "links-dark",
+  "found": [
+   {
+    "text": "the Antigravity CLI setup guide (CONNECT_AGY.md)",
+    "color": "rgb(127, 211, 196)",
+    "line": "underline",
+    "offset": "auto",
+    "around": "rgb(163, 181, 176)",
+    "size": "14px"
+   },
+   {
+    "text": "Hermes installation guide",
+    "color": "rgb(127, 211, 196)",
+    "line": "underline",
+    "offset": "auto",
+    "around": "rgb(163, 181, 176)",
+    "size": "14px"
+   },
+   {
+    "text": "Read why (CONNECT_OPENCODE.md)",
+    "color": "rgb(127, 211, 196)",
+    "line": "underline",
+    "offset": "auto",
+    "around": "rgb(163, 181, 176)",
+    "size": "12px"
+   }
+  ]
+ },
+ {
+  "name": "locale-en",
+  "text": "OpenCode does not work with LineShaft yet, so it has no tab here. Read why (CONNECT_OPENCODE.md)",
+  "href": "https://github.com/DeMarkAnalytics/Chorus/blob/demark/main/docs/CONNECT_OPENCODE.md",
+  "height": 16,
+  "tabs": 10
+ },
+ {
+  "name": "locale-zh",
+  "text": "OpenCode 目前还不能与 LineShaft 配合使用，所以这里没有它的标签页。 查看原因（CONNECT_OPENCODE.zh.md）",
+  "href": "https://github.com/DeMarkAnalytics/Chorus/blob/demark/main/docs/CONNECT_OPENCODE.zh.md",
+  "height": 32,
+  "tabs": 10
+ },
+ {
+  "name": "locale-ja",
+  "text": "OpenCode はまだ LineShaft で使えないため、ここにタブはありません。 理由を読む（CONNECT_OPENCODE.md）",
+  "href": "https://github.com/DeMarkAnalytics/Chorus/blob/demark/main/docs/CONNECT_OPENCODE.md",
+  "height": 32,
+  "tabs": 10
+ },
+ {
+  "name": "locale-ko",
+  "text": "OpenCode는 아직 LineShaft에서 작동하지 않아 여기에 탭이 없습니다. 이유 보기(CONNECT_OPENCODE.md)",
+  "href": "https://github.com/DeMarkAnalytics/Chorus/blob/demark/main/docs/CONNECT_OPENCODE.md",
+  "height": 16,
+  "tabs": 10
+ }
+]
