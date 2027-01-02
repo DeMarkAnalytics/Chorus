@@ -1,0 +1,496 @@
+[tracker font] {"family":"Geist, \"Geist Fallback\"","loaded":["Geist","Geist Mono"]}
+[tracker text] OVERVIEW | Website relaunch | Atlas | Scout | New pages, a blog and faster pictures. | Settings | Ideas | Lineage | Stats | New Idea | Human Conduct Required | 4 | IDEA | Sign in with a customer account | Answer questions | Questions pending | Dec 31 | IDEA | Product pages that load fast | Verify work | Dec 28 | IDEA | A way to write to us | Review proposal | Dec 27 | IDEA | Newsletter for customers | Review proposal | Dec 27 | In Progress | 8 | IDEA | Everything for the shop | Planning | 3 derived | Dec 31 | IDEA | Answers to the ten most common questions | Researching | Dec 31 | IDEA | Search on the site | Planning | Dec 29 | IDEA | Old links keep working | Building | Dec 28 | IDEA | Questions while shopping | Planning | Dec 28 | IDEA | A menu that works on phones | Building | Dec 28 | IDEA | Articles that print well | Planning | Dec 27 | IDEA | A blog for product news | Planning | 4 | Dec 27 | To Do | 2 | IDEA | Prices in the customer's currency | Open | Dec 31 | IDEA | A dark version of the site | Open | Dec 31 | Done | 1
+[tracker cut] none
+[idea marks light] 15 found
+    Answer questions: text #705D04 fill #EEE3BA outline #AC9118 radius 3.35544e+07px h21
+    Questions pending: text #705D04 fill #EEE3BA outline #AC9118 radius 3.35544e+07px h17
+    Verify work: text #705D04 fill #EEE3BA outline #AC9118 radius 3.35544e+07px h21
+    Review proposal: text #705D04 fill #EEE3BA outline #AC9118 radius 3.35544e+07px h21
+    Planning: text #025FAC fill #D0E5FE outline #5397E0 radius 3.35544e+07px h21
+    Researching: text #025FAC fill #D0E5FE outline #5397E0 radius 3.35544e+07px h21
+    Building: text #025FAC fill #D0E5FE outline #5397E0 radius 3.35544e+07px h21
+    Open: text #55625F fill #E7EEEA outline #DCE5E2 radius 3.35544e+07px h21
+[idea marks dark] 15 found
+    Answer questions: text #CBB352 fill #43390F outline #806B04 radius 3.35544e+07px h21
+    Questions pending: text #CBB352 fill #43390F outline #806B04 radius 3.35544e+07px h17
+    Verify work: text #CBB352 fill #43390F outline #806B04 radius 3.35544e+07px h21
+    Review proposal: text #CBB352 fill #43390F outline #806B04 radius 3.35544e+07px h21
+    Planning: text #79B8FE fill #213B57 outline #386FAA radius 3.35544e+07px h21
+    Researching: text #79B8FE fill #213B57 outline #386FAA radius 3.35544e+07px h21
+    Building: text #79B8FE fill #213B57 outline #386FAA radius 3.35544e+07px h21
+    Open: text #A3B5B0 fill #223330 outline #2E403D radius 3.35544e+07px h21
+[group dots light] 4 found
+    : text #14211F fill #705D04 outline - radius 3.35544e+07px h8
+    : text #14211F fill #025FAC outline - radius 3.35544e+07px h8
+    : text #14211F fill none outline #55625F radius 3.35544e+07px h8
+    : text #14211F fill #AC1B77 outline - radius 3.35544e+07px h8
+[group dots dark] 4 found
+    : text #E8F0EC fill #CBB352 outline - radius 3.35544e+07px h8
+    : text #E8F0EC fill #79B8FE outline - radius 3.35544e+07px h8
+    : text #E8F0EC fill none outline #A3B5B0 radius 3.35544e+07px h8
+    : text #E8F0EC fill #FD8AC8 outline - radius 3.35544e+07px h8
+[questions mark light] 1 found
+    Questions pending: text #705D04 fill #EEE3BA outline #AC9118 radius 3.35544e+07px h17
+[questions mark dark] 1 found
+    Questions pending: text #CBB352 fill #43390F outline #806B04 radius 3.35544e+07px h17
+[folder dots light] 2 found
+    : text #55625F fill #D0E5FE outline - radius 3.35544e+07px h8
+    : text #55625F fill #FED7E3 outline - radius 3.35544e+07px h8
+[folder dots dark] 2 found
+    : text #A3B5B0 fill #213B57 outline - radius 3.35544e+07px h8
+    : text #A3B5B0 fill #522B3A outline - radius 3.35544e+07px h8
+[view switch light] 12 found
+    Open Atlas's conversation: text #55625F fill #FFFFFF outline #DCE5E2 radius 6px h27
+    Open Scout's conversation: text #55625F fill #FFFFFF outline #DCE5E2 radius 6px h27
+    Settings: text #14211F fill #FFFFFF outline #DCE5E2 radius 8px h32
+    Ideas: text #14211F fill #FFFFFF outline - radius 6px h30
+    Lineage: text #55625F fill none outline - radius 6px h30
+    Stats: text #55625F fill none outline - radius 6px h30
+    New Idea: text #F1F6F2 fill #0E3B38 outline - radius 6px h32
+    Human Conduct Required4: text #14211F fill none outline - radius 0px h26
+    In Progress8: text #14211F fill none outline - radius 0px h26
+    4 references: text #55625F fill #E7EEEA outline - radius 8px h21
+    To Do2: text #14211F fill none outline - radius 0px h26
+    Done1: text #14211F fill none outline - radius 0px h26
+[view switch dark] 12 found
+    Open Atlas's conversation: text #A3B5B0 fill #172422 outline #2E403D radius 6px h27
+    Open Scout's conversation: text #A3B5B0 fill #172422 outline #2E403D radius 6px h27
+    Settings: text #E8F0EC fill #000000@0.3 outline #2E403D radius 8px h32
+    Ideas: text #E8F0EC fill #172422 outline - radius 6px h30
+    Lineage: text #A3B5B0 fill none outline - radius 6px h30
+    Stats: text #A3B5B0 fill none outline - radius 6px h30
+    New Idea: text #06231F fill #69BFB9 outline - radius 6px h32
+    Human Conduct Required4: text #E8F0EC fill none outline - radius 0px h26
+    In Progress8: text #E8F0EC fill none outline - radius 0px h26
+    4 references: text #A3B5B0 fill #223330 outline - radius 8px h21
+    To Do2: text #E8F0EC fill none outline - radius 0px h26
+    Done1: text #E8F0EC fill none outline - radius 0px h26
+[contrast tracker light] texts 77, lowest 5.02, under the limit 0, faded and left out 0
+[contrast tracker dark] texts 77, lowest 5.52, under the limit 0, faded and left out 0
+[lineage text] OVERVIEW | Website relaunch | Atlas | Scout | New pages, a blog and faster pictures. | Settings | Ideas | Lineage | Stats | New Idea | IDEA | A way to write to us | Review proposal | Dec 27 | IDEA | Newsletter for customers | Review proposal | Dec 27 | IDEA | Everything for the shop | Planning | 3 derived | Dec 31 | IDEA | Sign in with a customer account | Answer questions | Questions pending | Dec 31 | IDEA | Product pages that load fast | Verify work | Dec 28 | IDEA | Prices in the customer's currency | Open | Dec 31 | IDEA | Answers to the ten most common questions | Researching | Dec 31 | IDEA | Search on the site | Planning | Dec 29 | IDEA | Old links keep working | Building | Dec 28 | IDEA | Questions while shopping | Planning | Dec 28 | IDEA | A menu that works on phones | Building | Dec 28 | IDEA | Articles that print well | Planning | Dec 27 | IDEA | A blog for product news | Planning | 4 | Dec 27 | IDEA | A dark version of the site | Open | Dec 31 | IDEA | Customer reviews on product pages | Done | Questions pending
+[lineage cut] none
+[contrast lineage light] texts 74, lowest 5.02, under the limit 0, faded and left out 0
+[contrast lineage dark] texts 74, lowest 5.52, under the limit 0, faded and left out 0
+[stats text] OVERVIEW | Website relaunch | Atlas | Scout | New pages, a blog and faster pictures. | Settings | Ideas | Lineage | Stats | 2 open | 15 | Total Ideas | 1 active | 9 | Total Tasks | 2 pending | 9 | Total Proposals | 9 | Total Documents | Task Pipeline | 9 total | To Do: 2 | In Progress: 1 | To Verify: 1 | Done: 5 | Recent Activity | View all | Scout changed the status of Task | 5m ago | Atlas started elaboration on Idea | 12m ago | Scout submitted Proposal | 25m ago | Atlas created Document | 40m ago | Dana Reyes changed the status of Task | 55m ago
+[stats cut] none
+[bar parts light] 4 found
+    : text #14211F fill #904C00 outline - radius 0px h12
+    : text #14211F fill #066F16 outline - radius 0px h12
+    : text #14211F fill #7E439F outline - radius 0px h12
+    : text #14211F fill #AC1B77 outline - radius 0px h12
+[bar parts dark] 4 found
+    : text #E8F0EC fill #EEA164 outline - radius 0px h12
+    : text #E8F0EC fill #81C680 outline - radius 0px h12
+    : text #E8F0EC fill #CF9FED outline - radius 0px h12
+    : text #E8F0EC fill #FD8AC8 outline - radius 0px h12
+[stat icons light] 4 found
+    : text #615BC5 fill none outline - radius 0px h20
+    : text #5E7000 fill none outline - radius 0px h20
+    : text #03728D fill none outline - radius 0px h20
+    : text #B73C5F fill none outline - radius 0px h20
+[stat icons dark] 4 found
+    : text #8788DF fill none outline - radius 0px h20
+    : text #849934 fill none outline - radius 0px h20
+    : text #079DC0 fill none outline - radius 0px h20
+    : text #D67188 fill none outline - radius 0px h20
+[contrast stats light] texts 38, lowest 5.04, under the limit 0, faded and left out 0
+[contrast stats dark] texts 38, lowest 5.55, under the limit 0, faded and left out 0
+[panel-overview text] IDEA | Product pages that load fast | Verify work | 2026-12-28 04:49 | Actions | Overview | Elaboration | Proposal | Tasks | 3 | Activity | Theme | A theme groups related child ideas and sets shared direction. It can elaborate, but the real work happens in the ideas you derive from it — a theme doesn't write its own proposal. | Feature branch | Default | On | Off | Off, from the project | On: the work of this idea goes on one feature branch, with one PR per repository. | Idea Created | Dana Reyes | Elaboration | Resolved (0 questions) | Proposal | Approved | Tasks | 2/6 completed | Load pictures below the fold late | Sizes for phone, tablet and desktop | Remove the old picture script | Measure the product pages before and after | Budget check in the build | +1 more | Lineage | Derived from | Everything for the shop | REPORTS | 1 | · across all approved proposals | Report | Faster images: completion report | References | Link official docs, a reference implementa
+[panel-overview cut] none
+[task bar light] 3 found
+    : text #14211F fill #AC1B77 outline - radius 0px h6
+    : text #14211F fill #066F16 outline - radius 0px h6
+    : text #14211F fill #7E439F outline - radius 0px h6
+[task bar dark] 3 found
+    : text #E8F0EC fill #FD8AC8 outline - radius 0px h6
+    : text #E8F0EC fill #81C680 outline - radius 0px h6
+    : text #E8F0EC fill #CF9FED outline - radius 0px h6
+[contrast panel-overview light] texts 47, lowest 5.02, under the limit 0, faded and left out 0
+[contrast panel-overview dark] texts 47, lowest 5.52, under the limit 0, faded and left out 0
+[panel-proposal text] IDEA | Product pages that load fast | Verify work | 2026-12-28 04:49 | Actions | Overview | Elaboration | Proposal | Tasks | 3 | Activity | Faster images on product pages | Approved | Convert pictures at build time, load them late and measure the result. | View Full Proposal | DOCUMENTS | 4 | PRD | Faster images: requirements | Tech Design | Picture pipeline | Design | Placeholder while a picture loads | Other | Numbers from the shop team | TASKS | 6 | 2/6 | Cards | DAG | Load pictures below the fold late | In Progress | Sizes for phone, tablet and desktop | To Verify | Remove the old picture script | Closed | Measure the product pages before and after | Budget check in the build | Convert pictures at build time | Done
+[panel-proposal cut] none
+[type tags light] 6 found
+    Verify work: text #705D04 fill #EEE3BA outline #AC9118 radius 3.35544e+07px h22
+    Approved: text #066F16 fill #CEEDCC outline #59A35A radius 3.35544e+07px h23
+    PRD: text #55625F fill #E7EEEA outline none radius 4px h22
+    Tech Design: text #55625F fill #E7EEEA outline none radius 4px h22
+    Design: text #55625F fill #E7EEEA outline none radius 4px h22
+    Other: text #55625F fill #E7EEEA outline none radius 4px h22
+[type tags dark] 6 found
+    Verify work: text #CBB352 fill #43390F outline #806B04 radius 3.35544e+07px h22
+    Approved: text #81C680 fill #254125 outline #3D793E radius 3.35544e+07px h23
+    PRD: text #A3B5B0 fill #223330 outline none radius 4px h22
+    Tech Design: text #A3B5B0 fill #223330 outline none radius 4px h22
+    Design: text #A3B5B0 fill #223330 outline none radius 4px h22
+    Other: text #A3B5B0 fill #223330 outline none radius 4px h22
+[task pills light] 6 found
+    Verify work: text #705D04 fill #EEE3BA outline #AC9118 radius 3.35544e+07px h22
+    Approved: text #066F16 fill #CEEDCC outline #59A35A radius 3.35544e+07px h23
+    In Progress: text #066F16 fill #CEEDCC outline #59A35A radius 3.35544e+07px h20
+    To Verify: text #7E439F fill #EFD9FE outline #B37FD2 radius 3.35544e+07px h20
+    Closed: text #54615C fill #DFE4E2 outline #8A9691 radius 3.35544e+07px h20
+    Done: text #AC1B77 fill #FED6E9 outline #E369AC radius 3.35544e+07px h20
+[task pills dark] 6 found
+    Verify work: text #CBB352 fill #43390F outline #806B04 radius 3.35544e+07px h22
+    Approved: text #81C680 fill #254125 outline #3D793E radius 3.35544e+07px h23
+    In Progress: text #81C680 fill #254125 outline #3D793E radius 3.35544e+07px h20
+    To Verify: text #CF9FED fill #443050 outline #855C9E radius 3.35544e+07px h20
+    Closed: text #ABB6B1 fill #363A39 outline #656F6B radius 3.35544e+07px h20
+    Done: text #FD8AC8 fill #562640 outline #AC4A81 radius 3.35544e+07px h20
+[contrast panel-proposal light] texts 40, lowest 5.02, under the limit 0, faded and left out 0
+[contrast panel-proposal dark] texts 40, lowest 5.51, under the limit 0, faded and left out 0
+[panel-tasks text] IDEA | Product pages that load fast | Verify work | 2026-12-28 04:49 | Actions | Overview | Elaboration | Proposal | Tasks | 3 | Activity | 2/6 tasks done | Kanban | In Progress | 1 | Load pictures below the fold late | Scout | To Verify | 1 | Sizes for phone, tablet and desktop | Scout | Open | 1 | Measure the product pages before and after | Assigned | 1 | Budget check in the build | Scout | Done | 1 | Convert pictures at build time | Scout | Closed | 1 | Remove the old picture script
+[panel-tasks cut] none
+[contrast panel-tasks light] texts 35, lowest 5.02, under the limit 0, faded and left out 0
+[contrast panel-tasks dark] texts 35, lowest 5.52, under the limit 0, faded and left out 0
+[panel-activity text] IDEA | Product pages that load fast | Verify work | 2026-12-28 04:49 | Actions | Overview | Elaboration | Proposal | Tasks | 3 | Activity | Comments | Activity | No comments yet
+[panel-activity cut] none
+[contrast panel-activity light] texts 14, lowest 5.02, under the limit 0, faded and left out 0
+[contrast panel-activity dark] texts 14, lowest 5.52, under the limit 0, faded and left out 0
+[panel-questions-states text] IDEA | Customer reviews on product pages | Done | 2026-12-31 17:49 | Actions | Overview | Elaboration | Proposal | Tasks | Activity | ASSIGNEE | Atlas | Agent | REQUIREMENTS ELABORATION | 2 of 3 answered | 1 | Round 1 | · 1 questions | Answered | 2 | Round 2 | Follow-up | · 1 questions | Answered | 4 | Round 4 | Follow-up | Pending answers | Show the newest or the most helpful review first? | 1 of 1 | 1 | Newest | 2 | Most helpful | Something else | User Scenario | Submit answers | CONTENT | Customer reviews on product pages.
+[panel-questions-states cut] none
+[round states light] 5 found
+    Answered: text #066F16 fill #CEEDCC outline #59A35A radius 3.35544e+07px h19
+    Follow-up: text #55625F fill #E7EEEA outline - radius 4px h19
+    Pending answers: text #705D04 fill #EEE3BA outline #AC9118 radius 3.35544e+07px h19
+[round states dark] 5 found
+    Answered: text #81C680 fill #254125 outline #3D793E radius 3.35544e+07px h19
+    Follow-up: text #A3B5B0 fill #223330 outline - radius 4px h19
+    Pending answers: text #CBB352 fill #43390F outline #806B04 radius 3.35544e+07px h19
+[contrast panel-questions-states light] texts 38, lowest 5.02, under the limit 0, faded and left out 1
+[contrast panel-questions-states dark] texts 38, lowest 5.52, under the limit 0, faded and left out 1
+[panel-questions-open text] IDEA | Sign in with a customer account | Answer questions | 2026-12-31 15:49 | Actions | Overview | Elaboration | Activity | ASSIGNEE | Atlas | Agent | REQUIREMENTS ELABORATION | 0 of 2 answered | 1 | Round 1 | Pending answers | Which accounts can sign in? | 1 of 2 | 1 | Only customers with an order | 2 | Everybody with a mail address | Something else | Scope | Submit answers | CONTENT | Sign in with a customer account.
+[panel-questions-open cut] none
+[contrast panel-questions-open light] texts 26, lowest 5.02, under the limit 0, faded and left out 1
+[contrast panel-questions-open dark] texts 26, lowest 5.52, under the limit 0, faded and left out 1
+[panel-overview-open text] IDEA | A dark version of the site | Open | 2026-12-31 09:49 | Actions | Overview | Elaboration | Activity | Theme | A theme groups related child ideas and sets shared direction. It can elaborate, but the real work happens in the ideas you derive from it — a theme doesn't write its own proposal. | Feature branch | Default | On | Off | Off, from the project | On: the work of this idea goes on one feature branch, with one PR per repository. | Idea Created | Created by Dana Reyes | 2d ago | A dark version of the site. | Elaboration | Not started | Proposal | Not created yet | Tasks | No tasks yet | Lineage | No parent | References | Link official docs, a reference implementation, or an issue thread to ground this in evidence. | Add reference | Branches and PRs | No branch or PR is recorded for this idea yet. | Add branch or PR
+[panel-overview-open cut] none
+[contrast panel-overview-open light] texts 34, lowest 5.4, under the limit 0, faded and left out 0
+[contrast panel-overview-open dark] texts 34, lowest 6.18, under the limit 0, faded and left out 0
+[panel-proposal-draft text] IDEA | A blog for product news | Planning | 2026-12-27 08:49 | Actions | Overview | Elaboration | Proposal | Activity | Blog with categories | Draft | Posts get one category each. The start page shows the newest three posts. | View Full Proposal | DOCUMENT DRAFTS | 6 | PRD | Blog: requirements | Tech Design | Blog: pages and data | ADR | Why posts are files | Guide | How to write a post | Design | Blog: screens | Other | Notes from the editors | TASK DRAFTS | 5 | 0/5 | Cards | DAG | Data model for posts and categories | List of posts by category | Start page shows the newest three posts | News feed for readers | Check the blog on a phone and with a screen reader
+[panel-proposal-draft cut] none
+[contrast panel-proposal-draft light] texts 37, lowest 5.04, under the limit 0, faded and left out 0
+[contrast panel-proposal-draft dark] texts 37, lowest 5.53, under the limit 0, faded and left out 0
+[panel-overview-theme text] IDEA | Everything for the shop | Planning | 2026-12-31 19:49 | Actions | Overview | Elaboration | Activity | Theme | A theme groups related child ideas and sets shared direction. It can elaborate, but the real work happens in the ideas you derive from it — a theme doesn't write its own proposal. | Feature branch | Default | On | Off | Off, from the project | On: the work of this idea goes on one feature branch, with one PR per repository. | Idea Created | Dana Reyes | Elaboration | Resolved (0 questions) | Proposal | Not created yet | Tasks | No tasks yet | Lineage | No parent | Derived ideas | 3 | 0/3 | Product pages that load fast | Human Conduct Required | Prices in the customer's currency | To Do | Sign in with a customer account | Human Conduct Required | References | Link official docs, a reference implementation, or an issue thread to ground this in evidence. | Add reference | Branches and PRs | No branch or PR is recorded for this idea yet. | Ad
+[panel-overview-theme cut] none
+[contrast panel-overview-theme light] texts 41, lowest 5.02, under the limit 0, faded and left out 0
+[contrast panel-overview-theme dark] texts 41, lowest 5.52, under the limit 0, faded and left out 0
+[dialog-new-idea text] New Idea | Fill a form | Describe to an agent | Describing to an agent needs an online daemon. | Run a long-lived daemon so your agent stays online and picks up dispatched work. | chorus daemon | Copy | First time? Sign in once with chorus login. | Learn more about connecting an agent | Title | Description | (Optional) | Make this a theme | Themes move forward by deriving child ideas. | Cancel | Create | Close
+[dialog-new-idea cut] none
+[dialog-new-idea buttons light] 5 found
+    Copy: text #14211F fill #F1F6F2 outline #DCE5E2 radius 6px h32
+    : text #14211F fill none outline #DCE5E2 radius 4px h16
+    Cancel: text #14211F fill #F1F6F2 outline #DCE5E2 radius 6px h36
+    Create: text #F1F6F2 fill #0E3B38 outline - radius 6px h36
+    Close: text #14211F fill none outline - radius 2px h16
+[dialog-new-idea buttons dark] 5 found
+    Copy: text #E8F0EC fill #000000@0.3 outline #2E403D radius 6px h32
+    : text #E8F0EC fill #000000@0.3 outline #2E403D radius 4px h16
+    Cancel: text #E8F0EC fill #000000@0.3 outline #2E403D radius 6px h36
+    Create: text #06231F fill #69BFB9 outline - radius 6px h36
+    Close: text #E8F0EC fill none outline - radius 2px h16
+[dialog-new-idea boxes light] 0 found
+    
+[dialog-new-idea boxes dark] 0 found
+    
+[contrast dialog-new-idea light] texts 15, lowest 5.4, under the limit 0, faded and left out 2
+[contrast dialog-new-idea dark] texts 15, lowest 6.16, under the limit 0, faded and left out 2
+[dialog-project-settings text] Project settings | General | Access | Team | Basic information | Project name | Description | Days to keep finished tasks on the board | Enter a whole number from 0 to 365. Use 0 to always show finished tasks. | Agent working directories | Fix a host and directory for each Agent in this project. | Atlas | /home/dana/website | workstation | Host offline | Scout | /home/dana/website-pictures | workstation | Host offline | Design | For ideas that add or change a screen. | Require a design for UI ideas | A proposal for an idea that includes UI can't be submitted until its design frames are captured, or a person says no design is needed. | No design plugin is enabled for this workspace. A workspace admin can enable one first.
+[dialog-project-settings cut] none
+[dialog-project-settings buttons light] 9 found
+    Replace working directory: text #14211F fill none outline - radius 6px h36
+    Clear fixed working director: text #C62828 fill none outline - radius 6px h36
+    : text #14211F fill #DCE5E2 outline none radius 3.35544e+07px h20
+    Save changes: text #F1F6F2 fill #0E3B38 outline - radius 10px h36
+    Delete: text #FFFFFF fill #C62828 outline - radius 8px h32
+    Close: text #14211F fill none outline - radius 2px h16
+[dialog-project-settings buttons dark] 9 found
+    Replace working directory: text #E8F0EC fill none outline - radius 6px h36
+    Clear fixed working director: text #E5665C fill none outline - radius 6px h36
+    : text #E8F0EC fill #2E403D outline none radius 3.35544e+07px h20
+    Save changes: text #06231F fill #69BFB9 outline - radius 10px h36
+    Delete: text #2A0B09 fill #E5665C outline - radius 8px h32
+    Close: text #E8F0EC fill none outline - radius 2px h16
+[dialog-project-settings boxes light] 1 found
+    Delete this projectPermanent: text #14211F fill #FFFFFF outline #DD766C radius 12px h76
+[dialog-project-settings boxes dark] 1 found
+    Delete this projectPermanent: text #E8F0EC fill #172422 outline #A7554D radius 12px h76
+[contrast dialog-project-settings light] texts 36, lowest 5.14, under the limit 0, faded and left out 2
+[contrast dialog-project-settings dark] texts 36, lowest 5.45, under the limit 0, faded and left out 2
+[dialog-move-idea text] Move idea to a different project | Pick a target project. Linked proposals, documents, tasks, and activity history will be moved with this idea. | Target project | Select a project... | Cancel | Confirm move | Close
+[dialog-move-idea cut] none
+[dialog-move-idea buttons light] 3 found
+    Cancel: text #14211F fill #F1F6F2 outline #0E3B38 radius 6px h36
+    Confirm move: text #F1F6F2 fill #0E3B38 outline - radius 6px h36
+    Close: text #14211F fill none outline - radius 2px h16
+[dialog-move-idea buttons dark] 3 found
+    Cancel: text #E8F0EC fill #000000@0.3 outline #2E403D radius 6px h36
+    Confirm move: text #06231F fill #69BFB9 outline - radius 6px h36
+    Close: text #E8F0EC fill none outline - radius 2px h16
+[dialog-move-idea boxes light] 0 found
+    
+[dialog-move-idea boxes dark] 0 found
+    
+[contrast dialog-move-idea light] texts 52, lowest 5.02, under the limit 0, faded and left out 2
+[contrast dialog-move-idea dark] texts 52, lowest 5.52, under the limit 0, faded and left out 2
+[dialog-set-parent text] Set parent idea | Choose a parent idea for "Product pages that load fast". Only ideas in the same project can be selected; an idea cannot be parented under itself or one of its descendants (that would form a cycle). | Everything for the shop | Customer reviews on product pages | Sign in with a customer account | Answers to the ten most common questions | Prices in the customer's currency | A dark version of the site | Search on the site | Old links keep working | Questions while shopping | A menu that works on phones | Product pages that load fast | Descendant · would cycle | A way to write to us | Newsletter for customers | Articles that print well | A blog for product news | Greyed-out ideas are descendants of this idea; 
+[dialog-set-parent cut] none
+[dialog-set-parent buttons light] 3 found
+    Detach (make top-level): text #14211F fill #F1F6F2 outline #0E3B38 radius 6px h36
+    Cancel: text #14211F fill #F1F6F2 outline #DCE5E2 radius 6px h36
+    Close: text #14211F fill none outline - radius 2px h16
+[dialog-set-parent buttons dark] 3 found
+    Detach (make top-level): text #E8F0EC fill #000000@0.3 outline #2E403D radius 6px h36
+    Cancel: text #E8F0EC fill #000000@0.3 outline #2E403D radius 6px h36
+    Close: text #E8F0EC fill none outline - radius 2px h16
+[dialog-set-parent boxes light] 1 found
+    Greyed-out ideas are descend: text #14211F fill #D0E5FE outline #5397E0 radius 6px h61
+[dialog-set-parent boxes dark] 1 found
+    Greyed-out ideas are descend: text #E8F0EC fill #213B57 outline #386FAA radius 6px h61
+[contrast dialog-set-parent light] texts 66, lowest 5.02, under the limit 0, faded and left out 3
+[contrast dialog-set-parent dark] texts 66, lowest 5.52, under the limit 0, faded and left out 3
+[dialog-new-group text] New Project Group | New Project Group | Group name | Visibility | Public | Everyone in the company can discover this group. Private projects keep their own access rules. | Private | Only explicit members and people with access to a child project can discover this group. | Description (optional) | Cancel | Create Group
+[dialog-new-group cut] none
+[dialog-new-group buttons light] 4 found
+    : text #0E3B38 fill none outline #DCE5E2 radius 3.35544e+07px h16
+    Cancel: text #14211F fill #F1F6F2 outline #DCE5E2 radius 8px h36
+    Create Group: text #F1F6F2 fill #0E3B38 outline - radius 8px h36
+[dialog-new-group buttons dark] 4 found
+    : text #69BFB9 fill #000000@0.3 outline #2E403D radius 3.35544e+07px h16
+    Cancel: text #E8F0EC fill #000000@0.3 outline #2E403D radius 8px h36
+    Create Group: text #06231F fill #69BFB9 outline - radius 8px h36
+[dialog-new-group boxes light] 0 found
+    
+[dialog-new-group boxes dark] 0 found
+    
+[contrast dialog-new-group light] texts 10, lowest 5.82, under the limit 0, faded and left out 1
+[contrast dialog-new-group dark] texts 10, lowest 8.35, under the limit 0, faded and left out 1
+[dialog-new-project text] New Project | Creating in: Online shop | New Project | Project title | Description | Visibility | Public | Everyone in the company can view and edit this project. | Private | Only listed members and their agents can access this project. | New projects default to the group visibility and inherit explicit group roles. Private projects do not inherit company-wide public access. | Agent working directories | Fix a host and directory for each Agent in this project. | No Agents are online. | Cancel | Create Project
+[dialog-new-project cut] none
+[dialog-new-project buttons light] 4 found
+    : text #0E3B38 fill none outline #DCE5E2 radius 3.35544e+07px h16
+    Cancel: text #14211F fill #F1F6F2 outline #DCE5E2 radius 8px h36
+    Create Project: text #F1F6F2 fill #0E3B38 outline - radius 8px h36
+[dialog-new-project buttons dark] 4 found
+    : text #69BFB9 fill #000000@0.3 outline #2E403D radius 3.35544e+07px h16
+    Cancel: text #E8F0EC fill #000000@0.3 outline #2E403D radius 8px h36
+    Create Project: text #06231F fill #69BFB9 outline - radius 8px h36
+[dialog-new-project boxes light] 0 found
+    
+[dialog-new-project boxes dark] 0 found
+    
+[contrast dialog-new-project light] texts 15, lowest 5.82, under the limit 0, faded and left out 1
+[contrast dialog-new-project dark] texts 15, lowest 7.47, under the limit 0, faded and left out 1
+[menu text] Research | Agent offline. Reconnect to request research. | Verify Elaborate | Complete elaboration before verifying it | Start Development | Agent offline — enables on reconnect | Yolo | Agent offline — enables on reconnect | Derive new idea | Set parent idea | Move to project... | Edit Idea | Elaborated ideas cannot be edited | Copy link | Copy UUID | Delete Idea
+[menu entries light] 11 found
+    Research: text #55625F fill none outline - radius 4px h32
+    Verify Elaborate: text #55625F fill none outline - radius 4px h32
+    Start Development: text #55625F fill none outline - radius 4px h32
+    Yolo: text #55625F fill none outline - radius 4px h32
+    Derive new idea: text #14211F fill none outline - radius 4px h32
+    Set parent idea: text #14211F fill none outline - radius 4px h32
+    Move to project...: text #14211F fill none outline - radius 4px h32
+    Edit Idea: text #55625F fill none outline - radius 4px h32
+    Copy link: text #14211F fill none outline - radius 4px h32
+    Copy UUID: text #14211F fill none outline - radius 4px h32
+    Delete Idea: text #C62828 fill none outline - radius 4px h32
+[menu entries dark] 11 found
+    Research: text #A3B5B0 fill none outline - radius 4px h32
+    Verify Elaborate: text #A3B5B0 fill none outline - radius 4px h32
+    Start Development: text #A3B5B0 fill none outline - radius 4px h32
+    Yolo: text #A3B5B0 fill none outline - radius 4px h32
+    Derive new idea: text #E8F0EC fill none outline - radius 4px h32
+    Set parent idea: text #E8F0EC fill none outline - radius 4px h32
+    Move to project...: text #E8F0EC fill none outline - radius 4px h32
+    Edit Idea: text #A3B5B0 fill none outline - radius 4px h32
+    Copy link: text #E8F0EC fill none outline - radius 4px h32
+    Copy UUID: text #E8F0EC fill none outline - radius 4px h32
+    Delete Idea: text #E5665C fill none outline - radius 4px h32
+[menu icons light] 11 found
+    : text #55625F fill none outline - radius 0px h16
+    : text #C62828 fill none outline - radius 0px h16
+[menu icons dark] 11 found
+    : text #A3B5B0 fill none outline - radius 0px h16
+    : text #E5665C fill none outline - radius 0px h16
+[contrast actions-menu light] texts 51, lowest 5.02, under the limit 0, faded and left out 0
+[contrast actions-menu dark] texts 51, lowest 4.87, under the limit 0, faded and left out 0
+[menu Delete under the pointer light] #A73630 fill #E7EEEA fill #A73630
+[contrast actions-menu-delete-hover light] texts 51, lowest 5.02, under the limit 0, faded and left out 0
+[menu Delete under the pointer dark] #F8968B fill #2A3D3A fill #F8968B
+[contrast actions-menu-delete-hover dark] texts 51, lowest 5.32, under the limit 0, faded and left out 0
+[phone text] OVERVIEW | Website relaunch | Atlas | Scout | New pages, a blog and faster pictures. | Settings | Ideas | Lineage | Stats | New Idea | IDEA | A way to write to us | Review proposal | Dec 27 | IDEA | Newsletter for customers | Review proposal | Dec 27 | IDEA | Everything for the shop | Planning | 3 derived | Dec 31 | IDEA | Sign in with a customer account | Answer questions | Questions pending | Dec 31 | IDEA | Product pages that load fast | Verify work | Dec 28 | IDEA | Prices in the customer's currency | Open | Dec 31 | IDEA | Answers to the ten most common questi
+[phone tracker cut] ["Newsletter for customers","Everything for the shop","Sign in with a customer account","Product pages that load fast","Prices in the customer's currency","Answers to the ten most common questions","A menu that works on phones","A blog for product news","Customer reviews on product pages"]
+[contrast tracker-phone light] texts 73, lowest 5.02, under the limit 0, faded and left out 0
+[contrast tracker-phone dark] texts 73, lowest 5.52, under the limit 0, faded and left out 0
+[contrast panel-phone light] texts 35, lowest 5.02, under the limit 0, faded and left out 0
+[contrast panel-phone dark] texts 35, lowest 5.52, under the limit 0, faded and left out 0
+[sheet text] Actions | Actions | Research | Agent offline. Reconnect to request research. | Verify Elaborate | Complete elaboration before verifying it | Start Development | Agent offline — enables on reconnect | Yolo | Agent offline — enables on reconnect | Derive new idea | Set parent idea | Move to project... | Edit Idea | Elaborated ideas cannot be edited | Copy link | Copy UUID | Delete Idea | Close
+[sheet entries light] 11 found
+    Research: text #55625F fill #E7EEEA outline - radius 8px h54
+    Verify Elaborate: text #55625F fill none outline - radius 8px h54
+    Start Development: text #55625F fill none outline - radius 8px h54
+    Yolo: text #55625F fill none outline - radius 8px h54
+    Derive new idea: text #14211F fill none outline - radius 8px h48
+    Set parent idea: text #14211F fill none outline - radius 8px h48
+    Move to project...: text #14211F fill none outline - radius 8px h48
+    Edit Idea: text #55625F fill none outline - radius 8px h54
+    Copy link: text #14211F fill none outline - radius 8px h48
+    Copy UUID: text #14211F fill none outline - radius 8px h48
+    Delete Idea: text #C62828 fill none outline - radius 8px h48
+[sheet entries dark] 11 found
+    Research: text #9AABA6 fill #2A3D3A outline - radius 8px h54
+    Verify Elaborate: text #9AABA6 fill none outline - radius 8px h54
+    Start Development: text #9AABA6 fill none outline - radius 8px h54
+    Yolo: text #9AABA6 fill none outline - radius 8px h54
+    Derive new idea: text #E8F0EC fill none outline - radius 8px h48
+    Set parent idea: text #E8F0EC fill none outline - radius 8px h48
+    Move to project...: text #E8F0EC fill none outline - radius 8px h48
+    Edit Idea: text #9AABA6 fill none outline - radius 8px h54
+    Copy link: text #E8F0EC fill none outline - radius 8px h48
+    Copy UUID: text #E8F0EC fill none outline - radius 8px h48
+    Delete Idea: text #E15E56 fill none outline - radius 8px h48
+[contrast actions-sheet-phone light] texts 53, lowest 5.02, under the limit 0, faded and left out 1
+[contrast actions-sheet-phone dark] texts 53, lowest 5.36, under the limit 0, faded and left out 1
+[projects list text] Projects | List | Grid | New Project Group | Manage your projects and track progress | Online shop | 4 | 17 tasks · 59% complete | 15 open ideas | View Dashboard | New Project | CI | Checkout in three steps | Complete | 4 tasks | 0 ideas | 0 docs | 100% | 5m ago | BE | Beta | 4 tasks | 0 ideas | 0 docs | 25% | 5m ago | WR | Website relaunch | 9 tasks | 15 ideas | 9 docs | 56% | 5m ago | HC | Help center | Empty | 0 tasks | 0 ideas | 0 docs | 0% | 5m ago | Internal tools | 2 | 6 tasks · 33% complete | 0 open ideas | View Dashboard | New Project | DP | Data platform | 6 tasks | 0 ideas | 0 docs | 33% | 5m ago | DO | Docs | Empty | 0 tasks | 0 ideas | 0 docs | 0% | 5m ago | Next year | 0 | 0 tasks · 0% complete | 0 open ideas | View Dashboard | New Project | No projects in this group yet. | Ungrouped | 2 | New Project | AL | Alpha | Complete | 2 tasks | 0 ideas | 0 docs | 100% | 5m ago | TW | Team wiki | 3 tasks | 0 ideas | 0 docs | 0% | 5m ago
+[projects list cut] none
+[projects list marks light] 8 found
+    4: text #55625F fill #E7EEEA outline - radius 3.35544e+07px h21
+    Complete: text #066F16 fill #CEEDCC outline #59A35A radius 3.35544e+07px h17
+    Empty: text #55625F fill #E7EEEA outline #DCE5E2 radius 3.35544e+07px h17
+    2: text #55625F fill #E7EEEA outline - radius 3.35544e+07px h21
+    0: text #55625F fill #E7EEEA outline - radius 3.35544e+07px h21
+[projects list marks dark] 8 found
+    4: text #A3B5B0 fill #223330 outline - radius 3.35544e+07px h21
+    Complete: text #81C680 fill #254125 outline #3D793E radius 3.35544e+07px h17
+    Empty: text #A3B5B0 fill #223330 outline #2E403D radius 3.35544e+07px h17
+    2: text #A3B5B0 fill #223330 outline - radius 3.35544e+07px h21
+    0: text #A3B5B0 fill #223330 outline - radius 3.35544e+07px h21
+[projects list icons light] 8 found
+    CI: text #5C6400 fill #E1EAAB outline - radius 10px h36
+    BE: text #A53B0B fill #FFDACD outline - radius 10px h36
+    WR: text #066F16 fill #CEEDCC outline - radius 10px h36
+    HC: text #5C6400 fill #E1EAAB outline - radius 10px h36
+    DP: text #7E5703 fill #FFDEAC outline - radius 10px h36
+    DO: text #025FAC fill #D0E5FE outline - radius 10px h36
+    AL: text #A13564 fill #FED7E3 outline - radius 10px h36
+    TW: text #025FAC fill #D0E5FE outline - radius 10px h36
+[projects list icons dark] 8 found
+    CI: text #AFBD01 fill #383D00 outline - radius 10px h36
+    BE: text #F69A79 fill #532E20 outline - radius 10px h36
+    WR: text #81C680 fill #254125 outline - radius 10px h36
+    HC: text #AFBD01 fill #383D00 outline - radius 10px h36
+    DP: text #ECA606 fill #4D3400 outline - radius 10px h36
+    DO: text #79B8FE fill #213B57 outline - radius 10px h36
+    AL: text #F394B6 fill #522B3A outline - radius 10px h36
+    TW: text #79B8FE fill #213B57 outline - radius 10px h36
+[projects list progress light] 100%: bar rgb(6, 111, 22) track rgb(231, 238, 234) number rgb(6, 111, 22) ; 25%: bar rgb(14, 59, 56) track rgb(231, 238, 234) number rgb(85, 98, 95) ; 56%: bar rgb(14, 59, 56) track rgb(231, 238, 234) number rgb(85, 98, 95) ; 0%: bar rgb(14, 59, 56) track rgb(231, 238, 234) number rgb(85, 98, 95) ; 33%: bar rgb(14, 59, 56) track rgb(231, 238, 234) number rgb(85, 98, 95)
+[projects list progress dark] 100%: bar rgb(129, 198, 128) track rgb(34, 51, 48) number rgb(129, 198, 128) ; 25%: bar rgb(105, 191, 185) track rgb(34, 51, 48) number rgb(163, 181, 176) ; 56%: bar rgb(105, 191, 185) track rgb(34, 51, 48) number rgb(163, 181, 176) ; 0%: bar rgb(105, 191, 185) track rgb(34, 51, 48) number rgb(163, 181, 176) ; 33%: bar rgb(105, 191, 185) track rgb(34, 51, 48) number rgb(163, 181, 176)
+[contrast projects-list light] texts 87, lowest 5, under the limit 0, faded and left out 0
+[contrast projects-list dark] texts 87, lowest 5.5, under the limit 0, faded and left out 0
+[projects grid text] Projects | List | Grid | New Project Group | Manage your projects and track progress | Online shop | 4 | 17 tasks · 59% complete | 15 open ideas | View Dashboard | New Project | CI | Checkout in three steps | Complete | 4 tasks | 0 ideas | 0 docs | 100% | 5m ago | BE | Beta | 4 tasks | 0 ideas | 0 docs | 25% | 5m ago | WR | Website relaunch | 9 tasks | 15 ideas | 9 docs | 56% | 5m ago | HC | Help center | Empty | 0 tasks | 0 ideas | 0 docs | 0% | 5m ago | Internal tools | 2 | 6 tasks · 33% complete | 0 open ideas | View Dashboard | New Project | DP | Data platform | 6 tasks | 0 ideas | 0 docs | 33% | 5m ago | DO | Docs | Empty | 0 tasks | 0 ideas | 0 docs | 0% | 5m ago | Next year | 0 | 0 tasks · 0% complete | 0 open ideas | View Dashboard | New Project | No projects in this group yet. | Ungrouped | 2 | New Project | AL | Alpha | Complete | 2 tasks | 0 ideas | 0 docs | 100% | 5m ago | TW | Team wiki | 3 tasks | 0 ideas | 0 docs | 0% | 5m ago
+[projects grid cut] none
+[projects grid marks light] 8 found
+    4: text #55625F fill #E7EEEA outline - radius 3.35544e+07px h21
+    Complete: text #066F16 fill #CEEDCC outline #59A35A radius 3.35544e+07px h17
+    Empty: text #55625F fill #E7EEEA outline #DCE5E2 radius 3.35544e+07px h17
+    2: text #55625F fill #E7EEEA outline - radius 3.35544e+07px h21
+    0: text #55625F fill #E7EEEA outline - radius 3.35544e+07px h21
+[projects grid marks dark] 8 found
+    4: text #A3B5B0 fill #223330 outline - radius 3.35544e+07px h21
+    Complete: text #81C680 fill #254125 outline #3D793E radius 3.35544e+07px h17
+    Empty: text #A3B5B0 fill #223330 outline #2E403D radius 3.35544e+07px h17
+    2: text #A3B5B0 fill #223330 outline - radius 3.35544e+07px h21
+    0: text #A3B5B0 fill #223330 outline - radius 3.35544e+07px h21
+[projects grid icons light] 8 found
+    CI: text #5C6400 fill #E1EAAB outline - radius 8px h32
+    BE: text #A53B0B fill #FFDACD outline - radius 8px h32
+    WR: text #066F16 fill #CEEDCC outline - radius 8px h32
+    HC: text #5C6400 fill #E1EAAB outline - radius 8px h32
+    DP: text #7E5703 fill #FFDEAC outline - radius 8px h32
+    DO: text #025FAC fill #D0E5FE outline - radius 8px h32
+    AL: text #A13564 fill #FED7E3 outline - radius 8px h32
+    TW: text #025FAC fill #D0E5FE outline - radius 8px h32
+[projects grid icons dark] 8 found
+    CI: text #AFBD01 fill #383D00 outline - radius 8px h32
+    BE: text #F69A79 fill #532E20 outline - radius 8px h32
+    WR: text #81C680 fill #254125 outline - radius 8px h32
+    HC: text #AFBD01 fill #383D00 outline - radius 8px h32
+    DP: text #ECA606 fill #4D3400 outline - radius 8px h32
+    DO: text #79B8FE fill #213B57 outline - radius 8px h32
+    AL: text #F394B6 fill #522B3A outline - radius 8px h32
+    TW: text #79B8FE fill #213B57 outline - radius 8px h32
+[projects grid progress light] 100%: bar rgb(6, 111, 22) track rgb(231, 238, 234) number rgb(6, 111, 22) ; 25%: bar rgb(14, 59, 56) track rgb(231, 238, 234) number rgb(85, 98, 95) ; 56%: bar rgb(14, 59, 56) track rgb(231, 238, 234) number rgb(85, 98, 95) ; 0%: bar rgb(14, 59, 56) track rgb(231, 238, 234) number rgb(85, 98, 95) ; 33%: bar rgb(14, 59, 56) track rgb(231, 238, 234) number rgb(85, 98, 95)
+[projects grid progress dark] 100%: bar rgb(127, 197, 126) track rgb(34, 51, 48) number rgb(129, 198, 128) ; 25%: bar rgb(104, 189, 183) track rgb(34, 51, 48) number rgb(163, 181, 176) ; 56%: bar rgb(104, 189, 183) track rgb(34, 51, 48) number rgb(163, 181, 176) ; 0%: bar rgb(104, 189, 183) track rgb(34, 51, 48) number rgb(163, 181, 176) ; 33%: bar rgb(104, 189, 183) track rgb(34, 51, 48) number rgb(163, 181, 176)
+[contrast projects-grid light] texts 87, lowest 5, under the limit 0, faded and left out 0
+[contrast projects-grid dark] texts 87, lowest 5.5, under the limit 0, faded and left out 0
+[group shop text] Projects | / | Online shop | Online shop | 4 projects · Aggregated dashboard | Manage Group | Projects | 4 | Total tasks | 17 | Completion rate | 59% | Open ideas | 4 | Active proposals | 4 | Projects in this group | New Project | CI | Checkout in three steps | 4 tasks · 100% complete | BE | Beta | 4 tasks · 25% complete | WR | Website relaunch | 9 tasks · 56% complete | HC | Help center | 0 tasks · 0% complete | Recent activity | Task status updated | Website relaunch · 10m ago | Idea updated | Website relaunch · 17m ago | Proposal submitted | Website relaunch · 30m ago | Document created | Website relaunch · 45m ago | Task status updated | Website relaunch · 1h ago
+[group shop cut] none
+[group shop dots light] 5 found
+    : text #14211F fill #5E7000 outline - radius 8px h8
+    : text #14211F fill #615BC5 outline - radius 8px h8
+    : text #14211F fill #03728D outline - radius 8px h8
+    : text #14211F fill #B73C5F outline - radius 8px h8
+[group shop dots dark] 5 found
+    : text #E8F0EC fill #849934 outline - radius 8px h8
+    : text #E8F0EC fill #8788DF outline - radius 8px h8
+    : text #E8F0EC fill #079DC0 outline - radius 8px h8
+    : text #E8F0EC fill #D67188 outline - radius 8px h8
+[group shop numbers light] 5 found
+    4: text #14211F fill none outline - radius 0px h32
+    17: text #0E3B38 fill none outline - radius 0px h32
+    59%: text #55625F fill none outline - radius 0px h32
+    4: text #0E3B38 fill none outline - radius 0px h32
+[group shop numbers dark] 5 found
+    4: text #E8F0EC fill none outline - radius 0px h32
+    17: text #69BFB9 fill none outline - radius 0px h32
+    59%: text #A3B5B0 fill none outline - radius 0px h32
+    4: text #69BFB9 fill none outline - radius 0px h32
+[contrast group-shop light] texts 41, lowest 5, under the limit 0, faded and left out 0
+[contrast group-shop dark] texts 41, lowest 5.5, under the limit 0, faded and left out 0
+[group later text] Projects | / | Next year | Next year | 0 projects · Aggregated dashboard | Manage Group | Projects | 0 | Total tasks | 0 | Completion rate | 0% | Open ideas | 0 | Active proposals | 0 | Projects in this group | New Project | No projects in this group yet | Click "New Project" above to add one | Recent activity | No activity yet
+[group later cut] none
+[group later dots light] 0 found
+    
+[group later dots dark] 0 found
+    
+[group later numbers light] 5 found
+    0: text #14211F fill none outline - radius 0px h32
+    0: text #0E3B38 fill none outline - radius 0px h32
+    0%: text #55625F fill none outline - radius 0px h32
+[group later numbers dark] 5 found
+    0: text #E8F0EC fill none outline - radius 0px h32
+    0: text #69BFB9 fill none outline - radius 0px h32
+    0%: text #A3B5B0 fill none outline - radius 0px h32
+[contrast group-later light] texts 22, lowest 5.82, under the limit 0, faded and left out 0
+[contrast group-later dark] texts 22, lowest 7.43, under the limit 0, faded and left out 0
+[sidebar in a project light] Projects: word rgb(20, 33, 31) icon rgb(14, 59, 56) fill - weight 500 ; Overview: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Documents: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Proposals: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Tasks: word rgb(14, 59, 56) icon rgb(14, 59, 56) fill rgb(221, 233, 227) weight 500 ; Graph: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Activity: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Pending7: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Agents: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Schedules: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Settings: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500
+[sidebar in a project dark] Projects: word rgb(232, 240, 236) icon rgb(105, 191, 185) fill - weight 500 ; Overview: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Documents: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Proposals: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Tasks: word rgb(241, 246, 242) icon rgb(105, 191, 185) fill rgb(26, 77, 72) weight 500 ; Graph: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Activity: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Pending7: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Agents: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Schedules: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Settings: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500
+[contrast sidebar-in-project light] texts 67, lowest 5.02, under the limit 0, faded and left out 0
+[contrast sidebar-in-project dark] texts 67, lowest 5.51, under the limit 0, faded and left out 0
+[sidebar on Projects light] Projects: word rgb(14, 59, 56) icon rgb(14, 59, 56) fill rgb(221, 233, 227) weight 500 ; Pending7: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Agents: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Schedules: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Settings: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500
+[sidebar on Projects dark] Projects: word rgb(241, 246, 242) icon rgb(105, 191, 185) fill rgb(26, 77, 72) weight 500 ; Pending7: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Agents: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Schedules: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Settings: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500
+[contrast sidebar-projects light] texts 26, lowest 5.4, under the limit 0, faded and left out 0
+[contrast sidebar-projects dark] texts 26, lowest 6.16, under the limit 0, faded and left out 0
+[sidebar on Settings light] Projects: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Pending7: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Agents: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Schedules: word rgb(85, 98, 95) icon rgb(85, 98, 95) fill - weight 500 ; Settings: word rgb(14, 59, 56) icon rgb(14, 59, 56) fill rgb(221, 233, 227) weight 500
+[sidebar on Settings dark] Projects: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Pending7: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Agents: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Schedules: word rgb(163, 181, 176) icon rgb(163, 181, 176) fill - weight 500 ; Settings: word rgb(241, 246, 242) icon rgb(105, 191, 185) fill rgb(26, 77, 72) weight 500
+[contrast sidebar-settings light] texts 69, lowest 5.82, under the limit 0, faded and left out 4
+[contrast sidebar-settings dark] texts 69, lowest 7.47, under the limit 0, faded and left out 4
+[proposal-pending menu text] Approve | Reject | Close Proposal | Delete Proposal
+[proposal-pending red entry light] at rest #C62828 on none (destructive, shared style); under the pointer #A73630 on #E7EEEA
+[contrast menu-proposal-pending light] texts 4, lowest 5.54, under the limit 0, faded and left out 0
+[proposal-pending red entry dark] at rest #E5665C on none (destructive, shared style); under the pointer #F8968B on #2A3D3A
+[contrast menu-proposal-pending dark] texts 4, lowest 4.87, under the limit 0, faded and left out 0
+[proposal-draft menu text] Submit for Review | Delete Proposal
+[proposal-draft red entry light] at rest #C62828 on none (destructive, shared style); under the pointer #A73630 on #E7EEEA
+[contrast menu-proposal-draft light] texts 2, lowest 5.54, under the limit 0, faded and left out 0
+[proposal-draft red entry dark] at rest #E5665C on none (destructive, shared style); under the pointer #F8968B on #2A3D3A
+[contrast menu-proposal-draft dark] texts 2, lowest 5.32, under the limit 0, faded and left out 0
+[teams menu text] Delete team
+[teams red entry light] at rest #C62828 on none (destructive, shared style); under the pointer #A73630 on #E7EEEA
+[contrast menu-teams light] texts 1, lowest 5.54, under the limit 0, faded and left out 0
+[teams red entry dark] at rest #E5665C on none (destructive, shared style); under the pointer #F8968B on #2A3D3A
+[contrast menu-teams dark] texts 1, lowest 5.32, under the limit 0, faded and left out 0
+[editor document rows] Blog: requirements / Product Requirements Document: icon lucide-clipboard-list tile rgb(231, 238, 234) icon color rgb(85, 98, 95) ; Blog: pages and data / Technical Design Document: icon lucide-drafting-compass tile rgb(231, 238, 234) icon color rgb(85, 98, 95) ; Why posts are files / Architecture Decision Record: icon lucide-scale tile rgb(231, 238, 234) icon color rgb(85, 98, 95) ; How to write a post / Guide: icon lucide-book-marked tile rgb(231, 238, 234) icon color rgb(85, 98, 95) ; Blog: screens / Design: icon lucide-palette tile rgb(231, 238, 234) icon color rgb(85, 98, 95) ; Notes from the editors / Other: icon lucide-file tile rgb(231, 238, 234) icon color rgb(85, 98, 95)
+[editor cut] ["Category pages: first sketch","What readers expect from a product blog"]
+[contrast editor light] texts 111, lowest 5.02, under the limit 0, faded and left out 0
+[contrast editor dark] texts 111, lowest 4.84, under the limit 0, faded and left out 0
