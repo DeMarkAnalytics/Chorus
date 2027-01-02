@@ -74,18 +74,38 @@ and 6 side by side.
 ## The picture check
 
 Chorus tells a changed design from an unchanged one by comparing the bytes of two pictures. That only
-works if OpenPencil draws a design that nobody edited the same way every time. `pictures` proves it for
-the server version under test: it builds a document of 30 frames with text in several fonts, and draws
-every frame and the page again after each of these saves:
+works if OpenPencil draws a design that nobody edited the same way every time. `pictures` checks it for
+the server version under test. It builds a document of 30 frames with text in the document's own fonts
+and 5 frames with a line of Chinese, Japanese and Korean text, and draws every frame and the page again
+after each of these saves:
 
 - a save after a layer was renamed,
 - two saves with a text changed and changed back,
 - a save by a person's browser after a frame was moved away and back.
 
-All pictures must be identical each time. As a control it then edits one frame: only that frame and the
-page may differ. It prints the time to draw and store all pictures of each round and writes
-`pictures.json`. Run it after an OpenPencil upgrade and after a change to the renderer: if it fails,
-approvals would ask for a confirmation of designs that nobody changed.
+The pictures of the 30 frames must be identical each time. As a control it then edits one frame: that
+frame and the page must differ, and no other of the 30. It prints the time to draw and store all
+pictures of each round and writes `pictures.json`. Run it after an OpenPencil upgrade and after a change
+to the renderer: if it fails, approvals would ask for a confirmation of designs that nobody changed.
+
+### Text in a fallback font
+
+The 5 other frames and the page are counted and reported in `NOTE` lines. They never fail the run,
+because their pictures can differ although nobody edited them:
+
+- No font of the document has these characters, so the browser takes a fallback font for each of them.
+  Which one it takes for a character that several fallback fonts have is not the same in every
+  browser session.
+- The browser that saves writes the shape of every character into the file. The renderer has no font
+  for these characters and draws the stored shapes.
+- So a save by another browser can store another shape for such a character. A browser that saves
+  before it has its fallback fonts stores a "no glyph" box for each of these characters, and the right
+  shapes with its next save.
+
+A file that is not saved again is always drawn the same way. For Chorus this means: when another
+browser saves a design with such text between the submission and the approval, the check can report
+the design as changed, and the approver is asked to confirm it once more than needed. A real change
+is never hidden. There is no tolerance for small differences, because it could hide a real edit.
 
 ## Known limits
 

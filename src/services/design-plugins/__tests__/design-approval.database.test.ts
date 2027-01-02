@@ -542,6 +542,21 @@ describe("approving a proposal with linked designs, on a real database", () => {
       expect(await kit.approved(proposalUuid)).toEqual({ [links["doc/a"]]: { trigger: "proposal_approve", picture: "picture doc/a" } });
     });
 
+    it("a move of its idea, during the check, into a project that requires a design refuses the approval", async () => {
+      const { proposalUuid } = await kit.pending("doc/a");
+      const [ideaUuid] = (await db.proposal.findUniqueOrThrow({ where: { uuid: proposalUuid } })).inputUuids as string[];
+      const strict = await w.newProject("requires a design");
+      await db.project.update({ where: { uuid: strict }, data: { requireDesign: true } });
+
+      // The check for a missing design passed before the move: the first project requires no design, so nobody
+      // said whether the idea includes UI. The transaction repeats it for the project the proposal is in then.
+      const result = await duringCheck(() => approve(proposalUuid), () => moveIdea(w.companyUuid, ideaUuid, strict, w.person.actorUuid, "user"));
+      expect(result.error).toMatchObject({ code: "DESIGN_CHECK_FAILED", status: 409, details: { issues: [{ id: "E-UI-MARK" }] } });
+      expect(await db.proposal.findUniqueOrThrow({ where: { uuid: proposalUuid }, select: { status: true, projectUuid: true } }))
+        .toEqual({ status: "pending", projectUuid: strict });
+      expect(await copies(proposalUuid)).toBe(0);
+    });
+
     it("a database error in the check fails the approval, and a proposal that is not pending is not checked", async () => {
       const { proposalUuid } = await kit.pending("doc/a");
       const failing = db.$extends({ query: { $queryRaw: async ({ args, query }) => {

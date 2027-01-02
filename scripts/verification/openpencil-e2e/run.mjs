@@ -28,6 +28,11 @@ function check(label, condition, detail = "") {
   console.log(`${condition ? "PASS" : "FAIL"} ${label}${detail ? `: ${detail}` : ""}`);
   return condition;
 }
+// A result that is reported and never fails the run.
+function note(label, detail) {
+  checks.push({ label, note: true, detail, seconds: Math.round((Date.now() - began) / 1000) });
+  console.log(`NOTE ${label}: ${detail}`);
+}
 
 // Every response an agent receives from Chorus, for the secret scan at the end.
 const agentResponses = [];
@@ -509,8 +514,7 @@ function pictureFrame(index) {
     return `<Frame name="${name} desktop" w={1440} h={900} bg="#FFFFFF" flex="col" p={48} gap={16}>
       ${text("Title", 32, "bold", "#111827", `Plans waiting for approval, page ${index + 1}`)}
       ${text("Lead", 16, "regular", "#374151", sentence(index, 28), ' w="fill" lineHeight={24}')}
-      <Frame name="Table" w="fill" h="hug" flex="col" rounded={12} bg="#E5E7EB" p={1} gap={1} shadow="0 4 12 #0000001F">${rows}</Frame>
-      ${text("Other scripts", 14, "regular", "#6B7280", "设计已更改 · デザインが変更されました · 디자인이 변경되었습니다 · 12,345.67 € · ½ → ≠")}</Frame>`;
+      <Frame name="Table" w="fill" h="hug" flex="col" rounded={12} bg="#E5E7EB" p={1} gap={1} shadow="0 4 12 #0000001F">${rows}</Frame></Frame>`;
   }
   if (index % 3 === 1) {
     const items = Array.from({ length: 8 }, (_, item) => `<Frame name="Item ${item + 1}" w="fill" h="hug" flex="col" gap={4} p={12} rounded={8} bg="#F9FAFB">
@@ -524,6 +528,17 @@ function pictureFrame(index) {
     ${text("Heading", 24, "bold", "#FFFFFF", `Card ${index + 1}`)}
     <Rectangle name="Mark" w={64} h={64} bg="#FFFFFF" rounded={32} />
     ${text("Note", 14, "regular", "#FFFFFF", sentence(index, 16), ' w="fill"')}</Frame>`;
+}
+
+// Text that no font of the document covers. The browser that saves picks a fallback font for it and stores the
+// shape of each character in the file, so these frames are compared apart. See "The picture check" in the README.
+function fallbackTextFrame(index) {
+  const font = FONTS[index % FONTS.length];
+  const text = (name, size, color, content) =>
+    `<Text name="${name}" size={${size}} weight="regular" color="${color}"${attribute("font", font)}>${content}</Text>`;
+  return `<Frame name="Frame ${index + 1} other scripts" w={720} h={160} bg="#FFFFFF" flex="col" p={24} gap={12}>
+    ${text("Title", 20, "#111827", `Other scripts ${index + 1}`)}
+    ${text("Other scripts", 14, "#6B7280", "设计已更改 · デザインが変更されました · 디자인이 변경되었습니다 · 12,345.67 € · ½ → ≠")}</Frame>`;
 }
 
 async function runPictures(state) {
@@ -589,12 +604,21 @@ async function runPictures(state) {
     const draw = canvas(state, cloudUsers.designer, documentId);
 
     const frames = [];
-    for (let index = 0; index < 30; index++) {
-      const jsx = pictureFrame(index);
-      frames.push({ ...await draw("render", { x: index % 6 * 1500, y: Math.floor(index / 6) * 960, jsx }), texts: jsx.split("<Text ").length - 1 });
+    const designs = [
+      ...Array.from({ length: 30 }, (_, index) => ({ jsx: pictureFrame(index), fallbackText: false })),
+      ...FONTS.map((_, index) => ({ jsx: fallbackTextFrame(index), fallbackText: true })),
+    ];
+    for (const [index, { jsx, fallbackText }] of designs.entries()) {
+      frames.push({
+        ...await draw("render", { x: index % 6 * 1500, y: Math.floor(index / 6) * 960, jsx }),
+        texts: jsx.split("<Text ").length - 1, fallbackText,
+      });
     }
-    check("the document has at least 25 frames with text", frames.length >= 25 && frames.every(frame => frame.texts > 0),
-      `${frames.length} frames, ${frames.reduce((sum, frame) => sum + frame.texts, 0)} text layers`);
+    const withFallbackText = frames.filter(frame => frame.fallbackText).length;
+    check("the document has at least 25 frames with text in its own fonts only",
+      frames.length - withFallbackText >= 25 && frames.every(frame => frame.texts > 0),
+      `${frames.length - withFallbackText} frames, and ${withFallbackText} frames with text in a fallback font; ` +
+      `${frames.reduce((sum, frame) => sum + frame.texts, 0)} text layers`);
     // A direct child of a frame, by its name.
     const layer = async (parent, name) => {
       const child = (await draw("get_node", { id: parent, depth: 1 })).children?.find(node => node.name === name);
@@ -639,16 +663,31 @@ async function runPictures(state) {
     };
     const differing = (one, other) => [...one.pictures].filter(([id, picture]) => picture.digest !== other.pictures.get(id)?.digest).map(([id]) => id);
     const rounds = [];
+    // The page shows every frame, so it has the text in a fallback font too.
+    const plain = frames.filter(frame => !frame.fallbackText).map(frame => `${documentId}/${frame.id}`);
+    const fallback = [documentId, ...frames.filter(frame => frame.fallbackText).map(frame => `${documentId}/${frame.id}`)];
+    const nameOf = id => id === documentId ? "the page" : frames.find(frame => id.endsWith("/" + frame.id))?.name ?? id;
+    // `expected` are the pictures that a real edit must change. Of the others, every picture without text in a
+    // fallback font must be identical. The ones with such text are counted and reported, and never fail the run.
     const compare = async (label, title, expected) => {
       const next = await round(title);
       rounds.push(next);
       const differ = differing(rounds[0], next);
-      const names = differ.map(id => id === documentId ? "the page" : frames.find(frame => id.endsWith("/" + frame.id))?.name ?? id);
-      check(label, next.revision !== rounds.at(-2).revision && differ.length === expected.length && expected.every(id => differ.includes(id)),
-        `${next.pictures.size - differ.length} of ${next.pictures.size} identical${differ.length ? `, different: ${names.join(", ")}` : ""}; ` +
+      const unexpected = differ.filter(id => plain.includes(id) && !expected.includes(id));
+      const unchanged = plain.filter(id => !expected.includes(id));
+      check(label, next.revision !== rounds.at(-2).revision && expected.every(id => differ.includes(id)) && !unexpected.length,
+        `${unchanged.length - unexpected.length} of ${unchanged.length} pictures without text in a fallback font identical` +
+        `${unexpected.length ? `, different: ${unexpected.map(nameOf).join(", ")}` : ""}` +
+        `${expected.length ? `; different as expected: ${expected.map(nameOf).join(", ")}` : ""}; ` +
         `saved version ${next.revision}, drawn and stored in ${next.seconds.toFixed(1)} s`);
+      const loose = fallback.filter(id => !expected.includes(id));
+      const changed = loose.filter(id => differ.includes(id));
+      fallbackPictures.push({ title, pictures: loose.length, different: changed.length });
+      note(`${label.split(":")[0]}: pictures with text in a fallback font`,
+        `${loose.length - changed.length} of ${loose.length} identical${changed.length ? `, different: ${changed.map(nameOf).join(", ")}` : ""}`);
       return next;
     };
+    const fallbackPictures = [];
 
     rounds.push(await round("Pictures 1", first));
     const distinct = new Set([...rounds[0].pictures.values()].map(picture => picture.digest)).size;
@@ -692,7 +731,10 @@ async function runPictures(state) {
     const seconds = rounds.map(next => next.seconds);
     check("time to draw and store every picture", true,
       `${frames.length} frames and the page: ${seconds.map(value => value.toFixed(1)).join(", ")} s in ${rounds.length} rounds`);
-    return { frames: frames.length, rounds: rounds.map(({ title, seconds, revision, bytes }) => ({ title, seconds, revision, bytes })) };
+    return {
+      frames: frames.length, framesWithFallbackText: withFallbackText, fallbackPictures,
+      rounds: rounds.map(({ title, seconds, revision, bytes }) => ({ title, seconds, revision, bytes })),
+    };
   } finally {
     await Promise.all([person?.close(), designTab("stop", "--url", url)]);
   }
@@ -729,8 +771,8 @@ if (action === "up") {
   writeFileSync(join(out, "pictures.json"), JSON.stringify({
     openpencil: state.env.OPENPENCIL_VERSION, chorus: state.env.CHORUS_IMAGE, at: new Date(began).toISOString(), ...result, checks,
   }, null, 2));
-  const failed = checks.filter(entry => !entry.passed).length;
-  console.log(`${checks.length - failed} passed, ${failed} failed. Results: ${out}`);
+  const failed = checks.filter(entry => !entry.note && !entry.passed).length, notes = checks.filter(entry => entry.note).length;
+  console.log(`${checks.length - notes - failed} passed, ${failed} failed${notes ? `, ${notes} notes` : ""}. Results: ${out}`);
   if (failed) process.exitCode = 1;
 } else if (action === "check") {
   const state = readState();
@@ -742,8 +784,8 @@ if (action === "up") {
   writeFileSync(join(out, "results.json"), JSON.stringify({
     openpencil: state.env.OPENPENCIL_VERSION, chorus: state.env.CHORUS_IMAGE, at: new Date(began).toISOString(), checks,
   }, null, 2));
-  const failed = checks.filter(entry => !entry.passed).length;
-  console.log(`${checks.length - failed} passed, ${failed} failed. Results: ${out}`);
+  const failed = checks.filter(entry => !entry.note && !entry.passed).length, notes = checks.filter(entry => entry.note).length;
+  console.log(`${checks.length - notes - failed} passed, ${failed} failed${notes ? `, ${notes} notes` : ""}. Results: ${out}`);
   if (failed) process.exitCode = 1;
 } else {
   console.error("Usage: run.mjs up | check | pictures | down");
