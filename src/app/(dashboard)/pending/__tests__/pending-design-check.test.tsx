@@ -21,15 +21,22 @@ const actions = vi.hoisted(() => ({
 vi.mock("../actions", () => actions);
 vi.mock("@/app/(dashboard)/projects/review-notice", () => ({ loadReviewNotice: async () => null }));
 vi.mock("../approval-request-actions", () => ({ answerApprovalRequestAction: vi.fn(), getApprovalRequestsAction: vi.fn() }));
-vi.mock("@/contexts/pending-count-context", () => ({ usePendingCount: () => ({ count: 0, generation: 0, refresh: vi.fn() }) }));
+// One `refresh` for all renders, as the real context gives: a new one each time would start the read on open again.
+const pendingCount = vi.hoisted(() => ({ count: 0, generation: 0, refresh: () => {} }));
+vi.mock("@/contexts/pending-count-context", () => ({ usePendingCount: () => pendingCount }));
 vi.mock("@/components/collapsible-markdown", () => ({ CollapsibleMarkdown: () => null }));
-vi.mock("@/lib/auth-client", () => ({ authFetch: async () => ({ ok: true, json: async () => ({ success: true, data: { items: [] } }) }) }));
+// The read on open is answered by `opens` (see open-read.ts). Every read after it gets an empty list.
+vi.mock("@/lib/auth-client", async () => {
+  const { authFetchAfterOpen } = await import("./open-read");
+  return { authFetch: authFetchAfterOpen(async () => ({ ok: true, json: async () => ({ success: true, data: { items: [] } }) })) };
+});
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), warning: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 const check = vi.hoisted(() => vi.fn());
 vi.mock("@/components/design-links/api", () => ({ designApi: { check } }));
 
 import { PendingList } from "../pending-list";
+import { forgetOpenRead, opens } from "./open-read";
 
 const REFUSED = en.proposalValidation.DESIGN_CHANGED;
 const VERSION = "2026-11-27T12:00:00.000Z";
@@ -57,19 +64,21 @@ const found = (...designs: CheckedDesign[]): DesignCheck => ({
   needsConfirmation: designs.some((one) => !["same", "unchecked"].includes(one.result)), submittedAt: "2026-12-31T10:05:00.000Z", designs,
 });
 
+const page = (item: PendingItem) => (
+  <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+    <PendingList initialItems={opens([item])} initialProjectUuid={null} />
+  </NextIntlClientProvider>
+);
 async function open(item: PendingItem, kind = "approve_proposal") {
   const user = userEvent.setup();
-  render(
-    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-      <PendingList initialItems={[item]} initialProjectUuid={null} />
-    </NextIntlClientProvider>,
-  );
+  const view = render(page(item));
   await user.click(screen.getByTestId(`pending-action-${kind}`));
   const dialog = await screen.findByTestId("pending-action-dialog");
-  return { user, dialog, confirm: within(dialog).getByTestId("pending-dialog-confirm") as HTMLButtonElement, note: within(dialog).getByRole("textbox") as HTMLTextAreaElement };
+  return { user, view, dialog, confirm: within(dialog).getByTestId("pending-dialog-confirm") as HTMLButtonElement, note: within(dialog).getByRole("textbox") as HTMLTextAreaElement };
 }
 
 beforeEach(() => {
+  forgetOpenRead();
   for (const fn of [...Object.values(actions), check, toast.success, toast.warning, toast.error]) fn.mockReset();
   actions.getProposalScopeAction.mockResolvedValue({ success: false });
   actions.getTaskAcceptanceScopeAction.mockResolvedValue({ success: false });
@@ -211,4 +220,22 @@ it("another error keeps the list and shows under the note", async () => {
   expect(await within(dialog).findByText("The design could not be captured")).toBeInTheDocument();
   expect(within(dialog).getByRole("checkbox")).toBeChecked();
   expect(within(dialog).getAllByTestId("design-check-row")).toHaveLength(1);
+});
+
+it("a list that is read again while the window is open keeps the check, the confirmation and the note", async () => {
+  check.mockResolvedValue(found(design("a", "changed")));
+  const item = row(true);
+  const { user, view, dialog, confirm, note } = await open(item);
+  await user.click(await within(dialog).findByRole("checkbox"));
+  await user.type(note, "Phone layout first.");
+
+  // The page comes from the server again, as after a save elsewhere, and the list reads itself again.
+  view.rerender(page({ ...item, entity: { ...item.entity, title: "Search for the help pages, second draft" } }));
+  await screen.findByText("Search for the help pages, second draft");
+
+  expect(screen.getByTestId("pending-action-dialog")).toBe(dialog);
+  expect(check).toHaveBeenCalledOnce();
+  expect(within(dialog).getByRole("checkbox")).toBeChecked();
+  expect(note.value).toBe("Phone layout first.");
+  expect(confirm).toBeEnabled();
 });

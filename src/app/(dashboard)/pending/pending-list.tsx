@@ -189,8 +189,9 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
   const lastReload = useRef<ReturnType<typeof fetchList> | null>(null);
   const reload = useCallback((byEvent = false) => (lastReload.current = fetchList(byEvent)), [fetchList]);
 
-  // Re-fetch whenever the shell sees a notification SSE event (skip first render:
-  // the effect below reads the list then).
+  // Read the list again whenever the shell asks for it (`generation` rises): on a live event, when the
+  // browser tab is shown again, and after a save elsewhere that settles an item. Not on the first
+  // render: the effect below reads the list then.
   const firstGeneration = useRef(generation);
   useEffect(() => {
     if (generation === firstGeneration.current) return;

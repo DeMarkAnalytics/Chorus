@@ -1,8 +1,9 @@
 // src/app/(dashboard)/pending/page.tsx
 // Global Pending page (openspec add-pending-actions-view D10). Server Component:
 // loads the signed-in user's open waits through the pending-actions service for
-// the first paint; the client list re-fetches GET /api/pending on notification
-// SSE events and after inline actions.
+// the first paint; the client list reads GET /api/pending again when it opens, on
+// live events, when the browser tab is shown again, after a save elsewhere that
+// settles an item, and after inline actions.
 
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";

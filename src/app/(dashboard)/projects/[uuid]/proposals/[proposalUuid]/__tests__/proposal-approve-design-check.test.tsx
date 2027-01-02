@@ -4,18 +4,21 @@
 // what a refusal does to the open window.
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import messages from "../../../../../../../../messages/en.json";
 import type { CheckedDesign, DesignCheck } from "@/services/design-plugins/design-check.service";
 
-const mocks = vi.hoisted(() => ({ approve: vi.fn(), check: vi.fn(), refresh: vi.fn(), toastError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ approve: vi.fn(), check: vi.fn(), refresh: vi.fn(), toastError: vi.fn(), pendingReadAgain: vi.fn() }));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: mocks.refresh, push: vi.fn() }) }));
 vi.mock("@/hooks/use-open-question-round", () => ({ useOpenQuestionRound: () => null }));
 vi.mock("@/hooks/use-review-notice", () => ({ useReviewNotice: () => null }));
 vi.mock("@/components/design-links/api", () => ({ designApi: { check: mocks.check } }));
+vi.mock("@/contexts/pending-count-context", () => ({
+  usePendingCount: () => ({ count: 0, generation: 0, refresh: vi.fn(), refreshAll: mocks.pendingReadAgain }),
+}));
 vi.mock("sonner", () => ({ toast: { error: mocks.toastError, success: vi.fn() } }));
 vi.mock("../actions", () => ({
   submitProposalAction: vi.fn(), approveProposalAction: mocks.approve, rejectProposalAction: vi.fn(),
@@ -328,4 +331,61 @@ it("closing the window and opening it again checks again", async () => {
   const reopened = within(screen.getByRole("dialog"));
   expect(await reopened.findByRole("checkbox")).not.toBeChecked();
   expect(mocks.check).toHaveBeenCalledTimes(2);
+});
+
+// The proposal is a row in the list of the Pending page until it is approved.
+it("an approval that names the designs shown has the Pending page read its list again, also when this page was left during the save", async () => {
+  mocks.check.mockResolvedValue(found(design("a", "changed")));
+  const { user, dialog, approve } = await open();
+  await user.click(await within(dialog).findByRole("checkbox"));
+  let finish!: (result: unknown) => void;
+  mocks.approve.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  await user.click(approve);
+  await waitFor(() => expect(mocks.approve).toHaveBeenCalledExactlyOnceWith("proposal", undefined, {
+    seen: [{ linkUuid: "a", snapshotUuid: "a-now", result: "changed" }], confirmed: true,
+  }));
+  expect(mocks.pendingReadAgain).not.toHaveBeenCalled();
+  // The person goes to the Pending page while the approval is being saved.
+  cleanup();
+  await act(async () => finish({ success: true }));
+  expect(mocks.pendingReadAgain).toHaveBeenCalledOnce();
+});
+
+it("an approval that is refused for its designs leaves the Pending list alone; the one that goes through has it read again, once", async () => {
+  mocks.check.mockResolvedValue(found(design("a", "changed")));
+  const { user, dialog, approve } = await open();
+  await user.click(await within(dialog).findByRole("checkbox"));
+
+  // A design changed while the window was open.
+  mocks.approve.mockResolvedValueOnce({ success: false, error: REFUSED, designChanged: true, designCheck: found(
+    design("a", "changed", { changedSinceShown: true, current: { snapshotUuid: "a-newer", imageUrl: "/api/design/snapshots/a-newer/image", savedAt: null } }),
+  ) });
+  await user.click(approve);
+  await within(dialog).findByTestId("design-check-refused");
+  expect(mocks.pendingReadAgain).not.toHaveBeenCalled();
+
+  // A design could not be captured.
+  await user.click(within(dialog).getByRole("checkbox"));
+  await waitFor(() => expect(approve).toBeEnabled());
+  mocks.approve.mockResolvedValueOnce({ success: false, error: "The design could not be captured", designCheckFailed: true });
+  await user.click(approve);
+  await waitFor(() => expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith("The design could not be captured"));
+  expect(mocks.pendingReadAgain).not.toHaveBeenCalled();
+
+  await waitFor(() => expect(approve).toBeEnabled());
+  await user.click(approve);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(mocks.approve).toHaveBeenCalledTimes(3);
+  expect(mocks.pendingReadAgain).toHaveBeenCalledOnce();
+});
+
+it("a refusal that brings the first list, after a failed check request, leaves the Pending list alone", async () => {
+  mocks.check.mockRejectedValueOnce(new Error("offline"));
+  const { user, dialog, approve } = await open();
+  await within(dialog).findByTestId("design-check-failed");
+  mocks.approve.mockResolvedValueOnce({ success: false, error: REFUSED, designChanged: true, designCheck: found(design("a", "changed")) });
+  await user.click(approve);
+  await within(dialog).findByTestId("design-check-changed");
+  await waitFor(() => expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(REFUSED));
+  expect(mocks.pendingReadAgain).not.toHaveBeenCalled();
 });
