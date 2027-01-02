@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useRouter } from "@/hooks/use-progress-router";
@@ -108,14 +108,10 @@ function ProjectVisitRecorder({
   currentProjectUuid: string | null;
 }) {
   const { recordVisit } = useProjectQuickAccess();
-  const lastRecordedRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (lastRecordedRef.current === currentProjectUuid) return;
-    lastRecordedRef.current = currentProjectUuid;
-    if (!currentProjectUuid) return;
     // Fire-and-forget; the provider swallows failures (best-effort).
-    void recordVisit(currentProjectUuid);
+    if (currentProjectUuid) void recordVisit(currentProjectUuid);
   }, [currentProjectUuid, recordVisit]);
 
   return null;
