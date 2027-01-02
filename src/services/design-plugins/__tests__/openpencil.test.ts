@@ -88,6 +88,24 @@ describe("OpenPencil Cloud 0.18.0", () => {
     }));
   });
 
+  it("tells the saved version of a file and of its frames with one small request, and none for a document never saved", async () => {
+    for (const ref of [file, frame]) {
+      answer(records.saved);
+      expect(await provider.currentRevision!(ctx, ref)).toBe(records.saved.body.document.currentRevisionId);
+    }
+    answer(records.unsaved);
+    expect(await provider.currentRevision!(ctx, file)).toBeNull();
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method ?? "GET"])).toEqual(Array(3).fill([baseUrl + "/api/documents/" + id + "/summary", "GET"]));
+
+    // A document that is gone or that the token may not read is the tool's own answer, not an outage.
+    answer(records.missing);
+    expect(await toDesignResult(async () => ({ revision: await provider.currentRevision!(ctx, file) }))).toMatchObject({ ok: false, code: "not_found" });
+    answer(records.unauthorized);
+    expect(await toDesignResult(async () => ({ revision: await provider.currentRevision!(ctx, file) }))).toMatchObject({ ok: false, code: "auth" });
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    expect(await toDesignResult(async () => ({ revision: await provider.currentRevision!(ctx, file) }))).toMatchObject({ ok: false, code: "upstream" });
+  });
+
   it.each([editor.replace("pencil.", "other."), editor.replace("8640", "8641"), editor.replace("/cloud", ""),
     editor.replace("//", "//someone@"), editor + "/../" + id, editor + "/%2e%2e/" + id, editor + "?x", editor + "#node=", id + "#node=../x", "bad", "https://%"])(
     "rejects invalid input or foreign addresses before sending a credential %#", async input => {

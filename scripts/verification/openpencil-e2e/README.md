@@ -19,8 +19,9 @@ From the repository root, after `pnpm install`:
 
 ```sh
 node scripts/verification/openpencil-e2e/run.mjs up      # start, create accounts
-node scripts/verification/openpencil-e2e/run.mjs check   # about 2 minutes, can be repeated
-node scripts/verification/openpencil-e2e/run.mjs down    # remove containers, data and secrets
+node scripts/verification/openpencil-e2e/run.mjs check     # about 2 minutes, can be repeated
+node scripts/verification/openpencil-e2e/run.mjs pictures  # about 4 minutes, see "The picture check"
+node scripts/verification/openpencil-e2e/run.mjs down      # remove containers, data and secrets
 ```
 
 `check` prints one PASS or FAIL line per result, exits 1 on any failure, and writes screenshots,
@@ -55,15 +56,36 @@ The accounts' OpenPencil tokens last a day. After that, run `down` and `up` agai
    follows an edit that isn't saved yet.
 4. The designer makes a last edit and saves. Another agent submits straight away. The pin has that edit
    and that save's time. The edit includes the variable's value.
-5. After approval, a build agent reads the pinned image, tokens and code.
-6. A pin taken while an edit is unsaved shows the earlier design and time.
-7. With OpenPencil stopped, a proposal can still be submitted and approved, and records the failure.
+5. The check before an approval finds the submitted designs unchanged and draws nothing. The approval
+   stores the approved pictures itself, as copies of the checked ones, and a build agent reads the
+   pinned image, tokens and code.
+6. A pin taken while an edit is unsaved shows the earlier design and time. After that edit is saved,
+   the check finds the design changed: an approval without a confirmation is refused with
+   `DESIGN_CHANGED`, and with the confirmation the changed picture becomes the approved one.
+7. With OpenPencil stopped, a proposal can still be submitted and approved. The submission records the
+   failure, and the approval approves the last stored picture.
    The agent's tab reconnects when the server returns.
 8. An agent without `design:write` can't link, snapshot or open a session, and no response to an agent
    that the check records contains a token or share secret.
 
 Look at the screenshots too. `5-last-edit-and-pin.png` and `7-unsaved-edit-and-pin.png` show steps 4
 and 6 side by side.
+
+## The picture check
+
+Chorus tells a changed design from an unchanged one by comparing the bytes of two pictures. That only
+works if OpenPencil draws a design that nobody edited the same way every time. `pictures` proves it for
+the server version under test: it builds a document of 30 frames with text in several fonts, and draws
+every frame and the page again after each of these saves:
+
+- a save after a layer was renamed,
+- two saves with a text changed and changed back,
+- a save by a person's browser after a frame was moved away and back.
+
+All pictures must be identical each time. As a control it then edits one frame: only that frame and the
+page may differ. It prints the time to draw and store all pictures of each round and writes
+`pictures.json`. Run it after an OpenPencil upgrade and after a change to the renderer: if it fails,
+approvals would ask for a confirmation of designs that nobody changed.
 
 ## Known limits
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// OpenPencil end-to-end check. See README.md. Usage: run.mjs up | check | down
+// OpenPencil end-to-end check. See README.md. Usage: run.mjs up | check | pictures | down
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -357,9 +358,25 @@ async function runChecks(state) {
     await until("the live preview of the submitted design", () => previewShows(GREEN), 45, 1000);
     await review.screenshot({ path: join(out, "6-pinned-on-submit.png"), fullPage: true });
 
-    // Approval, then the build agent reads the approved frame.
-    assert((await asPerson("POST", `/api/proposals/${mainProposal}/approve`, {})).status === 200);
-    const approved = (await pinned(mainProposal, "proposal_approve", 3)).find(link => link.externalId === cardLink.externalId).pinnedSnapshot;
+    // The check before an approval. Nothing was saved since the submission, so it draws nothing.
+    const unchanged = (await asPerson("POST", `/api/proposals/${mainProposal}/design-check`)).json.data;
+    const afterCheck = await links(mainProposal);
+    check("the check before an approval finds the submitted designs unchanged and draws nothing",
+      unchanged?.needsConfirmation === false && unchanged.designs.length === 3 &&
+      unchanged.designs.every(design => design.result === "same" && design.current.snapshotUuid === design.submitted.snapshotUuid) &&
+      afterCheck.every(link => link.latestSnapshot.uuid === submitted.find(row => row.uuid === link.uuid).latestSnapshot.uuid),
+      unchanged?.designs.map(design => design.result).join());
+
+    // Approval, then the build agent reads the approved frame. The approval makes copies of the checked pictures
+    // the approved ones, so they are there when it returns.
+    const approval = await asPerson("POST", `/api/proposals/${mainProposal}/approve`, {});
+    const approvedLinks = await links(mainProposal);
+    check("the approved pictures are copies of the submitted ones, stored by the approval itself",
+      approval.status === 200 && !approval.json.data.designCheck && approvedLinks.length === 3 && approvedLinks.every(link =>
+        link.pinnedSnapshot?.trigger === "proposal_approve" && link.latestSnapshot.uuid === link.pinnedSnapshot.uuid &&
+        link.pinnedSnapshot.sourceRevision === pin.sourceRevision && link.pinnedSnapshot.sourceSavedAt === savedAt),
+      `approval ${approval.status}, ${approvedLinks.map(link => link.pinnedSnapshot?.trigger).join()}`);
+    const approved = approvedLinks.find(link => link.externalId === cardLink.externalId).pinnedSnapshot;
     const artifact = (await builder.rest("GET", `/api/design/snapshots/${approved.uuid}`)).json.data.snapshot;
     const approvedImage = await imageOf(approved);
     check("the build agent reads the pinned image, tokens and code",
@@ -404,23 +421,45 @@ async function runChecks(state) {
     const finalSave = await designTab("save", "--url", url, "--expect", instanceText);
     check("save after the early pin finds a layer inside a component instance", finalSave.code === 0, finalSave.detail);
 
-    // Stop OpenPencil, then submit and approve.
-    await designer.must("chorus_design_link", { providerId: "openpencil", urlOrId: frame, proposalUuid: offlineProposal });
+    // That save came after the submission: the approval asks for a confirmation, and approves the picture that was shown.
+    const changedCheck = (await asPerson("POST", `/api/proposals/${unsavedProposal}/design-check`)).json.data;
+    const [changed] = changedCheck.designs;
+    const refusedApproval = await asPerson("POST", `/api/proposals/${unsavedProposal}/approve`, {});
+    const [submittedShade, currentShade] = await Promise.all([changed.submitted, changed.current].map(async picture => shade(await imageOf(picture))));
+    check("a design saved after the submission is found changed, and its approval without a confirmation is refused",
+      changedCheck.needsConfirmation && changed.result === "changed" && submittedShade === GREEN && currentShade === ORANGE &&
+      refusedApproval.status === 409 && refusedApproval.json.error.code === "DESIGN_CHANGED",
+      `${changed.result}: ${submittedShade} → ${currentShade}, approval ${refusedApproval.status} ${refusedApproval.json.error?.code}`);
+    const shownDesigns = changedCheck.designs.map(({ linkUuid, result, current }) => ({ linkUuid, result, snapshotUuid: current?.snapshotUuid ?? null }));
+    const confirmedApproval = await asPerson("POST", `/api/proposals/${unsavedProposal}/approve`, { designs: { seen: shownDesigns, confirmed: true } });
+    const [confirmedLink] = await links(unsavedProposal);
+    const confirmedShade = confirmedLink.pinnedSnapshot ? await shade(await imageOf(confirmedLink.pinnedSnapshot)) : "none";
+    check("with the confirmation, the changed picture becomes the approved one",
+      confirmedApproval.status === 200 && confirmedApproval.json.data.designCheck?.changed === 1 &&
+      confirmedLink.pinnedSnapshot?.trigger === "proposal_approve" && confirmedShade === ORANGE,
+      `approval ${confirmedApproval.status}, ${confirmedLink.pinnedSnapshot?.trigger} ${confirmedShade}`);
+
+    // Stop OpenPencil, then submit and approve. The link has one picture, stored while the server still answered.
+    const offlineLink = await designer.must("chorus_design_link", { providerId: "openpencil", urlOrId: frame, proposalUuid: offlineProposal });
+    const lastStored = (await designer.must("chorus_design_snapshot", { linkUuid: offlineLink.link.uuid })).snapshot;
     await compose(state.env, "stop", "-t", "5", "cloud");
     try {
       await planner.must("chorus_pm_submit_proposal", { proposalUuid: offlineProposal });
       const [atSubmit] = await pinned(offlineProposal, "proposal_submit", 1);
-      const approval = await asPerson("POST", `/api/proposals/${offlineProposal}/approve`, {});
-      const [atApproval] = await pinned(offlineProposal, "proposal_approve", 1);
-      const { json } = await asPerson("GET", `/api/projects/${chorusUsers.project}/activity?pageSize=50`);
-      const recorded = json.data.filter(entry => entry.action === "design_snapshot_failed" && entry.targetUuid === offlineProposal).length;
-      check("with OpenPencil stopped, submit and approve succeed and record the failure",
-        approval.status === 200 && atSubmit.latestSnapshot.error && atApproval.latestSnapshot.error && recorded === 2,
-        `${atSubmit.latestSnapshot.error}; ${recorded} failure activities`);
       await review.goto(`${chorus}/projects/${chorusUsers.project}/proposals/${offlineProposal}`);
       await review.getByText("The last snapshot failed").waitFor();
       await sleep(1000);
       await review.screenshot({ path: join(out, "8-server-stopped.png"), fullPage: true });
+      // The approval can't ask OpenPencil either. Nothing is known to have changed, so it approves the stored picture.
+      const offlineApproval = await asPerson("POST", `/api/proposals/${offlineProposal}/approve`, {});
+      const [atApproval] = await links(offlineProposal);
+      const { json } = await asPerson("GET", `/api/projects/${chorusUsers.project}/activity?pageSize=50`);
+      const recorded = json.data.filter(entry => entry.action === "design_snapshot_failed" && entry.targetUuid === offlineProposal).length;
+      check("with OpenPencil stopped, submit and approve succeed: the submission records the failure, the approval approves the last stored picture",
+        offlineApproval.status === 200 && offlineApproval.json.data.designCheck?.unchecked === 1 && atSubmit.latestSnapshot.error &&
+        atApproval.pinnedSnapshot?.trigger === "proposal_approve" && !atApproval.latestSnapshot.error &&
+        atApproval.pinnedSnapshot.sourceRevision === lastStored.sourceRevision && recorded === 1,
+        `${atSubmit.latestSnapshot.error}; approval ${offlineApproval.status}, ${atApproval.pinnedSnapshot?.trigger}, ${recorded} failure activity`);
     } finally {
       await compose(state.env, "start", "cloud");
     }
@@ -448,6 +487,217 @@ async function runChecks(state) {
   }
 }
 
+// The picture check. Chorus tells a changed design from an unchanged one by comparing picture bytes, so a
+// file that is saved again and looks the same must give the same bytes for every frame.
+const FONTS = [undefined, "IBM Plex Sans", "IBM Plex Mono", "Geist", "Geist Mono"];
+const WEIGHTS = ["regular", "medium", "bold"];
+const WORDS = "Approve the plan only after the design was checked and every picture still looks the same as at submission".split(" ");
+const sentence = (from, count) => Array.from({ length: count }, (_, at) => WORDS[(from + at) % WORDS.length]).join(" ");
+const attribute = (name, value) => value === undefined ? "" : ` ${name}="${value}"`;
+
+// Three kinds of frame: a desktop page with a table, a phone screen with a list, and a card.
+function pictureFrame(index) {
+  const font = FONTS[index % FONTS.length], accent = [BLUE, GREEN, ORANGE][index % 3];
+  const text = (name, size, weight, color, content, more = "") =>
+    `<Text name="${name}" size={${size}} weight="${weight}" color="${color}"${attribute("font", font)}${more}>${content}</Text>`;
+  const name = `Frame ${String(index + 1).padStart(2, "0")}`;
+  if (index % 3 === 0) {
+    const rows = Array.from({ length: 12 }, (_, row) => `<Frame name="Row ${row + 1}" w="fill" h={44} flex="row" gap={16} p={12} bg="${row % 2 ? "#FFFFFF" : "#F3F4F6"}">
+      ${text("Name", 14, WEIGHTS[row % 3], "#111827", sentence(index + row, 3), " w={280}")}
+      ${text("State", 14, "regular", accent, ["Pending", "Approved", "Changed"][row % 3], " w={120}")}
+      ${text("Note", 14, "regular", "#6B7280", sentence(index * 2 + row, 9), ' w="fill"')}</Frame>`).join("\n");
+    return `<Frame name="${name} desktop" w={1440} h={900} bg="#FFFFFF" flex="col" p={48} gap={16}>
+      ${text("Title", 32, "bold", "#111827", `Plans waiting for approval, page ${index + 1}`)}
+      ${text("Lead", 16, "regular", "#374151", sentence(index, 28), ' w="fill" lineHeight={24}')}
+      <Frame name="Table" w="fill" h="hug" flex="col" rounded={12} bg="#E5E7EB" p={1} gap={1} shadow="0 4 12 #0000001F">${rows}</Frame>
+      ${text("Other scripts", 14, "regular", "#6B7280", "设计已更改 · デザインが変更されました · 디자인이 변경되었습니다 · 12,345.67 € · ½ → ≠")}</Frame>`;
+  }
+  if (index % 3 === 1) {
+    const items = Array.from({ length: 8 }, (_, item) => `<Frame name="Item ${item + 1}" w="fill" h="hug" flex="col" gap={4} p={12} rounded={8} bg="#F9FAFB">
+      ${text("Item title", 16, WEIGHTS[(item + 1) % 3], "#111827", sentence(index + item * 3, 4), ' w="fill"')}
+      ${text("Item text", 13, "regular", "#4B5563", sentence(index + item, 14), ' w="fill" lineHeight={18}')}</Frame>`).join("\n");
+    return `<Frame name="${name} phone" w={390} h={844} bg="#FFFFFF" flex="col" p={16} gap={8}>
+      ${text("Title", 22, "bold", accent, `Design ${index + 1} changed`)}
+      ${items}</Frame>`;
+  }
+  return `<Frame name="${name} card" w={360} h={260} bg="${accent}" flex="col" p={24} gap={12} rounded={16}>
+    ${text("Heading", 24, "bold", "#FFFFFF", `Card ${index + 1}`)}
+    <Rectangle name="Mark" w={64} h={64} bg="#FFFFFF" rounded={32} />
+    ${text("Note", 14, "regular", "#FFFFFF", sentence(index, 16), ' w="fill"')}</Frame>`;
+}
+
+async function runPictures(state) {
+  const { cloud, chorus, cloudUsers, chorusUsers } = state;
+  const cookie = await signIn(chorus, chorusUsers.person.login);
+  const designer = chorusAgent(state, chorusUsers.designer);
+  const planner = chorusAgent(state, chorusUsers.planner);
+  const builder = chorusAgent(state, chorusUsers.builder);
+  const asPerson = (method, path, body) => http(chorus + path, { method, body, headers: { Cookie: cookie } });
+  const tokenPath = "/api/design/credentials/openpencil";
+  const tokenBody = account => ({ token: account.token, scope: "write", expectedBaseUrl: cloud });
+  const setPermissions = async permissions =>
+    assert((await asPerson("PATCH", `/api/agents/${chorusUsers.designer.uuid}`, { permissions })).status === 200);
+
+  await ok(chorus + "/api/design/config/openpencil", {
+    method: "PUT", headers: { Cookie: cookie },
+    body: { enabled: true, config: { baseUrl: cloud, workspaceId: cloudUsers.workspaceId } },
+  });
+  await setPermissions(["design:admin"]);
+  assert((await designer.rest("PUT", tokenPath, tokenBody(cloudUsers.designer))).status === 200);
+  await setPermissions([]);
+  assert((await asPerson("PUT", tokenPath, tokenBody(cloudUsers.person))).status === 200);
+
+  const proposal = async title => {
+    const source = await planner.must("chorus_pm_create_document", {
+      projectUuid: chorusUsers.project, type: "prd", title: `Source for ${title}`, content: "Input for the picture check.",
+    });
+    const { uuid } = await planner.must("chorus_pm_create_proposal", {
+      projectUuid: chorusUsers.project, title, inputType: "document", inputUuids: [source.uuid],
+    });
+    await planner.must("chorus_pm_add_document_draft", {
+      proposalUuid: uuid, type: "tech_design", title: "Design", content: "The linked frames hold the agreed design. ".repeat(4),
+    });
+    await planner.must("chorus_pm_add_task_draft", {
+      proposalUuid: uuid, title: "Build the frames", description: "Match the pinned design.", kind: "implementation",
+      acceptanceCriteriaItems: [{ description: "The page matches the pinned frames" }],
+    });
+    return uuid;
+  };
+  // The list comes in pages.
+  const links = async proposalUuid => {
+    const rows = [];
+    for (let page = 1; ; page++) {
+      const { links: more, total } = await builder.must("chorus_design_list_links", { proposalUuid, page });
+      rows.push(...more);
+      if (!more.length || rows.length >= total) return rows;
+    }
+  };
+
+  const first = await proposal("Pictures 1");
+  const { link: file } = await designer.must("chorus_design_create", {
+    providerId: "openpencil", title: "Picture check", proposalUuid: first,
+  });
+  const documentId = file.externalId, url = `${cloud}/documents/${documentId}`;
+  // Null until the first save.
+  const revision = async () =>
+    (await ok(`${cloud}/api/documents/${documentId}/summary`, { headers: cloudUsers.person.headers })).json.document.currentRevisionId;
+  let person;
+  try {
+    const opened = await designTab("start", "--url", url, "--email", cloudUsers.designer.email,
+      "--password-file", cloudUsers.designer.passwordFile, "--ca-file", caFile);
+    if (!check("design-tab start", opened.code === 0, opened.detail)) throw new Error("No agent tab");
+    const draw = canvas(state, cloudUsers.designer, documentId);
+
+    const frames = [];
+    for (let index = 0; index < 30; index++) {
+      const jsx = pictureFrame(index);
+      frames.push({ ...await draw("render", { x: index % 6 * 1500, y: Math.floor(index / 6) * 960, jsx }), texts: jsx.split("<Text ").length - 1 });
+    }
+    check("the document has at least 25 frames with text", frames.length >= 25 && frames.every(frame => frame.texts > 0),
+      `${frames.length} frames, ${frames.reduce((sum, frame) => sum + frame.texts, 0)} text layers`);
+    // A direct child of a frame, by its name.
+    const layer = async (parent, name) => {
+      const child = (await draw("get_node", { id: parent, depth: 1 })).children?.find(node => node.name === name);
+      assert(child, `No layer "${name}" in ${parent}`);
+      return child.id;
+    };
+    const saved = async (label, expect) => {
+      const before = await revision();
+      const save = await designTab("save", "--url", url, ...(expect ? ["--expect", expect] : []));
+      const after = await revision();
+      assert(save.code === 0, `${label}: ${save.detail}`);
+      return { before, after };
+    };
+    await saved("the first save", frames.at(-1).id);
+
+    // One proposal per round: its submission draws every linked frame and the page.
+    const round = async (title, proposalUuid) => {
+      if (!proposalUuid) {
+        proposalUuid = await proposal(title);
+        await designer.must("chorus_design_link", { providerId: "openpencil", urlOrId: url, proposalUuid });
+      }
+      for (const frame of frames) {
+        await designer.must("chorus_design_link", { providerId: "openpencil", urlOrId: `${url}#node=${frame.id}`, proposalUuid });
+      }
+      const began = Date.now();
+      await planner.must("chorus_pm_submit_proposal", { proposalUuid });
+      const rows = await until(`the pictures of ${title}`, async () => {
+        const rows = await links(proposalUuid);
+        return rows.length === frames.length + 1 && rows.every(link => link.latestSnapshot?.trigger === "proposal_submit") && rows;
+      }, 600, 1000);
+      const seconds = (Date.now() - began) / 1000;
+      const failed = rows.filter(link => link.latestSnapshot.error || !link.pinnedSnapshot);
+      assert(!failed.length, `${title}: ${failed.length} pictures failed: ${failed[0]?.latestSnapshot.error}`);
+      const pictures = new Map();
+      for (const link of rows) {
+        const bytes = (await builder.rest("GET", link.pinnedSnapshot.imageUrl)).bytes;
+        pictures.set(link.externalId, { bytes, digest: createHash("sha256").update(bytes).digest("hex") });
+      }
+      const revisions = [...new Set(rows.map(link => link.pinnedSnapshot.sourceRevision))];
+      assert(revisions.length === 1, `${title}: the pictures come from ${revisions.length} saved versions`);
+      return { title, seconds, pictures, revision: revisions[0], bytes: [...pictures.values()].reduce((sum, picture) => sum + picture.bytes.length, 0) };
+    };
+    const differing = (one, other) => [...one.pictures].filter(([id, picture]) => picture.digest !== other.pictures.get(id)?.digest).map(([id]) => id);
+    const rounds = [];
+    const compare = async (label, title, expected) => {
+      const next = await round(title);
+      rounds.push(next);
+      const differ = differing(rounds[0], next);
+      const names = differ.map(id => id === documentId ? "the page" : frames.find(frame => id.endsWith("/" + frame.id))?.name ?? id);
+      check(label, next.revision !== rounds.at(-2).revision && differ.length === expected.length && expected.every(id => differ.includes(id)),
+        `${next.pictures.size - differ.length} of ${next.pictures.size} identical${differ.length ? `, different: ${names.join(", ")}` : ""}; ` +
+        `saved version ${next.revision}, drawn and stored in ${next.seconds.toFixed(1)} s`);
+      return next;
+    };
+
+    rounds.push(await round("Pictures 1", first));
+    const distinct = new Set([...rounds[0].pictures.values()].map(picture => picture.digest)).size;
+    check("every frame and the page have a picture of their own", distinct === frames.length + 1,
+      `${distinct} different pictures, ${(rounds[0].bytes / 1024 / 1024).toFixed(1)} MB, drawn and stored in ${rounds[0].seconds.toFixed(1)} s`);
+
+    // 1. The agent renames a layer, which no picture shows.
+    const renamed = await layer(frames[3].id, "Title");
+    await draw("update_node", { id: renamed, name: "Title, renamed" });
+    await saved("the save after a rename", renamed);
+    await compare("saved again after a layer was renamed: identical pictures", "Pictures 2", []);
+
+    // 2. The agent changes a text and changes it back.
+    const heading = await layer(frames[2].id, "Heading");
+    await draw("set_text", { id: heading, text: "Another text" });
+    await saved("the save of a changed text", heading);
+    await draw("set_text", { id: heading, text: "Card 3" });
+    await saved("the save of the text changed back", heading);
+    await compare("saved again after a text was changed and changed back: identical pictures", "Pictures 3", []);
+
+    // 3. A person's browser opens the document and saves it for everyone. The person moves a frame away and back.
+    person = await personBrowser(state, url, cookie);
+    await person.page.bringToFront();
+    const asPersonInTab = canvas(state, cloudUsers.person, documentId);
+    const moved = frames[7];
+    const place = { x: 7 % 6 * 1500, y: Math.floor(7 / 6) * 960 };
+    const beforePerson = await revision();
+    await asPersonInTab("update_node", { id: moved.id, x: place.x + 40, y: place.y + 40 });
+    await asPersonInTab("update_node", { id: moved.id, ...place });
+    await until("the save by the person's browser", async () => await revision() !== beforePerson, 150, 2000);
+    await saved("the save after the person's browser", moved.id);
+    await compare("saved again by a person's browser: identical pictures", "Pictures 4", []);
+    await person.page.goto("about:blank");
+
+    // 4. A real edit of one frame: only that frame and the page may differ.
+    const edited = frames[5];
+    await draw("set_text", { id: await layer(edited.id, "Heading"), text: "Edited card" });
+    await saved("the save of a real edit", edited.id);
+    await compare("after an edit of one frame, only that frame and the page differ", "Pictures 5", [`${documentId}/${edited.id}`, documentId]);
+
+    const seconds = rounds.map(next => next.seconds);
+    check("time to draw and store every picture", true,
+      `${frames.length} frames and the page: ${seconds.map(value => value.toFixed(1)).join(", ")} s in ${rounds.length} rounds`);
+    return { frames: frames.length, rounds: rounds.map(({ title, seconds, revision, bytes }) => ({ title, seconds, revision, bytes })) };
+  } finally {
+    await Promise.all([person?.close(), designTab("stop", "--url", url)]);
+  }
+}
+
 // Node reads extra certificate authorities only at startup, and `up` creates this one.
 function restart(action) {
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url), action], {
@@ -466,11 +716,22 @@ if (action === "up") {
 } else if (action === "accounts" && trusted) {
   await accounts();
   console.log("Ready. Next: run.mjs check");
-} else if (action === "check" && !existsSync(caFile)) {
+} else if (["check", "pictures"].includes(action) && !existsSync(caFile)) {
   console.error("Nothing to check. Run up first.");
   process.exitCode = 1;
-} else if (action === "check" && !trusted) {
+} else if (["check", "pictures"].includes(action) && !trusted) {
   await restart(action);
+} else if (action === "pictures") {
+  const state = readState();
+  mkdirSync(out, { recursive: true });
+  rmSync(join(out, "pictures.json"), { force: true });
+  const result = await runPictures(state).catch(error => check("the picture check ran to the end", false, error.message));
+  writeFileSync(join(out, "pictures.json"), JSON.stringify({
+    openpencil: state.env.OPENPENCIL_VERSION, chorus: state.env.CHORUS_IMAGE, at: new Date(began).toISOString(), ...result, checks,
+  }, null, 2));
+  const failed = checks.filter(entry => !entry.passed).length;
+  console.log(`${checks.length - failed} passed, ${failed} failed. Results: ${out}`);
+  if (failed) process.exitCode = 1;
 } else if (action === "check") {
   const state = readState();
   mkdirSync(out, { recursive: true });
@@ -485,6 +746,6 @@ if (action === "up") {
   console.log(`${checks.length - failed} passed, ${failed} failed. Results: ${out}`);
   if (failed) process.exitCode = 1;
 } else {
-  console.error("Usage: run.mjs up | check | down");
+  console.error("Usage: run.mjs up | check | pictures | down");
   process.exitCode = 2;
 }

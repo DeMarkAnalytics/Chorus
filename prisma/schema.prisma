@@ -669,6 +669,8 @@ model Proposal {
   reviewedByUuid String? // User UUID
   reviewNote     String? // Review note
   reviewedAt     DateTime?
+  submittedAt      DateTime? // the latest submission; null for a draft that was never submitted
+  submittedDesigns Json? // design links at that submission [{linkUuid, title, kind}]
   designWaivedByUuid String? // User UUID
   designWaivedAt     DateTime?
   designWaiverReason String?
@@ -1856,7 +1858,7 @@ model DesignSnapshot {
   uuid          String     @id @default(uuid())
   linkUuid      String
   link          DesignLink @relation(fields: [linkUuid], references: [uuid], onDelete: Cascade)
-  trigger       String // manual | proposal_submit | proposal_approve
+  trigger       String // manual | proposal_submit | proposal_approve | approval_check
   pinned        Boolean    @default(false)
   sourceRevision String?
   sourceSavedAt  DateTime?

@@ -17,10 +17,10 @@ import { access, agent, COMPANY, customProvider, fakeProvider, PROJECT, readOnly
 const auth = (a: unknown) => a as Parameters<typeof refreshLink>[0];
 const status = async (p: Promise<unknown>) => ((await p.then(() => null, (e) => e)) as ApiError | null)?.status ?? null;
 const PNG = Buffer.from("89504e470d0a1a0a", "hex");
-// Pins as the proposal flow does: p1 waits for review on a submission and is approved on an approval.
-const pinForProposal: typeof pinNow = async (proposalUuid, trigger, actor) => {
-  await memoryPrisma.proposal.update({ where: { uuid: "p1" }, data: { status: trigger === "proposal_submit" ? "pending" : "approved" } });
-  return pinNow(proposalUuid, trigger, actor);
+// Pins as the proposal flow does after a submission: p1 waits for review. An approval takes no picture of its own.
+const pinForProposal: typeof pinNow = async (proposalUuid, actor) => {
+  await memoryPrisma.proposal.update({ where: { uuid: "p1" }, data: { status: "pending" } });
+  return pinNow(proposalUuid, actor);
 };
 
 beforeEach(resetWorld);
@@ -177,24 +177,25 @@ describe("refreshLink (manual snapshot)", () => {
 });
 
 describe("captured design version", () => {
-  it.each(["proposal_submit", "proposal_approve"] as const)("skips preview-only files and frames on %s", async trigger => {
+  it("skips preview-only files and frames", async () => {
+    const trigger = "proposal_submit";
     const fake = fakeProvider();
     registerDesignProvider({ ...fake, id: "preview-only", capabilities: { ...fake.capabilities, snapshot: [] } });
     const supported = seedLink();
     seedLink({ providerId: "preview-only" });
     seedLink({ providerId: "preview-only", kind: "frame", externalId: "abc/12:3" });
-    expect(await pinForProposal("p1", trigger)).toEqual({ pinned: 1, failed: 0 });
+    expect(await pinForProposal("p1")).toEqual({ pinned: 1, failed: 0 });
     expect(memoryPrisma.designSnapshot.all()).toMatchObject([{ linkUuid: supported.uuid, trigger }]);
     expect(createActivity).not.toHaveBeenCalled();
   });
 
-  it.each(["proposal_submit", "proposal_approve"] as const)("keeps the %s version separate from a later refresh", async (trigger) => {
+  it("keeps the submitted version separate from a later refresh", async () => {
     const pin = { revision: "rev-1", savedAt: new Date("2026-01-01T01:02:03.456Z") };
     const manual = { revision: "rev-2", savedAt: new Date("2026-02-03T07:08:09.123Z") };
     let source = pin;
     customProvider({ snapshot: async () => ({ tokens: {}, source }) });
     const link = seedLink();
-    expect(await pinForProposal("p1", trigger)).toEqual({ pinned: 1, failed: 0 });
+    expect(await pinForProposal("p1")).toEqual({ pinned: 1, failed: 0 });
     source = manual;
     const refresh = await refreshLink(auth(user), link.uuid);
     const [pinnedRow, manualRow] = memoryPrisma.designSnapshot.all();
@@ -216,7 +217,7 @@ describe("captured design version", () => {
       const link = seedLink();
       const unknown = { sourceRevision: source?.revision ?? null, sourceSavedAt: null };
       expect(await refreshLink(auth(user), link.uuid)).toMatchObject({ ok: true, snapshot: unknown });
-      expect(await pinForProposal("p1", "proposal_submit")).toEqual({ pinned: 1, failed: 0 });
+      expect(await pinForProposal("p1")).toEqual({ pinned: 1, failed: 0 });
       const { pinned } = await snapshotSummariesFor([link.uuid]);
       expect(pinned.get(link.uuid)).toMatchObject(unknown);
     },
@@ -231,12 +232,12 @@ describe("reduced images", () => {
     const link = seedLink();
     const refresh = await refreshLink(auth(user), link.uuid);
     expect(refresh).toMatchObject({ ok: true, snapshot: { imageReduced: true, imageMime: "image/png" } });
-    expect(await pinForProposal("p1", "proposal_approve")).toEqual({ pinned: 1, failed: 0 });
+    expect(await pinForProposal("p1")).toEqual({ pinned: 1, failed: 0 });
     const rows = memoryPrisma.designSnapshot.all();
-    expect(rows.map(row => [row.trigger, row.imageReduced])).toEqual([["manual", true], ["proposal_approve", true]]);
+    expect(rows.map(row => [row.trigger, row.imageReduced])).toEqual([["manual", true], ["proposal_submit", true]]);
     expect(await getSnapshot(auth(readOnlyAgent), rows[0].uuid)).toMatchObject({ imageReduced: true });
     const { latest, pinned } = await snapshotSummariesFor([link.uuid]);
-    expect(latest.get(link.uuid)).toMatchObject({ trigger: "proposal_approve", imageReduced: true });
+    expect(latest.get(link.uuid)).toMatchObject({ trigger: "proposal_submit", imageReduced: true });
     expect(pinned.get(link.uuid)).toMatchObject({ pinned: true, imageReduced: true });
   });
 
@@ -268,7 +269,7 @@ describe("reduced images", () => {
     }));
     customProvider({ snapshotBatch: { groupKey: ref => ref.externalId.split("/")[0], capture } });
     for (let i = 0; i < 3; i++) seedLink({ externalId: `doc/1:${i}`, kind: "frame", createdByUuid: "user-1" });
-    expect(await pinForProposal("p1", "proposal_submit")).toEqual({ pinned: 3, failed: 0 });
+    expect(await pinForProposal("p1")).toEqual({ pinned: 3, failed: 0 });
     expect(capture).toHaveBeenCalledOnce();
     expect(memoryPrisma.designSnapshot.all().map(row => row.imageReduced === true)).toEqual([false, true, false]);
   });
@@ -323,12 +324,13 @@ describe("snapshot reads", () => {
 });
 
 describe("pinForProposal", () => {
-  it.each(["proposal_submit", "proposal_approve"] as const)("pins a snapshot of every link on the proposal on %s", async (trigger) => {
+  it("pins a snapshot of every link on the proposal", async () => {
+    const trigger = "proposal_submit";
     fakeProvider();
     seedLink({ externalId: "a" });
     seedLink({ externalId: "b" });
     seedLink({ externalId: "elsewhere", proposalUuid: "p2" });
-    expect(await pinForProposal("p1", trigger, { actorType: "user", actorUuid: "user-1" })).toEqual({ pinned: 2, failed: 0 });
+    expect(await pinForProposal("p1", { actorType: "user", actorUuid: "user-1" })).toEqual({ pinned: 2, failed: 0 });
     const rows = memoryPrisma.designSnapshot.all();
     expect(rows).toHaveLength(2);
     expect(rows.every((r) => r.trigger === trigger && r.pinned === true && !r.error && r.createdByUuid === "user-1")).toBe(true);
@@ -340,7 +342,7 @@ describe("pinForProposal", () => {
     customProvider({ snapshot: async () => { if (++calls === 1) throw new (await import("../provider")).DesignProviderError("auth", "Fake provider rejected the credential"); return {}; } });
     const bad = seedLink({ externalId: "a", title: "Login screen" });
     seedLink({ externalId: "b" });
-    expect(await pinForProposal("p1", "proposal_approve", { actorType: "user", actorUuid: "reviewer-1" })).toEqual({ pinned: 1, failed: 1 });
+    expect(await pinForProposal("p1", { actorType: "user", actorUuid: "submitter-1" })).toEqual({ pinned: 1, failed: 1 });
     const rows = memoryPrisma.designSnapshot.all();
     expect(rows.every((r) => r.pinned === true)).toBe(true);
     expect(rows.filter((r) => r.error)).toHaveLength(1);
@@ -348,8 +350,8 @@ describe("pinForProposal", () => {
     expect(createActivity).toHaveBeenCalledOnce();
     expect(createActivity).toHaveBeenCalledWith(expect.objectContaining({
       companyUuid: COMPANY, projectUuid: PROJECT, targetType: "proposal", targetUuid: "p1", action: "design_snapshot_failed",
-      actorType: "user", actorUuid: "reviewer-1",
-      value: { trigger: "proposal_approve", failures: [{ linkUuid: bad.uuid, title: "Login screen", code: "auth", message: "Fake provider rejected the credential" }] },
+      actorType: "user", actorUuid: "submitter-1",
+      value: { trigger: "proposal_submit", failures: [{ linkUuid: bad.uuid, title: "Login screen", code: "auth", message: "Fake provider rejected the credential" }] },
     }));
   });
 
@@ -361,7 +363,7 @@ describe("pinForProposal", () => {
     await setOwnCredential(auth({ ...agent, permissions: ["design:admin"] }), "fake", { token: "t", scope: "write" });
     const first = seedLink({ externalId: "a", title: "First" });
     const second = seedLink({ externalId: "b", title: "Second" });
-    await pinForProposal("p1", "proposal_approve");
+    await pinForProposal("p1");
     const call = vi.mocked(createActivity).mock.calls[0][0] as unknown as { value: { failures: { linkUuid: string }[] } };
     expect(call.value.failures.map((f) => f.linkUuid)).toEqual([first.uuid, second.uuid]);
   });
@@ -370,27 +372,27 @@ describe("pinForProposal", () => {
     customProvider({ snapshot: async () => { memoryPrisma.designLink.reset(); return { tokens: { a: 1 } }; } });
     await setOwnCredential(auth({ ...agent, permissions: ["design:admin"] }), "fake", { token: "t", scope: "write" });
     seedLink({ externalId: "a" });
-    expect(await pinForProposal("p1", "proposal_approve")).toEqual({ pinned: 0, failed: 0 });
+    expect(await pinForProposal("p1")).toEqual({ pinned: 0, failed: 0 });
     expect(createActivity).not.toHaveBeenCalled();
     expect(memoryPrisma.designSnapshot.all()).toEqual([]);
   });
 
-  it("fetches each link with its creator's credential only, never the reviewer's or the author's", async () => {
+  it("fetches each link with its creator's credential only, never the submitter's or the author's", async () => {
     const seen: (string | undefined)[] = [];
     customProvider({ snapshot: async (ctx: ProviderContext) => { seen.push(ctx.credential); return {}; } });
     await setOwnCredential(auth({ ...user, workspaceAdmin: true }), "fake", { token: "linker-token", scope: "write" });
     await setOwnCredential(auth({ ...agent, permissions: ["design:admin"] }), "fake", { token: "author-token", scope: "write" });
-    await setOwnCredential(auth({ ...user, workspaceAdmin: true, actorUuid: "reviewer-1" }), "fake", { token: "reviewer-token", scope: "read" });
+    await setOwnCredential(auth({ ...user, workspaceAdmin: true, actorUuid: "submitter-1" }), "fake", { token: "submitter-token", scope: "read" });
     seedLink({ createdByUuid: "user-1" });
-    await pinForProposal("p1", "proposal_approve", { actorType: "user", actorUuid: "reviewer-1" });
+    await pinForProposal("p1", { actorType: "user", actorUuid: "submitter-1" });
     expect(seen).toEqual(["linker-token"]);
 
     seen.length = 0;
     memoryPrisma.designLink.reset();
     seedLink({ createdByUuid: "user-9" });
-    await pinForProposal("p1", "proposal_approve", { actorType: "user", actorUuid: "reviewer-1" });
+    await pinForProposal("p1", { actorType: "user", actorUuid: "submitter-1" });
     expect(seen).toEqual([undefined]);
-    expect(memoryPrisma.designSnapshot.all().at(-1)).toMatchObject({ createdByUuid: "reviewer-1", pinned: true });
+    expect(memoryPrisma.designSnapshot.all().at(-1)).toMatchObject({ createdByUuid: "submitter-1", pinned: true });
   });
 
   it("finds an agent creator's credential and attributes the snapshot to the proposal author when no actor is given", async () => {
@@ -398,7 +400,7 @@ describe("pinForProposal", () => {
     customProvider({ snapshot: async (ctx: ProviderContext) => { seen.push(ctx.credential); return {}; } });
     await setOwnCredential(auth({ ...agent, permissions: ["design:admin"] }), "fake", { token: "agent-token", scope: "write" });
     seedLink({ createdByUuid: "agent-1" });
-    await pinForProposal("p1", "proposal_submit");
+    await pinForProposal("p1");
     expect(seen).toEqual(["agent-token"]);
     expect(memoryPrisma.designSnapshot.all()[0]).toMatchObject({ createdByUuid: "agent-1" });
   });
@@ -417,7 +419,7 @@ describe("pinForProposal", () => {
     await setOwnCredential(auth({ ...user, workspaceAdmin: true }), "fake", { token: "linker-token", scope: "read" });
     for (let i = 0; i < 5; i++) seedLink({ externalId: `doc/1:${i}`, kind: "frame", createdByUuid: "user-1" });
 
-    expect(await pinForProposal("p1", "proposal_submit")).toEqual({ pinned: 5, failed: 0 });
+    expect(await pinForProposal("p1")).toEqual({ pinned: 5, failed: 0 });
     expect(dispose).toHaveBeenCalledOnce();
     expect(capture).toHaveBeenCalledOnce();
     expect(snapshot).not.toHaveBeenCalled();
@@ -431,30 +433,30 @@ describe("pinForProposal", () => {
     let peak = 0;
     customProvider({ snapshot: async () => { peak = Math.max(peak, ++inFlight); await new Promise((r) => setTimeout(r, 2)); inFlight--; return {}; } });
     for (let i = 0; i < 10; i++) seedLink({ externalId: `l${i}` });
-    expect(await pinForProposal("p1", "proposal_submit", { actorType: "user", actorUuid: "u" })).toEqual({ pinned: 10, failed: 0 });
+    expect(await pinForProposal("p1", { actorType: "user", actorUuid: "u" })).toEqual({ pinned: 10, failed: 0 });
     expect(peak).toBe(4);
   });
 
   it("records the failure activity even when no actor is passed and the author is the only identity", async () => {
     fakeProvider().setFailureMode("auth");
     seedLink();
-    expect(await pinForProposal("p1", "proposal_submit")).toEqual({ pinned: 0, failed: 1 });
+    expect(await pinForProposal("p1")).toEqual({ pinned: 0, failed: 1 });
     expect(createActivity).toHaveBeenCalledWith(expect.objectContaining({ actorType: "agent", actorUuid: "agent-1", action: "design_snapshot_failed" }));
   });
 
   it("is a no-op without links or for an unknown proposal, and survives a failing row write", async () => {
     fakeProvider();
-    expect(await pinForProposal("p1", "proposal_submit")).toEqual({ pinned: 0, failed: 0 });
-    expect(await pinForProposal("nope", "proposal_submit")).toEqual({ pinned: 0, failed: 0 });
+    expect(await pinForProposal("p1")).toEqual({ pinned: 0, failed: 0 });
+    expect(await pinForProposal("nope")).toEqual({ pinned: 0, failed: 0 });
     seedLink();
     vi.spyOn(memoryPrisma.designSnapshot, "create").mockRejectedValue(new Error("db down"));
-    expect(await pinForProposal("p1", "proposal_submit")).toEqual({ pinned: 0, failed: 1 });
+    expect(await pinForProposal("p1")).toEqual({ pinned: 0, failed: 1 });
     expect(createActivity).toHaveBeenCalledWith(expect.objectContaining({ value: expect.objectContaining({ failures: [expect.objectContaining({ code: "upstream", message: "Snapshot could not be saved" })] }) }));
   });
 
   it("pinForProposalInBackground never throws or rejects, even when the database fails", async () => {
     vi.spyOn(memoryPrisma.proposal, "findFirst").mockRejectedValue(new Error("db down"));
-    expect(() => pinForProposalInBackground("p1", "proposal_submit", { actorType: "agent", actorUuid: "a" })).not.toThrow();
+    expect(() => pinForProposalInBackground("p1", { actorType: "agent", actorUuid: "a" })).not.toThrow();
     await new Promise((r) => setTimeout(r, 5));
   });
 });

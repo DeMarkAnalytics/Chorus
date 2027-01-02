@@ -19,7 +19,9 @@ const MB = 1024 * 1024;
 export const SNAPSHOT_LIMITS = { image: 5 * MB, tokens: MB, code: MB } as const;
 const IMAGE_MIMES: ReadonlySet<string> = new Set(["image/png", "image/svg+xml"]);
 
-export type SnapshotTrigger = "manual" | "proposal_submit" | "proposal_approve";
+// `proposal_approve` rows are copies that an approval makes of the pictures it approves. `approval_check` rows are
+// pictures that a check before an approval drew, never pinned.
+export type SnapshotTrigger = "manual" | "proposal_submit" | "proposal_approve" | "approval_check";
 
 // Metadata only: never selects `image`, `tokens` or `code`.
 const META_SELECT = {
@@ -164,21 +166,23 @@ async function writeErrorRow(link: LinkRow, createdBy: CredentialActor, trigger:
 
 type Capture = DesignResult<{ artifacts: SnapshotArtifacts }>;
 
-// A provider failure or a rejected artifact is recorded on the link and returned as a failure.
-async function saveCapture(
+// A provider failure or a rejected artifact is returned as a failure. It is also recorded on the link, where the
+// design card shows it as a failed snapshot, unless `recordFailure` is false.
+export async function saveCapture(
   link: LinkRow,
   fetched: Capture,
   createdBy: CredentialActor,
   trigger: SnapshotTrigger,
   pin: Pin,
+  recordFailure = true,
 ): Promise<DesignResult<{ snapshot: DesignSnapshotDto }>> {
   if (!fetched.ok) {
-    await writeErrorRow(link, createdBy, trigger, pin, fetched.code, fetched.message);
+    if (recordFailure) await writeErrorRow(link, createdBy, trigger, pin, fetched.code, fetched.message);
     return fetched;
   }
   const prepared = prepareArtifacts(fetched.artifacts);
   if (!prepared.ok) {
-    await writeErrorRow(link, createdBy, trigger, pin, "upstream", prepared.message);
+    if (recordFailure) await writeErrorRow(link, createdBy, trigger, pin, "upstream", prepared.message);
     return { ok: false, code: "upstream", message: prepared.message };
   }
   const source = fetched.artifacts?.source;
@@ -245,10 +249,10 @@ export async function getSnapshotImage(auth: AuthContext, snapshotUuid: string):
 
 export interface PinFailure { linkUuid: string; title: string | null; code: DesignProviderErrorCode; message: string }
 
-const PIN_CONCURRENCY = 4;
+export const PIN_CONCURRENCY = 4;
 
 // Runs `work` over `items` with at most `limit` in flight.
-async function forEachLimited<T>(items: T[], limit: number, work: (item: T) => Promise<void>) {
+export async function forEachLimited<T>(items: T[], limit: number, work: (item: T) => Promise<void>) {
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
     while (next < items.length) await work(items[next++]);
@@ -256,7 +260,7 @@ async function forEachLimited<T>(items: T[], limit: number, work: (item: T) => P
 }
 
 // Keep the same creator in a batch so the provider only sees the credential each link is entitled to use.
-function pinGroups(links: LinkRow[]): LinkRow[][] {
+export function pinGroups(links: LinkRow[]): LinkRow[][] {
   const groups = new Map<string, LinkRow[]>();
   const work: LinkRow[][] = [];
   for (const link of links) {
@@ -277,11 +281,15 @@ function pinGroups(links: LinkRow[]): LinkRow[][] {
   return work;
 }
 
-async function capturePinGroup(links: LinkRow[]): Promise<DesignResult<{ batch: SnapshotBatch }>> {
+/** Whose credential reads a link's design: its creator's, a person or an agent. */
+export function creatorActors(link: LinkRow): CredentialActor[] {
+  return [{ actorType: "user", actorUuid: link.createdByUuid }, { actorType: "agent", actorUuid: link.createdByUuid }];
+}
+
+export async function capturePinGroup(links: LinkRow[]): Promise<DesignResult<{ batch: SnapshotBatch }>> {
   const [link] = links;
-  const actors: CredentialActor[] = [{ actorType: "user", actorUuid: link.createdByUuid }, { actorType: "agent", actorUuid: link.createdByUuid }];
   return callDesignProvider({
-    companyUuid: link.companyUuid, providerId: link.providerId, actors,
+    companyUuid: link.companyUuid, providerId: link.providerId, actors: creatorActors(link),
     timeoutMs: DESIGN_RENDER_PIN_TIMEOUT_MS,
   }, async (provider, ctx) => {
     if (links.length > 1) {
@@ -293,14 +301,33 @@ async function capturePinGroup(links: LinkRow[]): Promise<DesignResult<{ batch: 
   });
 }
 
-// Captures every link on the proposal with its creator's credential only; `actor` is attribution. Pins only while the
-// submission or approval still holds. Never throws on a provider or row failure.
+/** Records the designs that got no picture at a submission or an approval. Never throws. */
+export async function recordPinFailures(
+  proposal: { uuid: string; companyUuid: string; projectUuid: string },
+  by: CredentialActor,
+  trigger: "proposal_submit" | "proposal_approve",
+  failures: PinFailure[],
+): Promise<void> {
+  if (!failures.length) return;
+  try {
+    await createActivity({
+      companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, targetType: "proposal", targetUuid: proposal.uuid,
+      actorType: by.actorType, actorUuid: by.actorUuid, action: "design_snapshot_failed", value: { trigger, failures },
+    });
+  } catch (err) {
+    log.error({ err, proposalUuid: proposal.uuid }, "Design snapshot failure activity could not be recorded");
+  }
+}
+
+// Captures every link of a submitted proposal with its creator's credential only; `actor` is attribution. Pins only while
+// the submission still holds. Never throws on a provider or row failure. An approval takes no picture of its own: it
+// approves the ones its check found (design-check.service).
 export async function pinForProposal(
   proposalUuid: string,
-  trigger: Exclude<SnapshotTrigger, "manual">,
   actor?: CredentialActor,
 ): Promise<{ pinned: number; failed: number }> {
-  const status = trigger === "proposal_approve" ? "approved" : "pending";
+  const trigger = "proposal_submit";
+  const status = "pending";
   const proposal = await prisma.proposal.findFirst({
     where: { uuid: proposalUuid, status },
     select: { uuid: true, companyUuid: true, projectUuid: true, createdByUuid: true, createdByType: true, reviewedAt: true },
@@ -316,7 +343,7 @@ export async function pinForProposal(
   if (!links.length) return { pinned: 0, failed: 0 };
 
   const by: CredentialActor = actor ?? { actorType: proposal.createdByType === "user" ? "user" : "agent", actorUuid: proposal.createdByUuid };
-  // Every review decision and revoke sets reviewedAt, so it tells this submission or approval from a later one.
+  // Every review decision and revoke sets reviewedAt, so it tells this submission from a later one.
   const pin: Pin = { uuid: proposalUuid, status, reviewedAt: proposal.reviewedAt };
   const failures: PinFailure[] = [];
   let pinned = 0;
@@ -350,16 +377,7 @@ export async function pinForProposal(
   });
 
   failures.sort((a, b) => links.findIndex((l) => l.uuid === a.linkUuid) - links.findIndex((l) => l.uuid === b.linkUuid));
-  if (failures.length) {
-    try {
-      await createActivity({
-        companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, targetType: "proposal", targetUuid: proposal.uuid,
-        actorType: by.actorType, actorUuid: by.actorUuid, action: "design_snapshot_failed", value: { trigger, failures },
-      });
-    } catch (err) {
-      log.error({ err, proposalUuid }, "Design snapshot failure activity could not be recorded");
-    }
-  }
+  await recordPinFailures(proposal, by, trigger, failures);
   return { pinned, failed: failures.length };
 }
 
@@ -369,16 +387,15 @@ export async function unpinForProposalInTx(tx: Pick<ExtendedTransactionClient, "
   await tx.designSnapshot.updateMany({ where: { pinned: true, link: { companyUuid, proposalUuid } }, data: { pinned: false } });
 }
 
-// Fire-and-forget for the proposal flow: runs after the commit and never throws or rejects, so a design-tool outage
-// cannot change the submit or approve outcome. `actor` may carry any actor type; only users and agents hold credentials.
+// Fire-and-forget for a submission: runs after the commit and never throws or rejects, so a design-tool outage
+// cannot change the outcome. `actor` may carry any actor type; only users and agents hold credentials.
 export function pinForProposalInBackground(
   proposalUuid: string,
-  trigger: Exclude<SnapshotTrigger, "manual">,
   actor?: { actorType?: string; actorUuid: string },
 ): void {
   const type = actor?.actorType;
   const credentialActor: CredentialActor | undefined = actor && (type === "user" || type === "agent") ? { actorType: type, actorUuid: actor.actorUuid } : undefined;
-  void pinForProposal(proposalUuid, trigger, credentialActor).catch((err) => {
-    log.error({ err, proposalUuid, trigger }, "Pinning design snapshots failed");
+  void pinForProposal(proposalUuid, credentialActor).catch((err) => {
+    log.error({ err, proposalUuid }, "Pinning design snapshots failed");
   });
 }

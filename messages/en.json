@@ -1499,6 +1499,7 @@
     "E-UI-MARK": "Idea \"{title}\" doesn't say whether it includes UI. Set \"Includes UI\" on the idea.",
     "E-DESIGN-MISSING": "{ideas, select, one {Idea \"{title}\" includes UI} many {Idea \"{title}\" and {more} more include UI} other {This proposal includes UI}}, but no design frame is linked. Link a frame, page or component under Designs. A whole-file link doesn't count.",
     "E-DESIGN-CAPTURE": "Frame \"{title}\" has no captured image yet. Refresh it under Designs.",
+    "DESIGN_CHANGED": "A linked design changed after this proposal was submitted. Reload the page to see the change before you approve.",
     "E-DESIGN-IDEA-DELETED": "An input idea was deleted, so nobody can tell whether it included UI. Link a frame, page or component under Designs, or choose \"No design needed\" while the proposal is a draft.",
     "I-DESIGN-WAIVED": "{named, select, yes {{name}} other {A person}} said this proposal needs no design."
   },
