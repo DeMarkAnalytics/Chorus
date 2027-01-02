@@ -608,7 +608,7 @@ export async function createReturningTurn(
   // block this already-created notification.
   const kept = keptNote();
   const { turn, sessionId, targetConnectionUuid, runtimeCwd, suppressWake, wakeContext } =
-    await createTurnAndResolveTarget({ ...params, wakeContext: createWakeContext(notification) }, undefined, undefined, kept.note);
+    await createTurnAndResolveTarget({ ...params, wakeContext: createWakeContext(notification), onMissed: kept.note });
   await keepMissedWake(notification, params, kept.missed);
 
   publishNotification(params, notification.uuid, unreadCount, {
@@ -663,7 +663,7 @@ export async function createNotificationInCommit(
   };
 
   const kept = keptNote();
-  const wake = await createTurnAndResolveTarget(params, async (writeWake) => {
+  const wake = await createTurnAndResolveTarget({ ...params, onMissed: kept.note }, async (writeWake) => {
     delivery.attemptedWake = true;
     const stored = await commit(async (db, state = NEW_DELIVERY) => {
       const result = await writeNotification(db, state);
@@ -684,7 +684,7 @@ export async function createNotificationInCommit(
       messages: [],
     });
     return stored.wake;
-  }, undefined, kept.note);
+  });
 
   // During recovery, an unpinned daemon may still be reconnecting to the restarted server.
   const deferred = recovering && wake.awaitingConnection;
@@ -717,7 +717,7 @@ export async function storeNotificationInTx(
   const wakeContext = wakeAgent ? createWakeContext(notification) : null;
   const kept = keptNote();
   const wake = wakeContext
-    ? await createTurnAndResolveTarget(params, write => write(tx, wakeContext), publish => { publishDirectedWake = publish; }, kept.note)
+    ? await createTurnAndResolveTarget({ ...params, onMissed: kept.note }, write => write(tx, wakeContext), publish => { publishDirectedWake = publish; })
     : { suppressWake: !wakeAgent };
   if (kept.missed) await recordMissedWake(tx, notification, params, kept.missed);
   return {
@@ -836,7 +836,7 @@ export async function createBatchWithTurns(
     const context = { ...params, wakeContext: createWakeContext(created[index]) };
     if (!persistWake || params.recipientType !== "agent" || params.recipientUuid !== persistWake.agentUuid) {
       const kept = keptNote();
-      wakes.push(await createTurnAndResolveTarget(context, undefined, undefined, kept.note));
+      wakes.push(await createTurnAndResolveTarget({ ...context, onMissed: kept.note }));
       await keepMissedWake(created[index], params, kept.missed);
       continue;
     }

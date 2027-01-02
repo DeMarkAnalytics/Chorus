@@ -1,7 +1,7 @@
 // Tells the owner of an idea when a later set of its tasks can start, and when a pull request that a set waits for was closed without merging.
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
-import { ideaOwner, plain, sendOnce, type NoticeOutcome, type Recipient } from "./idea-notice.service";
+import { ideaOwner, plain, pullRequestsOfBranches, sendOnce, type NoticeOutcome, type Recipient } from "./idea-notice.service";
 import { lockReviewState } from "./pull-request-review.service";
 import { countCloseAsTold } from "./pull-request-watch.service";
 import type { ResearchDb } from "./research-eligibility.service";
@@ -104,10 +104,12 @@ async function forget(proposalUuid: string): Promise<void> {
 }
 
 /** Sends one message. Under the lock it is worked out again, so two runs at the same moment send it once. */
-const send = (proposalUuid: string, { companyUuid, idea, projectName }: Plan, recipient: Recipient, { kind, uuid, text }: Notice): Promise<NoticeOutcome> => sendOnce(
+const send = async (proposalUuid: string, { companyUuid, idea, projectName }: Plan, recipient: Recipient, { kind, uuid, text }: Notice): Promise<NoticeOutcome> => sendOnce(
   {
     companyUuid, projectUuid: idea.projectUuid, projectName, to: [{ recipient, target: { type: "idea", uuid: idea.uuid, title: idea.title } }],
     action: SET_NOTICE_ACTIONS[kind], text, asComment: true,
+    // `can_start` is about pull requests that are merged, so it names none.
+    pullRequests: kind === "pr_closed" ? await pullRequestsOfBranches(prisma, [uuid]) : undefined,
   },
   async (tx) => {
     await lockSets(tx, proposalUuid);

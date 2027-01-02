@@ -42,6 +42,7 @@ async function planClosed(db: ResearchDb, taskUuid: string, awaitedUuid: string)
       "Next: if the task doesn't need this PR any more, clear the block. If another PR replaces it, set the block again with that one. Otherwise end your turn: Chorus clears the block if this PR is opened again and merged.",
     ].join("\n"),
     details: { pullRequest: { repository: awaited.repo, number: awaited.number, url: awaited.url }, news: ["closed" as const] },
+    pullRequests: [{ hostId: awaited.hostId, repoKey: awaited.repoKey, number: awaited.number }],
   };
 }
 

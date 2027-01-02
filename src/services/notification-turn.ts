@@ -338,6 +338,11 @@ export interface WakeNotificationContext {
   resolvedCwdHost?: string | null;
   resolvedRuntimeCwd?: string | null;
   resolvedCwdAvailability?: "ready" | "offline" | "invalid" | null;
+  /**
+   * Called when nobody could be woken and the message is one that Chorus keeps (see `keepsMissedWake`). The caller
+   * stores it with its notification. The result of the chokepoint stays as it was.
+   */
+  onMissed?: (note: MissedWakeNote) => void;
 }
 
 /**
@@ -868,16 +873,16 @@ type StoreWake = (write: (
   wakeContext?: WakeContext | null,
 ) => Promise<StoredWake>) => Promise<StoredWake | null>;
 
-/** What the notification row itself holds. Everything else in the context has to be stored to choose again later. */
-type NotificationRowFields =
+/** What the notification row itself holds, and the caller's callback. Everything else in the context has to be stored to choose again later. */
+type NotStoredFields =
   | "companyUuid" | "recipientType" | "recipientUuid" | "entityType" | "entityUuid" | "action"
-  | "instructionText" | "projectUuid" | "actorType" | "actorUuid" | "wakeContext";
+  | "instructionText" | "projectUuid" | "actorType" | "actorUuid" | "wakeContext" | "onMissed";
 
 /**
  * What a kept message needs to choose its connection again: every field of the context that isn't on the
  * notification. Derived from the context, so a field that is added there must be added to `missedWakeTarget`.
  */
-export type MissedWakeTarget = Required<Omit<WakeNotificationContext, NotificationRowFields>>;
+export type MissedWakeTarget = Required<Omit<WakeNotificationContext, NotStoredFields>>;
 
 export function missedWakeTarget(ctx: WakeNotificationContext): MissedWakeTarget {
   return {
@@ -1280,8 +1285,6 @@ export async function createTurnAndResolveTarget(
   ctx: WakeNotificationContext,
   storeWake?: StoreWake,
   afterCommit?: (publish: () => void) => void,
-  /** Called when nobody could be woken and the message is one that Chorus keeps (see `keepsMissedWake`). The result stays as it was. */
-  onMissed?: (note: MissedWakeNote) => void,
 ): Promise<WakeTurnResult> {
   const empty: WakeTurnResult = {
     turn: null,
@@ -1311,7 +1314,7 @@ export async function createTurnAndResolveTarget(
     if (selection.kind === "ambiguous") {
       return { turn: null, targetConnectionUuid: null, runtimeCwd: null, suppressWake: true };
     }
-    if (keepsMissedWake(ctx, choice)) onMissed?.({ directIdeaUuid: choice.directIdeaUuid });
+    if (keepsMissedWake(ctx, choice)) ctx.onMissed?.({ directIdeaUuid: choice.directIdeaUuid });
 
     // offline_pin / none → NOTHING to wake. NO turn, NO ping, NO target. The already-
     // created Notification stands as the plain record. offline_pin specifically does NOT
