@@ -13,7 +13,7 @@ import type { LineageEntityType } from "@/services/lineage.service";
 import {
   endedPullRequests, itemKey, loadItemStates, parseMissedTarget, parseOpenPullRequests, type ItemState, type PullRequestRef,
 } from "@/services/missed-wake-store";
-import { publishLaterWake } from "@/services/notification.service";
+import { isAmongNewestUnread, publishLaterWake } from "@/services/notification.service";
 import {
   chooseWakeConnection, planWakeRun, triggerForAction, wakeWriter, type WakeNotificationContext, type WakeRunPlan,
 } from "@/services/notification-turn";
@@ -240,6 +240,14 @@ const missedMessage = ({ row: { sentAt, notification } }: Planned): MissedMessag
   ...(notification.approvalRequestUuid ? { approvalRequestUuid: notification.approvalRequestUuid } : {}),
 });
 
+/**
+ * The OpenClaw plugin starts a run for the ping and another one for the event. So it gets one of the two: the event
+ * while it can find the message, which it looks up among its 50 newest unread ones, and the ping otherwise. A message
+ * that is marked as read between the two steps waits for the plugin's next reconnect, which fetches the stored turn.
+ */
+const RUNS_EACH_SIGNAL = "openclaw";
+const OPENCLAW_LOOKUP_LIMIT = 50;
+
 /** Thrown inside the transaction when a message of the group isn't waiting any more. Nothing is written. */
 class NotWaiting extends Error {}
 
@@ -289,11 +297,18 @@ async function sendGroup({ members, lead }: Group, samples: Awaited<ReturnType<t
 
   // After the commit: what a new message publishes. A server that stops here has a stored turn, which the daemon fetches.
   const { turn, effectiveRuntimeCwd } = stored;
-  deliverTurnPing({ companyUuid, originConnectionUuid: origin.uuid, turnUuid: turn.uuid, ...(effectiveRuntimeCwd ? { runtimeCwd: effectiveRuntimeCwd } : {}) });
-  publishTranscriptEvent({ companyUuid, sessionUuid: turn.sessionUuid, trigger: "turn_created", turn, messages: [] });
-  await publishLaterWake(lead.row.notification, {
+  const ping = () => deliverTurnPing({
+    companyUuid, originConnectionUuid: origin.uuid, turnUuid: turn.uuid, ...(effectiveRuntimeCwd ? { runtimeCwd: effectiveRuntimeCwd } : {}),
+  });
+  const event = () => publishLaterWake(lead.row.notification, {
     turn, sessionId, wakeContext: stored.wakeContext, targetConnectionUuid: origin.uuid, runtimeCwd: effectiveRuntimeCwd, suppressWake: false,
   });
+  publishTranscriptEvent({ companyUuid, sessionUuid: turn.sessionUuid, trigger: "turn_created", turn, messages: [] });
+  if (origin.clientType !== RUNS_EACH_SIGNAL) {
+    ping();
+    await event();
+  } else if (await isAmongNewestUnread(lead.row.notification, OPENCLAW_LOOKUP_LIMIT)) await event();
+  else ping();
 }
 
 /** Plans and sends for every agent that is online somewhere. One message or group that fails doesn't hold up the others. */

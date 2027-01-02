@@ -527,7 +527,7 @@ Hard pins SHALL NOT fall back to another connection, at the time of the message 
 
 A group SHALL stay waiting while the agent's client is at its plan limit, until 2 minutes after the reset, and while the conversation that the turn would go to is open in a terminal (CLI lease). Another pending turn is no reason to wait.
 
-The turn and the change of every message of the group from `waiting` to `sent` SHALL be one transaction with the state as a condition: when one of the messages is no longer waiting, nothing SHALL be written, and the next pass plans the rest again. A server that stops before the commit sends the turn on the next pass; one that stops after it has a stored pending turn. A group that fails SHALL be logged and SHALL NOT hold up the others. After the commit the server SHALL publish what a new message publishes: the `deliver_turn` ping for the origin connection and the `new_notification` event of the turn's notification with the turn.
+The turn and the change of every message of the group from `waiting` to `sent` SHALL be one transaction with the state as a condition: when one of the messages is no longer waiting, nothing SHALL be written, and the next pass plans the rest again. A server that stops before the commit sends the turn on the next pass; one that stops after it has a stored pending turn. A group that fails SHALL be logged and SHALL NOT hold up the others. After the commit the server SHALL publish what a new message publishes: the `deliver_turn` ping for the origin connection and the `new_notification` event of the turn's notification with the turn. To a connection of client type `openclaw` it SHALL publish only one of the two, because that plugin starts a run for each: the event while the message is unread and among the agent's 50 newest unread ones, read with the filter and order of `chorus_get_notifications`, and the ping in every other case.
 
 The wake context of such a turn SHALL carry a `missed` list: for each message of the group its action, its sender, its text (at most 500 characters), its time, and the type, UUID and title of what it is about, with `approvalRequestUuid` for an answer to an approval request. The daemon's prompt SHALL add a block that names these messages, oldest first, and tells the agent to check what is still open before it acts. A batch prompt that shows only the newest of several events SHALL keep the lists of all of them. A wake context without the list SHALL give the prompt it gave before. A client that does not know the list ignores it.
 
@@ -546,7 +546,7 @@ A run that was already going when the message came never got it, so what that ru
 
 If notification persistence succeeds but turn materialization fails for a message that had an online target, the notification SHALL remain notify-only and the failure SHALL be logged: only a message whose target selection found nobody online is kept, and there SHALL be no guessed replay. This boundary SHALL NOT weaken recovery for already-materialized pending turns, which remains independent of notification `readAt`, archive state and unread-list windows.
 
-Ordinary MCP notification reads SHALL retain the full access-filtered notification set subject to their existing status, pagination and auto-mark behavior, without a legacy-only or protocol-owner visibility predicate. Browser/UI history and legacy notification backfill, pending/SSE delivery and lifecycle/coalescing compatibility SHALL remain intact. A legacy client (OpenClaw, Hermes) receives the live event of a kept message's turn as it receives the event of a new message and looks the message up among the unread ones; when the message was read in the meantime, it still wakes the agent, but possibly with a general prompt or another message of the conversation. Those legacy paths SHALL NOT gain exact-identity guarantees.
+Ordinary MCP notification reads SHALL retain the full access-filtered notification set subject to their existing status, pagination and auto-mark behavior, without a legacy-only or protocol-owner visibility predicate. Browser/UI history and legacy notification backfill, pending/SSE delivery and lifecycle/coalescing compatibility SHALL remain intact. Hermes receives the ping and the event of a kept message's turn and starts one run for the two; when the message was read in the meantime, it still wakes the agent from the stored turn, possibly with another message of the conversation. The OpenClaw plugin receives one of the two as stated above: it runs an unread message with that message's own prompt, and a read one, or one older than its 50 newest unread messages, with its general prompt for a stored turn. A message that is marked as read between the send and the plugin's lookup SHALL keep its stored turn, which the plugin runs at its next reconnect. Those legacy paths SHALL NOT gain exact-identity guarantees.
 
 #### Scenario: Comment arrives with no online target
 - **WHEN** a mention is persisted and target selection returns `none` or `offline_pin`
@@ -572,6 +572,14 @@ Ordinary MCP notification reads SHALL retain the full access-filtered notificati
 - **WHEN** target selection returns `offline_pin` and another daemon of the agent connects
 - **THEN** the message MUST NOT be delivered to that daemon and SHALL stay waiting
 - **AND** when a connection that matches the pin is online, the next pass SHALL create the turn for that connection and start the run in the pinned folder
+
+#### Scenario: A kept message reaches the OpenClaw plugin
+- **GIVEN** a kept message for an agent whose only connection is of client type `openclaw`
+- **WHEN** the connection is online again and the message is unread and among the agent's 50 newest unread ones
+- **THEN** the server SHALL publish the `new_notification` event and no `deliver_turn` ping, and the plugin SHALL start one run with the message's own prompt
+- **WHEN** instead the message was read, or 50 newer unread messages exist
+- **THEN** the server SHALL publish the ping and no event, and the plugin SHALL start one run from the stored turn
+- **AND** in both cases a later reconnect of the plugin SHALL start no second run
 
 #### Scenario: The work was done before the agent came back
 - **WHEN** a mention on a task is waiting and the task is done, handed to someone else, or answered by the agent in a later run before the agent's target is online again

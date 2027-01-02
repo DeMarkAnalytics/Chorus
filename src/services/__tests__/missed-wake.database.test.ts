@@ -1166,6 +1166,64 @@ describe.each(backends)("missed messages on $name", { timeout: 30_000 }, ({ star
       expect(events[1].event).not.toHaveProperty("wakeRecoveryOnly");
       expect(await db.notification.findUniqueOrThrow({ where: { uuid: row.notificationUuid } })).toMatchObject({ readAt: null });
     });
+
+    // The OpenClaw plugin starts a run for the ping and another one for the event, so it gets one of the two.
+    describe("to a connection of OpenClaw, one of the two", () => {
+      let claw: Folder;
+      const published = async (run: () => Promise<unknown>) => {
+        const seen: string[] = [];
+        const channels = { ping: bus.controlEventName(claw.connectionUuid), event: `notification:agent:${agent.actorUuid}` };
+        const listeners = Object.entries(channels).map(([name, channel]) => [channel, (event: { type: string }) => {
+          if (name === "ping" || event.type === "new_notification") seen.push(name);
+        }] as const);
+        listeners.forEach(([channel, listener]) => bus.eventBus.on(channel, listener));
+        try {
+          await run();
+        } finally {
+          listeners.forEach(([channel, listener]) => bus.eventBus.off(channel, listener));
+        }
+        return seen;
+      };
+      /** Newer messages to the agent that it hasn't read, about something else. They wake nobody and aren't kept. */
+      const newerUnread = async (count: number) => {
+        const other = await newTask("Other");
+        await db.notification.createMany({ data: Array.from({ length: count }, (_, index) => ({
+          ...base(other), ...person(), action: "comment_added", message: `Note ${index}`, createdAt: new Date(now + MINUTE + index),
+        })) });
+      };
+      beforeEach(async () => {
+        await db.daemonConnection.delete({ where: { uuid: home.connectionUuid } });
+        claw = await folder("/claw", { clientType: "openclaw" });
+      });
+
+      it("the event while the message is unread, so that the plugin finds it and uses the message's own prompt", async () => {
+        await mention(await newTask());
+        await newerUnread(49);
+        expect(await published(() => back(claw))).toEqual(["event"]);
+        expect(await wakes()).toHaveLength(1);
+      });
+
+      it("the ping when the message was read in the meantime", async () => {
+        await mention(await newTask());
+        await db.notification.updateMany({ where: { recipientUuid: agent.actorUuid }, data: { readAt: new Date() } });
+        expect(await published(() => back(claw))).toEqual(["ping"]);
+        expect(await wakes()).toHaveLength(1);
+      });
+
+      it("the ping when the message is unread but older than the 50 newest unread ones, which is all the plugin reads", async () => {
+        await mention(await newTask());
+        await newerUnread(50);
+        expect(await published(() => back(claw))).toEqual(["ping"]);
+        expect(await wakes()).toHaveLength(1);
+      });
+
+      it("both to a connection of Hermes, which starts one run for the two", async () => {
+        await mention(await newTask());
+        await db.daemonConnection.delete({ where: { uuid: claw.connectionUuid } });
+        claw = await folder("/hermes", { clientType: "hermes" });
+        expect(await published(() => back(claw))).toEqual(["ping", "event"]);
+      });
+    });
   });
 
   describe("at the plan limit and in an open terminal", () => {

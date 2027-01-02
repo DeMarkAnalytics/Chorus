@@ -483,7 +483,10 @@ left alone until it is closed.
 Not kept: a message to an agent that no daemon has ever run, a request for an
 independent review, and a typed instruction, Start Development, Yolo and swarm
 requests, which have their own handling of an offline agent. A daemon from before
-this change, OpenClaw and Hermes are woken in the same way; they do not show the list.
+this change, OpenClaw and Hermes are woken too; they do not show the list. The
+OpenClaw plugin starts one run: with the message's own prompt while the message is
+unread and among the agent's 50 newest unread ones, and with its general prompt for
+a stored turn otherwise.
 
 Task and review sessions have no Idea-session development memory. Fetch the task,
 proposal, source Ideas and comments explicitly. Review sessions are read-only.

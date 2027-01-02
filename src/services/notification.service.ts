@@ -742,6 +742,19 @@ type PublishedFields = Pick<NotificationCreateParams,
   "recipientType" | "recipientUuid" | "action" | "actorName" | "entityTitle" | "entityType" | "entityUuid" | "projectUuid" | "details">;
 
 /**
+ * Whether a client that looks a message up among the recipient's `limit` newest unread ones finds this one. Reads with
+ * the filter and the order of `list`, which the MCP tool `chorus_get_notifications` calls.
+ */
+export async function isAmongNewestUnread(
+  { uuid, companyUuid, recipientType, recipientUuid }: Pick<Notification, "uuid" | "companyUuid" | "recipientType" | "recipientUuid">,
+  limit: number,
+): Promise<boolean> {
+  const where = { ...await recipientNotificationWhere(companyUuid, recipientType, recipientUuid), readAt: null };
+  const newest = await prisma.notification.findMany({ where, take: limit, orderBy: { createdAt: "desc" }, select: { uuid: true } });
+  return newest.some((one) => one.uuid === uuid);
+}
+
+/**
  * The live event of a stored notification whose wake was created later, for a message that found the agent offline.
  * It is what the notification would have published with that wake when it was new.
  */
