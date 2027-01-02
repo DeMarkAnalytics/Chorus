@@ -284,7 +284,7 @@ describe.each(backends)("reading checks on $name", { timeout: 60_000 }, ({ start
         if (approved) return Response.json({ commit_id: sha(Number(approved)) });
         // Never a tag and never finished: the most requests that can be needed.
         return Response.json(url.includes("/actions/runs?")
-          ? { workflow_runs: [{ workflow_id: 1, event: "push", run_number: 1, name: "Test", status: "in_progress", conclusion: null, html_url: "https://github.com/acme/web/actions/runs/1" }] }
+          ? { workflow_runs: [{ repository: { id: 1 }, head_repository: { id: 1 }, workflow_id: 1, event: "push", run_number: 1, name: "Test", status: "in_progress", conclusion: null, html_url: "https://github.com/acme/web/actions/runs/1" }] }
           : { statuses: [] });
       }
       const { query, variables } = JSON.parse(String(init.body)) as { query: string; variables: Record<string, number> };

@@ -234,8 +234,8 @@ const pullRequestSchema = z.object({
 });
 type PullRequest = z.infer<typeof pullRequestSchema>;
 const reviewersSchema = z.object({ pullRequest: z.object({ reviews: z.object({
-  nodes: z.array(z.object({ id: z.string(), authorCanPushToRepository: z.boolean(), author: z.object({ __typename: z.string() }).nullable() }).nullable()).nullable(),
-}).nullable() }) });
+  nodes: z.array(z.object({ id: z.string(), authorCanPushToRepository: z.boolean(), author: z.object({ __typename: z.string() }).nullable() }).nullable()),
+}) }) });
 
 const LAST_REVIEWS = "last: 50, states: [APPROVED, CHANGES_REQUESTED, COMMENTED]";
 // Asked for under an alias of its own, so that a token that may not read it still gets the pull request.
@@ -319,10 +319,11 @@ async function approvedSha(pr: PullRequest, commitOf: CommitLookup): Promise<str
 const REVIEW_STATES: Record<string, PullRequestReview["state"] | undefined> = { APPROVED: "approved", CHANGES_REQUESTED: "changes_requested", COMMENTED: "commented" };
 
 /** The reviews of people with write access and of installed apps. undefined: it can't be read now. */
-function trustedReviews(reviewers: unknown): Set<string> | undefined {
-  const found = reviewersSchema.safeParse(reviewers);
-  if (!found.success) return undefined;
-  return new Set((found.data.pullRequest.reviews?.nodes ?? []).flatMap((review) => (review && (review.authorCanPushToRepository || review.author?.__typename === "Bot") ? [review.id] : [])));
+function trustedReviews(alias: string, { data, errors }: Answer): Set<string> | undefined {
+  const found = reviewersSchema.safeParse(data[alias]);
+  // An error on one review leaves only a null in its place.
+  if (!found.success || errors.some(({ path }) => path?.[0] === alias)) return undefined;
+  return new Set(found.data.pullRequest.reviews.nodes.flatMap((review) => (review && (review.authorCanPushToRepository || review.author?.__typename === "Bot") ? [review.id] : [])));
 }
 
 /** `trusted`: null when every review counts. */
@@ -355,7 +356,8 @@ async function facts(pr: PullRequest, trusted: Set<string> | null, commitOf: Com
 
 const isNoAccess = ({ type }: GraphqlError) => type === "NOT_FOUND" || type === "FORBIDDEN";
 
-async function resultFor(index: number, { data, errors }: Answer, commitsIn: (nameWithOwner: string) => CommitLookup): Promise<GitHostResult<PullRequestFacts>> {
+async function resultFor(index: number, answer: Answer, commitsIn: (nameWithOwner: string) => CommitLookup): Promise<GitHostResult<PullRequestFacts>> {
+  const { data, errors } = answer;
   const alias = `r${index}`;
   // An error on one nested field leaves the others filled in. Such an answer can give a wrong status, so it counts as failed.
   const own = errors.filter(({ path }) => path?.[0] === alias);
@@ -363,8 +365,10 @@ async function resultFor(index: number, { data, errors }: Answer, commitsIn: (na
   const pr = pullRequestSchema.safeParse((data[alias] as { pullRequest?: unknown } | null | undefined)?.pullRequest);
   if (pr.success) {
     // Everybody can review in a public repository, and a review can wake an agent.
-    const trusted = pr.data.repository.isPrivate ? null : trustedReviews(data[`w${index}`]);
-    return trusted === undefined ? upstream() : facts(pr.data, trusted, commitsIn(pr.data.repository.nameWithOwner));
+    const trusted = pr.data.repository.isPrivate ? null : trustedReviews(`w${index}`, answer);
+    // Of a finished one, only the status matters.
+    if (trusted === undefined && pr.data.state === "OPEN") return upstream();
+    return facts(pr.data, trusted === undefined ? new Set() : trusted, commitsIn(pr.data.repository.nameWithOwner));
   }
   return errors.some(error => !error.path && isNoAccess(error)) ? noAccess() : upstream();
 }
@@ -418,6 +422,7 @@ async function readPullRequests(ctx: GitHostContext, refs: PullRequestRef[]): Pr
 
 const runsSchema = z.object({ workflow_runs: z.array(z.object({
   workflow_id: z.number(), event: z.string(), run_number: z.number(), name: z.string().nullish(), status: z.string().nullable(), conclusion: z.string().nullable(), html_url: z.string(),
+  repository: z.object({ id: z.number() }), head_repository: z.object({ id: z.number() }).nullish(),
 })) });
 const statusesSchema = z.object({ statuses: z.array(z.object({ context: z.string(), state: z.string(), target_url: z.string().nullable() })) });
 
@@ -425,8 +430,10 @@ type Check = { name: string; url: string | null; state: "running" | "passed" | "
 const FAILED_RUN = new Set(["failure", "timed_out", "startup_failure"]);
 
 function runChecks({ workflow_runs: runs }: z.infer<typeof runsSchema>): Check[] {
+  // Anybody can open a pull request with the same commit from a fork, and its runs are listed too.
+  const own = runs.filter((run) => run.head_repository?.id === run.repository.id);
   const newest = new Map<string, (typeof runs)[number]>();
-  for (const run of runs) {
+  for (const run of own.length ? own : runs) {
     const key = `${run.workflow_id} ${run.event}`;
     if (run.run_number > (newest.get(key)?.run_number ?? -1)) newest.set(key, run);
   }

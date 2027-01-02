@@ -111,6 +111,8 @@ const send = (proposalUuid: string, { companyUuid, idea, projectName }: Plan, re
   },
   async (tx) => {
     await lockSets(tx, proposalUuid);
+    // Before the record and the agent's session, like the other messages about a pull request.
+    if (kind !== "can_start") await lockReviewState(tx, idea.uuid);
     const now = await plan(tx, proposalUuid);
     const due = now?.notices.find((notice) => notice.kind === kind && notice.uuid === uuid);
     if (!now || !due) return "stopped";
@@ -119,8 +121,6 @@ const send = (proposalUuid: string, { companyUuid, idea, projectName }: Plan, re
   },
   async (tx, sentAt) => {
     if (kind === "can_start") return tx.taskSet.update({ where: { uuid }, data: { openNotifiedAt: sentAt } });
-    // Before the row, like `startWatches`.
-    await lockReviewState(tx, idea.uuid);
     await tx.ideaBranch.update({ where: { uuid }, data: { closedNotifiedAt: sentAt } });
     return countCloseAsTold(tx, idea.uuid, uuid, recipient);
   },

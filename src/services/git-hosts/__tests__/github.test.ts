@@ -373,8 +373,8 @@ describe("reviews and conflicts", () => {
   describe("in a public repository", () => {
     const node = (id: string, authorCanPushToRepository: boolean, type = "User") => ({ id, authorCanPushToRepository, author: { __typename: type } });
     const PUBLIC = { repository: { nameWithOwner: "acme/app", isPrivate: false } };
-    const read = async (over: Record<string, unknown>, answer: Record<string, unknown>) => {
-      fetchMock.mockResolvedValueOnce(json({ data: { r0: { pullRequest: pr(over) } }, ...answer }));
+    const read = async (over: Record<string, unknown>, { w0, errors }: { w0: unknown; errors: unknown[] }) => {
+      fetchMock.mockResolvedValueOnce(json({ data: { r0: { pullRequest: pr(over) }, w0 }, errors }));
       return (await github.readPullRequests(ctx(), refs(1)))[0];
     };
 
@@ -388,10 +388,15 @@ describe("reviews and conflicts", () => {
       expect(sent().query.match(/ reviews\((.*?)\)/g)).toEqual(Array(2).fill(" reviews(last: 50, states: [APPROVED, CHANGES_REQUESTED, COMMENTED])"));
     });
 
-    it("the read fails when the host doesn't say who can write, and a private one doesn't need it", async () => {
-      const refused = { errors: [{ type: "FORBIDDEN", path: ["w0", "pullRequest", "reviews"], message: "Resource not accessible by personal access token" }] };
-      expect(await read({ ...PUBLIC, reviews: { nodes: [review()] } }, refused)).toMatchObject({ ok: false, code: "upstream" });
-      expect(await read({ reviews: { nodes: [review()] } }, refused)).toMatchObject({ ok: true, reviews: [{ id: "r1" }] });
+    it.each<[string, unknown, (string | number)[]]>([
+      ["no answer", undefined, ["w0", "pullRequest", "reviews"]], ["no reviews", { pullRequest: { reviews: null } }, ["w0", "pullRequest", "reviews"]],
+      ["one review without an answer", { pullRequest: { reviews: { nodes: [null, node("r2", true)] } } }, ["w0", "pullRequest", "reviews", "nodes", 0, "authorCanPushToRepository"]],
+    ])("an open one isn't read when the host doesn't say who can write (%s), and everything else is", async (_name, w0, path) => {
+      const refused = { w0, errors: [{ type: "FORBIDDEN", path, message: "Resource not accessible by personal access token" }] };
+      const nodes = [review(), review({ id: "r2" })];
+      expect(await read({ ...PUBLIC, reviews: { nodes } }, refused)).toMatchObject({ ok: false, code: "upstream" });
+      expect(await read({ ...PUBLIC, state: "MERGED", mergedAt: "2026-12-24T10:00:00Z", reviews: { nodes } }, refused)).toMatchObject({ ok: true, status: "merged", reviews: [] });
+      expect(await read({ reviews: { nodes } }, refused)).toMatchObject({ ok: true, reviews: [{ id: "r1" }, { id: "r2" }] });
     });
   });
 
@@ -414,7 +419,7 @@ describe("checks", () => {
   // A commit of its own for each test, because answers are remembered.
   const commit = () => ({ repo: "acme/app", sha: (++nextSha).toString(16).padStart(40, "0") });
   const run = (over: Record<string, unknown> = {}) => ({
-    workflow_id: 1, event: "push", run_number: 1, name: "Test", status: "completed", conclusion: "success", html_url: "https://github.com/acme/app/actions/runs/1", ...over,
+    workflow_id: 1, event: "push", run_number: 1, name: "Test", status: "completed", conclusion: "success", html_url: "https://github.com/acme/app/actions/runs/1", repository: { id: 1 }, head_repository: { id: 1 }, ...over,
   });
   const status = (over: Record<string, unknown> = {}) => ({ context: "deploy", state: "success", target_url: "https://ci.test/1", ...over });
   const noStatuses = () => json({ state: "pending", total_count: 0, statuses: [] });
@@ -435,6 +440,15 @@ describe("checks", () => {
       `https://api.github.com/repos/acme/app/commits/${ref.sha}/status?per_page=100`,
     ]);
     for (const [, init] of fetchMock.mock.calls) expect(init).toMatchObject({ redirect: "manual", headers: { Authorization: `Bearer ${TOKEN}` } });
+  });
+
+  it("takes the runs of a fork with the same commit only when the repository has none of its own", async () => {
+    const fork = { run_number: 9, head_repository: { id: 2 } };
+    expect(await read([run({ ...fork, conclusion: "action_required" }), run({ conclusion: "failure" })])).toMatchObject({ state: "failed" });
+    expect(await read([run({ ...fork, conclusion: "failure" }), run()])).toMatchObject({ state: "passed", failed: [] });
+    expect(await read([run({ ...fork, conclusion: "failure" })])).toMatchObject({ state: "failed" });
+    // The fork was deleted.
+    expect(await read([run({ ...fork, head_repository: null, conclusion: "failure" })])).toMatchObject({ state: "failed" });
   });
 
   it("asks under the current name of a renamed repository, until the old name belongs to another one", async () => {
