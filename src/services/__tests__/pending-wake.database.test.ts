@@ -907,8 +907,13 @@ describe.each(backends)("wake and dismiss on $name", { timeout: 20_000 }, ({ sta
 
     it("refuses every other type of item", async () => {
       for (const type of pending.PENDING_ITEM_TYPES.filter((name) => !pending.PENDING_TYPE_GROUPS.execution.includes(name))) {
-        for (const action of [actions.wakeFromPending, actions.cancelWakeFromPending, actions.dismissFromPending, actions.undoDismissFromPending]) {
+        for (const action of [actions.wakeFromPending, actions.cancelWakeFromPending]) {
           expect(await action(`${type}:${taskUuid}`, new Date(now).toISOString())).toEqual({ success: false, code: "unsupported" });
+        }
+        // A pull request can be hidden too. This one doesn't exist.
+        const code = type === "pull_request_ready" ? "stale" : "unsupported";
+        for (const action of [actions.dismissFromPending, actions.undoDismissFromPending]) {
+          expect(await action(`${type}:${taskUuid}`, new Date(now).toISOString())).toEqual({ success: false, code });
         }
       }
       expect(await db.pendingStopDecision.count()).toBe(0);

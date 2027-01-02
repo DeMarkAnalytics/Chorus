@@ -125,7 +125,7 @@ _tasks_all_terminal() {
 }
 
 _shared_idea_finished() {
-  [ -z "$V_GROUP_BRANCH" ] && return 0
+  [ -z "$V_SHARED_IDEA_JSON" ] && return 0
   # With the code reviewer switched off nobody asks for a review, so only the tasks count.
   printf '%s' "$V_SHARED_IDEA_JSON" | jq -e --arg reviewer "${CHORUS_ENABLE_CODE_REVIEWER:-true}" '
     (.reviewGroups // [] | length == 0) or
@@ -211,7 +211,7 @@ _branch_code_review() {
   fi
   [ -n "$idea_uuid" ] || return 0
   idea_json="$V_SHARED_IDEA_JSON"
-  if [ -z "$V_GROUP_BRANCH" ]; then
+  if [ -z "$idea_json" ]; then
     idea_json=$("$API" mcp-tool chorus_get_idea "{\"ideaUuid\":\"${idea_uuid}\"}" 2>/dev/null) || {
       status=$?
       [ "$status" -lt 128 ] || return "$status"
@@ -295,7 +295,9 @@ reminder_verify_task() {
       [ "$(printf '%s' "$V_PROPOSAL_JSON" | jq -r '.status // empty' 2>/dev/null)" = "approved" ] || return 0
     fi
   fi
-  if [ -n "$V_GROUP_BRANCH" ]; then
+  # A design task has a delivery of its own, so for it the idea says whether a review is missing.
+  if [ -n "$V_GROUP_BRANCH" ] || { [ "$V_TASK_IS_DESIGN" = "true" ] &&
+    printf '%s' "$V_PROPOSAL_JSON" | jq -e '.inputType == "idea"' >/dev/null 2>&1; }; then
     idea_uuid="$V_TASK_IDEA_UUID"
     if [ -n "$V_PROPOSAL_UUID" ]; then
       idea_uuid=$(printf '%s' "$V_PROPOSAL_JSON" | jq -r '
@@ -303,8 +305,15 @@ reminder_verify_task() {
       ' 2>/dev/null) || idea_uuid=""
     fi
     [ -n "$idea_uuid" ] || return 0
-    V_SHARED_IDEA_JSON=$("$API" mcp-tool chorus_get_idea "{\"ideaUuid\":\"${idea_uuid}\"}" 2>/dev/null) || return 0
-    [ -n "$V_SHARED_IDEA_JSON" ] || return 0
+    V_SHARED_IDEA_JSON=$("$API" mcp-tool chorus_get_idea "{\"ideaUuid\":\"${idea_uuid}\"}" 2>/dev/null) || {
+      [ $? -lt 128 ] || return 0
+      V_SHARED_IDEA_JSON=""
+    }
+    if [ -z "$V_SHARED_IDEA_JSON" ]; then
+      [ -z "$V_GROUP_BRANCH" ] || return 0
+      # Not JSON, so the archive and report reminders stay away and the code review is still asked for.
+      V_SHARED_IDEA_JSON="unread"
+    fi
   fi
   for branch in _branch_openspec_archive _branch_code_review _branch_idea_report_reminder; do
     # One read stopped by the time limit (status 128 or more) silences all three: the report

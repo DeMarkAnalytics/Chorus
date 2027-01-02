@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Bot, User, Inbox, Clock, ExternalLink, Check, X, RotateCcw, MessageSquareMore, MonitorPlay, Loader2, Network } from "lucide-react";
+import { Bot, GitPullRequest, User, Inbox, Clock, ExternalLink, Check, X, RotateCcw, MessageSquareMore, MonitorPlay, Loader2, Network } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,8 +22,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { NoteDialogContent } from "@/components/ui/note-dialog";
+import { useDesignCheck } from "@/hooks/use-design-check";
+import { DesignCheckBlock, DesignCheckConfirm, designCheckIsWide } from "@/components/design-links/design-check-block";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { PullRequestLabelBadge } from "@/components/branches/record-parts";
 import { ApprovalScope, AcceptanceScope } from "@/components/approval-scope";
 import { SummaryWithReviewNotice } from "@/components/review-notice";
 import { VerifyTaskDialog } from "@/components/verify-task-dialog";
@@ -32,6 +35,7 @@ import { ApprovalAnswerDialog, ApprovalRequestCard, WRAP_ANYWHERE } from "@/comp
 import { AgentErrorText, StopActions, WakeNotices, useResetTime, type StopActionKind } from "./pending-stop-parts";
 import { BlockerList } from "@/app/(dashboard)/projects/[uuid]/tasks/blocker-list";
 import type { TaskBlocker } from "@/services/task.service";
+import { cn } from "@/lib/utils";
 import type { ApprovalScopeData, AcceptanceScopeData } from "@/lib/approval-scope";
 import { elapsedBucket } from "@/lib/pending-time";
 import { withTaskTab } from "@/lib/task-panel-tab";
@@ -68,7 +72,7 @@ export type PendingTab = "all" | "approvals" | "elaboration" | "execution";
 // Mirrors PENDING_TYPE_GROUPS in the service (value import would pull prisma
 // into the client bundle).
 const TAB_TYPES: Record<Exclude<PendingTab, "all">, PendingItemType[]> = {
-  approvals: ["proposal_pending", "task_to_verify", "approval_requested", "swarm_plan_pending"],
+  approvals: ["proposal_pending", "task_to_verify", "approval_requested", "pull_request_ready", "swarm_plan_pending"],
   elaboration: ["elaboration_pending", "questions_pending"],
   execution: ["exec_interrupted", "exec_failed_turn", "agent_offline"],
 };
@@ -91,6 +95,7 @@ const TYPE_BADGE_CLASS: Record<PendingItemType, string> = {
   elaboration_pending: "bg-[#FFF3E0] text-[#B26A00] dark:bg-[#33240f] dark:text-[#F0B860]",
   questions_pending: "bg-[#FFF3E0] text-[#B26A00] dark:bg-[#33240f] dark:text-[#F0B860]",
   approval_requested: "bg-[#E8F5E9] text-[#2E7D32] dark:bg-[#14281a] dark:text-[#6FD19A]",
+  pull_request_ready: "bg-secondary text-foreground",
   exec_interrupted: "bg-[#FFEBEE] text-[#C62828] dark:bg-[#331619] dark:text-[#F08078]",
   exec_failed_turn: "bg-[#FFEBEE] text-[#C62828] dark:bg-[#331619] dark:text-[#F08078]",
   agent_offline: "bg-[#ECEFF1] text-[#546E7A] dark:bg-[#22282b] dark:text-[#A7B6BE]",
@@ -332,7 +337,7 @@ export function PendingList({ initialItems, initialProjectUuid = null }: Pending
         if (!result.success) return refuse(result, item);
         leave(item);
         toast.success(t("pending.toast.dismissed"), {
-          description: t(item.wake?.state === "waiting" ? "pending.toast.dismissedWakeStopped" : "pending.toast.dismissedBody"),
+          description: t(item.type === "pull_request_ready" ? "pending.toast.notNowBody" : item.wake?.state === "waiting" ? "pending.toast.dismissedWakeStopped" : "pending.toast.dismissedBody"),
           duration: UNDO_TOAST_MS,
           action: { label: t("pending.toast.undo"), onClick: () => void undo(item, index, undoDismissFromPending) },
         });
@@ -572,6 +577,23 @@ function PendingRow({
         </Button>
       );
     }
+    if (action === "open" && item.pullRequest?.url) {
+      return (
+        <Button key={action} asChild size="sm" variant="outline" className="gap-1.5 max-sm:h-11">
+          <a href={item.pullRequest.url} target="_blank" rel="noopener noreferrer">
+            <ExternalLink className="h-4 w-4" />
+            {t("pending.actions.openPullRequest")}
+          </a>
+        </Button>
+      );
+    }
+    if (action === "dismiss" && item.pullRequest) {
+      return (
+        <Button key={action} size="sm" variant="ghost" className="text-muted-foreground max-sm:h-11" disabled={!!busy} onClick={() => runStop("dismiss")} data-testid="pending-action-not-now">
+          {t("pending.actions.notNow")}
+        </Button>
+      );
+    }
     if (action === "open") {
       return busy ? (
         <Button key={action} size="sm" variant="ghost" className="gap-1.5 text-muted-foreground" disabled>
@@ -676,11 +698,13 @@ function PendingRow({
 function PendingRowHeader({ item, now }: { item: PendingItem; now: number }) {
   const t = useTranslations();
   const waiting = elapsedBucket(item.waitingSince, now);
+  const isPullRequest = item.type === "pull_request_ready";
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs">
-      <Badge className={TYPE_BADGE_CLASS[item.type]}>{t(`pending.type.${item.type}`)}</Badge>
+      <Badge className={TYPE_BADGE_CLASS[item.type]}>{isPullRequest && <GitPullRequest aria-hidden="true" />}{t(`pending.type.${item.type}`)}</Badge>
+      {isPullRequest && <PullRequestLabelBadge label="ready" />}
       <span className="truncate text-muted-foreground">{item.projectName}</span>
-      <span className="ml-auto flex items-center gap-1 text-muted-foreground" title={item.waitingSince}>
+      <span className={cn("ml-auto flex items-center gap-1 text-muted-foreground", isPullRequest && "max-sm:ml-0 max-sm:w-full")} title={item.waitingSince}>
         <Clock className="h-3.5 w-3.5" />
         {t(`pending.waiting.${waiting.key}`, waiting.params)}
       </span>
@@ -809,6 +833,7 @@ export function PendingActionDialog({
   const [acceptanceScope, setAcceptanceScope] = useState<AcceptanceScopeData | null>(null);
   const [scopeError, setScopeError] = useState(false);
   const reviewNotice = useReviewNotice("proposal", item.entity.uuid, kind === "approve_proposal");
+  const designCheck = useDesignCheck(item.entity.uuid, kind === "approve_proposal", item.hasDesigns === true);
   const isProposal = kind === "approve_proposal" || kind === "reject_proposal";
   const noteRequired = kind === "reject_proposal";
 
@@ -837,9 +862,12 @@ export function PendingActionDialog({
     startTransition(async () => {
       let result: PendingActionResult;
       const trimmed = note.trim() || undefined;
+      // What the window showed. Nothing without a list: the server then checks the designs on its own.
+      const designs = designCheck.shown();
+      // Without a list the approve call has the arguments it had before the design check.
       switch (kind) {
         case "approve_proposal":
-          result = await approveProposalFromPending(item.entity.uuid, item.version, trimmed);
+          result = await approveProposalFromPending(item.entity.uuid, item.version, trimmed, ...(designs ? [designs] : []));
           break;
         case "reject_proposal":
           result = await rejectProposalFromPending(item.entity.uuid, item.version, trimmed);
@@ -865,6 +893,13 @@ export function PendingActionDialog({
         setBlockers(result.blockers);
         return;
       }
+      if (result.designCheck) {
+        // Not approved because of its designs: the window stays open with the new list, and the note is kept.
+        designCheck.refuse(result.designCheck, designs !== undefined);
+        // Without a list before, no design can have changed "while the window was open": say what was refused.
+        if (!designs) setError(result.error || t("pending.actionFailed"));
+        return;
+      }
       setError(result.error || t("pending.actionFailed"));
     });
   };
@@ -875,18 +910,20 @@ export function PendingActionDialog({
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <NoteDialogContent
-        className="sm:max-w-lg"
+        // Wide while the check lists designs with their pictures, the width of a window without designs otherwise.
+        className={designCheckIsWide(designCheck) ? "sm:max-w-2xl" : "sm:max-w-lg"}
         data-testid="pending-action-dialog"
         confirmRef={confirmRef}
         footer={
           <>
+            <DesignCheckConfirm state={designCheck} busy={isPending} />
             <Button variant="outline" onClick={() => onOpenChange(false)} className="border-border text-muted-foreground">
               {t("pending.dialog.cancel")}
             </Button>
             <Button
               ref={confirmRef}
               onClick={run}
-              disabled={isPending || (noteRequired && !note.trim())}
+              disabled={isPending || (noteRequired && !note.trim()) || designCheck.blocksApproval}
               variant={kind === "reject_proposal" ? "destructive" : "default"}
               className={ACTION_STYLE[kind].variant === "default" ? ACTION_STYLE[kind].className : ""}
               data-testid="pending-dialog-confirm"
@@ -910,6 +947,7 @@ export function PendingActionDialog({
             <AcceptanceScope scope={acceptanceScope} />
           ) : null}
         </SummaryWithReviewNotice>
+        <DesignCheckBlock state={designCheck} busy={isPending} />
 
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="pending-note" className="text-xs text-muted-foreground">

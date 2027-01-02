@@ -178,6 +178,7 @@ for name in claude kiro agy; do
     d="$SANDBOX/run-$name-verify-fails:$tool"
     if [ "$name" = agy ]; then cat "$d"/state/conv/c1/pending/*.txt > "$d/text" 2>/dev/null; else cp "$d/out" "$d/text"; fi
     check "$name verify, $tool fails: still asks for the code review" has "$d/text" "gateway for idea idea-1"
+    check "$name verify, $tool fails: does not ask for the report" sh -c '! grep -q "create idea-completion report" "$1"' _ "$d/text"
   done
   d="$SANDBOX/run-$name-api-unlimited"
   check "$name chorus-api.sh: a slow call is not cut off without a limit" has "$d/out" '"uuid":"task-1"'

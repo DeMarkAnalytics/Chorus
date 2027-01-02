@@ -12,11 +12,13 @@
 import { getServerAuthContext } from "@/lib/auth-server";
 import type { UserAuthContext } from "@/types/auth";
 import { getProposalByUuid, type DocumentDraft, type TaskDraft } from "@/services/proposal.service";
+import type { DesignCheck, DesignCheckSummary, ShownDesigns } from "@/services/design-plugins/design-check.service";
 import { getTaskByUuid, listAcceptanceCriteriaStatus, type TaskBlocker } from "@/services/task.service";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 import {
   cancelStopWake, dismissStop, requestStopWake, undoDismissStop, type StopRefusal, type StopResult, type WakeResult,
 } from "@/services/pending-wake.service";
+import { hidePullRequest, PULL_REQUEST_KEY, showPullRequestAgain } from "@/services/pull-request-pending.service";
 import {
   approveProposalAction,
   rejectProposalAction,
@@ -37,7 +39,11 @@ import {
 
 export type PendingActionResult =
   | { success: true; warning?: "noteFailed"; needsAssignee?: true; openItemsPreserved?: true }
-  | { success: false; code?: "stale"; error?: string; blockers?: TaskBlocker[]; swarmCode?: string };
+  | {
+    success: false; code?: "stale"; error?: string; blockers?: TaskBlocker[]; swarmCode?: string;
+    /** An approval refused because of its designs: what the design check finds now. */
+    designCheck?: DesignCheck | DesignCheckSummary;
+  };
 
 const STALE: PendingActionResult = { success: false, code: "stale" };
 
@@ -78,10 +84,15 @@ export async function approveProposalFromPending(
   proposalUuid: string,
   expectedVersion: string,
   note?: string,
+  designs?: ShownDesigns,
 ): Promise<PendingActionResult> {
   const guard = await guardProposal(proposalUuid, expectedVersion);
   if (!guard.ok) return guard.result;
-  return normalize(await approveProposalAction(proposalUuid, note?.trim() || undefined));
+  const result = await approveProposalAction(proposalUuid, note?.trim() || undefined, ...(designs === undefined ? [] : [designs]));
+  // The proposal was rejected and submitted again, or decided, while its designs were checked.
+  if ("conflict" in result) return STALE;
+  if ("designCheck" in result) return { success: false, error: result.error, designCheck: result.designCheck };
+  return normalize(result);
 }
 
 export async function rejectProposalFromPending(
@@ -159,12 +170,15 @@ export async function cancelWakeFromPending(itemKey: string, expectedVersion: st
   return stopAction(cancelStopWake, itemKey, expectedVersion);
 }
 
+const isPullRequest = (itemKey: unknown) => typeof itemKey === "string" && itemKey.startsWith(PULL_REQUEST_KEY);
+
+/** Hides a stopped agent, or a pull request that can be merged ("Not now"). */
 export async function dismissFromPending(itemKey: string, expectedVersion: string): Promise<StopActionResult> {
-  return stopAction(dismissStop, itemKey, expectedVersion);
+  return stopAction(isPullRequest(itemKey) ? hidePullRequest : dismissStop, itemKey, expectedVersion);
 }
 
 export async function undoDismissFromPending(itemKey: string, expectedVersion: string): Promise<StopActionResult> {
-  return stopAction(undoDismissStop, itemKey, expectedVersion);
+  return stopAction(isPullRequest(itemKey) ? showPullRequestAgain : undoDismissStop, itemKey, expectedVersion);
 }
 
 // ===== Swarm plan cards (add-swarm-run-single-agent §4) =====

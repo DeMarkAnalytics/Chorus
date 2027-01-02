@@ -36,6 +36,7 @@ import { TASK_STORY_POINTS_HINT } from "@/lib/task-story-points";
 import * as proposalService from "@/services/proposal.service";
 import * as referenceArtifactService from "@/services/reference-artifact.service";
 import { listIdeaBranches, listTaskBranches } from "@/services/idea-branches/view.service";
+import { repositoriesWithWatch, withWatch } from "@/services/pull-request-watch.service";
 import { getReviewScope, listReviewGroups, pullRequestsMerged } from "@/services/pull-request-review.service";
 import { getTaskDelivery } from "@/services/task-delivery.service";
 import { prisma } from "@/lib/prisma";
@@ -451,7 +452,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
   server.registerTool(
     "chorus_get_task",
     {
-      description: "Get detailed information and context for a single Task. Includes `branches[]` — the branches and pull requests recorded for it, each with its status, and who or what reported that and when. Includes `delivery` — where this task's work goes: `mode` is `own_pr` (a pull request of its own) or `idea_branch`, which adds the idea's `branch`, the task's temporary `taskBranch`, and for each repository of the idea its `target` and pull request. Read it before you push. Includes `reviewScope` — when the task shares a branch with others, the `commitLine` that marks its commits and the `branches[]` they are on; a reviewer judges only those commits. Null otherwise.",
+      description: "Get detailed information and context for a single Task. Includes `branches[]` — the branches and pull requests recorded for it, each with its status, and who or what reported that and when. Each pull request has the newest facts of its Git host (`reviews`, `checks`, `hasConflict`), its `readiness` (`ready`, or what is `missing` for the merge) and `watch` (whether Chorus watches it, or why not, and whom it wakes). Includes `delivery` — where this task's work goes: `mode` is `own_pr` (a pull request of its own) or `idea_branch`, which adds the idea's `branch`, the task's temporary `taskBranch`, and for each repository of the idea its `target` and pull request. Read it before you push. Includes `reviewScope` — when the task shares a branch with others, the `commitLine` that marks its commits and the `branches[]` they are on; a reviewer judges only those commits. Null otherwise.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
       }),
@@ -471,7 +472,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
           targetUuid: task.uuid,
         }),
         questionRoundSummary("task", task.uuid),
-        listTaskBranches(auth.companyUuid, task.uuid),
+        listTaskBranches(auth.companyUuid, task.uuid).then(withWatch),
         getTaskDelivery(auth.companyUuid, task.uuid),
         getReviewScope(prisma, auth.companyUuid, task.uuid),
       ]);
@@ -829,7 +830,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
   server.registerTool(
     "chorus_get_idea",
     {
-      description: "Get detailed information for a single Idea. Includes `derivedStatus` / `badgeHint` (server-computed lifecycle status: union of approved-proposal and directly linked Quick Tasks; themes roll up from children), `featureBranch` (whether the idea has its own feature branch: read `enabled`; `fixed` means work has started), `featureBranchName` (the branch its work goes to: `name`, `source` and `fixed`; null while `featureBranch.enabled` is false), `reports[]` — full content of the idea's completion reports, newest first, and `repositories[]` — the recorded branches and pull requests, each with its status, and who or what reported that and when. Includes `reviewGroups[]` — for each branch that several tasks share, the review `state` of its pull requests, whether they may leave draft (`canLeaveDraft`) and what is `missing`; and `pullRequestsMerged` — null without a shared pull request.",
+      description: "Get detailed information for a single Idea. Includes `derivedStatus` / `badgeHint` (server-computed lifecycle status: union of approved-proposal and directly linked Quick Tasks; themes roll up from children), `featureBranch` (whether the idea has its own feature branch: read `enabled`; `fixed` means work has started), `featureBranchName` (the branch its work goes to: `name`, `source` and `fixed`; null while `featureBranch.enabled` is false), `reports[]` — full content of the idea's completion reports, newest first, and `repositories[]` — the recorded branches and pull requests, each with its status, and who or what reported that and when, and for each pull request its `readiness` and `watch`, as in chorus_get_task. Includes `reviewGroups[]` — for each branch that several tasks share, the review `state` of its pull requests, whether they may leave draft (`canLeaveDraft`) and what is `missing`; and `pullRequestsMerged` — null without a shared pull request.",
       inputSchema: z.object({
         ideaUuid: z.string().describe("Idea UUID"),
       }),
@@ -851,7 +852,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
           targetType: "idea",
           targetUuid: idea.uuid,
         }),
-        listIdeaBranches(auth.companyUuid, idea.uuid),
+        listIdeaBranches(auth.companyUuid, idea.uuid).then(repositoriesWithWatch),
         listReviewGroups(prisma, { companyUuid: auth.companyUuid, ideaUuid: idea.uuid }),
       ]);
       return {
@@ -1720,7 +1721,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
     "task:write",
     "chorus_set_task_block",
     {
-      description: "Set or replace a task's manual block, or clear it with block: null. Requires project Editor access.",
+      description: "Set or replace a task's manual block, or clear it with block: null. With `pullRequest`, Chorus clears the block when that pull request is merged. Requires project Editor access.",
       inputSchema: z.object({ taskUuid: z.string(), block: taskBlockInput.nullable() }),
     },
     async ({ taskUuid, block }) => {
@@ -1861,6 +1862,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
                 `Reason: ${error.block.reason}`,
                 `Waiting on: ${error.block.waitingOn?.name ?? (error.block.waitingOnUnavailable ? "recipient unavailable" : "none")}`,
                 `End time: ${error.block.until ?? "none"}`,
+                ...(error.block.pullRequest ? [`Pull request: ${error.block.pullRequest.url} (${error.block.pullRequest.status ?? "status unknown"})`] : []),
               ] : []),
               ...(blockerLines.length ? ["", "Blockers:", ...blockerLines] : []),
               "",

@@ -903,7 +903,7 @@ function CommentItem({
       (c.author.type === "agent" &&
         c.author.owner?.uuid === currentUserUuid));
   const agentColor = isAgent && !isReviewer ? getAgentColor(c.author.name) : null;
-  const shouldCollapse = c.content.length > COLLAPSE_THRESHOLD;
+  const shouldCollapse = !isSystem && c.content.length > COLLAPSE_THRESHOLD;
 
   // Derive lighter background from agent color
   const agentBgColor = agentColor ? `${agentColor}18` : undefined;

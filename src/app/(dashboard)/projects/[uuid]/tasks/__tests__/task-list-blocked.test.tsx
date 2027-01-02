@@ -36,7 +36,7 @@ const task = {
 };
 const block = {
   reason: "Waiting for the printer", since: "2030-01-02T08:00:00.000Z",
-  waitingOn: null, until: null, setBy: null,
+  waitingOn: null, until: null, pullRequest: null, setBy: null,
 };
 const unfinished = { uuid: "route", title: "Check the trail route", status: "in_progress" };
 const ignored = [
@@ -103,4 +103,13 @@ it("refreshes the open list when the flag is set, changed, or cleared", async ()
     expect(reason?.textContent ?? null).toBe(change ? `Blocked: ${change.reason}` : null);
   }
   expect(mocks.fetchTasks).toHaveBeenCalledTimes(3);
+});
+
+it("names the pull request that a row waits for, as text because the whole row opens the task", () => {
+  const pullRequest = { url: "https://github.com/acme/mail-kit/pull/32", name: "acme/mail-kit#32", host: "GitHub", status: "changes_requested" as const, problem: null };
+  render(list([{ ...task, block: { ...block, pullRequest } }]));
+  expect(row(task.title).getByText("Changes requested")).toBeTruthy();
+  expect(row(task.title).queryByRole("link")).toBeNull();
+  fireEvent.click(row(task.title).getByText("mail-kit #32"));
+  expect(mocks.openPanel).toHaveBeenCalledWith("map");
 });

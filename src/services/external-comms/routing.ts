@@ -329,6 +329,7 @@ async function storeDelivery(db: Db, event: InboundDelivery, target: Target, age
 
 function noticeNote({ kind, refKey }: ExternalUserNotice, provider: string) {
   const { displayName } = providerModule(provider);
+  if (kind === "pull_request_ready") return "Reply to the " + displayName + " message about a pull request that can be merged. It does not approve or merge anything.";
   const message = kind === "approval_request" ? "the " + displayName + " message for approval request " + refKey
     : "the daily " + displayName + " summary of approval requests";
   return "Reply to " + message + ". It does not answer a request.";

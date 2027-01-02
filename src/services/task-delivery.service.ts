@@ -57,11 +57,12 @@ type IdeaBranchOfTask = { ideaUuid: string; branch: string; taskBranch: string; 
 /**
  * The idea's branch, or the branch of the task's set, and the task's temporary branch, when the task's work goes to the idea's branch. null: it gets a pull request of its own.
  * The idea is the task's direct idea, found as the branch records find it: its own link, else the first input idea of its proposal.
+ * A design task is planning work, so it has no commits to deliver there.
  * An idea in another project than the task does not count: the reader of the task may not see that project, and a record there is refused.
  */
 export async function ideaBranchOfTask(companyUuid: string, taskUuid: string, db: ResearchDb = prisma): Promise<IdeaBranchOfTask | null> {
   const task = await db.task.findFirst({
-    where: { uuid: taskUuid, companyUuid },
+    where: { uuid: taskUuid, companyUuid, isDesign: false },
     select: { uuid: true, projectUuid: true, ideaUuid: true, proposalUuid: true, status: true, taskSetUuid: true },
   });
   if (!task) return null;
@@ -183,8 +184,8 @@ async function assignmentFilter(companyUuid: string, agentUuid: string, rows: As
 
 /**
  * What each wake tells its recipient about delivery, by the wake's key. A wake is in the result only when its work goes to the idea's branch
- * and the recipient has the task, or the idea for Start Development and Yolo: only that agent may push. A review request, a finished task
- * and every other wake are left out, so they stay as they were before delivery existed.
+ * and the recipient has the task, or the idea for Start Development and Yolo: only that agent may push. A review request, a design task, a finished
+ * task and every other wake are left out, so they stay as they were before delivery existed.
  *
  * Never throws. When the answer can't be worked out, the wake goes without it and the agent reads `delivery` from the task.
  */
@@ -201,7 +202,7 @@ export async function wakeDeliveries(companyUuid: string, agentUuid: string, wak
     const select = { uuid: true, assigneeType: true, assigneeUuid: true } as const;
     const [tasks, ideas] = await Promise.all([
       taskUuids.length ? prisma.task.findMany({
-        where: { companyUuid, uuid: { in: taskUuids }, status: { notIn: FINISHED_TASK_STATUSES } },
+        where: { companyUuid, uuid: { in: taskUuids }, isDesign: false, status: { notIn: FINISHED_TASK_STATUSES } },
         select: { ...select, ideaUuid: true, proposalUuid: true, projectUuid: true, status: true, taskSetUuid: true },
       }) : [],
       ideaUuids.length ? prisma.idea.findMany({ where: { companyUuid, uuid: { in: ideaUuids } }, select }) : [],

@@ -397,6 +397,7 @@
     "taskBlockChanged": "{actor} 更改了阻塞信息",
     "taskUnblocked": "{actor} 解除了此任务的阻塞",
     "taskUnblockedAtEndTime": "已到结束时间，阻塞已解除",
+    "taskUnblockedByMerge": "{pullRequest} 已合并，阻塞已解除",
     "taskBlockWaitingOn": "等待 {name}",
     "taskBlockUntil": "截止于 {time}",
     "taskStatusChanged": "{actor} 更改了任务状态",
@@ -507,6 +508,8 @@
     "designWaiverReason": "理由：{reason}",
     "actionDesignSnapshotFailed": "设计快照失败",
     "designSnapshotFailures": "未生成快照：{designs}",
+    "approvedDesignsChanged": "提交后有 {count} 个设计稿发生了变化",
+    "approvedDesignsUnchecked": "有 {count} 个设计稿无法检查",
     "title": "动态",
     "subtitle": "项目最近活动",
     "noActivity": "暂无动态",
@@ -1283,7 +1286,17 @@
       "endTimePast": "请选择将来的时间。",
       "finished": "已完成的任务无法标记为阻塞。",
       "recipientWithoutAccess": "此人或智能体无法查看此项目。请选择其他人。",
-      "changedMeanwhile": "打开此表单期间，阻塞信息已更改。取消可查看新内容，再次保存则会将其替换。"
+      "changedMeanwhile": "打开此表单期间，阻塞信息已更改。取消可查看新内容，再次保存则会将其替换。",
+      "pullRequest": "拉取请求",
+      "pullRequestHint": "PR 的链接。PR 合并后，Chorus 会解除任务的阻塞。",
+      "already_merged": "此 PR 已经合并，任务无需等待它。",
+      "not_a_pull_request": "这不是拉取请求的链接。",
+      "not_watched": "Chorus 无法关注此 PR，因为与 {host} 的连接不可用。",
+      "no_access": "{host} 找不到此 PR，或者令牌无法读取其仓库。",
+      "unblocksOnMerge": "此 PR 合并后，Chorus 会解除任务的阻塞。",
+      "unblocksOnReport": "Chorus 无法在 {host} 上读取此 PR。智能体或用户报告合并后，Chorus 会解除任务的阻塞。",
+      "pullRequestClosed": "此 PR 未合并就已关闭。",
+      "pullRequestClosedNext": "任务仍处于阻塞状态。请通过“更改”指定另一个 PR，或解除任务的阻塞。"
     },
     "dependencyBlocked": "依赖未完成",
     "blockerList": "阻塞任务",
@@ -1499,6 +1512,7 @@
     "E-UI-MARK": "想法“{title}”尚未说明是否包含 UI。请在该想法上设置“包含 UI”。",
     "E-DESIGN-MISSING": "{ideas, select, one {想法“{title}”包含 UI} many {想法“{title}”和另外 {more} 个想法包含 UI} other {此提案包含 UI}}，但没有关联设计画框。请在“设计稿”中关联画框、页面或组件。仅关联整个文件不算。",
     "E-DESIGN-CAPTURE": "画框“{title}”还没有已捕获的图片。请在“设计稿”中刷新。",
+    "DESIGN_CHANGED": "未批准：此提案提交后，关联的设计稿发生了变化。请在此窗口中查看设计稿，然后再次批准。",
     "E-DESIGN-IDEA-DELETED": "有一个输入想法已被删除，无法得知它是否包含 UI。请在“设计稿”中关联画框、页面或组件，或在提案为草稿时选择“不需要设计”。",
     "I-DESIGN-WAIVED": "{named, select, yes {{name}} other {有人}}已确认此提案不需要设计。"
   },
@@ -1744,6 +1758,39 @@
         "summary": "此拉取请求已有记录。",
         "field": "请改为编辑或移除那条记录。"
       }
+    },
+    "label": {
+      "draft": "草稿",
+      "waiting_for_review": "等待审查",
+      "changes_requested": "要求修改",
+      "approved": "已批准",
+      "ready": "可以合并",
+      "merged": "已合并",
+      "closed": "已关闭"
+    },
+    "lines": {
+      "changesRequestedBy": "{name} 要求修改。",
+      "changesRequested": "有审查者要求修改。",
+      "openReview": "打开审查",
+      "checksFailed": "{count, plural, other {# 项检查}}失败：",
+      "more": "另外 {count} 项",
+      "separator": "、",
+      "checksRunning": "检查仍在运行。",
+      "checksUnreadable": "Chorus 无法读取此仓库的检查。",
+      "conflict": "与基础分支有冲突。",
+      "olderApproval": "已在 {commit} 获得批准。较新的提交尚未获得批准。"
+    },
+    "watch": {
+      "active": "Chorus 正在关注此 PR。PR 需要处理时会唤醒 {names}。",
+      "activeForPerson": "Chorus 正在关注此 PR。没有分配智能体，因此 PR 需要处理时会通知想法的负责人。",
+      "title": "Chorus 没有关注此 PR",
+      "reason": {
+        "not_connected": "{host} 未连接。",
+        "no_access": "{host} 找不到此 PR，或者令牌无法读取其仓库。",
+        "token_refused": "{host} 拒绝了令牌，或者已保存的令牌无法使用。"
+      },
+      "notWoken": "{count, plural, other {PR 有变化时不会唤醒 {names}，需要自行查看。}}",
+      "nobodyTold": "PR 有变化时不会通知任何人。"
     }
   },
   "references": {
@@ -2136,6 +2183,11 @@
     }
   },
   "notifications": {
+    "taskUnblockedAtEndTime": "阻塞到期，此任务已解除阻塞",
+    "taskBlockEndTime": "结束时间：{time}",
+    "taskDependenciesStillWaiting": "此任务仍在等待尚未完成的任务。",
+    "taskCanStart": "你现在可以开始处理此任务。",
+    "taskSetStillWaiting": "此任务所在的任务组仍在等待前面的任务组。",
     "title": "通知",
     "markAllRead": "全部标记已读",
     "noNotifications": "暂无通知",
@@ -2175,6 +2227,8 @@
       "elaboration_answered": "需求澄清已回答",
       "questions_requested": "收到提问",
       "questions_answered": "问题已回答",
+      "task_waits_for_you": "此任务正在等待你处理",
+      "task_unblocked": "此任务已解除阻塞",
       "mentioned": "你被提及了",
       "agent_checkin": "Agent 已成功连接",
       "report_created": "新报告",
@@ -2186,6 +2240,7 @@
       "task_set_can_start": "一个任务组可以开始了",
       "task_set_pr_closed": "某个任务组等待的拉取请求已关闭，未合并",
       "pull_request_ready": "有拉取请求可以合并了",
+      "pull_request_needs_work": "有拉取请求需要处理",
       "pull_request_too_large": "有拉取请求过大"
     },
     "preferences": {
@@ -2216,7 +2271,24 @@
       "approvalEvents": "审批请求事件",
       "approvalRequested": "收到决定请求",
       "digestEvents": "每日摘要",
-      "pendingDigest": "每日推送等待你处理的事项摘要"
+      "pendingDigest": "每日推送等待你处理的事项摘要",
+      "pullRequestsHelp": "关闭后，你不会收到通知，也不会在即时通讯工具中收到消息。可以合并的 PR 仍会显示在“待处理”中。"
+    },
+    "pullRequest": {
+      "ready": "{repository} 中的 PR #{number} 可以合并了。",
+      "tooLarge": "{repository} 中的 PR #{number} 过大。",
+      "needsWork": "{repository} 中的 PR #{number} 需要处理：{news}。没有分配智能体，因此通知你。",
+      "awaitedWaitingOn": "此任务正在等待你处理，同时也在等待 {repository} 中的 PR #{number}",
+      "awaitedMerged": "{repository} 中的 PR #{number} 已合并，此任务已解除阻塞",
+      "awaitedClosed": "{repository} 中的 PR #{number} 未合并就已关闭。任务仍处于阻塞状态。",
+      "separator": "、",
+      "news": {
+        "changes_requested": "要求修改",
+        "review": "有带评论的审查",
+        "conflict": "与基础分支有冲突",
+        "checks_failed": "{count, plural, other {# 项检查}}失败",
+        "closed": "未合并就已关闭"
+      }
     }
   },
   "elaboration": {
@@ -2354,7 +2426,7 @@
     "button": "Yolo",
     "cancel": "取消",
     "confirmTitle": "对这个 idea 执行 Yolo？",
-    "confirmDescription": "Yolo 会唤醒被分配的 agent，按 yolo skill 全自动把这个 idea 推进到完成 —— 需求澄清、方案、执行、验收。未经你确认不会合并。只有当这个 idea 使用一个功能分支时，它才会不经询问直接推送：推送到该分支和每个任务的临时分支，并创建草稿 PR。是否继续？",
+    "confirmDescription": "Yolo 会唤醒被分配的 agent，按 yolo skill 全自动把这个 idea 推进到完成 —— 需求澄清、方案、执行、验收。未经你确认不会合并。只有当这个 idea 使用一个功能分支时，它才会不经询问直接推送：推送到该分支和每个任务的临时分支，并创建草稿 PR。最终审查通过后，该 idea 的负责 agent 还可以结束共享 PR 的草稿状态。是否继续？",
     "confirmCta": "执行 Yolo",
     "starting": "启动中...",
     "startedHint": "Yolo 已启动 —— agent 正在推进这个 idea 到完成",
@@ -3683,6 +3755,7 @@
       "elaboration_pending": "需求澄清",
       "questions_pending": "待答问题",
       "approval_requested": "审批请求",
+      "pull_request_ready": "拉取请求",
       "exec_interrupted": "运行中断",
       "exec_failed_turn": "唤醒失败",
       "agent_offline": "Agent 离线",
@@ -3700,6 +3773,8 @@
       "elaborationPending": "第 {roundNumber} 轮需求澄清问题等待你回答",
       "questionsPending": "此{targetType, select, task {任务} proposal {提案} other {文档}}的第 {roundNumber} 轮问题正等待你的回答{targetType, select, document {} other {，解决前无法提交}}",
       "approvalRequested": "需要你决定：{question}",
+      "pullRequestApproved": "{repo} 中的 PR #{number} 已获批准，{host} 允许合并。",
+      "pullRequestReviewed": "{repo} 中的 PR #{number} 可以合并：最新提交已通过评审，{host} 允许合并。",
       "execInterrupted": "{agentName} 的运行已中断（{interruptedReason, select, user {被用户停止} crash {Agent 崩溃} other {原因未知}}）",
       "execFailedTurn": "唤醒 {agentName} 失败",
       "agentOffline": "{agentName} 已离线，仍有 {stalledItems} 项已分配的工作未完成",
@@ -3773,7 +3848,9 @@
       "waking": "正在唤醒…",
       "cancelWake": "取消唤醒",
       "dismiss": "忽略",
-      "dismissHint": "隐藏此事项。工作和 Agent 保持原样。"
+      "dismissHint": "隐藏此事项。工作和 Agent 保持原样。",
+      "openPullRequest": "打开 PR",
+      "notNow": "暂不处理"
     },
     "dialog": {
       "approveTitle": "批准提案",
@@ -3807,6 +3884,7 @@
       "dismissed": "已从待处理中隐藏",
       "dismissedBody": "工作和 Agent 保持原样。",
       "dismissedWakeStopped": "等待中的唤醒已停止。",
+      "notNowBody": "有更新的提交可以合并时，它会再次出现。",
       "wakeAtReset": "将在重置后唤醒 {agentName}",
       "wakeAtResetBody": "{time}。在此之前该事项保持隐藏。",
       "wakeSent": "已向 {agentName} 发送唤醒",
@@ -4474,6 +4552,59 @@
     "copied": "已复制",
     "docs": "提供方文档"
   },
+  "designCheck": {
+    "checking": "正在检查设计稿…",
+    "checkingSlow": "正在绘制新图片，最多可能需要一分钟。",
+    "changedTitle": "提交后有 {count} 个设计稿发生了变化",
+    "changedText": "{count, plural, other {如果批准，“现在”下方的图片将成为已批准的图片。}}",
+    "uncomparedTitle": "提交后有 {count} 个设计稿可能发生了变化",
+    "uncomparedText": "{count, plural, other {Chorus 没有提交时的图片可供比较。如果批准，“现在”下方的图片将成为已批准的图片。}}",
+    "submitted": "提交时",
+    "now": "现在",
+    "saved": "保存于 {time}",
+    "lastPicture": "最后的图片",
+    "marks": {
+      "changed": "已更改",
+      "added": "新增",
+      "removed": "已移除",
+      "no_submitted_picture": "无法比较",
+      "missing": "未找到",
+      "unchecked": "未检查",
+      "fresh": "你查看后有新变化"
+    },
+    "notLinked": "提交时尚未关联",
+    "noSubmittedPicture": "没有提交时的图片",
+    "notFound": "在设计文件中未找到",
+    "removedText": "提交后已取消关联。Chorus 已不再保存它的图片。",
+    "same": "另外 {count} 个设计稿与提交时相同。",
+    "confirm": "{count, plural, =1 {我已查看这个设计稿} other {我已查看这 # 个有变化的设计稿}}",
+    "confirmUncompared": "{count, plural, =1 {我已查看这个设计稿} other {我已查看这 # 个设计稿}}",
+    "noAnswerTitle": "设计工具没有响应",
+    "uncheckedTitle": "无法检查设计稿",
+    "uncheckedText": "{count, plural, =1 {Chorus 无法检查这个设计稿是否发生了变化。你仍然可以批准：这里显示的图片将成为已批准的图片。} other {Chorus 无法检查这 # 个设计稿是否发生了变化。你仍然可以批准：这里显示的图片将成为已批准的图片。}}",
+    "uncheckedTextBesideChanges": "{count, plural, =1 {Chorus 无法检查这个设计稿是否发生了变化。这里显示的图片将成为已批准的图片。} other {Chorus 无法检查这 # 个设计稿是否发生了变化。这里显示的图片将成为已批准的图片。}}",
+    "uncheckedInListText": "{count, plural, other {标有“未检查”的设计稿可能又发生了变化。}}",
+    "failedText": "你批准时 Chorus 会再次检查，并先向你显示所有变化。",
+    "checkAgain": "重新检查",
+    "submittedPicture": "提交时的图片，{time}",
+    "submittedPictureNoTime": "提交时的图片",
+    "newestPicture": "最新图片，保存于 {time}",
+    "newestPictureNoTime": "最新图片",
+    "refusedTitle": "未批准：此窗口打开期间设计稿发生了变化",
+    "refusedText": "请重新查看列表，然后勾选复选框。",
+    "refusedSameText": "设计稿现在与提交时相同。你可以批准。",
+    "refusedUncheckedText": "{count, plural, other {已没有需要确认的变化。下面的设计稿无法检查。}}",
+    "unchangedAnnouncement": "设计稿与提交时相同。",
+    "untitled": "未命名的设计稿",
+    "openLarge": "{which}，{title}：放大查看",
+    "large": {
+      "openFullSize": "以原始大小打开",
+      "arrowKeys": "按左右方向键可在“提交时”和“现在”之间切换",
+      "close": "关闭",
+      "savedLine": "保存于 {time}",
+      "switchLabel": "提交时或现在"
+    }
+  },
   "designLinks": {
     "title": "设计稿",
     "loading": "正在加载设计稿…",
@@ -4733,8 +4864,19 @@
         "UPSTREAM": "{name} 无法检查该令牌。请重试。"
       },
       "github": {
-        "tokenHelp": "在 GitHub 上创建细粒度个人访问令牌（fine-grained token）。选择仓库，并只授予一项权限：Pull requests，只读。组织可能需要先批准该令牌。",
-        "tokenFormat": "请使用以 github_pat_ 开头的细粒度令牌。能够读取私有仓库的经典令牌同时也能写入这些仓库。"
+        "tokenHelp": "在 GitHub 上创建细粒度个人访问令牌（fine-grained token）。选择仓库，并授予三项权限，均为只读：Pull requests、Actions 和 Commit statuses。组织可能需要先批准该令牌。",
+        "tokenFormat": "请使用以 github_pat_ 开头的细粒度令牌。能够读取私有仓库的经典令牌同时也能写入这些仓库。",
+        "permissions": {
+          "actions": "<b>Actions</b>：读取。用于提交的工作流运行。",
+          "commit_statuses": "<b>Commit statuses</b>：读取。用于其他服务为提交设置的状态。"
+        }
+      },
+      "checksUnreadable": "无法读取检查",
+      "missing": {
+        "title": "Chorus 无法读取检查",
+        "text": "令牌缺少 {count, plural, other {# 项权限}}。其他功能正常：Chorus 仍会读取每个 PR 的状态、审查和冲突。",
+        "next": "请在 {name} 上为令牌添加{count, plural, other {这些权限}}。大约 3 分钟后，Chorus 会读取检查。",
+        "help": "如何添加权限"
       }
     },
     "teams": {

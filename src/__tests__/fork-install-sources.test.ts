@@ -32,6 +32,10 @@ describe("fork install sources", () => {
     );
   });
 
+  it("gives the standalone skill's package.json the app's version, which agents compare to find updates", () => {
+    expect(JSON.parse(readFileSync(join(ROOT, "public/skill/package.json"), "utf8")).version).toBe(version);
+  });
+
   it("pins every install link and Hermes VERSION to this tree's version", () => {
     let links = 0;
     const stale: string[] = [];

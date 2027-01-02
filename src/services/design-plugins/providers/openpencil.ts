@@ -293,6 +293,10 @@ export function createOpenPencilProvider(): DesignProvider {
       const doc = renderDocument(ctx, documentId(ctx, ref));
       return renderSnapshot(doc, snapshotTarget(ref), ctx.signal);
     },
+    // The revision belongs to the whole file: it changes when any frame is saved.
+    async currentRevision(ctx, ref) {
+      return (await summary(ctx, documentId(ctx, ref))).currentRevisionId;
+    },
     snapshotBatch: {
       groupKey: ref => JSON.stringify([ref.externalId.split("/")[0], ref.url?.split("#")[0]]),
       async capture(ctx, refs) {

@@ -55,6 +55,16 @@ const rules = [
   // The two rules for trouble
   "**If the idea's branch fails its tests because of another task,** comment on that task and mention its agent. Do not fix it silently.",
   "**If you cannot push,** say so on your task and ask the idea's assigned agent. Do not open a pull request elsewhere.",
+  // A merge that Chorus doesn't know about
+  "read its state from the Git host before step 1 and again right before every push to `$BRANCH`, for example with `gh pr view '<pullRequestUrl>' --json state --jq .state`.",
+  "**It is merged:** do not push to `$BRANCH`, and do not create that branch again.",
+  'chorus_record_branch({ ideaUuid: "<idea-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>", pullRequestUrl: "<pullRequestUrl>", status: "merged" })',
+  "on the task's idea (its `ideaUuid`, else the first of its proposal's `inputUuids`) and not on the task:",
+  "Then read `delivery` again and follow it.",
+  "If it still gives `idea_branch` with the merged one, treat the repository as `own_pr`.",
+  "take along only those of your commits that the merged pull request does not have.",
+  "**Its state can't be read:** go on with the steps below, and say so in your work report.",
+  "4. Check again that the pull request is not merged, as described before step 1. Then push, never with force:",
   // The steps
   "If git refuses this push, another agent has just created the branch, which is fine.",
   'chorus_record_branch({ taskUuid: "<task-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>" })',
@@ -245,13 +255,24 @@ describe("the rule against merging or pushing without a person's approval", () =
   it("uses the sentence of the Yolo wake message, for the task at hand", () => {
     expect(SKILL_EXCEPTION).not.toBe(PUSH_RULE_EXCEPTION);
     expect(SKILL_EXCEPTION).toBe(
-      "One exception: when the task's `delivery` sends its work to the idea's branch, turning that option on is the approval " +
-      "to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.",
+      "One exception: when the task's `delivery` sends its work to the idea's branch, that option being on is the approval " +
+      "to push to that branch and to the task's temporary branch, and to open the draft PR, also when the project started with the option on. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.",
     );
     expect(PUSH_RULE_EXCEPTION).toBe(
-      "One exception: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval " +
-      "to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.",
+      "One exception: when a task's `delivery` sends its work to the idea's branch, that option being on is the approval " +
+      "to push to that branch and to the task's temporary branch, and to open the draft PR, also when the project started with the option on. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.",
     );
+  });
+
+  it("no text ties the approval to somebody turning the option on, because new projects start with it on", () => {
+    const texts = [
+      ...["public", "plugins", "packages"].flatMap(filesUnder).filter((file) => /\.(md|ya?ml|sh|mjs|ts|py)$/.test(file) && !/node_modules|\/dist\//.test(file)),
+      "cli/prompts.mjs", "docs/DAEMON.md", "docs/MCP_TOOLS.md", "docs/PERMISSIONS.md",
+      ...["daemon-wake-coalescing", "openclaw-event-bridge", "stage-advance-wake"].map((name) => `openspec/specs/${name}/spec.md`),
+    ];
+    const old = /turning\W+(?:that|this|the)\W+option\W+on\W+is\W+the\W+(?:approval|permission)/i;
+    expect(old.test("turning that\n          option on is the approval")).toBe(true);
+    expect(texts.filter((file) => old.test(raw(file)))).toEqual([]);
   });
 
   it("finds a rule that lacks the exception, also in a wrapped paragraph and in a list", () => {

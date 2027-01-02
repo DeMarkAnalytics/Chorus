@@ -28,14 +28,14 @@ const taskSet: TaskSetOfTask = {
     waitingFor: {
       tasks: [{ uuid: "t1", title: "Build Library", status: "in_progress", setPosition: 1 }],
       pullRequests: [{
-        uuid: "r1", hostId: "github", repository: "acme/web", branch: "idea/csv-export", setPosition: 1, closed: true, pullRequest: { number: 7, url: "https://github.com/acme/web/pull/7" },
+        uuid: "r1", hostId: "github", repository: "acme/web", branch: "idea/csv-export", setPosition: 1, closed: true, label: null, pullRequest: { number: 7, url: "https://github.com/acme/web/pull/7" },
         status: { status: "closed", source: "report", at: "2026-12-25T09:00:00.000Z", by: { type: "agent", uuid: "a1", name: "Homer" }, problem: null },
       }],
     },
   },
 };
 const blocker = { uuid: "b1", title: "Other blocker", status: "open", assignee: null, sessionCheckin: null };
-const block = { reason: "Waits for legal", waitingOn: null, until: null, since: "2026-12-24T08:00:00.000Z", setBy: null };
+const block = { reason: "Waits for legal", waitingOn: null, until: null, pullRequest: null, since: "2026-12-24T08:00:00.000Z", setBy: null };
 const start = (over: Partial<BlockedStart> = {}): BlockedStart => ({ taskUuid: "t2", expectedStatus: "assigned", title: "Build App", blockers: [], set: taskSet, ...over });
 const onClose = vi.fn();
 const onForced = vi.fn();

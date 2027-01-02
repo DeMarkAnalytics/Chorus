@@ -40,6 +40,7 @@ import { ReferencesSection } from "@/components/references-section";
 import { DesignsSection } from "@/components/design-links/designs-section";
 import { designWaiverControls } from "@/services/design-plugins/design-gate.service";
 import { designsSectionStart } from "@/services/design-plugins/designs-section.service";
+import { proposalHasDesigns } from "@/services/design-plugins/proposal-designs";
 import { canWriteDesign } from "@/services/design-plugins/permissions";
 import { listReferences } from "@/services/reference-artifact.service";
 import { batchCommentCounts } from "@/services/comment.service";
@@ -129,9 +130,11 @@ export default async function ProposalDetailPage({ params }: PageProps) {
 
   // For the Designs section: "No design needed" and Undo (agents never get them), and whether it starts open, with
   // its number. All reach the section as props, so it is drawn right the first time.
-  const [{ canWaive: canWaiveDesign, canUndo: canUndoWaiver }, designsStart] = await Promise.all([
+  const [{ canWaive: canWaiveDesign, canUndo: canUndoWaiver }, designsStart, hasDesigns] = await Promise.all([
     designWaiverControls(auth, canEdit, project, proposal),
     designsSectionStart(auth, project, proposal),
+    // Only a pending proposal can be approved, and only with a design does its approve window check the designs.
+    canEdit && proposal.status === "pending" ? proposalHasDesigns(auth.companyUuid, proposalUuid) : false,
   ]);
 
   // Fetch materialized entities for revoke dialog (approved only)
@@ -229,6 +232,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
               materializedEntities={materializedEntities}
               openQuestionRoundNumber={openQuestionRoundNumber}
               approvalScope={toApprovalScope(documentDrafts, taskDrafts, proposal.updatedAt)}
+              hasDesigns={hasDesigns}
             />
           )}
         </div>

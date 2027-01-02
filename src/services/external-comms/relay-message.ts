@@ -97,6 +97,13 @@ export function approvalRequestMessage(platform: Platform, agentName: string, ta
       + text.quote(text.literalWithoutLinks(question)) + "\n\n" + pendingLink(text, "Answer on the Pending page"));
 }
 
+export function pullRequestReadyMessage(platform: Platform, { repo, number, url }: { repo: string; number: number; url: string | null }, idea: MessageTarget): string {
+  const { text } = platform;
+  return fit(platform, [oneLine(idea.title), oneLine(repo)], ([title, repo]) =>
+    link(text, url ?? undefined, text.literalWithoutLinks("PR #" + number + " in " + repo)) + " can be merged.\n\n"
+      + "Idea: " + link(text, entityUrl(idea), text.literal(title)) + "\n\n" + pendingLink(text, "Open the Pending page"));
+}
+
 const SUMMARY_LIMIT = 10;
 
 /** `requests` are oldest first. */

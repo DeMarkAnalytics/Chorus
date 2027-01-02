@@ -732,6 +732,19 @@ describe("UnifiedComments comment actions", () => {
     expect(screen.queryByRole("button", { name: "comments.actionsLabel:Chorus" })).toBeNull();
   });
 
+  it("shows a long comment of Chorus in full, and shortens a long one of a person", async () => {
+    const long = (end: string) => `${"What changed. ".repeat(20)}${end}`;
+    mockInitialComments([
+      makeComment("system", "2026-03-05T00:00:00.000Z", long("Next step"), { type: "system", uuid: "system", name: "Chorus" }),
+      makeComment("person", "2026-03-04T00:00:00.000Z", long("Last word"), { type: "user", uuid: "user-1", name: "Own user" }),
+    ]);
+    render(<UnifiedComments targetType="idea" targetUuid="idea-1" currentUserUuid="user-1" />);
+
+    expect(await screen.findByText(/Next step/)).toBeTruthy();
+    expect(screen.queryByText(/Last word/)).toBeNull();
+    expect(screen.getAllByRole("button", { name: "comments.showMore" })).toHaveLength(1);
+  });
+
   it("cancels deletion without changing the list or count and returns focus", async () => {
     mockInitialComments([c1], 3);
     const onCountChange = vi.fn();

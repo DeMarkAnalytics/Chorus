@@ -440,7 +440,8 @@ def verify_task_reminders(
     code_reviewer_enabled = (env.get(ENV_ENABLE_CODE_REVIEWER) or "true") == "true"
 
     def shared_idea_finished() -> bool:
-        if delivery.get("mode") != "idea_branch":
+        # A design task has a delivery of its own, so for it the idea says whether a review is missing.
+        if delivery.get("mode") != "idea_branch" and not (task.get("isDesign") is True and idea_uuid):
             return True
         idea = idea_result() if idea_uuid else {}
         groups = idea.get("reviewGroups") or []

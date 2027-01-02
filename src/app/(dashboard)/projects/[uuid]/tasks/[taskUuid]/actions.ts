@@ -766,7 +766,7 @@ export async function getAgentInstancesAction(agentUuid: string, projectUuid?: s
 export async function setTaskBlockAction(
   taskUuid: string,
   input: unknown,
-): Promise<{ success: true; data: TaskBlock | null } | { success: false; error: string; reason?: TaskBlockRefusal }> {
+): Promise<{ success: true; data: TaskBlock | null } | { success: false; error: string; reason?: TaskBlockRefusal; host?: string }> {
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, error: "Unauthorized" };
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
@@ -780,7 +780,7 @@ export async function setTaskBlockAction(
     await clearTaskBlock(auth, taskUuid);
     return { success: true, data: null };
   } catch (error) {
-    if (error instanceof TaskBlockRefused) return { success: false, error: error.message, reason: error.reason };
+    if (error instanceof TaskBlockRefused) return { success: false, error: error.message, reason: error.reason, host: error.host };
     if (error instanceof ApiError) return { success: false, error: error.message };
     throw error;
   }

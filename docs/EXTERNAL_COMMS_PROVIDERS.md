@@ -38,8 +38,8 @@ SDK only in the provider's own folder.
 2. **Add one line to `providers/index.ts`.** The order of the list is the order in which Chorus prefers providers.
 3. **Map people.** `identityMapping(<id>, …)` from `config/identity.ts` returns two parts for the setting that links user IDs of
    the service to Chorus users. Spread `field` into that setting's entry in `declaration.fields`, and put `table` in
-   `declaration.tables` under the same key. Without `table`, a save succeeds but stores no links. Mentions, approval requests and
-   summaries reach only linked people, and only a linked workspace admin can approve something.
+   `declaration.tables` under the same key. Without `table`, a save succeeds but stores no links. Mentions, approval requests,
+   pull requests that can be merged, and summaries reach only linked people, and only a linked workspace admin can approve something.
 4. **Add the texts** to all four files in `messages/`, under `integrations.<id>`: `description`, `connected` (the badge of a
    live connection), `unavailable`, `title` and `help` of each section, and `label` and `help` of each field. A map field also
    needs `keyLabel` and `valueLabel`, and a secret field needs `placeholder`. Each error code from `defineProblems("<id>.", …)`
@@ -152,7 +152,7 @@ Core calls these methods again each time, so an adapter that always asks the ser
 
 | Method | Called |
 |---|---|
-| `openDirectMessage` | For each `chorus_external_dm`, approval request and summary, also for a retry. For a relayed comment only until its channel is known. For most tool calls that name a direct message channel, to check that it belongs to the agent's owner. Core compares the two IDs, so return the same one each time. Once more when a server takes over the connection. Cache the channel of each user until `configure` brings new credentials, and don't cache a failure. |
+| `openDirectMessage` | For each `chorus_external_dm`, approval request, pull request that can be merged, and summary, also for a retry. For a relayed comment only until its channel is known. For most tool calls that name a direct message channel, to check that it belongs to the agent's owner. Core compares the two IDs, so return the same one each time. Once more when a server takes over the connection. Cache the channel of each user until `configure` brings new credentials, and don't cache a failure. |
 | `isDirectMessage` | For each agent tool call that names a channel. Without `directMessageThreads`, a second time for a post in a thread. |
 | `readInbound` | After each connect, for the admin user's direct messages and for every thread that was followed or active within the subscription window: one call per page, one after the other. Between connects only for single threads, and for a conversation whose read failed. After `ReplayRateLimited`, core continues at the same page at the time you gave. After any other error, it starts that conversation again from the first page every 15 seconds until it succeeds. `ExternalThreadUnavailable` ends the replay of that thread. |
 | `permalink` | For every message on a page that an agent reads, all at once, and one failure fails that read. Also once for each post, each subscription and each incoming message. Build the address without a request if the service allows it. |

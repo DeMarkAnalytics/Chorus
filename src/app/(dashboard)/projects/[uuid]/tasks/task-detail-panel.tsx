@@ -333,10 +333,11 @@ function formatActivityMessage(activity: ActivityResponse, t: any): string {
       return t("activity.taskBlocked", { actor: actorName });
     case "block_changed":
       return t("activity.taskBlockChanged", { actor: actorName });
-    case "unblocked":
-      return storedValue(activity).reason === "end_time"
-        ? t("activity.taskUnblockedAtEndTime")
-        : t("activity.taskUnblocked", { actor: actorName });
+    case "unblocked": {
+      const { reason, pullRequest } = storedValue(activity);
+      if (reason === "pull_request_merged" && typeof pullRequest === "string") return t("activity.taskUnblockedByMerge", { pullRequest });
+      return reason === "end_time" ? t("activity.taskUnblockedAtEndTime") : t("activity.taskUnblocked", { actor: actorName });
+    }
     case "task_status_changed":
       return t("activity.taskStatusChanged", { actor: actorName });
     case "task_set_changed": {

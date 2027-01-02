@@ -1145,3 +1145,58 @@ describe("an action that fails", () => {
     expect(keys()).toEqual([run.key]);
   });
 });
+
+describe("a pull request that can be merged", () => {
+  const ready: PendingItem = {
+    ...stop("pull_request_ready:b1", { actions: ["open", "dismiss"], wake: undefined }),
+    category: "human_wait",
+    reason: "pending.reason.pullRequestApproved",
+    reasonParams: { number: 418, repo: "acme/web", host: "GitHub" },
+    version: "a".repeat(40),
+    impact: { tasks: 1 },
+    pullRequest: { number: 418, repository: "acme/web", url: "https://github.com/acme/web/pull/418" },
+  };
+
+  it("has a link to the pull request, and \"Not now\" hides it with an undo", async () => {
+    actions.dismissFromPending.mockResolvedValue({ success: true });
+    actions.undoDismissFromPending.mockResolvedValue({ success: true });
+    mockAuthFetch.mockResolvedValue(listReply([proposal]));
+    renderList([ready, proposal]);
+    row(ready).getByText("PR #418 in acme/web is approved, and GitHub allows the merge.");
+    const link = row(ready).getByRole("link", { name: "Open PR" });
+    expect(link.getAttribute("href")).toBe(ready.pullRequest!.url);
+    expect(link.getAttribute("target")).toBe("_blank");
+    fireEvent.click(row(ready).getByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(keys()).toEqual([proposal.key]));
+    expect(actions.dismissFromPending).toHaveBeenCalledWith(ready.key, ready.version);
+    const [title, options] = lastToast("success");
+    expect([title, options?.description]).toEqual(["Hidden from Pending", "It comes back when a newer commit is ready to merge."]);
+    mockAuthFetch.mockResolvedValue(listReply([ready, proposal]));
+    await act(async () => options!.action!.onClick());
+    expect(actions.undoDismissFromPending).toHaveBeenCalledWith(ready.key, ready.version);
+    await waitFor(() => expect(keys()).toContain(ready.key));
+  });
+
+  it("has the label of a pull request that is ready, and no button in the main colour", () => {
+    renderList([ready, proposal]);
+    const own = row(ready);
+    expect(own.getByText("Ready to merge").className).toContain("green");
+    expect(own.getByText("Pull request").className).not.toContain("green");
+    expect(own.getByRole("link", { name: "Open PR" }).getAttribute("data-variant") ?? own.getByRole("link", { name: "Open PR" }).className).toMatch(/outline|border/);
+    // High enough for a finger on a phone.
+    for (const control of [own.getByRole("link", { name: "Open PR" }), own.getByRole("button", { name: "Not now" })]) expect(control.className).toContain("max-sm:h-11");
+    expect(row(proposal).queryByText("Ready to merge")).toBeNull();
+  });
+
+  it("is listed under approvals", async () => {
+    renderList([ready, run]);
+    expect(screen.getByTestId("pending-tab-approvals").textContent).toContain("1");
+  });
+
+  it.each([["en", en], ["zh", zh], ["ja", ja], ["ko", ko]] as const)("has every text in %s", (locale, messages) => {
+    const { onError } = renderList([ready, { ...ready, key: "pull_request_ready:b2", reason: "pending.reason.pullRequestReviewed" }], { locale, messages });
+    expect(rows()).toHaveLength(2);
+    expect(screen.getAllByText(messages.branches.label.ready)).toHaveLength(2);
+    expect(onError).not.toHaveBeenCalled();
+  });
+});

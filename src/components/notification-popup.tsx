@@ -30,7 +30,11 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { authFetch } from "@/lib/auth-client";
 import { useNotification } from "@/contexts/notification-context";
+import { useNotificationText } from "@/hooks/use-notification-text";
+import type { NotificationDetails } from "@/types/notification-details";
 import { ideaNotificationPath } from "@/lib/idea-panel-tab";
+import { TaskBlockNoticeDetails } from "@/components/task-block-notice-details";
+import { readTaskBlockNotice } from "@/lib/task-block-notice";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
 import { useSwarmModalOptional } from "@/components/swarm/swarm-modal-context";
 import { fetchSwarmRun } from "@/components/swarm/swarm-client";
@@ -53,6 +57,7 @@ interface Notification {
   createdAt: string;
   // Derived on list (D8): present only for wait-type actions; false = wait resolved.
   stillPending?: boolean;
+  details?: NotificationDetails;
 }
 
 // ===== Utility: hash-based color for project badges =====
@@ -93,6 +98,11 @@ function getTypeIcon(action: string) {
     case "pull_request_ready":
     case "swarm_run_completed":
       return { Icon: CheckCircle2, color: "text-green-600" };
+    case "task_unblocked":
+      return { Icon: CheckCircle2, color: "text-green-600 dark:text-green-400" };
+    case "task_waits_for_you":
+      return { Icon: TriangleAlert, color: "text-amber-600 dark:text-amber-400" };
+    case "pull_request_needs_work":
     case "pull_request_too_large":
       return { Icon: TriangleAlert, color: "text-amber-600" };
     case "task_set_pr_closed":
@@ -219,6 +229,7 @@ export function NotificationPopup({ onClose }: NotificationPopupProps) {
   const swarmModal = useSwarmModalOptional();
   const { refreshNotifications } = useNotification();
   const relativeTime = useRelativeTime(t);
+  const textOf = useNotificationText();
 
   const [allNotifications, setAllNotifications] = useState<Notification[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState<Notification[]>([]);
@@ -313,6 +324,7 @@ export function NotificationPopup({ onClose }: NotificationPopupProps) {
 
   const renderItem = (notification: Notification) => {
     const { Icon, color } = getTypeIcon(notification.action);
+    const taskBlock = readTaskBlockNotice(notification.action, notification.message);
     const projectColor = hashProjectColor(notification.projectUuid);
     const isUnread = !notification.readAt;
 
@@ -357,8 +369,11 @@ export function NotificationPopup({ onClose }: NotificationPopupProps) {
             {notification.entityTitle}
           </div>
           <div className="text-[12px] text-muted-foreground break-words">
-            {t(`types.${notification.action}` as Parameters<typeof t>[0])}
+            {taskBlock?.expired ? t("taskUnblockedAtEndTime") : textOf(notification)}
           </div>
+          {taskBlock && (
+            <TaskBlockNoticeDetails notice={taskBlock} className="text-[12px] text-muted-foreground break-words" />
+          )}
           {notification.stillPending === false && (
             <Badge
               variant="outline"

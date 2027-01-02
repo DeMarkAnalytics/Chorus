@@ -114,9 +114,19 @@ describe.each(backends)("the sets as the screens read them, on $name", { timeout
       await editTask(tasks[0], { status: "done" });
       const { uuid } = await record({ pullRequestUrl: PR(7), status: "open" }, homer);
       expect((await listed())[1].waitingFor).toEqual({ tasks: [], pullRequests: [{
-        uuid, hostId: "github", repository: WEB, branch, setPosition: 1, pullRequest: { number: 7, url: PR(7) }, closed: false,
+        uuid, hostId: "github", repository: WEB, branch, setPosition: 1, pullRequest: { number: 7, url: PR(7) }, closed: false, label: null,
         status: expect.objectContaining({ status: "open", source: "report", at: expect.stringMatching(ISO), by: { type: "agent", uuid: homer.actorUuid, name: "Homer" } }),
       }] });
+    });
+
+    it("labels a pull request of one task as Branches and PRs does", async () => {
+      const shown = async () => (await listed())[1].waitingFor.pullRequests.map((one) => ("branch" in one ? [one.branch, one.label] : one));
+      await record({ pullRequestUrl: PR(7), status: "open" });
+      expect(await shown()).toEqual([[branch, null]]);
+      // Once the shared one is merged, a task's next pull request is its own.
+      await record({ pullRequestUrl: PR(7), status: "merged" });
+      await recordBranch(homer, { taskUuid: tasks[0] }, { repository: WEB, branch: "feat/own", pullRequestUrl: PR(8), status: "open" });
+      expect(await shown()).toEqual([["feat/own", "waiting_for_review"]]);
     });
 
     it("tells a branch without a pull request and a pull request closed without merging apart", async () => {

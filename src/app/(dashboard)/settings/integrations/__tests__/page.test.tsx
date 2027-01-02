@@ -51,7 +51,7 @@ function setup(view: unknown = slackView(), over: Record<string, () => Response>
     if (over[path]) return over[path]();
     if (path === "/api/auth/me") return ok(admin);
     if (path === `${URL}/users`) return ok(users);
-    if (path === GIT_URL) return ok({ hostId: "github", connected: true, secretsWritable: true, account: "octo", tokenExpiresAt: null, lastOkAt: null, problem: null });
+    if (path === GIT_URL) return ok({ hostId: "github", connected: true, secretsWritable: true, account: "octo", tokenExpiresAt: null, lastOkAt: null, problem: null, missingPermissions: [] });
     return ok(view);
   });
   return userEvent.setup();

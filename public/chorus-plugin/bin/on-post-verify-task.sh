@@ -159,8 +159,10 @@ tasks_all_terminal() {
 }
 
 # Shared Ideas finish the whole review cycle before archiving or reporting.
+# A design task has a delivery of its own, so for it the idea says whether a review is missing.
 shared_idea_finished() {
-  if printf '%s' "$TASK_JSON" | jq -e '.delivery.mode == "idea_branch"' >/dev/null 2>&1; then
+  if printf '%s' "$TASK_JSON" | jq -e '.delivery.mode == "idea_branch"' >/dev/null 2>&1 ||
+    { [ "$TASK_IS_DESIGN" = "true" ] && printf '%s' "$PROPOSAL_JSON" | jq -e '.inputType == "idea"' >/dev/null 2>&1; }; then
     local idea_uuid idea
     idea_uuid=$(printf '%s' "$PROPOSAL_JSON" | jq -r '(.inputUuids // [])[0] // empty' 2>/dev/null) || return 1
     [ -n "$idea_uuid" ] || return 1

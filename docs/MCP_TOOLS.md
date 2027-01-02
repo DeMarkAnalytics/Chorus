@@ -607,7 +607,7 @@ Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 | taskUuid | string | Yes | Task UUID |
 
 **Output**: Task details JSON including:
-- `block`: The manual block, or `null`. When the recorded recipient is unavailable, `waitingOn` is `null` and `waitingOnUnavailable` is `true`. A block without a recipient has `waitingOn: null` and omits `waitingOnUnavailable`.
+- `block`: The manual block, or `null`. Its `pullRequest` is the pull request that the task waits for, or `null` (see [chorus_set_task_block](#chorus_set_task_block)). When the recorded recipient is unavailable, `waitingOn` is `null` and `waitingOnUnavailable` is `true`. A block without a recipient has `waitingOn: null` and omits `waitingOnUnavailable`.
 - `assignee`: Who holds the task. A pinned assignee (`type: "agent_instance"`, with `instance: { agentUuid, host, cwd }`) is returned in that form only when its agent is you or has your owner; otherwise it is the plain agent
 - `acceptanceCriteriaItems`: Array of structured acceptance criteria (each with `uuid`, `description`, `required`, `devStatus`, `devEvidence`, `status`, `evidence`, etc.)
 - `acceptanceStatus`: Computed status — `"not_started"` | `"in_progress"` | `"passed"` | `"failed"`
@@ -764,7 +764,7 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
   - A blocking task in a project the caller can't see is returned as `{ "kind": "dependency", "task": { "hidden": true } }`, without `clearFirst`. Several of them count as one entry. A chain stops at such a task: `clearFirst` then holds one `{ "hidden": true }`.
   - A queue task in a project the caller can't see has exactly one hidden entry of this kind when unfinished tasks block it, also when those tasks are in visible projects.
   - Blocker titles are shortened to 256 characters, like the other titles.
-- **Kind `manual_block`**: the task is marked as blocked (see `chorus_set_task_block`). A task in any of the three groups can have this entry, and one at most. `block` has the fields that `chorus_get_task` returns: `reason`, `waitingOn`, `since`, `until`, `setBy` and, if the recorded recipient is unavailable, `waitingOnUnavailable: true`. Read the full reason with `chorus_get_task`. A `nextUp` task with this entry is not `ready`. When the flag is cleared or its end time is reached, the entry goes, and the task is `ready` again if nothing else holds it. A task in `now` or `inProgress` keeps its group: work in progress can continue.
+- **Kind `manual_block`**: the task is marked as blocked (see `chorus_set_task_block`). A task in any of the three groups can have this entry, and one at most. `block` has the fields that `chorus_get_task` returns: `reason`, `waitingOn`, `since`, `until`, `pullRequest` (`null` or the pull request it waits for, see `chorus_set_task_block`), `setBy` and, if the recorded recipient is unavailable, `waitingOnUnavailable: true`. Read the full reason with `chorus_get_task`. A `nextUp` task with this entry is not `ready`. When the flag is cleared or its end time is reached, the entry goes, and the task is `ready` again if nothing else holds it. A task in `now` or `inProgress` keeps its group: work in progress can continue.
 
   ```json
   {
@@ -774,6 +774,7 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
       "waitingOn": { "type": "user", "uuid": "...", "name": "..." },
       "since": "2026-03-01T10:00:00.000Z",
       "until": "2026-03-03T09:00:00.000Z",
+      "pullRequest": null,
       "setBy": { "type": "agent", "uuid": "...", "name": "..." }
     }
   }
@@ -2510,8 +2511,17 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 
 Requires `task:write` and Editor access to the task's project.
 
-- **Set or replace:** `{ taskUuid, block: { reason, waitingOn?, until? } }`. The reason has 1–500 characters. `waitingOn` is a project viewer encoded as `{ type: "user" | "agent", uuid }`. `until` is a future ISO 8601 timestamp with a time zone. Omitted optional fields are cleared. The tool returns the current block.
+- **Set or replace:** `{ taskUuid, block: { reason, waitingOn?, until?, pullRequest? } }`. The reason has 1–500 characters. `waitingOn` is a project viewer encoded as `{ type: "user" | "agent", uuid }`. `until` is a future ISO 8601 timestamp with a time zone. `pullRequest` is the link of a pull request, see below. Omitted optional fields are cleared. The tool returns the current block.
 - **Clear:** `{ taskUuid, block: null }` returns `{ cleared: boolean }`. Clearing a block notifies the assigned person or wakes the assigned agent when the task is Assigned or In Progress, unless the assignee cleared it themselves.
+
+**Wait for a pull request.** With `pullRequest`, Chorus reads that pull request every few minutes and acts on it:
+
+- **Merged:** the block is cleared, and the assigned person or agent is told as above. The task's activity names the pull request.
+- **Closed without a merge:** the block stays. The assigned person or agent and whoever set the block are told once, and again only if the pull request was reopened and closed again.
+
+The link is refused, with the reason in the message (and as `details.reason` in the API), when it is no pull request of a Git host that Chorus knows (`not_a_pull_request`), when the pull request is already merged (`already_merged`), when the workspace's token can't read it (`no_access`), and when the workspace has no working connection to the Git host (`not_watched`). Without a readable pull request, the link is accepted only if an agent reports its status with `chorus_record_branch`. If the Git host doesn't answer for the moment, the block is saved and the pull request is read later.
+
+The returned block has `pullRequest: { url, name, host, status, problem, waitsForReport? }` or `null`. `name` is `Owner/Name#12`, and `host` is the name of the Git host. `status` is `draft`, `open`, `changes_requested`, `approved`, `merged`, `closed`, or `null` when it isn't known yet. `problem` says why the last read failed, or is `null`. `waitsForReport: true` means that Chorus can't read the pull request, but it has a record: a merge that is reported with `chorus_record_branch` clears the block. The field is left out otherwise.
 
 The block follows the task across assignments and is removed when the task finishes. Agents cannot start a blocked task. `chorus_get_task` returns `block` with the details, and `chorus_list_tasks` includes `blocked: true` in flagged rows. Both discovery tools for starting or claiming work omit manually blocked tasks.
 
@@ -2664,9 +2674,23 @@ The last four need `status`. Each report with a `status` replaces all four, and 
 
 **Output**: The branch record:
 - `uuid`, `branch`, `branchUrl`, `createdAt`, `repository` (`uuid`, `hostId`, `repo`, `url`)
-- `pullRequest`: `null`, or `number`, `url`, `headSha`, `additions`, `deletions`, `changedFiles`, `mergedAt` and `canMerge`. What only the Git host knows is `null` until it was read
-- `status`: `status` (`null` when unknown), `source` (`host` when read from the Git host, `report` when someone recorded it), `at`, `by` (`type`, `uuid`, `name` of who reported it) and `problem` (`null`, `not_connected`, or why the last read failed). With a [connection to the Git host](./CONNECT_GITHUB.md), Chorus reads the status after each recording and then every 3 minutes until the pull request is merged or closed. The tool returns before that first read
+- `pullRequest`: `null`, or `number`, `url`, `headSha`, `additions`, `deletions`, `changedFiles`, `mergedAt`, `canMerge`, `hasConflict`, `changesRequested`, `approvedSha` (the newest commit that a reviewer approved), `reviews` (the newest 5, and an older request for changes that still counts, without their text), `checks` (`state` and `failed[]` of the newest commit; `null` when they were not read), `checksError` (why the checks can't be read now, for example `no_permission`) and `readySha` (the commit that Chorus found ready to merge). What only the Git host knows is `null` until it was read. `readiness` is `{ ready, missing[] }`: whether a person can merge it now, or what it still needs
+- `watch`: `{ active, reason?, wakes[] }`. Whether Chorus watches the pull request, and the names of the agents that it wakes when something changes. Without an agent, the Idea's person gets a notification. `reason` says why it isn't watched: `no_pull_request`, `not_connected`, `no_access` (the token can't read the repository), `token_refused` or `not_read_yet`. When the pull request is merged, or closed with its work finished, `active` is `false` without a `reason`: nothing can change any more. `chorus_get_task` and `chorus_get_idea` give it inside each `pullRequest`
+- `next`: What to do now, in words. When the pull request isn't watched, check it yourself
+- `status`: `status` (`null` when unknown), `source` (`host` when read from the Git host, `report` when someone recorded it), `at`, `by` (`type`, `uuid`, `name` of who reported it) and `problem` (`null`, `not_connected`, or why the last read failed). With a [connection to the Git host](./CONNECT_GITHUB.md), Chorus reads the status after each recording and then every 3 minutes until the pull request is merged, or closed with its work finished. The tool waits for the first read of a pull request, for at most 10 seconds
 - `finished`: Whether the shown status is `merged` or `closed`
+
+**Messages about a watched pull request.** An agent records its pull request and ends its turn. Chorus compares what it reads with what it already told, and sends one message that names everything new:
+
+| What is new | Told |
+|---|---|
+| Changes requested, a new review with comments, a conflict with the base branch, failed checks | While the pull request is open or a draft, also when the task is already done. Failed checks once per commit |
+| Approved at the newest commit, merged, closed without a merge | Only while the work isn't finished |
+
+- **Recipient:** the agent of each linked task. For a [shared pull request](#shared-pull-requests), or one without a task, the agent that the Idea is assigned to. An agent gets a `mentioned` wake from the sender "Chorus", and the same text is saved as a comment on the task or the Idea with the author `system`. Without an assigned agent, the Idea's person gets the notification `pull_request_needs_work`, but not for an approval or a merge.
+- **Text:** the link of the pull request, one line for each change with its link, and the next step. It contains names and links from the Git host, never the text of a review. Reviews by the pull request's author don't count.
+- **Ready to merge:** the Idea's person gets the notification `pull_request_ready`, and the pull request is in their Pending list until it is merged, closed or no longer ready. A pull request of its own is ready when its newest commit is approved, no reviewer requests changes and the Git host would allow the merge. A reported `approved` doesn't count as an approval here, so when Chorus doesn't watch the pull request, the agent asks for the merge with an [approval request](#approval-requests).
+- **Pull requests from before the connection** to the Git host start quietly: only what changes later is told.
 
 An agent that reports another branch for a pull request of an earlier set is refused with `TASK_SET_RECORD_IN_USE` while a later set is not finished. See [Sets of tasks](#sets-of-tasks).
 
@@ -2709,7 +2733,8 @@ An agent cannot remove a record of an earlier set while a later set is not finis
 
 1. The task has no Idea, neither its own link nor through its proposal, or that Idea is in another project than the task: `own_pr`. For a proposal with several Ideas, the first one counts.
 2. The Idea does not use one feature branch (`featureBranch.enabled` of `chorus_get_idea` is `false`): `own_pr`.
-3. Otherwise: `idea_branch`.
+3. The task is a design task (`isDesign`), which is planning work without commits for the Idea's branch: `own_pr`.
+4. Otherwise: `idea_branch`.
 
 **Repositories.** `repositories` lists every repository of the Idea, also when another task recorded it. Each one is decided alone, from the pull requests recorded on the Idea's branch there:
 
@@ -2720,7 +2745,7 @@ An agent cannot remove a record of an earlier set while a later set is not finis
 | One merged, and none of the row above | `own_pr` | The merged pull request |
 | Only closed ones | `idea_branch` | `null`: the next delivery opens a new pull request |
 
-A repository that is not in the list yet counts as the first row. `status` is the status of the named pull request as `chorus_record_branch` returns it, or `null`. With `target: "own_pr"`, work in that repository gets a pull request of its own, because a merged branch is not used again.
+A repository that is not in the list yet counts as the first row. `status` is the status of the named pull request as `chorus_record_branch` returns it, or `null`. With `target: "own_pr"`, work in that repository gets a pull request of its own, because a merged branch is not used again. Without a working connection to the Git host, Chorus knows only the reported status, so an agent reads the state of a named pull request itself before it starts and before it pushes, and reports a merge.
 
 **Sets.** The branch of set 1 is the Idea's branch. The branch of set 2 is `<Idea's branch>-set-2`, and so on. `branch` is the branch of the task's set, and `repositories` is decided from the pull requests on that branch only, so a merged pull request of set 1 does not change where the work of set 2 goes. `waiting` is `true` when the task cannot start yet. A task without a set has no `taskSet`, and its delivery is the one described above.
 
@@ -2732,7 +2757,7 @@ A repository that is not in the list yet counts as the first row. `status` is th
 
 Every other notification and wake has no `delivery` field. `chorus_get_notifications` reads the value when it builds the list. The stored wake context keeps the value from the moment the wake was queued, which can be older: a pull request may have been opened since. Read `delivery` from `chorus_get_task` before you push; that value wins. If Chorus can't work the value out for a wake, the wake is sent without it.
 
-**How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on for an idea, and a new project starts with it on. The approval is the same in each case. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
+**How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. The option being on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on for an idea, and a new project starts with it on. The approval is the same in each case. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
 
 **On the task's page.** A task without a record of its own shows the Idea's branch as the place where its work will go. The page reads this same value: it shows `branch`, except when `repositories` is not empty and each entry has `target: "own_pr"`. A design task and a done or closed task show no branch.
 
@@ -3051,13 +3076,34 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 **Design check**: In a project with `requireDesign`, approval is refused with `DESIGN_CHECK_FAILED` (MCP: `{ error: { code, message, issues } }`; REST: 409, with the issues in `details.issues`) while E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE or E-DESIGN-IDEA-DELETED applies (see [chorus_pm_validate_proposal](#chorus_pm_validate_proposal)). The proposal stays pending and nothing is created. A caller who cannot see every input idea does not get E-UI-MARK, which names the idea, and gets E-DESIGN-MISSING without an idea title; when no other issue remains, they get a not-found error. A deleted input idea does not count as one the caller cannot see.
 
+**Changed designs**: Before a proposal with linked designs is approved, each design is compared with its picture from the submission. The approval is refused with `DESIGN_CHANGED` when a design needs a confirmation (MCP: `{ error: { code, message, details } }`; REST: 409, with the same `details`). The proposal stays pending and nothing is created. `details` is `{ needsConfirmation, submittedAt, designs }`, where `submittedAt` is the time of the submission (null when it was not stored), and each design has `linkUuid`, `title`, `kind`, `providerName` (the name of its design tool, or the ID of a tool that is no longer registered; null for a removed design whose tool was not stored), `result`, `checked`, `failure`, `submitted` and `current`:
+
+| `result` | Meaning | Needs a confirmation |
+|----------|---------|----------------------|
+| `removed` | Linked at the submission, unlinked since | Yes |
+| `missing` | The design tool no longer has the frame or file | Yes |
+| `added` | Linked after the submission | Yes |
+| `changed` | Its picture is not the one from the submission | Yes |
+| `no_submitted_picture` | The submission has no picture of it that can be compared, and it was saved since | Yes |
+| `unchecked` | The design tool gave no answer (`failure` has the error code), and nothing is known to have changed | No |
+| `same` | Looks as it did at the submission | No |
+
+`submitted` and `current` are `{ snapshotUuid, imageUrl, savedAt }` or `null`; `imageUrl` is a REST path such as `/api/design/snapshots/<uuid>/image`. `current` is the picture that an approval would approve. When the design tool gave no answer for a design, `checked` is `false` and `current` is the newest picture that Chorus has stored.
+
+To approve, look at the pictures and call again with `confirmedDesigns`: one entry for every design that needs a confirmation, copied from the refusal. A confirmation covers only what was named. The call is refused again, with `changedSinceShown: true` on each design that differs, when a design's current picture is no longer equal to the named one, when it needs a confirmation with another result, or when a design was linked or unlinked meanwhile. An agent without `design:read` gets the refusal without `submitted` and `current`, so it cannot confirm; a person or an agent with `design:read` has to approve.
+
+After every approval, `pinnedSnapshot` of each linked design is a copy of its `current` picture, with `trigger: "proposal_approve"`. Nothing is drawn after the approval. A design that has no stored picture at all gets none; that is recorded on the proposal as a `design_snapshot_failed` activity.
+
+A proposal that was rejected and submitted again while its designs were checked is refused with `CONFLICT`.
+
 **Input**:
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | proposalUuid | string | Yes | Proposal UUID |
 | reviewNote | string | No | Review note |
+| confirmedDesigns | array | No | After a `DESIGN_CHANGED` refusal: `[{ linkUuid, snapshotUuid, result }]`, one entry for every design of `details.designs` that needs a confirmation. `result` is its result, and `snapshotUuid` is its `current.snapshotUuid`, or `null` for a removed design and for one without a current picture. Designs with the result `same` or `unchecked` may be left out. A JSON string of the list is accepted too. |
 
-**Output**: Updated Proposal JSON. Approval by an agent can also return a [review warning](#review-warnings).
+**Output**: Updated Proposal JSON. Approval by an agent can also return a [review warning](#review-warnings). When a linked design had another result than `same`, `designCheck` has the number of designs per result, for example `{ "changed": 1, "unchecked": 2 }`; the `approved` activity of the proposal has the same counts.
 
 ### chorus_admin_close_proposal
 
@@ -3412,17 +3458,18 @@ provide an applicable approval for the current gate. Check `late` and
 process even if a workspace admin replies on a messaging service. Messages from unmapped
 senders and top-level DMs are informational.
 
-Chorus also sends linked workspace admins one message per approval request and one
-daily summary of their open requests. Replies there never answer a request and always
-have `approvalEligible: false`. A reply under a request goes to the agent that asked;
-a reply under a summary goes to the default DM agent. Later comments do not continue in
+Chorus also sends linked workspace admins one message per approval request, one message
+when a pull request can be merged, and one daily summary of their open requests. Replies
+there never answer a request, never merge anything and always have `approvalEligible: false`.
+A reply under a request goes to the agent that asked; a reply under one of the others goes
+to the default DM agent. Later comments do not continue in
 those threads. Requests are answered on the Pending page.
 
 ### Link people to the messaging service
 
 Link each person's account on the service to their Chorus user in Settings > Integrations.
-Mentions, approval request messages and daily summaries go to the first messaging
-service, in registration order, where the recipient is linked and the service is
+Mentions, approval request messages, messages about pull requests that can be merged,
+and daily summaries go to the first messaging service, in registration order, where the recipient is linked and the service is
 switched on. A comment that answers an earlier one with `replyToCommentUuid` stays in
 the conversation that comment came from.
 

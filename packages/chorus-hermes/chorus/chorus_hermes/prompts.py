@@ -148,6 +148,8 @@ def _comment_note(message: str) -> str:
 
 
 def _mention_guidance(n: Mapping[str, Any], entity_type: str) -> str:
+    if _f(n, "actorType") == "system":
+        return ""
     return (
         "Only if the sender must act on your result (a question, requested decision, or work handoff), "
         f"post a comment on this {entity_type} using chorus_add_comment with @mention: "
@@ -189,8 +191,8 @@ def _waker_session_guidance(n: Mapping[str, Any]) -> Optional[str]:
 
 # ``PUSH_RULE_EXCEPTION``: the exception to "never merge or push without a person's approval".
 PUSH_RULE_EXCEPTION = (
-    "One exception: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval "
-    "to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs."
+    "One exception: when a task's `delivery` sends its work to the idea's branch, that option being on is the approval "
+    "to push to that branch and to the task's temporary branch, and to open the draft PR, also when the project started with the option on. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs."
 )
 
 # JS ``\s`` is the white space of ``_JS_WS``; Python's own ``\s`` differs.
@@ -243,8 +245,8 @@ def _delivery_guidance(n: Mapping[str, Any]) -> Optional[str]:
         + ("Before you push, read `delivery` with chorus_get_task " if one_task
            else "Before you push for a task, read its `delivery` with chorus_get_task ")
         + 'and follow "Deliver to the idea\'s branch" in the develop skill. '
-        f"Turning this option on is the permission to push to that branch and to {'this' if one_task else 'each'} task's "
-        "temporary branch, and to open the draft PR. Never merge."
+        f"This option being on is the permission to push to that branch and to {'this' if one_task else 'each'} task's "
+        "temporary branch, and to open the draft PR, also when the project started with the option on. Never merge."
     )
 
 

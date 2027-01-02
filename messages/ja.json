@@ -397,6 +397,7 @@
     "taskBlockChanged": "{actor}がブロックの内容を変更しました",
     "taskUnblocked": "{actor}がこの課題のブロックを解除しました",
     "taskUnblockedAtEndTime": "終了日時になり、ブロックが解除されました",
+    "taskUnblockedByMerge": "{pullRequest}がマージされ、ブロックが解除されました",
     "taskBlockWaitingOn": "{name}の対応待ち",
     "taskBlockUntil": "{time}まで",
     "taskStatusChanged": "{actor}が課題のステータスを変更しました",
@@ -507,6 +508,8 @@
     "designWaiverReason": "理由：{reason}",
     "actionDesignSnapshotFailed": "デザインのスナップショットに失敗",
     "designSnapshotFailures": "スナップショットなし：{designs}",
+    "approvedDesignsChanged": "提出後に {count} 件のデザインが変更されていました",
+    "approvedDesignsUnchecked": "{count} 件のデザインを確認できませんでした",
     "title": "アクティビティ",
     "subtitle": "プロジェクト全体の最近のアクティビティ",
     "noActivity": "まだアクティビティはありません",
@@ -1283,7 +1286,17 @@
       "endTimePast": "未来の日時を選択してください。",
       "finished": "完了した課題はブロック中にできません。",
       "recipientWithoutAccess": "この人またはエージェントはこのプロジェクトを閲覧できません。別の相手を選択してください。",
-      "changedMeanwhile": "このフォームを開いている間に、ブロックの内容が変更されました。確認するにはキャンセルし、置き換えるにはもう一度保存してください。"
+      "changedMeanwhile": "このフォームを開いている間に、ブロックの内容が変更されました。確認するにはキャンセルし、置き換えるにはもう一度保存してください。",
+      "pullRequest": "プルリクエスト",
+      "pullRequestHint": "PR へのリンク。PR がマージされると、Chorus が課題のブロックを解除します。",
+      "already_merged": "この PR はすでにマージされているため、課題はこれを待てません。",
+      "not_a_pull_request": "プルリクエストへのリンクではありません。",
+      "not_watched": "{host} への接続が機能していないため、Chorus はこの PR を見守れません。",
+      "no_access": "{host} でこの PR が見つからないか、トークンでそのリポジトリを読み取れません。",
+      "unblocksOnMerge": "この PR がマージされると、Chorus が課題のブロックを解除します。",
+      "unblocksOnReport": "Chorus は {host} でこの PR を読み取れません。エージェントまたは人がマージを報告すると、課題のブロックを解除します。",
+      "pullRequestClosed": "この PR はマージされずにクローズされました。",
+      "pullRequestClosedNext": "課題はブロック中のままです。「変更」で別の PR を指定するか、ブロックを解除してください。"
     },
     "dependencyBlocked": "依存関係が未解決",
     "blockerList": "ブロックしている課題",
@@ -1499,6 +1512,7 @@
     "E-UI-MARK": "着想「{title}」に UI を含むかどうかが設定されていません。着想で「UI を含む」を設定してください。",
     "E-DESIGN-MISSING": "{ideas, select, one {着想「{title}」は UI を含みますが} many {着想「{title}」ほか {more} 件は UI を含みますが} other {この提案は UI を含みますが}}、デザインフレームがリンクされていません。「デザイン」でフレーム、ページ、またはコンポーネントをリンクしてください。ファイル全体のリンクは対象外です。",
     "E-DESIGN-CAPTURE": "フレーム「{title}」の画像がまだ取得されていません。「デザイン」で更新してください。",
+    "DESIGN_CHANGED": "承認されませんでした：この提案の提出後に、リンクされたデザインが変更されました。このウィンドウでデザインを確認してから、もう一度承認してください。",
     "E-DESIGN-IDEA-DELETED": "入力の着想が削除されたため、UI を含んでいたかどうかを確認できません。「デザイン」でフレーム、ページ、またはコンポーネントをリンクするか、提案が下書きの間に「デザイン不要」を選択してください。",
     "I-DESIGN-WAIVED": "{named, select, yes {{name}} other {人}}が、この提案にデザインは不要と指定しました。"
   },
@@ -1744,6 +1758,39 @@
         "summary": "このプルリクエストはすでに記録されています。",
         "field": "代わりにその記録を編集または削除してください。"
       }
+    },
+    "label": {
+      "draft": "ドラフト",
+      "waiting_for_review": "レビュー待ち",
+      "changes_requested": "変更の依頼あり",
+      "approved": "承認済み",
+      "ready": "マージ可能",
+      "merged": "マージ済み",
+      "closed": "クローズ"
+    },
+    "lines": {
+      "changesRequestedBy": "{name} が変更を依頼しました。",
+      "changesRequested": "レビュアーが変更を依頼しました。",
+      "openReview": "レビューを開く",
+      "checksFailed": "{count, plural, other {# 件のチェック}}が失敗:",
+      "more": "他 {count} 件",
+      "separator": "、",
+      "checksRunning": "チェックはまだ実行中です。",
+      "checksUnreadable": "Chorus はこのリポジトリのチェックを読み取れません。",
+      "conflict": "ベースブランチと競合しています。",
+      "olderApproval": "{commit} で承認済みです。それより新しいコミットはまだ承認されていません。"
+    },
+    "watch": {
+      "active": "Chorus がこの PR を見守っています。PR に対応が必要になると {names} を起動します。",
+      "activeForPerson": "Chorus がこの PR を見守っています。エージェントが割り当てられていないため、PR に対応が必要になると着想の担当者に知らせます。",
+      "title": "Chorus はこの PR を見守っていません",
+      "reason": {
+        "not_connected": "{host} に接続されていません。",
+        "no_access": "{host} でこの PR が見つからないか、トークンでそのリポジトリを読み取れません。",
+        "token_refused": "{host} がトークンを拒否したか、保存済みのトークンを使用できません。"
+      },
+      "notWoken": "{count, plural, other {PR が変わっても {names} は起動されないため、自分で確認する必要があります。}}",
+      "nobodyTold": "PR が変わっても、誰にも知らされません。"
     }
   },
   "references": {
@@ -2136,6 +2183,11 @@
     }
   },
   "notifications": {
+    "taskUnblockedAtEndTime": "期限に達したため、このタスクのブロックが解除されました",
+    "taskBlockEndTime": "終了時刻：{time}",
+    "taskDependenciesStillWaiting": "このタスクは、未完了のタスクの完了を待っています。",
+    "taskCanStart": "このタスクに着手できます。",
+    "taskSetStillWaiting": "このタスクのセットは、先行するセットの完了を待っています。",
     "title": "通知",
     "markAllRead": "すべて既読にする",
     "noNotifications": "通知はありません",
@@ -2175,6 +2227,8 @@
       "elaboration_answered": "要件詳細化に回答がありました",
       "questions_requested": "質問が届きました",
       "questions_answered": "質問に回答がありました",
+      "task_waits_for_you": "このタスクはあなたの対応を待っています",
+      "task_unblocked": "このタスクのブロックが解除されました",
       "mentioned": "あなたがメンションされました",
       "agent_checkin": "エージェントが正常に接続しました",
       "report_created": "新しいレポート",
@@ -2186,6 +2240,7 @@
       "task_set_can_start": "タスクのセットを開始できます",
       "task_set_pr_closed": "セットが待っているプルリクエストがマージされずにクローズされました",
       "pull_request_ready": "プルリクエストをマージできます",
+      "pull_request_needs_work": "プルリクエストに対応が必要です",
       "pull_request_too_large": "プルリクエストが非常に大きくなっています"
     },
     "preferences": {
@@ -2216,7 +2271,24 @@
       "approvalEvents": "承認リクエストイベント",
       "approvalRequested": "判断の依頼",
       "digestEvents": "デイリーダイジェスト",
-      "pendingDigest": "あなたを待っている項目の毎日のダイジェスト"
+      "pendingDigest": "あなたを待っている項目の毎日のダイジェスト",
+      "pullRequestsHelp": "オフにすると、通知もメッセンジャーへのメッセージも届きません。マージ可能な PR は「保留中」に残ります。"
+    },
+    "pullRequest": {
+      "ready": "{repository} の PR #{number} をマージできます。",
+      "tooLarge": "{repository} の PR #{number} が非常に大きくなっています。",
+      "needsWork": "{repository} の PR #{number} に対応が必要です: {news}。エージェントが割り当てられていないため、あなたに届いています。",
+      "awaitedWaitingOn": "この課題はあなたの対応と {repository} の PR #{number} を待っています",
+      "awaitedMerged": "{repository} の PR #{number} がマージされたため、この課題のブロックが解除されました",
+      "awaitedClosed": "{repository} の PR #{number} はマージされずにクローズされました。課題はブロック中のままです。",
+      "separator": "、",
+      "news": {
+        "changes_requested": "変更の依頼",
+        "review": "コメント付きのレビュー",
+        "conflict": "ベースブランチとの競合",
+        "checks_failed": "{count, plural, other {# 件のチェック}}の失敗",
+        "closed": "マージせずにクローズ"
+      }
     }
   },
   "elaboration": {
@@ -2354,7 +2426,7 @@
     "button": "Yolo",
     "cancel": "キャンセル",
     "confirmTitle": "この着想で Yolo を実行しますか？",
-    "confirmDescription": "Yolo は割り当てられたエージェントを起動し、yolo スキルに従ってこの着想を要件詳細化・提案・実行・検証まで自動的に完了まで進めます。あなたの承認なしにマージは行いません。確認なしにプッシュするのは、この着想が 1 つのフィーチャーブランチを使う場合だけです。その場合はそのブランチと課題ごとの一時ブランチにプッシュし、ドラフトのプルリクエストを作成します。続行しますか？",
+    "confirmDescription": "Yolo は割り当てられたエージェントを起動し、yolo スキルに従ってこの着想を要件詳細化・提案・実行・検証まで自動的に完了まで進めます。あなたの承認なしにマージは行いません。確認なしにプッシュするのは、この着想が 1 つのフィーチャーブランチを使う場合だけです。その場合はそのブランチと課題ごとの一時ブランチにプッシュし、ドラフトのプルリクエストを作成します。最終レビューに合格した後は、着想の担当エージェントが共有プルリクエストのドラフトを解除することもあります。続行しますか？",
     "confirmCta": "Yolo を実行",
     "starting": "開始中...",
     "startedHint": "Yolo を開始しました — エージェントがこの着想を完了まで進めています",
@@ -3683,6 +3755,7 @@
       "elaboration_pending": "要件整理",
       "questions_pending": "質問",
       "approval_requested": "承認リクエスト",
+      "pull_request_ready": "プルリクエスト",
       "exec_interrupted": "実行中断",
       "exec_failed_turn": "起動失敗",
       "agent_offline": "エージェントオフライン",
@@ -3700,6 +3773,8 @@
       "elaborationPending": "第 {roundNumber} ラウンドの要件整理の質問があなたの回答を待っています",
       "questionsPending": "この{targetType, select, task {タスク} proposal {提案} other {ドキュメント}}のラウンド {roundNumber} の質問があなたの回答を待っています{targetType, select, document {} other {（解決されるまで提出できません）}}",
       "approvalRequested": "判断が必要です：{question}",
+      "pullRequestApproved": "{repo} の PR #{number} は承認済みで、{host} でマージできます。",
+      "pullRequestReviewed": "{repo} の PR #{number} はマージできます。最新のコミットはレビュー済みで、{host} でもマージが許可されています。",
       "execInterrupted": "{agentName} の実行が中断されました（{interruptedReason, select, user {ユーザーが停止} crash {エージェントがクラッシュ} other {原因不明}}）",
       "execFailedTurn": "{agentName} の起動に失敗しました",
       "agentOffline": "{agentName} はオフラインで、割り当て済みの未完了作業が {stalledItems} 件あります",
@@ -3773,7 +3848,9 @@
       "waking": "起動中…",
       "cancelWake": "起動を取り消す",
       "dismiss": "非表示",
-      "dismissHint": "この項目を非表示にします。作業とエージェントはそのままです。"
+      "dismissHint": "この項目を非表示にします。作業とエージェントはそのままです。",
+      "openPullRequest": "PR を開く",
+      "notNow": "今はしない"
     },
     "dialog": {
       "approveTitle": "提案を承認",
@@ -3807,6 +3884,7 @@
       "dismissed": "保留中から非表示にしました",
       "dismissedBody": "作業とエージェントはそのままです。",
       "dismissedWakeStopped": "待機中の起動は停止しました。",
+      "notNowBody": "新しいコミットがマージ可能になると、再び表示されます。",
       "wakeAtReset": "{agentName} はリセット時に起動されます",
       "wakeAtResetBody": "{time}。それまでこの項目は非表示です。",
       "wakeSent": "{agentName} に起動の指示を送信しました",
@@ -4474,6 +4552,59 @@
     "copied": "コピーしました",
     "docs": "プロバイダーのドキュメント"
   },
+  "designCheck": {
+    "checking": "デザインを確認しています…",
+    "checkingSlow": "新しい画像を描画しています。最大で 1 分ほどかかることがあります。",
+    "changedTitle": "提出後に {count} 件のデザインが変更されました",
+    "changedText": "{count, plural, other {承認すると、「現在」の画像が承認済みの画像になります。}}",
+    "uncomparedTitle": "提出後に {count} 件のデザインが変更された可能性があります",
+    "uncomparedText": "{count, plural, other {Chorus には比較できる提出時の画像がありません。承認すると、「現在」の画像が承認済みの画像になります。}}",
+    "submitted": "提出時",
+    "now": "現在",
+    "saved": "{time} に保存",
+    "lastPicture": "最後の画像",
+    "marks": {
+      "changed": "変更あり",
+      "added": "追加",
+      "removed": "削除",
+      "no_submitted_picture": "比較できません",
+      "missing": "見つかりません",
+      "unchecked": "未確認",
+      "fresh": "前回の表示後に変更"
+    },
+    "notLinked": "提出時にはリンクされていませんでした",
+    "noSubmittedPicture": "提出時の画像がありません",
+    "notFound": "デザインファイルに見つかりません",
+    "removedText": "提出後にリンクが解除されました。Chorus にはこのデザインの画像がもうありません。",
+    "same": "ほかの {count} 件のデザインは提出時と同じです。",
+    "confirm": "{count, plural, =1 {このデザインを確認しました} other {変更された # 件のデザインを確認しました}}",
+    "confirmUncompared": "{count, plural, =1 {このデザインを確認しました} other {これら # 件のデザインを確認しました}}",
+    "noAnswerTitle": "デザインツールから応答がありませんでした",
+    "uncheckedTitle": "デザインを確認できませんでした",
+    "uncheckedText": "{count, plural, =1 {Chorus はこのデザインが変更されたかどうかを確認できませんでした。このまま承認できます。ここに表示されている画像が承認済みの画像になります。} other {Chorus はこれら # 件のデザインが変更されたかどうかを確認できませんでした。このまま承認できます。ここに表示されている画像が承認済みの画像になります。}}",
+    "uncheckedTextBesideChanges": "{count, plural, =1 {Chorus はこのデザインが変更されたかどうかを確認できませんでした。ここに表示されている画像が承認済みの画像になります。} other {Chorus はこれら # 件のデザインが変更されたかどうかを確認できませんでした。ここに表示されている画像が承認済みの画像になります。}}",
+    "uncheckedInListText": "{count, plural, other {「未確認」と表示されているデザインは、さらに変更されている可能性があります。}}",
+    "failedText": "承認するときに Chorus がもう一度確認し、変更があれば先に表示します。",
+    "checkAgain": "もう一度確認",
+    "submittedPicture": "提出時の画像、{time}",
+    "submittedPictureNoTime": "提出時の画像",
+    "newestPicture": "最新の画像、{time} に保存",
+    "newestPictureNoTime": "最新の画像",
+    "refusedTitle": "承認されませんでした：このウィンドウを開いている間にデザインが変更されました",
+    "refusedText": "もう一度リストを確認してから、チェックボックスをオンにしてください。",
+    "refusedSameText": "デザインは現在、提出時と同じです。承認できます。",
+    "refusedUncheckedText": "{count, plural, other {確認が必要な変更はなくなりました。下のデザインは確認できませんでした。}}",
+    "unchangedAnnouncement": "デザインは提出時と同じです。",
+    "untitled": "名前のないデザイン",
+    "openLarge": "{which}、{title}：拡大表示",
+    "large": {
+      "openFullSize": "原寸で開く",
+      "arrowKeys": "左右の矢印キーで「提出時」と「現在」を切り替えられます",
+      "close": "閉じる",
+      "savedLine": "{time} に保存",
+      "switchLabel": "提出時または現在"
+    }
+  },
   "designLinks": {
     "title": "デザイン",
     "loading": "デザインを読み込み中…",
@@ -4733,8 +4864,19 @@
         "UPSTREAM": "{name} でトークンを確認できませんでした。もう一度お試しください。"
       },
       "github": {
-        "tokenHelp": "GitHub で fine-grained personal access token を作成します。リポジトリを選び、権限は Pull requests の読み取り専用だけを付与してください。組織による承認が先に必要な場合があります。",
-        "tokenFormat": "github_pat_ で始まる fine-grained トークンを使用してください。非公開リポジトリを読み取れる classic トークンは、書き込みもできてしまいます。"
+        "tokenHelp": "GitHub で fine-grained personal access token を作成します。リポジトリを選び、Pull requests、Actions、Commit statuses の 3 つの権限を、すべて読み取り専用で付与してください。組織による承認が先に必要な場合があります。",
+        "tokenFormat": "github_pat_ で始まる fine-grained トークンを使用してください。非公開リポジトリを読み取れる classic トークンは、書き込みもできてしまいます。",
+        "permissions": {
+          "actions": "<b>Actions</b>: 読み取り。コミットのワークフロー実行に使います。",
+          "commit_statuses": "<b>Commit statuses</b>: 読み取り。他のサービスがコミットに設定するステータスに使います。"
+        }
+      },
+      "checksUnreadable": "チェックを読み取れません",
+      "missing": {
+        "title": "Chorus はチェックを読み取れません",
+        "text": "トークンに権限が {count, plural, other {# つ}}足りません。その他は動作しています。Chorus は各 PR のステータス、レビュー、競合を引き続き読み取ります。",
+        "next": "{name} でトークンに{count, plural, other {権限}}を追加してください。約 3 分後に Chorus がチェックを読み取ります。",
+        "help": "権限を追加する方法"
       }
     },
     "teams": {

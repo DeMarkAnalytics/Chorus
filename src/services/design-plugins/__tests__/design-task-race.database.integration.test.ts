@@ -16,8 +16,7 @@ import { approveProposal, closeProposal, deleteProposal, rejectProposal, revokeP
 import { moveIdea } from "@/services/idea.service";
 import { createDocument } from "@/services/document.service";
 import { createTaskBatch, createTask, createTaskInTx } from "@/services/task.service";
-import { pinForProposal } from "../snapshot.service";
-import { countLockWaits, createWorld, isOperation, lockOf, mcpTools, overlapCalls, overlapOnLock, type World } from "./design-database-kit";
+import { countLockWaits, createWorld, lockOf, mcpTools, overlapCalls, overlapOnLock, type World } from "./design-database-kit";
 
 const url = process.env.RESEARCH_DATABASE_URL;
 // Per process, so lock waits of a parallel run are not counted.
@@ -154,19 +153,25 @@ describe.skipIf(!url)("concurrent proposal changes", () => {
     expect(await db.task.count({ where: { proposalUuid } })).toBe(0);
   });
 
-  it.each([
-    ["starts while a capture is being stored", { after: isOperation("DesignSnapshot", "create") }, 1],
-    ["commits just before a capture is stored", { before: lockOf("DesignLink") }, 0],
-  ] as const)("leaves no approved picture when a revoke %s", async (_when, at, pinned) => {
+  it("refuses a revoke that comes before the approval has committed, and leaves no approved picture after one that follows it", async () => {
     const w = await createWorld(db);
     companies.push(w.companyUuid);
-    const proposalUuid = await w.newProposal([], { status: "approved" });
+    const proposalUuid = await w.newProposal([], { status: "pending" });
     const linkUuid = await w.newLink("frame", { proposalUuid });
-    const [pin, revoke] = await overlapCalls(db, APP, (client) => { state.db = client; },
-      () => pinForProposal(proposalUuid, "proposal_approve"), at, () => revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid));
-    expect(pin).toEqual({ value: { pinned, failed: 0 } });
-    expect(revoke).toHaveProperty("value.proposalUuid", proposalUuid);
-    expect(await db.designSnapshot.findMany({ where: { linkUuid }, select: { pinned: true, error: true } })).toEqual([{ pinned: false, error: null }]);
+    // The picture of the saved version that the design tool has now, so the approval draws nothing.
+    await db.designSnapshot.create({ data: { linkUuid, trigger: "manual", sourceRevision: "fake-v1", code: "A", createdByUuid: w.person.actorUuid } });
+    const stored = () => db.designSnapshot.findMany({ where: { linkUuid }, orderBy: { createdAt: "asc" }, select: { trigger: true, pinned: true, code: true } });
+    const revoke = () => revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid);
+
+    // The approval pins its pictures in its own transaction. Nothing of it is left to run after the commit.
+    const [approval, early] = await overlapCalls(db, APP, (client) => { state.db = client; },
+      () => approveProposal(proposalUuid, w.companyUuid, w.person.actorUuid), { after: lockOf("DesignLink") }, revoke);
+    expect(approval).toHaveProperty("value.status", "approved");
+    expect(early).toHaveProperty("error");
+    expect(await stored()).toEqual([{ trigger: "manual", pinned: false, code: "A" }, { trigger: "proposal_approve", pinned: true, code: "A" }]);
+
+    expect(await revoke()).toHaveProperty("proposalUuid", proposalUuid);
+    expect(await stored()).toEqual([{ trigger: "manual", pinned: false, code: "A" }, { trigger: "proposal_approve", pinned: false, code: "A" }]);
   });
 
   const whileWaiting = <T, U>(paused: Promise<void>, resume: () => void, first: Promise<T>, startSecond: () => Promise<U>) =>

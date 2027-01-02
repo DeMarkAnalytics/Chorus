@@ -476,6 +476,17 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
       }]);
     });
 
+    // Step 5.2 of the develop skill sends an agent here for the merge, because the blocked flag no longer wakes it then.
+    it.each(["to_verify", "done"])("wakes it when its task is %s", async (status) => {
+      await db.task.update({ where: { uuid: targets.task }, data: { status, assigneeType: "agent", assigneeUuid: asker.actorUuid } });
+      await connect(asker);
+      const { request } = await raise();
+      state.emit.mockClear();
+      await answer(request.uuid);
+      expect(wakes()).toHaveLength(1);
+      expect(await db.daemonSessionTurn.findMany({ where: { session: { companyUuid } } })).toMatchObject([{ trigger: "mentioned", status: "pending" }]);
+    });
+
     it.each(APPROVAL_TARGET_TYPES)("stores the notification without a turn when it is offline (%s)", async (targetType) => {
       const { request } = await raise({ targetType });
       expect((await answer(request.uuid)).status).toBe("answered");

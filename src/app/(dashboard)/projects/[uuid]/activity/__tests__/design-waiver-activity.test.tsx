@@ -102,20 +102,22 @@ describe.each(Object.entries({ en, zh, ja, ko }))("%s Activity page: blocked tas
   const messages = raw as typeof en;
   const text = messages.activity;
 
-  it("names each change of the flag, with its reason or the reached end time", async () => {
+  it("names each change of the flag, with its reason, the reached end time or the merge", async () => {
     const onTask = (uuid: string, action: string, value: unknown) => ({ ...activity(uuid, action, value), targetType: "task" });
     const { container, errors } = await renderPage(locale, messages, [
       onTask("set", "blocked", { reason: REASON, waitingOn: null, until: null }),
       onTask("changed", "block_changed", { reason: REASON, waitingOn: null, until: null }),
       onTask("cleared", "unblocked", { reason: "manual", previousReason: REASON }),
       onTask("ended", "unblocked", { reason: "end_time", previousReason: REASON }),
+      onTask("merged", "unblocked", { reason: "pull_request_merged", pullRequest: "acme/web#12", previousReason: REASON }),
     ]);
     const reason = text.taskHandoffReason.replace("{reason}", REASON);
-    expect([0, 1, 2, 3].map((index) => [row(container, index).sentence[1], row(container, index).detail])).toEqual([
+    expect([0, 1, 2, 3, 4].map((index) => [row(container, index).sentence[1], row(container, index).detail])).toEqual([
       [text.actionBlocked, reason],
       [text.actionBlockChanged, reason],
       [text.actionUnblocked, null],
       [text.actionUnblocked, text.taskUnblockedAtEndTime],
+      [text.actionUnblocked, text.taskUnblockedByMerge.replace("{pullRequest}", "acme/web#12")],
     ]);
     expect(errors).toEqual([]);
   });
@@ -168,5 +170,36 @@ describe("Activity page: design waivers", () => {
     const { container } = await renderPage("en", en, [activity("unknown", "something_new", { title: "Plan" })]);
     expect(row(container, 0).sentence).toEqual(["Bill W", en.activity.actionUpdated, en.activity.entityProposal]);
     expect(row(container, 0).detail).toBe("Plan");
+  });
+});
+
+// The approval of a proposal whose design check found a change, or could not check a design, says so.
+describe.each(Object.entries({ en, zh, ja, ko }))("%s Activity page: the designs of an approval", (locale, raw) => {
+  const messages = raw as typeof en;
+  const say = (key: "approvedDesignsChanged" | "approvedDesignsUnchecked", count: number) =>
+    createTranslator({ locale, messages })(`activity.${key}`, { count });
+
+  it("names the number of changed designs, of designs that could not be checked, or both", async () => {
+    const { container, errors } = await renderPage(locale, messages, [
+      activity("changed", "approved", { reviewNote: "ok", designCheck: { changed: 1, added: 1, removed: 1, missing: 1, no_submitted_picture: 1, same: 7 } }),
+      activity("one", "approved", { designCheck: { changed: 1 } }),
+      activity("unchecked", "approved", { designCheck: { unchecked: 2, same: 1 } }),
+      activity("both", "approved", { designCheck: { added: 2, unchecked: 1 } }),
+      activity("same", "approved", { designCheck: { same: 4 } }),
+      activity("none", "approved", { reviewNote: "ok" }),
+      activity("plain", "approved"),
+    ]);
+    expect(row(container, 0).sentence).toEqual(["Bill W", messages.activity.actionApproved, messages.activity.entityProposal]);
+    expect(row(container, 0).detail).toBe(say("approvedDesignsChanged", 5));
+    expect(row(container, 1).detail).toBe(say("approvedDesignsChanged", 1));
+    expect(row(container, 2).detail).toBe(say("approvedDesignsUnchecked", 2));
+    expect(row(container, 3).detail).toBe(`${say("approvedDesignsChanged", 2)} · ${say("approvedDesignsUnchecked", 1)}`);
+    // An approval without a change says nothing more, as before.
+    for (const index of [4, 5, 6]) expect(row(container, index).detail).toBeNull();
+    // Each text carries its number, and the two say different things.
+    expect(say("approvedDesignsChanged", 5)).toContain("5");
+    expect(say("approvedDesignsUnchecked", 2)).toContain("2");
+    expect(say("approvedDesignsChanged", 3)).not.toBe(say("approvedDesignsUnchecked", 3));
+    expect(errors).toEqual([]);
   });
 });

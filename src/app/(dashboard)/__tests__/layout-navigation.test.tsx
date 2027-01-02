@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   authFetch: vi.fn(),
   pathname: "/projects",
   recordVisit: vi.fn(async () => {}),
+  realQuickAccess: false,
   wrapper: ({ children }: { children?: ReactNode }) => <>{children}</>,
   nothing: () => null,
 }));
@@ -18,7 +19,7 @@ vi.mock("next/link", () => import("@/__test-utils__/next-link"));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("@/lib/auth-client", () => ({ authFetch: mocks.authFetch, logout: vi.fn(), clearUserManager: vi.fn() }));
 vi.mock("@/contexts/auth-context", () => ({ AuthProvider: mocks.wrapper }));
-vi.mock("@/contexts/realtime-context", () => ({ RealtimeProvider: mocks.wrapper }));
+vi.mock("@/contexts/realtime-context", () => ({ RealtimeProvider: mocks.wrapper, useRealtimeEntityTypeEvent: mocks.nothing }));
 vi.mock("@/contexts/agent-presence-context", () => ({ AgentPresenceProvider: mocks.wrapper }));
 vi.mock("@/contexts/pixel-activity-context", () => ({ PixelActivityProvider: mocks.wrapper }));
 vi.mock("@/contexts/pixel-view-preference-context", () => ({ PixelViewPreferenceProvider: mocks.wrapper }));
@@ -26,14 +27,18 @@ vi.mock("@/contexts/unsent-text-context", () => ({ UnsentTextProvider: mocks.wra
 vi.mock("@/contexts/notification-context", () => ({ NotificationProvider: mocks.wrapper }));
 vi.mock("@/contexts/pending-count-context", () => ({ PendingCountProvider: mocks.wrapper }));
 vi.mock("@/contexts/dashboard-event-context", () => ({ DashboardEventProvider: mocks.wrapper }));
-vi.mock("@/contexts/project-quick-access-context", () => ({
-  ProjectQuickAccessProvider: mocks.wrapper,
-  useProjectQuickAccess: () => ({
-    recordVisit: mocks.recordVisit,
-    pinned: [{ uuid: "pinned", name: "Customer portal", groupUuid: null, groupName: null }],
-    recent: [{ uuid: "recent", name: "Newsletter", groupUuid: null, groupName: null }],
-  }),
-}));
+vi.mock("@/contexts/project-quick-access-context", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/contexts/project-quick-access-context")>();
+  return {
+    ProjectQuickAccessProvider: (props: { children: ReactNode }) =>
+      mocks.realQuickAccess ? <real.ProjectQuickAccessProvider {...props} /> : props.children,
+    useProjectQuickAccess: () => mocks.realQuickAccess ? real.useProjectQuickAccess() : {
+      recordVisit: mocks.recordVisit,
+      pinned: [{ uuid: "pinned", name: "Customer portal", groupUuid: null, groupName: null }],
+      recent: [{ uuid: "recent", name: "Newsletter", groupUuid: null, groupName: null }],
+    },
+  };
+});
 vi.mock("@/components/page-transition", () => ({ PageTransition: mocks.wrapper }));
 vi.mock("@/components/pixel-canvas-widget", () => ({ PixelCanvasWidget: mocks.nothing }));
 vi.mock("@/components/user-identity-avatar", () => ({ UserIdentityAvatar: mocks.nothing }));
@@ -46,7 +51,9 @@ vi.mock("@/components/pending-nav-badge", () => ({ PendingNavBadge: () => <span 
 vi.mock("@/components/pending-header-button", () => ({ PendingHeaderButton: mocks.nothing }));
 vi.mock("@/components/notification-bell", () => ({ NotificationBell: mocks.nothing }));
 vi.mock("@/components/global-search", () => ({
-  GlobalSearch: ({ currentProjectName }: { currentProjectName?: string }) => <i data-testid="search" data-project={currentProjectName} />,
+  GlobalSearch: ({ currentProjectName, currentGroupName }: { currentProjectName?: string; currentGroupName?: string }) => (
+    <i data-testid="search" data-project={currentProjectName} data-group={currentGroupName} />
+  ),
 }));
 vi.mock("@/components/swarm/swarm-modal-context", () => ({
   SwarmModalProvider: ({ children }: { children?: ReactNode }) => <div data-testid="swarm-provider">{children}</div>,
@@ -100,8 +107,8 @@ const linksWith = (root: HTMLElement, selector: string) =>
   within(root).getAllByRole("link").filter((link) => link.querySelector(selector)).map((link) => link.textContent);
 const highlighted = (root: HTMLElement) => linksWith(root, ".bg-secondary");
 const inActiveColor = (root: HTMLElement) => linksWith(root, ".text-foreground.font-medium:has(svg.text-primary)");
-// The project name that the search in the sidebar and the one in the phone header get.
-const searchNames = () => screen.getAllByTestId("search").map((search) => search.dataset.project);
+// The project or group name that the search in the sidebar and the one in the phone header get.
+const searchNames = (kind: "project" | "group" = "project") => screen.getAllByTestId("search").map((search) => search.dataset[kind]);
 // The pinned and recent projects, shown as an open list: a title that is not a control, and every row.
 function expectOpenProjectList(root: HTMLElement) {
   const title = within(root).getByText(en.quickAccess.title);
@@ -123,6 +130,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  mocks.realQuickAccess = false;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -259,6 +267,30 @@ describe("inside a project", () => {
     expect(mocks.recordVisit.mock.calls).toEqual([[PROJECT_A], [PROJECT_A], [PROJECT_B]]);
   });
 
+  it("brings a project removed from Recent back when it is opened again", async () => {
+    mocks.realQuickAccess = true;
+    let recent: ReturnType<typeof project>[] = [];
+    const answer = mocks.authFetch.getMockImplementation()!;
+    mocks.authFetch.mockImplementation((url: string, init?: RequestInit) => {
+      if (!url.startsWith("/api/project-visits")) return answer(url);
+      const { projectUuid } = JSON.parse(String(init?.body ?? "{}"));
+      if (init?.method === "POST" && url === "/api/project-visits/visit") recent = [project(projectUuid, "Website relaunch")];
+      if (init?.method === "DELETE" && url === "/api/project-visits") recent = recent.filter(({ uuid }) => uuid !== projectUuid);
+      return Promise.resolve(Response.json({ success: true, data: { pinned: [], recent } }));
+    });
+    const row = { name: /Website relaunch$/ };
+    const { goTo } = await open(`/projects/${PROJECT_A}/dashboard`);
+    await screen.findByRole("link", row);
+
+    goTo("/projects");
+    fireEvent.keyDown(screen.getByRole("button", { name: /Website relaunch/ }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: en.quickAccess.removeFromRecent }));
+    await vi.waitFor(() => expect(screen.queryByRole("link", row)).not.toBeInTheDocument());
+
+    goTo(`/projects/${PROJECT_A}/dashboard`);
+    expect(await screen.findByRole("link", row)).toBeInTheDocument();
+  });
+
   it("shows the same content in the phone menu", async () => {
     replies[`/api/projects/${PROJECT_A}`] = project(PROJECT_A, "Website relaunch");
     await open(`/projects/${PROJECT_A}/tasks`);
@@ -270,6 +302,40 @@ describe("inside a project", () => {
     expect(links(within(menu).getByRole("group", { name: "Website relaunch" }))).toEqual(projectOptions(PROJECT_A));
     expect(highlighted(within(menu).getByRole("navigation"))).toEqual([en.nav.tasks]);
     expectOpenProjectList(menu);
+  });
+});
+
+describe("the group name in the search", () => {
+  const GROUP_A = PROJECT_A, GROUP_B = PROJECT_B;
+
+  it.each([
+    ["while the next group loads", () => new Promise<Response>(() => {})],
+    ["when the next group can't be loaded", async () => Response.json({ success: false }, { status: 500 })],
+  ])("is not the old group's %s", async (_when, answer) => {
+    replies[`/api/project-groups/${GROUP_A}`] = { name: "Marketing" };
+    const { goTo } = await open(`/project-groups/${GROUP_A}`);
+    await vi.waitFor(() => expect(searchNames("group")).toEqual(["Marketing", "Marketing"]));
+    mocks.authFetch.mockImplementation(answer);
+
+    goTo(`/project-groups/${GROUP_B}`);
+    await act(async () => {});
+
+    expect(mocks.authFetch).toHaveBeenLastCalledWith(`/api/project-groups/${GROUP_B}`);
+    expect(searchNames("group")).toEqual([undefined, undefined]);
+  });
+
+  it("stays right when the group that was left answers last", async () => {
+    const late = Promise.withResolvers<Response>();
+    const answer = mocks.authFetch.getMockImplementation()!;
+    mocks.authFetch.mockImplementation((url: string) => (url === `/api/project-groups/${GROUP_A}` ? late.promise : answer(url)));
+    replies[`/api/project-groups/${GROUP_B}`] = { name: "Research" };
+    const { goTo } = await open(`/project-groups/${GROUP_A}`);
+
+    goTo(`/project-groups/${GROUP_B}`);
+    await vi.waitFor(() => expect(searchNames("group")).toEqual(["Research", "Research"]));
+    await act(async () => late.resolve(Response.json({ success: true, data: { name: "Marketing" } })));
+
+    expect(searchNames("group")).toEqual(["Research", "Research"]);
   });
 });
 

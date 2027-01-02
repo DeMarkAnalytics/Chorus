@@ -33,7 +33,7 @@ vi.mock("../task-detail-panel", () => ({ TaskDetailPanel: () => null }));
 import { KanbanBoard } from "../kanban-board";
 
 const REASON = "Waiting for the photos of the new office\nThey arrive next week";
-const block = { reason: REASON, waitingOn: null, until: null, since: "2030-01-02T08:00:00.000Z", setBy: null };
+const block = { reason: REASON, waitingOn: null, until: null, pullRequest: null, since: "2030-01-02T08:00:00.000Z", setBy: null };
 const dependsOn = [{ uuid: "b1", title: "Pick a photographer", status: "open" }];
 const task = {
   uuid: "both", title: "Office page", description: null, status: "assigned", priority: "medium",
@@ -92,4 +92,14 @@ describe("blocked cards on the board", () => {
     expect(screen.getByText("Office page")).toBeTruthy();
     expect(screen.queryByText(/^Blocked:/)).toBeNull();
   });
+});
+
+it("names the pull request that a card waits for, as text because the whole card opens the task", () => {
+  const pullRequest = { url: "https://github.com/acme/mail-kit/pull/32", name: "acme/mail-kit#32", host: "GitHub", status: "open", problem: null };
+  renderBoard(en, "en", { ...task, block: { ...block, pullRequest } }, { ...task, uuid: "plain", block });
+  const card = within(screen.getByTestId("both"));
+  expect(card.getByText("mail-kit #32")).toBeTruthy();
+  expect(card.getByText("Waiting for review")).toBeTruthy();
+  expect(card.queryByRole("link")).toBeNull();
+  expect(within(screen.getByTestId("plain")).queryByText("Waiting for review")).toBeNull();
 });

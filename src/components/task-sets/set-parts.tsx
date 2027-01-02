@@ -9,7 +9,7 @@ import { CircleCheck, CircleDot, CirclePlay, GitBranch, Hourglass, ListChecks, L
 import { Badge } from "@/components/ui/badge";
 import { gitHost } from "@/components/branches/git-hosts";
 import {
-  badgeClass, NoPullRequestBadge, PullRequestLink, PullRequestStatusBadge, rowProblem, SourceLine, Warning,
+  badgeClass, NoPullRequestBadge, PullRequestLabelBadge, PullRequestLink, PullRequestStatusBadge, rowProblem, SourceLine, Warning,
 } from "@/components/branches/record-parts";
 import { isHiddenTaskLink } from "@/lib/task-links";
 import { BLOCKER_STATUS_COLORS, BLOCKER_STATUS_FALLBACK, TASK_PANEL_STATUS_COLORS, TASK_STATUS_KEYS } from "@/lib/task-status-style";
@@ -42,7 +42,7 @@ export function SetStateBadge({ state }: { state: SetStateName }) {
 export function SetLabel({ position }: { position: number }) {
   const t = useTranslations("taskSets");
   return (
-    <span className="shrink-0 rounded border border-border bg-card px-1.5 text-[11px] font-semibold leading-[18px] text-foreground">{t("label", { position })}</span>
+    <span className="shrink-0 rounded-sm border border-border bg-card px-1.5 text-[11px] font-semibold leading-[18px] text-foreground">{t("label", { position })}</span>
   );
 }
 
@@ -131,7 +131,7 @@ function PullRequestRow({ record, showSet, position, now }: { record: AwaitedPul
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {record.status.status ? <PullRequestStatusBadge status={record.status.status} /> : !record.pullRequest && <NoPullRequestBadge />}
+        {record.label ? <PullRequestLabelBadge label={record.label} /> : record.status.status ? <PullRequestStatusBadge status={record.status.status} /> : !record.pullRequest && <NoPullRequestBadge />}
         {record.pullRequest && <PullRequestLink pullRequest={record.pullRequest} />}
       </div>
       <SourceLine status={record.status} hostId={record.hostId} now={now} />
