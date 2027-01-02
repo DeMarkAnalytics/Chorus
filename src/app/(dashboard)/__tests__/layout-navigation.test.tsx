@@ -269,12 +269,13 @@ describe("inside a project", () => {
 
   it("brings a project removed from Recent back when it is opened again", async () => {
     mocks.realQuickAccess = true;
-    let recent: unknown[] = [];
+    let recent: ReturnType<typeof project>[] = [];
     const answer = mocks.authFetch.getMockImplementation()!;
     mocks.authFetch.mockImplementation((url: string, init?: RequestInit) => {
       if (!url.startsWith("/api/project-visits")) return answer(url);
-      if (init?.method === "POST") recent = [project(JSON.parse(String(init.body)).projectUuid, "Website relaunch")];
-      if (init?.method === "DELETE") recent = [];
+      const { projectUuid } = JSON.parse(String(init?.body ?? "{}"));
+      if (init?.method === "POST" && url === "/api/project-visits/visit") recent = [project(projectUuid, "Website relaunch")];
+      if (init?.method === "DELETE" && url === "/api/project-visits") recent = recent.filter(({ uuid }) => uuid !== projectUuid);
       return Promise.resolve(Response.json({ success: true, data: { pinned: [], recent } }));
     });
     const row = { name: /Website relaunch$/ };
