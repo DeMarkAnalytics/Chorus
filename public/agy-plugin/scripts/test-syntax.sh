@@ -348,6 +348,20 @@ for status in draft pending; do
   run_hook on-pre-invocation.sh "$PREINV" >"$WORK/rem-design.json"
   check "admin_verify_task (design task, only task of a $status proposal): no reminder" [ "$(jq -c . "$WORK/rem-design.json")" = "{}" ]
 done
+# The idea of a design task still waits for the final review of its shared branch.
+mock_proposal approved
+cp "$MOCK_DIR/chorus_get_idea.json" "$WORK/idea-before.json"
+for missing in '["final_review"]' '[]'; do
+  printf '{"uuid":"%s","derivedStatus":"done","reviewGroups":[{"branch":"feature/one","tasks":{"finished":2,"total":2},"missing":%s}]}' "$IDEA" "$missing" >"$MOCK_DIR/chorus_get_idea.json"
+  run_hook on-post-tool.sh "$WORK/post-verify.json" >/dev/null
+  run_hook on-pre-invocation.sh "$PREINV" >"$WORK/rem-design-group.json"
+  if [ "$missing" = '[]' ]; then
+    check "admin_verify_task (design task, shared branch reviewed): report reminder" sh -c 'case "$1" in *"Idea-Completion Report Trigger"*) exit 0;; esac; exit 1' _ "$(sysmsg "$WORK/rem-design-group.json")"
+  else
+    check "admin_verify_task (design task, final review missing): no reminder" [ "$(jq -c . "$WORK/rem-design-group.json")" = "{}" ]
+  fi
+done
+mv "$WORK/idea-before.json" "$MOCK_DIR/chorus_get_idea.json"
 # A task that is not a design task keeps its reminders on a draft proposal.
 mock_task false
 mock_proposal draft

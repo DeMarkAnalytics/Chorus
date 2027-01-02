@@ -59,6 +59,7 @@ const rules = [
   "read its state from the Git host before step 1 and again right before every push to `$BRANCH`, for example with `gh pr view '<pullRequestUrl>' --json state --jq .state`.",
   "**It is merged:** do not push to `$BRANCH`, and do not create that branch again.",
   'chorus_record_branch({ ideaUuid: "<idea-uuid>", repository: "<Owner/Name>", branch: "<delivery.branch>", pullRequestUrl: "<pullRequestUrl>", status: "merged" })',
+  "on the task's idea (its `ideaUuid`, else the first of its proposal's `inputUuids`) and not on the task:",
   "Then read `delivery` again and follow it.",
   "If it still gives `idea_branch` with the merged one, treat the repository as `own_pr`.",
   "take along only those of your commits that the merged pull request does not have.",
