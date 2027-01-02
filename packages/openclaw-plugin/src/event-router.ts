@@ -313,6 +313,7 @@ export class ChorusEventRouter {
    * Mention the actor only when they must act on the result, never to acknowledge.
    */
   private buildMentionGuidance(n: NotificationDetail, entityType: string): string {
+    if (n.actorType === "system") return "";
     return (
       `Only if the sender must act on your result (a question, requested decision, or work handoff), ` +
       `post a comment on this ${entityType} using chorus_add_comment with @mention:\n` +

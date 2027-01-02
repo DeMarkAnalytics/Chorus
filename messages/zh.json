@@ -2183,6 +2183,11 @@
     }
   },
   "notifications": {
+    "taskUnblockedAtEndTime": "阻塞到期，此任务已解除阻塞",
+    "taskBlockEndTime": "结束时间：{time}",
+    "taskDependenciesStillWaiting": "此任务仍在等待尚未完成的任务。",
+    "taskCanStart": "你现在可以开始处理此任务。",
+    "taskSetStillWaiting": "此任务所在的任务组仍在等待前面的任务组。",
     "title": "通知",
     "markAllRead": "全部标记已读",
     "noNotifications": "暂无通知",
@@ -2222,6 +2227,8 @@
       "elaboration_answered": "需求澄清已回答",
       "questions_requested": "收到提问",
       "questions_answered": "问题已回答",
+      "task_waits_for_you": "此任务正在等待你处理",
+      "task_unblocked": "此任务已解除阻塞",
       "mentioned": "你被提及了",
       "agent_checkin": "Agent 已成功连接",
       "report_created": "新报告",
@@ -2271,6 +2278,8 @@
       "ready": "{repository} 中的 PR #{number} 可以合并了。",
       "tooLarge": "{repository} 中的 PR #{number} 过大。",
       "needsWork": "{repository} 中的 PR #{number} 需要处理：{news}。没有分配智能体，因此通知你。",
+      "awaitedWaitingOn": "此任务正在等待你处理，同时也在等待 {repository} 中的 PR #{number}",
+      "awaitedMerged": "{repository} 中的 PR #{number} 已合并，此任务已解除阻塞",
       "awaitedClosed": "{repository} 中的 PR #{number} 未合并就已关闭。任务仍处于阻塞状态。",
       "separator": "、",
       "news": {

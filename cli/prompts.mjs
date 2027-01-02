@@ -86,6 +86,7 @@ function commentNote(message) {
 
 /** @param {NotificationDetail} n @param {string} entityType */
 function mentionGuidance(n, entityType) {
+  if (n.actorType === "system") return "";
   return (
     `Only if the sender must act on your result (a question, requested decision, or work handoff), ` +
     `post a comment on this ${entityType} using chorus_add_comment with @mention: ` +

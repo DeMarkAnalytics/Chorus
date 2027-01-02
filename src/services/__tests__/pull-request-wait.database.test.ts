@@ -157,7 +157,13 @@ describe.each(backends)("waiting for a pull request on $name", { timeout: 30_000
       expect(byTool.isError).toBe(false);
       expect(JSON.parse(byTool.text)).toMatchObject(expected);
       expect(JSON.parse((await tools().call("chorus_get_task", { taskUuid })).text).block).toMatchObject(expected);
-      expect((await notices()).map(({ message }) => message)).toEqual([expect.stringContaining(`Pull request: ${LINK(1)}`)]);
+      const [notice, ...more] = await notices();
+      expect(more).toHaveLength(0);
+      expect(notice).toMatchObject({
+        action: "task_waits_for_you",
+        details: { pullRequest: { repository: "Acme/Web", number: 1, url: LINK(1) } },
+      });
+      expect(JSON.parse(notice.message)).toMatchObject({ reason: REASON, until });
 
       const other = await newTask();
       expect(await callRoute(PUT, { uuid: other }, input, "PUT")).toMatchObject({ status: 200, body: { data: expected } });
@@ -293,7 +299,10 @@ describe.each(backends)("waiting for a pull request on $name", { timeout: 30_000
         expect(more).toEqual([]);
         expect(notice).toMatchObject({ recipientUuid: scout.actorUuid, action: "mentioned", actorType: "system" });
         expect(notice.message).toBe(`"${title}" was unblocked because ${NAME(1)} was merged.\nPrevious reason: ${REASON}\nYou can work on it now.`);
-        expect(await db.daemonSessionTurn.count({ where: { wakeContext: { path: ["notification", "entityUuid"], equals: uuid } } })).toBe(1);
+        const wakes = await db.daemonSessionTurn.findMany({
+          where: { wakeContext: { path: ["notification", "entityUuid"], equals: uuid } },
+        });
+        expect(wakes).toMatchObject([{ wakeContext: { notification: { action: "mentioned", actorName: "Chorus", message: notice.message } } }]);
         expect((await activities(uuid)).slice(1)).toMatchObject([
           { action: "unblocked", actorType: "system", value: { reason: "pull_request_merged", pullRequest: NAME(1), previousReason: REASON } },
         ]);

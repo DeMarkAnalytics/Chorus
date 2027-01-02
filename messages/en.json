@@ -2183,6 +2183,11 @@
     }
   },
   "notifications": {
+    "taskUnblockedAtEndTime": "This task was unblocked when its block expired",
+    "taskBlockEndTime": "End time: {time}",
+    "taskDependenciesStillWaiting": "This task still waits for unfinished tasks.",
+    "taskCanStart": "You can work on it now.",
+    "taskSetStillWaiting": "This task’s set still waits for earlier sets.",
     "title": "Notifications",
     "markAllRead": "Mark all as read",
     "noNotifications": "No notifications",
@@ -2222,6 +2227,8 @@
       "elaboration_answered": "Elaboration answered",
       "questions_requested": "Questions requested",
       "questions_answered": "Questions answered",
+      "task_waits_for_you": "This task waits for you",
+      "task_unblocked": "This task was unblocked",
       "mentioned": "You were mentioned",
       "agent_checkin": "Agent connected successfully",
       "report_created": "New report",
@@ -2271,6 +2278,8 @@
       "ready": "PR #{number} in {repository} can be merged.",
       "tooLarge": "PR #{number} in {repository} is very large.",
       "needsWork": "PR #{number} in {repository} needs work: {news}. No agent is assigned, so this comes to you.",
+      "awaitedWaitingOn": "This task waits for you and for PR #{number} in {repository}",
+      "awaitedMerged": "This task was unblocked when PR #{number} in {repository} was merged",
       "awaitedClosed": "PR #{number} in {repository} was closed without a merge. The task stays blocked.",
       "separator": ", ",
       "news": {
