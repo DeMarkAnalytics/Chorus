@@ -13,14 +13,12 @@ import { personOf, plain, sendOnce, wantsPullRequests, type NoticeOutcome, type 
 import { isAboutToStart, markReadyAsTold, saveMarks, startWatches, watchedFacts } from "@/services/pull-request-watch-marks.service";
 import { loadReviewGroups, lockReviewState, openRecord, type PrState } from "@/services/pull-request-review.service";
 import {
-  approvalWithComments, changeRequests, clearedMarks, isFinishedStatus, marksAfter, missingMerge, newsOf, NOTHING_TOLD, otherReviews, readyMarks, readyState,
+  approvalWithComments, changeRequests, clearedMarks, isFinishedStatus, marksAfter, missingMerge, newsOf, NOTHING_TOLD, otherReviews, readyMarks, readyState, standingRequests,
   type Marks, type PullRequestNews, type Readiness, type Told, type WatchedFacts,
 } from "@/services/pull-request-rules";
 import type { ResearchDb } from "@/services/research-eligibility.service";
 import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
 import { resolveLiveAssignee } from "@/services/task.service";
-
-export { newsOf, readyState, type PullRequestNews } from "@/services/pull-request-rules";
 
 const log = logger.child({ module: "pull-request-watch" });
 
@@ -157,6 +155,12 @@ export async function withWatch<P extends object, T extends { uuid: string; pull
   return branches.map((branch) => ({ ...branch, pullRequest: branch.pullRequest && { ...branch.pullRequest, ...views.get(branch.uuid) } }));
 }
 
+/** `withWatch` for the branches of several repositories. Reads each idea once. */
+export async function repositoriesWithWatch<P extends object, T extends { uuid: string; pullRequest: P | null }, R extends { branches: T[] }>(repositories: R[]) {
+  const watched = new Map((await withWatch<P, T>(repositories.flatMap(({ branches }) => branches))).map((branch) => [branch.uuid, branch]));
+  return repositories.map((repository) => ({ ...repository, branches: repository.branches.map(({ uuid }) => watched.get(uuid)!) }));
+}
+
 const CHECK_YOURSELF = "Check the pull request yourself.";
 const NOT_WATCHED: Record<NonNullable<WatchStatus["reason"]>, string> = {
   no_pull_request: "Chorus watches a pull request once it is recorded. Record it with its link when you open it.",
@@ -217,7 +221,12 @@ function newsText({ row, facts, told }: WatchedPullRequest, news: PullRequestNew
       const requests = changeRequests(facts, told);
       return requests.length ? requests.map(reviewLine) : [`Changes requested: ${plain(row.prUrl ?? nameOf(row))}`];
     },
-    review: () => otherReviews(facts, told, news).map(reviewLine),
+    review: () => {
+      const standing = standingRequests(facts.reviews);
+      // Its reviewer approved later, so only the comments are left to read.
+      const isWithdrawn = (review: PullRequestReview) => review.state === "changes_requested" && !standing.includes(review);
+      return otherReviews(facts, told, news).map((review) => reviewLine(isWithdrawn(review) ? { ...review, state: "commented" } : review));
+    },
     conflict: () => ["Conflict with the base branch"],
     checks_failed: () => {
       const more = failed.length - LISTED_CHECKS;
@@ -309,7 +318,7 @@ async function plan(db: ResearchDb, ideaUuid: string): Promise<Plan | null> {
       }
     }
     // Nothing to say about the end, so the timer doesn't have to come back to it.
-    if (!isDue && isFinishedStatus(facts.status) && (told.startedAt || !await isAboutToStart(db, row, repository.hostId))) quietly.finishedTold = facts.status;
+    if (!isDue && isFinishedStatus(facts.status) && told.finishedTold !== facts.status && (told.startedAt || !await isAboutToStart(db, row, repository.hostId))) quietly.finishedTold = facts.status;
     if (!isSame(pullRequest.told, quietly) || !row.watches.length) {
       silent.push({ row, mark: (tx) => saveMarks(tx, branchUuid, quietly), changesReady: "readySha" in quietly });
     }

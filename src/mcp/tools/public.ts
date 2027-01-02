@@ -36,7 +36,7 @@ import { TASK_STORY_POINTS_HINT } from "@/lib/task-story-points";
 import * as proposalService from "@/services/proposal.service";
 import * as referenceArtifactService from "@/services/reference-artifact.service";
 import { listIdeaBranches, listTaskBranches } from "@/services/idea-branches/view.service";
-import { withWatch } from "@/services/pull-request-watch.service";
+import { repositoriesWithWatch, withWatch } from "@/services/pull-request-watch.service";
 import { getReviewScope, listReviewGroups, pullRequestsMerged } from "@/services/pull-request-review.service";
 import { getTaskDelivery } from "@/services/task-delivery.service";
 import { prisma } from "@/lib/prisma";
@@ -852,8 +852,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
           targetType: "idea",
           targetUuid: idea.uuid,
         }),
-        listIdeaBranches(auth.companyUuid, idea.uuid)
-          .then((found) => Promise.all(found.map(async (repository) => ({ ...repository, branches: await withWatch(repository.branches) })))),
+        listIdeaBranches(auth.companyUuid, idea.uuid).then(repositoriesWithWatch),
         listReviewGroups(prisma, { companyUuid: auth.companyUuid, ideaUuid: idea.uuid }),
       ]);
       return {

@@ -1,5 +1,5 @@
 // The label of a pull request and the lines below it, for every screen. Pure, so that the pages can call it too.
-import { missingMerge, readyState } from "@/services/pull-request-rules";
+import { missingMerge, readyState, standingRequests } from "@/services/pull-request-rules";
 import type { PrState } from "@/services/pull-request-review.service";
 import type { TaskBlockPullRequest } from "@/lib/task-block";
 import type { BranchView } from "./view.service";
@@ -27,13 +27,7 @@ const NAMED_CHECKS = 3;
 
 /** The newest request for changes of a reviewer who didn't approve later. `reviews`: newest first. */
 export function openRequest<R extends Pick<Facts["reviews"][number], "author" | "state">>(reviews: R[]): R | null {
-  const decided = new Set<string | null>();
-  for (const review of reviews) {
-    if (review.state === "commented" || decided.has(review.author)) continue;
-    if (review.state === "changes_requested") return review;
-    decided.add(review.author);
-  }
-  return null;
+  return standingRequests(reviews)[0] ?? null;
 }
 
 function labelOf(facts: Facts, { status, source }: Status): PullRequestLabel | null {

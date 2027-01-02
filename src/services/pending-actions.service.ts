@@ -668,7 +668,8 @@ async function buildList(
   const docUuids = [...new Set([...documentInputUuids, ...taskProposalDocUuids, ...execDocumentUuids])];
   const dependencyRoots = [...new Set([...tasks.map((t) => t.uuid), ...execTaskUuids])];
   const proposalTaskUuids = tasks.map((t) => t.uuid);
-  const instanceAssignees = [...new Set(tasks.filter((t) => t.assigneeType === "agent_instance" && t.assigneeUuid).map((t) => t.assigneeUuid!))];
+  const assignees = [...tasks.map((t) => ({ type: t.assigneeType, uuid: t.assigneeUuid })), ...readyPullRequests.map((pr) => pr.assignee)];
+  const instanceAssignees = [...new Set(assignees.flatMap(({ type, uuid }) => (type === "agent_instance" && uuid) || []))];
 
   // ---- Phase 3: referenced entities, impact, waitingSince ----
   const [ideas, documents, execTasks, execProposals, dependents, activities, criteria, stalledTasks, stalledIdeas, assigneeInstances] = await Promise.all([

@@ -68,6 +68,17 @@ describe("what is new", () => {
     expect(news({ ...REQUESTED, headSha: B, reviews: [review(5, "commented"), review(1, "changes_requested")] }, before)).toEqual(["review"]);
   });
 
+  it("a request whose reviewer approved later is neither news nor named", () => {
+    const [first, withdrawn] = [review(1, "changes_requested"), review(5, "changes_requested", { author: "lee", hasComments: false })];
+    const now = { changesRequested: true, reviews: [review(6, "approved", { author: "lee" }), withdrawn, first] };
+    expect(news({ ...now, headSha: B }, { changesToldSha: A, reviewToldAt: at(1) })).toEqual([]);
+    expect(changeRequests(facts(now), told())).toEqual([first]);
+    expect(changeRequests(facts(now), told({ reviewToldAt: at(1) }))).toEqual([first]);
+    // A later comment doesn't withdraw it, and a request after the approval counts.
+    const again = review(7, "changes_requested", { author: "lee" });
+    expect(changeRequests(facts({ reviews: [review(8, "commented", { author: "lee" }), again, ...now.reviews] }), told({ reviewToldAt: at(1) }))).toEqual([again]);
+  });
+
   it("a second request for the same commit is told as a review", () => {
     const reviews = [review(5, "changes_requested", { author: "lee" }), review(1, "changes_requested")];
     expect(news({ changesRequested: true, reviews }, { changesToldSha: A, reviewToldAt: at(1) })).toEqual(["review"]);

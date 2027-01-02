@@ -5,6 +5,7 @@ import { localDate } from "@/lib/digest-time";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { approvalTargetKey, loadApprovalTargets } from "@/services/approval-request-target";
+import { wantsPullRequests } from "@/services/idea-notice.service";
 import { countPendingItems } from "@/services/pending-actions.service";
 import { canActorAccessProject } from "@/services/project-access.service";
 import { agentIconUrl } from "./agent-icon";
@@ -64,11 +65,9 @@ async function composeNotice(
       select: { prNumber: true, prUrl: true, repository: { select: { repo: true, idea: { select: { uuid: true, title: true, projectUuid: true } } } } },
     });
     if (!row) return;
-    const isOff = await prisma.notificationPreference.findFirst({
-      where: { companyUuid, ownerType: "user", ownerUuid: userUuid, pullRequests: false }, select: { uuid: true },
-    });
     const { repo, idea } = row.repository;
-    if (isOff || !await canActorAccessProject(companyUuid, { type: "user", uuid: userUuid }, idea.projectUuid, "viewer")) return;
+    const person = { type: "user" as const, uuid: userUuid };
+    if (!await wantsPullRequests(prisma, person) || !await canActorAccessProject(companyUuid, person, idea.projectUuid, "viewer")) return;
     return { externalUser, text: pullRequestReadyMessage(provider, { repo, number: row.prNumber!, url: row.prUrl }, { type: "idea", ...idea }) };
   }
 

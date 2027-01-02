@@ -3,7 +3,6 @@ import { didUpdate } from "@/lib/conditional-update";
 import { prisma } from "@/lib/prisma";
 import { getGitHost } from "@/services/git-hosts/registry";
 import { workOf } from "@/services/idea-branches/finished-work";
-import { startIdleRefresh } from "@/services/idea-branches/refresh";
 import { workInclude } from "@/services/idea-branches/work-include";
 import { personsOf, type NoticeTarget } from "@/services/idea-notice.service";
 import { accessibleProjectUuids } from "@/services/project-access.service";
@@ -24,7 +23,6 @@ export interface ReadyPullRequest {
   /** Its task when it has exactly one, or else the idea. */
   target: NoticeTarget;
   taskCount: number;
-  /** An instance of an agent is given as its agent. */
   assignee: { type: string | null; uuid: string | null };
   /** false: a review recorded in Chorus covers the newest commit, not an approval on the host. */
   isApprovedOnHost: boolean;
@@ -54,10 +52,6 @@ export async function listReadyPullRequests(companyUuid: string, userUuid: strin
   const rows = (await readyFor(companyUuid, userUuid, projectUuids)).filter(({ watches: [{ readySha, hiddenSha }] }) => hiddenSha !== readySha);
   if (!rows.length) return [];
   const work = await workOf(prisma, companyUuid, rows);
-  const pinned = rows.flatMap(({ uuid, repository: { idea } }) => [idea, ...work.get(uuid)!.tasks])
-    .flatMap(({ assigneeType, assigneeUuid }) => (assigneeType === "agent_instance" && assigneeUuid) || []);
-  const instances = pinned.length ? await prisma.agentInstance.findMany({ where: { companyUuid, uuid: { in: pinned } }, select: { uuid: true, agentUuid: true } }) : [];
-  const agentOf = (instanceUuid: string | null) => instances.find(({ uuid }) => uuid === instanceUuid)?.agentUuid ?? null;
   return rows.map(({ uuid, prNumber, prUrl, approvedSha, repository: { repo, hostId, idea }, watches: [{ readySha, readySince }] }) => {
     const { tasks } = work.get(uuid)!;
     const task = tasks.length === 1 ? tasks[0] : null;
@@ -66,7 +60,7 @@ export async function listReadyPullRequests(companyUuid: string, userUuid: strin
       branchUuid: uuid, sha: readySha!, since: readySince!, number: prNumber!, repository: repo, host: getGitHost(hostId)?.displayName ?? hostId, url: prUrl,
       projectUuid: idea.projectUuid,
       target: task ? { type: "task", uuid: task.uuid, title: task.title } : { type: "idea", uuid: idea.uuid, title: idea.title },
-      taskCount: tasks.length, assignee: assigneeType === "agent_instance" ? { type: "agent", uuid: agentOf(assigneeUuid) } : { type: assigneeType, uuid: assigneeUuid },
+      taskCount: tasks.length, assignee: { type: assigneeType, uuid: assigneeUuid },
       isApprovedOnHost: approvedSha === readySha,
     };
   });
@@ -88,6 +82,3 @@ async function setHidden({ companyUuid, ...auth }: UserAuthContext, itemKey: str
 /** "Not now": hides it until a newer commit is ready. */
 export const hidePullRequest = (auth: UserAuthContext, itemKey: string, sha: string) => setHidden(auth, itemKey, sha, true);
 export const showPullRequestAgain = (auth: UserAuthContext, itemKey: string, sha: string) => setHidden(auth, itemKey, sha, false);
-
-/** Reads the listed pull requests that were not checked a moment ago. Does not wait: a changed one updates the open list. */
-export const startReadyRefresh = (companyUuid: string, branchUuids: string[]) => startIdleRefresh(companyUuid, branchUuids);

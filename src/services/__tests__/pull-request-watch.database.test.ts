@@ -290,6 +290,13 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       ])]);
     });
 
+    it("a request whose reviewer approved later is not named as one, but its comments are", async () => {
+      await seed(1);
+      const [request, withdrawn] = [review("changes_requested"), review("changes_requested", { author: "lee" })];
+      await says({ changesRequested: true, reviews: [review("approved", { author: "lee", hasComments: false }), withdrawn, request] });
+      expect(await messages()).toEqual([text([`Changes requested by dana-r: ${request.url}`, `Review with comments by lee: ${withdrawn.url}`])]);
+    });
+
     it("a push is quiet while changes are still requested, and a new request, a second conflict and a second close are told", async () => {
       const uuid = await seed(1);
       const request = review("changes_requested");
@@ -562,6 +569,9 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
         reason: "pending.reason.pullRequestApproved", reasonParams: { number: 1, repo: REPO, host: "Forge" }, pullRequest: { number: 1, repository: REPO, url: LINK(1) },
       });
       expect(await pending(w.outsider)).toEqual([]);
+      const instance = await db.agentInstance.create({ data: { companyUuid: w.companyUuid, agentUuid: scout.actorUuid, host: "other-host", cwd: "/work" } });
+      await db.task.update({ where: { uuid: taskUuid }, data: { assigneeType: "agent_instance", assigneeUuid: instance.uuid } });
+      expect(await pending()).toMatchObject([{ actor: { type: "agent", uuid: scout.actorUuid, name: "Scout" } }]);
       for (let pass = 0; pass < 2; pass++) await tick();
       expect(await notices("pull_request_ready")).toMatchObject([
         { recipientUuid: w.person.actorUuid, entityType: "idea", entityUuid: ideaUuid, details: { pullRequest: { repository: REPO, number: 1 } } },

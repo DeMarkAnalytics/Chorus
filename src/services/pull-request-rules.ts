@@ -35,13 +35,22 @@ export const isFinishedStatus = (status: CountedStatus): status is "merged" | "c
 const isOpen = (status: CountedStatus) => status === "open" || status === "approved" || status === "draft";
 const isNewestApproved = ({ approvedSha, headSha }: Pick<WatchedFacts, "approvedSha" | "headSha">) => approvedSha !== null && approvedSha === headSha;
 
-const newReviews = ({ reviews }: WatchedFacts, { reviewToldAt }: Told) => reviews.filter(({ submittedAt }) => !reviewToldAt || submittedAt > reviewToldAt);
+const newReviews = ({ reviews }: Pick<WatchedFacts, "reviews">, { reviewToldAt }: Told) => reviews.filter(({ submittedAt }) => !reviewToldAt || submittedAt > reviewToldAt);
+
+/** The requests for changes that still count: their reviewer didn't approve later. `reviews`: newest first. */
+export function standingRequests<R extends { author: string | null; state: string }>(reviews: R[]): R[] {
+  const approvedBy = new Set<string | null>();
+  return reviews.filter(({ author, state }) => {
+    if (state === "approved") approvedBy.add(author);
+    return state === "changes_requested" && !approvedBy.has(author);
+  });
+}
 
 /** The review requests that the message names for `changes_requested`: the new ones, or else the newest one. */
 export function changeRequests(facts: WatchedFacts, told: Told): PullRequestReview[] {
-  const isRequest = ({ state }: PullRequestReview) => state === "changes_requested";
-  const fresh = newReviews(facts, told).filter(isRequest);
-  return fresh.length ? fresh : facts.reviews.filter(isRequest).slice(0, 1);
+  const reviews = standingRequests(facts.reviews);
+  const fresh = newReviews({ reviews }, told);
+  return fresh.length ? fresh : reviews.slice(0, 1);
 }
 
 /** The new approval whose comments the message names for `approved`. */
@@ -67,7 +76,7 @@ export function newsOf(facts: WatchedFacts, told: Told, taskFinished: boolean, t
   }
   if (!facts.fromHost || !isOpen(status) || headSha === null) return [];
   // After a push, the request of an earlier review still counts. Only a newer one is news, or each push of the fix would wake the agent.
-  const isNewRequest = told.changesToldSha === null || newReviews(facts, told).some(({ state }) => state === "changes_requested");
+  const isNewRequest = told.changesToldSha === null || newReviews({ reviews: standingRequests(facts.reviews) }, told).length > 0;
   const news: PullRequestNews[] = [
     ...(facts.changesRequested && told.changesToldSha !== headSha && isNewRequest ? ["changes_requested" as const] : []),
     ...(facts.hasConflict && told.conflictToldSha !== headSha ? ["conflict" as const] : []),

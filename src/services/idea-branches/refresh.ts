@@ -194,16 +194,15 @@ export const refreshBranches = (companyUuid: string, branchUuids: string[]): Pro
 export const refreshIdeaBranches = (companyUuid: string, ideaUuid: string): Promise<void> =>
   readFromHosts(companyUuid, { AND: [{ repository: { ideaUuid } }, hostStatusIsNot("merged")] }, { checkedBefore: new Date(Date.now() - RECHECK_AFTER_MS) });
 
-const refreshIdle = (companyUuid: string, branchUuids: string[]): Promise<void> =>
-  readFromHosts(companyUuid, { AND: [{ uuid: { in: branchUuids } }, hostStatusIsNot("merged")] }, { checkedBefore: new Date(Date.now() - RECHECK_AFTER_MS) });
-
 function inBackground(refresh: Promise<void>) {
   refresh.catch((err) => log.error({ err }, "Could not refresh pull requests"));
 }
 /** These three don't wait: no page or tool waits for a Git host. */
 export const startRefresh = (companyUuid: string, branchUuids: string[]) => inBackground(refreshBranches(companyUuid, branchUuids));
 /** Only those that were not checked a moment ago. */
-export const startIdleRefresh = (companyUuid: string, branchUuids: string[]) => inBackground(refreshIdle(companyUuid, branchUuids));
+export const startIdleRefresh = (companyUuid: string, branchUuids: string[]) => inBackground(
+  readFromHosts(companyUuid, { AND: [{ uuid: { in: branchUuids } }, hostStatusIsNot("merged")] }, { checkedBefore: new Date(Date.now() - RECHECK_AFTER_MS) }),
+);
 export const startIdeaRefresh = (companyUuid: string, ideaUuid: string) => inBackground(refreshIdeaBranches(companyUuid, ideaUuid));
 
 // ===== Timer =====
