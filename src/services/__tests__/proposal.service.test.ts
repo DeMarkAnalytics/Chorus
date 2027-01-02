@@ -65,6 +65,7 @@ const { mockPrisma, mockEventBus, mockFormatCreatedBy, mockFormatReview, mockRes
     // Draft mutators run inside prisma.$transaction with a row lock (#555); the
     // transaction client is this same mock so their reads/writes stay observable.
     $queryRaw: vi.fn(async (): Promise<unknown[]> => []),
+    $executeRaw: vi.fn(async (): Promise<number> => 0),
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma)),
   };
   const mockEventBus = { emitChange: vi.fn() };
@@ -1324,7 +1325,8 @@ describe("submitProposal", () => {
 
     expect(mockPrisma.proposal.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { status: "pending" },
+        // The time and the linked designs of the submission, which the check before an approval compares with.
+        data: { status: "pending", submittedAt: expect.any(Date), submittedDesigns: [] },
       })
     );
     expect(result.status).toBe("pending");
@@ -2720,13 +2722,38 @@ describe("design pinning on submit and approve", () => {
     expect(mockPrisma.proposal.update.mock.invocationCallOrder[0]).toBeLessThan(mockPrisma.designLink.findMany.mock.invocationCallOrder[0]);
   });
 
-  it("approve pins a proposal_approve snapshot attributed to the reviewer", async () => {
-    await fake();
+  /** The database's answers to the check before an approval: the link has one stored picture, of the version the design tool has now. */
+  function arrangeStoredPicture() {
+    mockPrisma.$queryRaw.mockImplementation((async (strings: TemplateStringsArray) => {
+      const sql = strings.join("?");
+      if (sql.includes("WITH plan")) {
+        return [{
+          linkUuid: LINK.uuid, currentUuid: "snap-1", currentMime: "image/png", currentSavedAt: null,
+          submittedUuid: "snap-1", submittedMime: "image/png", submittedSavedAt: null, equal: true, savedLater: false,
+        }];
+      }
+      return sql.includes("CROSS JOIN LATERAL") ? [{ linkUuid: LINK.uuid, uuid: "snap-1" }] : [{ uuid: LINK.uuid }];
+    }) as never);
+    mockPrisma.$executeRaw.mockReset().mockResolvedValue(1);
+  }
+  const statements = () => mockPrisma.$executeRaw.mock.calls.map((call) => (call as unknown as [TemplateStringsArray])[0].join("?").replace(/\s+/g, " "));
+
+  it("approve makes a copy of the checked picture the approved one, attributed to the reviewer, and draws nothing", async () => {
+    const draw = vi.spyOn(await fake(), "snapshot");
+    arrangeStoredPicture();
     const proposal = arrangeApprove();
     const result = await approveProposal(proposal.uuid, COMPANY_UUID, "reviewer-1", "ok", "user");
     expect(result.status).toBe("approved");
-    await vi.waitFor(() => expect(mockPrisma.designSnapshot.create).toHaveBeenCalledTimes(1));
-    expect(mockPrisma.designSnapshot.create.mock.calls[0][0].data).toMatchObject({ trigger: "proposal_approve", pinned: true, createdByUuid: "reviewer-1" });
+    expect(result.designCheck).toBeUndefined();
+
+    const [copy, pin] = mockPrisma.$executeRaw.mock.calls as unknown as [TemplateStringsArray, ...unknown[]][];
+    expect(statements()).toEqual([expect.stringContaining(`INSERT INTO "DesignSnapshot"`), expect.stringContaining(`UPDATE "DesignSnapshot" s SET "pinned" = true`)]);
+    expect(statements()[0]).toContain("'proposal_approve', false");
+    // Attributed to the reviewer, copied from the server's own current picture, and pinned inside the transaction.
+    expect(copy.slice(1)).toEqual(["reviewer-1", ["snap-1"], [expect.any(String)]]);
+    expect(pin.slice(1)).toEqual([copy[3]]);
+    expect(draw).not.toHaveBeenCalled();
+    expect(mockPrisma.designSnapshot.create).not.toHaveBeenCalled();
   });
 
   it("a failing provider does not change the submit result; the failure is an error row and a proposal activity", async () => {
@@ -2741,24 +2768,44 @@ describe("design pinning on submit and approve", () => {
     expect(mockPrisma.designSnapshot.create.mock.calls[0][0].data).toMatchObject({ pinned: true, error: expect.stringContaining("auth: ") });
   });
 
-  it("a failing provider does not change the approve result", async () => {
+  it("a failing provider does not change the approve result: the newest stored picture is approved, and no error row is written", async () => {
     const provider = await fake();
     provider.setFailureMode("timeout");
+    arrangeStoredPicture();
     const proposal = arrangeApprove();
     const result = await approveProposal(proposal.uuid, COMPANY_UUID, "reviewer-1", null, "user");
     expect(result.status).toBe("approved");
-    await vi.waitFor(() => expect(mockPrisma.designSnapshot.create).toHaveBeenCalled());
-    expect(mockPrisma.designSnapshot.create.mock.calls[0][0].data.error).toMatch(/^timeout: /);
+    expect(result.designCheck).toEqual({ unchecked: 1 });
+    expect(statements()).toHaveLength(2);
+    expect(mockPrisma.designSnapshot.create).not.toHaveBeenCalled();
   });
 
-  it("a database failure while pinning changes neither outcome", async () => {
+  it("a database failure while pinning does not change the submit result", async () => {
     await fake();
     mockPrisma.designLink.findMany.mockRejectedValue(new Error("db down"));
     const submitted = await submitProposal(arrangeSubmit().uuid, COMPANY_UUID, { actorType: "user", actorUuid: "u1" });
     expect(submitted.status).toBe("pending");
-    const approved = await approveProposal(arrangeApprove().uuid, COMPANY_UUID, "reviewer-1", null, "user");
-    expect(approved.status).toBe("approved");
-    await vi.waitFor(() => expect(mockPrisma.designLink.findMany).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(mockPrisma.designLink.findMany).toHaveBeenCalledTimes(1));
+  });
+
+  it("a database failure in the design check fails the approval, before its transaction starts", async () => {
+    await fake();
+    const proposal = arrangeApprove();
+    mockPrisma.$transaction.mockClear();
+    mockPrisma.designLink.findMany.mockRejectedValue(new Error("db down"));
+    await expect(approveProposal(proposal.uuid, COMPANY_UUID, "reviewer-1", null, "user")).rejects.toThrow("db down");
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("a database failure while the copies are pinned fails the approval and removes the copies", async () => {
+    await fake();
+    arrangeStoredPicture();
+    const proposal = arrangeApprove();
+    mockPrisma.$executeRaw.mockResolvedValueOnce(1).mockRejectedValueOnce(new Error("db down"));
+    await expect(approveProposal(proposal.uuid, COMPANY_UUID, "reviewer-1", null, "user")).rejects.toThrow("db down");
+    expect(statements()[2]).toContain(`DELETE FROM "DesignSnapshot" WHERE "uuid" = ANY(?::text[]) AND NOT "pinned"`);
+    const [copy, , removal] = mockPrisma.$executeRaw.mock.calls as unknown as [TemplateStringsArray, ...unknown[]][];
+    expect(removal.slice(1)).toEqual([copy[3]]);
   });
 
   it("does nothing when the proposal has no design links", async () => {

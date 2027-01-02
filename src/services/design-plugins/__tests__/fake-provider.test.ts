@@ -165,6 +165,54 @@ describe("fake design provider", () => {
     });
   });
 
+  describe("saved versions and pictures", () => {
+    const frameOf = (externalId: string) => ({ providerId: "fake", kind: "frame", externalId }) as const;
+
+    it("tells the saved version of an asset's file, and a new save changes it for every frame of that file only", async () => {
+      const [a, b, other] = [frameOf("doc/a"), frameOf("doc/b"), frameOf("other/a")];
+      for (const asset of [a, b, other]) {
+        expect(await fake.currentRevision!(ctx(), asset)).toBe("fake-v1");
+        expect((await fake.snapshot(ctx(), asset)).source).toEqual({ revision: "fake-v1", savedAt: new Date("2026-01-01T00:00:00Z") });
+      }
+      const savedAt = new Date("2026-06-01T10:00:00Z");
+      fake.setFile("doc", { revision: "v2", savedAt });
+      for (const asset of [a, b]) {
+        expect(await fake.currentRevision!(ctx(), asset)).toBe("v2");
+        expect((await fake.snapshot(ctx(), asset)).source).toEqual({ revision: "v2", savedAt });
+      }
+      expect(await fake.currentRevision!(ctx(), other)).toBe("fake-v1");
+
+      // Only what is named changes: a tool that does not tell the save time keeps the revision.
+      fake.setFile("doc", { savedAt: null });
+      expect((await fake.snapshot(ctx(), a)).source).toEqual({ revision: "v2", savedAt: null });
+      fake.setFile("new", { revision: "n1" });
+      expect((await fake.snapshot(ctx(), frameOf("new/a"))).source).toEqual({ revision: "n1", savedAt: new Date("2026-01-01T00:00:00Z") });
+    });
+
+    it("gives each asset the picture that was set for it, and its own copy of the bytes", async () => {
+      const picture = Buffer.from("picture of a");
+      fake.setPicture("doc/a", picture);
+      const drawn = (await fake.snapshot(ctx(), frameOf("doc/a"))).image!.bytes;
+      expect(drawn).toEqual(picture);
+      expect(drawn).not.toBe(picture);
+      expect((await fake.snapshot(ctx(), frameOf("doc/b"))).image!.bytes.subarray(1, 4).toString()).toBe("PNG");
+    });
+
+    it("does not find a deleted frame while its file still answers, and nothing of a deleted file", async () => {
+      fake.setPicture("doc/a", null);
+      expect(await codeOf(fake.snapshot(ctx(), frameOf("doc/a")))).toBe("not_found");
+      expect(await fake.currentRevision!(ctx(), frameOf("doc/a"))).toBe("fake-v1");
+      expect(await codeOf(fake.snapshot(ctx(), frameOf("doc/b")))).toBe("none");
+
+      fake.setFile("doc", null);
+      expect(await codeOf(fake.currentRevision!(ctx(), frameOf("doc/b")))).toBe("not_found");
+      expect(await codeOf(fake.snapshot(ctx(), frameOf("doc/b")))).toBe("not_found");
+      // Saved again, it is back.
+      fake.setFile("doc", { revision: "v3" });
+      expect(await fake.currentRevision!(ctx(), frameOf("doc/b"))).toBe("v3");
+    });
+  });
+
   describe("failure modes", () => {
     it("auth fails every call", async () => {
       const ref = await fake.resolve(ctx(), "abc");
@@ -191,6 +239,22 @@ describe("fake design provider", () => {
       expect(await codeOf(fake.createFile!(ctx(), "t"))).toBe("editor_not_open");
       expect(await fake.editorUrl(ctx(), ref)).toContain("/edit");
       expect(await fake.resolve(ctx(), "abc")).toMatchObject({ externalId: "abc" });
+    });
+
+    it.each(["upstream", "unsupported", "not_found"] as const)("%s fails every call, also the one for the saved version", async (code) => {
+      const ref = await fake.resolve(ctx(), "abc");
+      fake.setFailureMode(code);
+      expect(await codeOf(fake.resolve(ctx(), "abc"))).toBe(code);
+      expect(await codeOf(fake.currentRevision!(ctx(), ref))).toBe(code);
+      expect(await codeOf(fake.snapshot(ctx(), ref))).toBe(code);
+    });
+
+    it("editor_not_open leaves the saved version readable", async () => {
+      const ref = await fake.resolve(ctx(), "abc");
+      fake.setFailureMode("editor_not_open");
+      expect(await fake.currentRevision!(ctx(), ref)).toBe("fake-v1");
+      fake.setFailureMode("timeout");
+      expect(await codeOf(fake.currentRevision!(ctx(), ref))).toBe("timeout");
     });
 
     it("clears with null", async () => {

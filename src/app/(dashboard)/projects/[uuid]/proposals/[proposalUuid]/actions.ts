@@ -37,17 +37,24 @@ import { storedTaskSets, TaskSetCheckError } from "@/services/task-set-drafts";
 import { denyUnlessEntityAccess, denyUnlessProposalInputsAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { DesignGateError, designGateErrors, readableRefusal } from "@/services/design-plugins/design-gate.service";
+import { DesignChangedError, shownDesignsSchema, type ShownDesigns } from "@/services/design-plugins/design-check.service";
 
 async function errorTexts(issues: ValidationIssue[]): Promise<string> {
   const t = await getTranslations("proposalValidation");
   return issues.map((issue) => t(issue.id, { title: issue.field ?? "", ...issue.params })).join(" · ");
 }
 
-export async function approveProposalAction(proposalUuid: string, reviewNote?: string) {
+/**
+ * `designs` are the designs that the approve window showed, from the design check, and whether the approver
+ * confirmed the changed ones. A refusal because of the designs returns the new check as `designCheck`.
+ */
+export async function approveProposalAction(proposalUuid: string, reviewNote?: string, designs?: ShownDesigns) {
   const auth = await getServerAuthContext();
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
+  const shown = designs === undefined ? undefined : shownDesignsSchema.safeParse(designs);
+  if (shown && !shown.success) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "proposal", proposalUuid, "editor");
   if (denied) return denied;
 
@@ -63,7 +70,7 @@ export async function approveProposalAction(proposalUuid: string, reviewNote?: s
       return { success: false, error: "Proposal is not pending review" };
     }
 
-    const updated = await approveProposal(proposalUuid, auth.companyUuid, auth.actorUuid, reviewNote || null, auth.type, auth);
+    const updated = await approveProposal(proposalUuid, auth.companyUuid, auth.actorUuid, reviewNote || null, auth.type, auth, ...(shown ? [shown.data] : []));
 
     await createActivity({
       companyUuid: auth.companyUuid,
@@ -73,7 +80,10 @@ export async function approveProposalAction(proposalUuid: string, reviewNote?: s
       actorType: auth.type,
       actorUuid: auth.actorUuid,
       action: "approved",
-      value: reviewNote ? { reviewNote } : undefined,
+      value: reviewNote || updated.designCheck ? {
+        ...(reviewNote && { reviewNote }),
+        ...(updated.designCheck && { designCheck: updated.designCheck }),
+      } : undefined,
     });
 
     revalidatePath(`/projects/${updated.project.uuid}/proposals/${proposalUuid}`);
@@ -86,6 +96,12 @@ export async function approveProposalAction(proposalUuid: string, reviewNote?: s
       return { success: false, error: await errorTexts(error.issues), designCheckFailed: true };
     }
     if (error instanceof TaskSetCheckError) return { success: false, error: await errorTexts(error.issues) };
+    if (error instanceof DesignChangedError) {
+      const t = await getTranslations("proposalValidation");
+      return { success: false, error: t("DESIGN_CHANGED"), designChanged: true, designCheck: error.check };
+    }
+    // Rejected and submitted again, or decided by someone else, while the designs were checked.
+    if (error instanceof ApiError && error.code === "CONFLICT") return { success: false, error: error.message, conflict: true };
     logger.error({ err: error }, "Failed to approve proposal");
     return { success: false, error: "Failed to approve proposal" };
   }

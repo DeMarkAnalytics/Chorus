@@ -71,6 +71,8 @@ const fixture = vi.hoisted(() => {
     },
     // submitProposal's guarded write runs in a transaction; the fixture client doubles as the tx client.
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
+    // The submission locks the proposal's row and reads its design links, which these proposals don't have.
+    $queryRaw: vi.fn(async (): Promise<unknown[]> => []),
   };
   const entity = (name: string, uuid: string) => (rows[name] ?? []).find((r) => r.uuid === uuid) ?? null;
   const services = {
