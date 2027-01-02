@@ -59,10 +59,9 @@ export interface CommitRef {
   sha: string;
 }
 
-export const MAX_FAILED_CHECKS = 20;
 export interface CommitChecks {
   state: "none" | "running" | "passed" | "failed";
-  /** At most MAX_FAILED_CHECKS. */
+  /** All of them: their number is shown. */
   failed: { name: string; url: string | null }[];
   /** The provider's own IDs. Empty when everything could be read. */
   missingPermissions: string[];

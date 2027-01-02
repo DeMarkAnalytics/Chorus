@@ -279,9 +279,7 @@ async function readUnknownAgain(signal: AbortSignal, tickStart: Date): Promise<v
 let running = false;
 
 /**
- * Reads every pull request that is not finished on its host, for all companies with a connection, then looks at the sets that
- * wait, at the open shared pull requests and at the tasks that wait for one, for all companies, reads the checks, tells what is
- * new about each pull request, and asks once more about a merge state that the host didn't know yet.
+ * One pass of the timer for all companies: reads the unfinished pull requests and their checks, and tells what is new.
  * Returns false when another tick is still running.
  */
 export async function runPullRequestRefresh(): Promise<boolean> {

@@ -503,8 +503,9 @@ describe("checks", () => {
         { name: "lint", url: "https://ci.test/1" }, { name: "odd", url: null }, { name: "bare", url: null },
       ],
     });
+    // The message and the page say how many failed.
     const many = await read(Array.from({ length: 30 }, (_, index) => run({ workflow_id: index, conclusion: "failure" })));
-    expect(many.ok && many.failed).toHaveLength(20);
+    expect(many.ok && many.failed).toHaveLength(30);
   });
 
   describe("when a permission is missing", () => {

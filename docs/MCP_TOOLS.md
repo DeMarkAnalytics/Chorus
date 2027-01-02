@@ -3436,10 +3436,11 @@ provide an applicable approval for the current gate. Check `late` and
 process even if a workspace admin replies on a messaging service. Messages from unmapped
 senders and top-level DMs are informational.
 
-Chorus also sends linked workspace admins one message per approval request and one
-daily summary of their open requests. Replies there never answer a request and always
-have `approvalEligible: false`. A reply under a request goes to the agent that asked;
-a reply under a summary goes to the default DM agent. Later comments do not continue in
+Chorus also sends linked workspace admins one message per approval request, one message
+when a pull request can be merged, and one daily summary of their open requests. Replies
+there never answer a request, never merge anything and always have `approvalEligible: false`.
+A reply under a request goes to the agent that asked; a reply under one of the others goes
+to the default DM agent. Later comments do not continue in
 those threads. Requests are answered on the Pending page.
 
 ### Link people to the messaging service

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { SOURCE_DOCS_URL } from "@/lib/fork-release";
 import {
-  MAX_FAILED_CHECKS, MAX_REVIEWS, type CommitChecks, type CommitChecksResult, type CommitRef, type GitHostAccount, type GitHostContext, type GitHostFailure,
+  MAX_REVIEWS, type CommitChecks, type CommitChecksResult, type CommitRef, type GitHostAccount, type GitHostContext, type GitHostFailure,
   type GitHostProvider, type GitHostResult, type PullRequestFacts, type PullRequestRef, type PullRequestReview, type PullRequestStatus,
 } from "../provider";
 
@@ -456,7 +456,7 @@ const statusChecks = ({ statuses }: z.infer<typeof statusesSchema>): Check[] => 
 function combine(checks: Check[]): Pick<CommitChecks, "state" | "failed"> {
   const failed = checks.filter(({ state }) => state === "failed").map(({ name, url }) => ({ name, url }));
   const state = failed.length ? "failed" : checks.some(check => check.state === "running") ? "running" : checks.length ? "passed" : "none";
-  return { state, failed: failed.slice(0, MAX_FAILED_CHECKS) };
+  return { state, failed };
 }
 
 async function readCommit(ctx: GitHostContext, { repo, sha }: CommitRef): Promise<CommitChecksResult> {
