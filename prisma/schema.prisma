@@ -669,7 +669,7 @@ model Proposal {
   reviewedByUuid String? // User UUID
   reviewNote     String? // Review note
   reviewedAt     DateTime?
-  submittedAt      DateTime? // the latest submission; null for a draft that was never submitted
+  submittedAt      DateTime? // the latest submission; null for a draft that was never submitted, and for a proposal submitted before this column existed
   submittedDesigns Json? // design links at that submission [{linkUuid, title, kind, providerId}]
   designWaivedByUuid String? // User UUID
   designWaivedAt     DateTime?

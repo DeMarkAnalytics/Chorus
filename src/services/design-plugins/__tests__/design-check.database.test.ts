@@ -143,6 +143,18 @@ describe("the design check before an approval, on a real database", () => {
       expect((await kit.check(proposalUuid)).designs.map((one) => one.result)).toEqual(["same"]);
     });
 
+    it("added comes before no submitted picture: a design added and saved well after the submission is added", async () => {
+      const { proposalUuid, links } = await kit.pending("doc/a");
+      // Saved a minute after the submission, so its picture could not be the submission's: without the rule for
+      // added designs it would count as one with no submitted picture.
+      kit.save("later", { "later/new": picture("new") }, new Date(Date.now() + 60_000));
+      const added = await kit.link(proposalUuid, "later/new");
+
+      const found = await kit.check(proposalUuid);
+      expect(kit.results(found)).toEqual({ [links["doc/a"]]: "same", [added]: "added" });
+      expect(design(found, added)).toMatchObject({ checked: true, submitted: null, current: { snapshotUuid: expect.any(String) } });
+    });
+
     it("changed comes before no submitted picture, and a changed design that is deleted is missing", async () => {
       const { proposalUuid, links } = await kit.pending("doc/a");
       kit.save("doc", { "doc/a": picture("edited") });
