@@ -1213,22 +1213,30 @@ export async function forceUpdateTask(
 
 class ForcedStartWakeChanged extends Error {}
 
-async function prepareForcedStartWake(uuid: string, actor: TaskActorContext) {
+async function prepareForcedStartWake(uuid: string, data: TaskUpdateParams, actor: TaskActorContext) {
   const task = await prisma.task.findUnique({ where: { uuid } });
   if (!task?.blockedAt || !["open", "assigned"].includes(task.status)) return null;
   const owner = await liveAssigneeOf(task);
   if (owner?.type !== "agent") return null;
-  const notice = await taskBlockNotification(task, owner, { type: actor.actorType, uuid: actor.actorUuid }, {
+  const taskEdit = {
+    ...(data.title !== undefined && { title: data.title }),
+    ...(!task.proposalUuid && data.ideaUuid !== undefined && data.ideaUuid !== task.ideaUuid && { ideaUuid: data.ideaUuid }),
+  };
+  if (taskEdit.ideaUuid) {
+    await assertValidTaskIdeaLink(task.companyUuid, { ...task, ideaUuid: taskEdit.ideaUuid }, actor.auth);
+  }
+  const title = taskEdit.title ?? task.title;
+  const notice = await taskBlockNotification({ ...task, title }, owner, { type: actor.actorType, uuid: actor.actorUuid }, {
     ownerWake: true,
     message: (name) => [
-      `${name} started "${oneLine(task.title)}" although it is blocked.`,
+      `${name} started "${oneLine(title)}" although it is blocked.`,
       `Reason: ${oneLine(task.blockedReason ?? "")}`,
       ...(task.blockedUntil ? [`End time: ${task.blockedUntil.toISOString()}`] : []),
       "The blocked flag is still set.",
       "You can work on it now.",
     ].join("\n"),
   });
-  return { task, notice };
+  return { task, notice: { ...notice, taskEdit } };
 }
 
 /** Values used to build and route the wake before taking the task lock. */
@@ -1238,6 +1246,7 @@ function sameForcedStartWake(before: Task, current: Task): boolean {
     && before.blockedReason === current.blockedReason
     && before.blockedUntil?.getTime() === current.blockedUntil?.getTime()
     && before.ideaUuid === current.ideaUuid && before.proposalUuid === current.proposalUuid
+    && before.taskSetUuid === current.taskSetUuid
     && before.cwdHost === current.cwdHost && before.runtimeCwd === current.runtimeCwd
     && before.assignmentActivityUuid === current.assignmentActivityUuid;
 }
@@ -1313,7 +1322,7 @@ async function applyTaskUpdate(
   let reviewWarning: ReviewWarning | undefined;
   const publishFixedIdeas: (() => void)[] = [];
   const forcedStartWake = force && data.status === "in_progress" && actorContext
-    ? await prepareForcedStartWake(uuid, actorContext)
+    ? await prepareForcedStartWake(uuid, data, actorContext)
     : null;
   const task = await commitTaskBlockNotification(uuid, forcedStartWake?.notice ?? null, async (tx, markForDelivery) => {
     const anchor = locks
@@ -1463,6 +1472,7 @@ async function applyTaskUpdate(
             // Resolve the owner from the locked row so a concurrent handoff can't wake the old owner.
             const owner = await liveAssigneeOf(current, tx);
             if (owner?.type === "agent") {
+              if (actorContext.auth) await requireProjectAccess(actorContext.auth, projectUuid, "editor", tx);
               if (!forcedStartWake || forcedStartWake.notice.recipientUuid !== owner.uuid
                 || !sameForcedStartWake(forcedStartWake.task, current)) throw new ForcedStartWakeChanged();
               wakesAssignee = true;

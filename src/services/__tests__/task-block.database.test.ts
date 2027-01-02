@@ -257,6 +257,35 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
     expect((await read(uuid))?.block).toBeNull();
   });
 
+  it("routes a combined rename, relink and forced start to the saved Idea", async () => {
+    const previous = await online("/previous");
+    const next = await online("/next");
+    const previousIdea = await world.newIdea();
+    const nextIdea = await world.newIdea();
+    for (const [ideaUuid, instanceUuid] of [[previousIdea, previous.instanceUuid], [nextIdea, next.instanceUuid]]) {
+      await db.idea.update({
+        where: { uuid: ideaUuid },
+        data: { assigneeType: "agent_instance", assigneeUuid: instanceUuid },
+      });
+    }
+    const uuid = await newTask({ ideaUuid: previousIdea, status: "assigned", ...owned });
+    await setTaskBlock(world.person, uuid, { reason: REASON });
+    const title = "Prepare revised samples";
+    expect(await callRoute(PATCH, { uuid }, { title, ideaUuid: nextIdea, status: "in_progress", force: true }, "PATCH"))
+      .toMatchObject({ status: 200, body: { data: { title, status: "in_progress" } } });
+    expect(await row(uuid)).toMatchObject({ ideaUuid: nextIdea, blockedReason: REASON });
+    expect(await notices(uuid)).toMatchObject([{
+      entityTitle: title, message: expect.stringContaining(`started "${title}"`),
+    }]);
+    expect(await turns(uuid)).toMatchObject([{
+      trigger: "mentioned",
+      session: {
+        title: `Task: ${title}`, sessionId: `task:${uuid}`, directIdeaUuid: nextIdea,
+        originConnectionUuid: next.connectionUuid, runtimeCwd: "/next",
+      },
+    }]);
+  });
+
   it.each(["unfinished dependency only", "unassigned", "person"])("does not wake anyone on Start anyway with %s", async (mode) => {
     await online("/samples");
     const assignee = mode === "unassigned" ? {} : mode === "person"
@@ -290,6 +319,31 @@ describe("manual task blocks on PGlite", { timeout: 30_000 }, () => {
     await recoverTaskAssignments();
     expect(await notices(uuid)).toMatchObject([{ action: "mentioned", recipientUuid: helper.actorUuid }]);
     expect((await activities(uuid)).filter(activity => activity.action === "force_status_change")).toHaveLength(1);
+  });
+
+  it("checks editor access to the current project before waking an agent on a moved task", async () => {
+    const projectUuid = await world.newProject("Private destination");
+    await db.projectMember.create({ data: {
+      companyUuid: world.companyUuid, projectUuid: world.projectUuid, userUuid: world.outsider.actorUuid, role: "editor",
+    } });
+    const uuid = await newTask({ status: "assigned", ...owned });
+    await setTaskBlock(world.person, uuid, { reason: REASON });
+    const pause = pauseAtQuery(db, { after: isOperation("Task", "findUnique") });
+    state.db = pause.client;
+    const starting = forceUpdateTask(uuid, { status: "in_progress" }, {
+      actorType: "user", actorUuid: world.outsider.actorUuid, auth: world.outsider,
+    }, "assigned").catch(error => error);
+    await pause.reached;
+    try {
+      state.db = db;
+      await db.task.update({ where: { uuid }, data: { projectUuid } });
+    } finally {
+      pause.resume();
+    }
+    expect(await starting).toMatchObject({ status: 404 });
+    expect(await row(uuid)).toMatchObject({ status: "assigned", projectUuid, blockedReason: REASON });
+    expect(await notices(uuid)).toEqual([]);
+    expect(await turns(uuid)).toEqual([]);
   });
 
   it("rolls back the task, notification and pending assignment marker if saving the wake fails", async () => {
