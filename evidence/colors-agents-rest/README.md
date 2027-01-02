@@ -48,8 +48,23 @@ Disabled controls are not in these numbers. The colors inside a code block come 
 | Before | 24 to 475 px, one line | 483 to 543 px, out of view | yes |
 | After | 24 to 298 px, two lines | 306 to 366 px | no |
 
+## After the merge of the base (local build of `13e702fa0`)
+
+The base brought the watch of pull requests while this task was in work. Two sheets, each Light and Dark, from the merged head:
+
+- `merged-base-pending-pull-request-light-dark.png`: the new entry on Pending. The kind "Pull request" is a gray pill with an outline, "Ready to merge" is the `success` family with its outline.
+- `merged-base-task-pull-request-light-dark.png`: a task with its pull request. The note "not watched" is a `warning` box with its border, and its text names the product from the brand file.
+
+| Read from the page | Light | Dark |
+|---|---|---|
+| Kind "Pull request" | text `#14211F`, fill `#E7EEEA`, outline `#DCE5E2` | text `#E8F0EC`, fill `#223330`, outline `#2E403D` |
+| "Ready to merge" | text `#066F16`, fill `#CEEDCC`, outline `#59A35A` | text `#81C680`, fill `#254125`, outline `#3D793E` |
+| Note "not watched" | text `#705D04`, fill `#EEE3BA`, border `#AC9118` | text `#CBB352`, fill `#43390F`, border `#806B04` |
+| Pending, lowest contrast of 170 texts | 5.02 | 4.87 |
+| Branches and pull requests of an idea, lowest of 84 texts | 5.02 | 5.52 |
+
 ## Scripts
 
 `scripts/` has what made the pictures: `db.sh` (throwaway database), `seed.mjs` to `seedc.mjs` (made-up data), `start.sh`, `login.mjs`,
 `shotsc.mjs <part,...>` (pictures and the readings above), `code.mjs` (a code block), `loginshots.mjs` (sign-in callback page) and
-`evidence.py` (the half-size sheets). The paths in them are those of the computer they ran on.
+`evidence.py` (the half-size sheets), and `seedpr.mjs` with `prshots.mjs` (the two sheets after the merge of the base). The paths in them are those of the computer they ran on.
