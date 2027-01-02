@@ -351,6 +351,19 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       expect(await messages()).toEqual([text]);
     });
 
+    it("is kept for an agent whose daemon is away, and names no pull request that could end it: the closed one is the news", async () => {
+      await ownedBy(homer);
+      await online(homer);
+      await db.daemonConnection.updateMany({ where: { agentUuid: homer.actorUuid }, data: { status: "offline" } });
+      await finishFirst();
+      await seed(7, read("closed"));
+      await tell();
+      expect(await messages()).toEqual([CLOSED(PR(7), 2, "App")]);
+      expect(await db.missedWake.findMany({ where: { companyUuid: w.companyUuid } })).toMatchObject([
+        { agentUuid: homer.actorUuid, itemType: "idea", itemUuid: ideaUuid, state: "waiting", openPullRequests: [] },
+      ]);
+    });
+
     it("is not told while a newer pull request of the repository is open, nor when a newer one is merged", async () => {
       await finishFirst();
       await seed(7, read("closed"));

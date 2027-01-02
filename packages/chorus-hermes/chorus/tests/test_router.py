@@ -574,3 +574,52 @@ def test_review_turn_is_told_nothing_about_delivery_also_when_the_reviewer_has_t
     assert wake.prompt == build_prompt(notif("n-r", action="mentioned", entityUuid="t-9"))
     # The notification itself is handed on as it came.
     assert wake.notification["delivery"] == DELIVERY
+
+
+# -- a wake that the server creates later, for a message that came while the agent was offline ----
+# The server publishes what a new message publishes: the deliver_turn ping and the new_notification
+# event. The turn is hours younger than its notification, so its time can't single the message out.
+
+LATE_NOTIFICATION = dict(notif("n-late", action="mentioned", entityType="task", entityUuid="t-late"),
+                         createdAt="2026-10-05T08:00:00Z")
+LATE_TURN = {"turnUuid": "turn-late", "sessionId": "t-late", "directIdeaUuid": None, "trigger": "mentioned",
+             "promptText": None, "createdAt": "2026-10-05T10:00:00Z"}
+LATE_PING = {"type": "control", "command": "deliver_turn", "targetConnectionUuid": "c-me", "turnUuid": "turn-late"}
+
+
+def late_wake(fake, router, unread):
+    """Both events of one late wake, in the order in which the server publishes them."""
+    fake.pending = [dict(LATE_TURN)]
+    fake.tools["chorus_get_notifications"] = lambda args: {
+        "notifications": [dict(LATE_NOTIFICATION)] if unread or args.get("status") == "all" else []}
+    run(router.handle_control(dict(LATE_PING)))
+    run(router.handle_notification(event("n-late", targetConnectionUuid="c-me", suppressWake=False)))
+
+
+def test_late_wake_for_an_unread_message_wakes_once(setup):
+    fake, router, dispatched, _ = setup
+    late_wake(fake, router, unread=True)
+    (wake,) = dispatched
+    assert wake.turn_uuid == "turn-late" and wake.notification["uuid"] == "n-late"
+    assert wake.prompt == build_prompt(LATE_NOTIFICATION)
+    # A later sweep and a repeated event start nothing more.
+    run(router.sweep_pending_turns())
+    run(router.handle_notification(event("n-late", targetConnectionUuid="c-me")))
+    assert len(dispatched) == 1
+
+
+def test_late_wake_for_an_unread_message_wakes_once_when_the_event_comes_first(setup):
+    fake, router, dispatched, _ = setup
+    fake.pending = [dict(LATE_TURN)]
+    fake.notifications = [dict(LATE_NOTIFICATION)]
+    run(router.handle_notification(event("n-late", targetConnectionUuid="c-me", suppressWake=False)))
+    run(router.handle_control(dict(LATE_PING)))
+    (wake,) = dispatched
+    assert wake.notification["uuid"] == "n-late"
+
+
+def test_late_wake_still_wakes_when_the_message_was_marked_as_read(setup):
+    fake, router, dispatched, _ = setup
+    late_wake(fake, router, unread=False)
+    (wake,) = dispatched
+    assert wake.turn_uuid == "turn-late" and wake.notification["uuid"] == "n-late"

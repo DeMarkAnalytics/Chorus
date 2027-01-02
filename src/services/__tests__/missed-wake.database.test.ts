@@ -281,10 +281,10 @@ describe.each(backends)("missed messages on $name", { timeout: 30_000 }, ({ star
     it.runIf(overlaps)("a notification stored in the sender's transaction", async () => {
       const task = await newTask();
       const params = { ...base(task), ...person(), action: "mentioned", message: "from another channel" };
-      const stored = await db.$transaction((tx) => notifications.storeNotificationInTx(tx, params, true));
+      const stored = await db.$transaction((tx) => notifications.storeNotificationInTx(tx as never, params, true));
       await stored?.publish();
       // Only in the app: such a notification never wakes, so nothing is kept for it.
-      await db.$transaction((tx) => notifications.createInAppNotificationInTx(tx, { ...params, message: "only to read" }));
+      await db.$transaction((tx) => notifications.createInAppNotificationInTx(tx as never, { ...params, message: "only to read" }));
       expect(await db.notification.count({ where: { entityUuid: task.uuid } })).toBe(2);
       expect((await kept()).map((row) => row.notification.message)).toEqual(["from another channel"]);
       await back();
@@ -295,7 +295,7 @@ describe.each(backends)("missed messages on $name", { timeout: 30_000 }, ({ star
       const task = await newTask();
       const params = { ...base(task), ...person(), action: "mentioned", message: "never sent" };
       await expect(db.$transaction(async (tx) => {
-        await notifications.storeNotificationInTx(tx, params, true);
+        await notifications.storeNotificationInTx(tx as never, params, true);
         throw new Error("the sender failed");
       })).rejects.toThrow("the sender failed");
       expect(await db.notification.count({ where: { entityUuid: task.uuid } })).toBe(0);
@@ -583,6 +583,14 @@ describe.each(backends)("missed messages on $name", { timeout: 30_000 }, ({ star
         await db.task.delete({ where: { uuid: task.uuid } });
         expect(await outcome()).toEqual({ offline: ["mentioned:settled", "mentioned:waiting"], wakes: 1, states: ["mentioned:settled", "mentioned:sent"] });
       });
+
+      it("ends a message on a document that was deleted later", async () => {
+        const document: Item = { type: "document", uuid: await w.newDocument("Notes"), title: "Notes" };
+        await mention(document);
+        expect(await kept()).toMatchObject([{ closedWhenSent: false }]);
+        await db.document.delete({ where: { uuid: document.uuid } });
+        expect(await outcome()).toMatchObject({ wakes: 0, states: ["mentioned:settled"] });
+      });
     });
 
     describe("pull requests merged or closed", () => {
@@ -788,6 +796,19 @@ describe.each(backends)("missed messages on $name", { timeout: 30_000 }, ({ star
         expect(await own()).toBe(1);
       });
 
+      it("wakes after a comment from a run that had started before the message, also while an older message on another task waits", async () => {
+        const older = await ideaTask("Older");
+        const task = await ideaTask();
+        await mention(older);
+        await mention(task);
+        await sentAgo(0, HOUR);
+        await sentAgo(1, 30 * MINUTE);
+        await run(`task:${task.uuid}`, 40 * MINUTE, { endedAt: null, status: "running" });
+        await comment(task, 10 * MINUTE);
+        await missed.runMissedWakePass();
+        expect(await states()).toEqual(["mentioned:waiting", "mentioned:waiting"]);
+      });
+
       it.each([
         ["the comment is older than the message", async (task: Item) => { await run(`task:${task.uuid}`, 20 * MINUTE); await comment(task, 35 * MINUTE); }],
         ["the run started after the comment", async (task: Item) => { await comment(task, 20 * MINUTE); await run(`task:${task.uuid}`, 10 * MINUTE); }],
@@ -826,6 +847,18 @@ describe.each(backends)("missed messages on $name", { timeout: 30_000 }, ({ star
       const task = await newTask();
       await notifications.create({ ...base(task), ...person(), action: "mentioned", message: "review this", sessionAnchorHint: `review:task:${task.uuid}` });
       expect(await db.notification.count({ where: { entityUuid: task.uuid, isReviewRequest: true } })).toBe(1);
+      expect(await kept()).toEqual([]);
+      await back();
+      expect(await wakes()).toEqual([]);
+    });
+
+    it("for an assignment whose task isn't `assigned` any more when it is delivered", async () => {
+      const task = await newTask();
+      await notifications.createNotificationInCommit(
+        { ...base(task), ...person(), action: "task_assigned", message: "Build it" },
+        (write) => db.$transaction((tx) => write(tx as never, { notificationUuid: null, mayWake: false })),
+      );
+      expect(await db.notification.count({ where: { entityUuid: task.uuid, action: "task_assigned" } })).toBe(1);
       expect(await kept()).toEqual([]);
       await back();
       expect(await wakes()).toEqual([]);
@@ -942,6 +975,21 @@ describe.each(backends)("missed messages on $name", { timeout: 30_000 }, ({ star
         expect(await wakes()).toEqual([]);
       });
     });
+  });
+
+  it("stores the notification also when the message can't be kept", async () => {
+    const task = await newTask();
+    state.db = new Proxy(db, { get(target, key) {
+      const value = Reflect.get(target, key, target);
+      if (key !== "missedWake") return typeof value === "function" ? value.bind(target) : value;
+      return new Proxy(value, { get: (delegate, method) => method === "createMany"
+        ? () => Promise.reject(new Error("the database refused")) : Reflect.get(delegate, method, delegate) });
+    } });
+    const stored = await notifications.createReturningTurn({ ...base(task), ...person(), action: "mentioned", message: "Look" });
+    expect(stored).toMatchObject({ turn: null });
+    state.db = db;
+    expect(await db.notification.count({ where: { entityUuid: task.uuid } })).toBe(1);
+    expect(await kept()).toEqual([]);
   });
 
   describe("no message is delivered twice", () => {

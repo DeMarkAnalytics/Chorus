@@ -348,6 +348,19 @@ describe.each(backends)("waiting for a pull request on $name", { timeout: 30_000
   describe("after a close without a merge", () => {
     const CLOSED = `PR ${NAME(1)} was closed without a merge, and this task still waits for it: ${LINK(1)}`;
 
+    it("is kept for an agent whose daemon is away, and names no pull request that could end it: the closed one is the news", async () => {
+      await online(scout);
+      await db.daemonConnection.updateMany({ where: { agentUuid: scout.actorUuid }, data: { status: "offline" } });
+      await connect();
+      await wait();
+      await says({ status: "closed" });
+      await tick();
+      expect((await notices()).filter(({ recipientUuid }) => recipientUuid === scout.actorUuid)).toHaveLength(1);
+      expect(await db.missedWake.findMany({ where: { companyUuid: w.companyUuid, agentUuid: scout.actorUuid } })).toMatchObject([
+        { itemType: "task", itemUuid: taskUuid, state: "waiting", openPullRequests: [] },
+      ]);
+    });
+
     it("keeps the block and tells the task's agent and whoever set the block once, also for a task that starts to wait later", async () => {
       await connect();
       await wait();

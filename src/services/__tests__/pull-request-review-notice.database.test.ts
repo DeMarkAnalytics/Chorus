@@ -1006,4 +1006,51 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
       expect(await told()).toBe(2);
     });
   });
+  // The message itself doesn't say which pull requests it is about. The row that keeps it for an offline agent does,
+  // so that the agent isn't woken once all of them are merged or closed.
+  describe("for an agent whose daemon is away, keeps the message with its pull requests", () => {
+    const away = async () => db.daemonConnection.updateMany({ where: { agentInstanceUuid: await online(homer) }, data: { status: "offline" } });
+    const keptPullRequests = async () => (await db.missedWake.findMany({ where: { companyUuid: w.companyUuid }, orderBy: { sentAt: "asc" } }))
+      .map(({ agentUuid, itemUuid, openPullRequests }) => ({ agentUuid, itemUuid, openPullRequests: [...openPullRequests as { number: number }[]].sort((a, b) => a.number - b.number) }));
+    const pr = (number: number, repoKey = WEB) => ({ hostId: "github", repoKey, number });
+    const about = (...openPullRequests: object[]) => [{ agentUuid: homer.actorUuid, itemUuid: ideaUuid, openPullRequests }];
+
+    it("the request for the final review: every pull request that isn't merged", async () => {
+      await away();
+      await seed(1);
+      await seed(7, {}, { repo: API });
+      await seed(9, { reportedStatus: "merged" }, { repo: "acme/docs" });
+      await reopen();
+      await tell();
+      await verify(w.person);
+      await vi.waitFor(async () => expect(await messages()).toEqual([ASK(branch)]));
+      await vi.waitFor(async () => expect(await keptPullRequests()).toEqual(about(pr(1), pr(7, API))));
+      expect(await turns()).toEqual([]);
+    });
+
+    it("commits that no review covers: that pull request", async () => {
+      await away();
+      await reviewed(await seed(1, { reportedHeadSha: B }));
+      await reviewed(await seed(7, {}, { repo: API }));
+      await tell();
+      await wait15();
+      await tick();
+      expect(await messages()).toEqual([UNREVIEWED(PR(1))]);
+      expect(await keptPullRequests()).toEqual(about(pr(1)));
+    });
+
+    it("taking the pull requests out of draft: every draft", async () => {
+      await away();
+      await reviewed(await seed(1));
+      await reviewed(await seed(7, {}, { repo: API }));
+      await reopen();
+      await tell();
+      await verify(w.person);
+      await vi.waitFor(async () => expect((await groupRow())?.canLeaveSince).toBeInstanceOf(Date));
+      await wait15();
+      await tick();
+      expect(await messages()).toEqual([LEAVE(branch, PR(1), PR(7, API))]);
+      expect(await keptPullRequests()).toEqual(about(pr(1), pr(7, API)));
+    });
+  });
 });
