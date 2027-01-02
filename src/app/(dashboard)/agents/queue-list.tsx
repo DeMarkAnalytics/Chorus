@@ -5,7 +5,7 @@ import { Clock, Lock } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { AssigneeInstanceLine } from "@/components/agent-presence/assignee-instance-line";
 import { Badge } from "@/components/ui/badge";
-import { BLOCKED_SURFACE, BLOCKED_TEXT } from "@/lib/task-block";
+import { BLOCKED_OUTLINE, BLOCKED_SURFACE, BLOCKED_TEXT } from "@/lib/task-block";
 import { taskHref } from "@/lib/item-hrefs";
 import type { AgentQueue, InProgressEntry, NextUpEntry, QueueEntry } from "@/services/agent-queue.service";
 
@@ -76,7 +76,7 @@ function QueueTask({ entry, number, blocked = entry.blockers.some((blocker) => b
           <QueuePriority priority={entry.priority} />
           {entry.queued && <Badge variant="secondary"><Clock aria-hidden="true" />{t("queued")}</Badge>}
           {blocked && (
-            <Badge className={`${BLOCKED_SURFACE} ${BLOCKED_TEXT}`}>
+            <Badge className={`${BLOCKED_OUTLINE} ${BLOCKED_SURFACE} ${BLOCKED_TEXT}`}>
               <Lock aria-hidden="true" />{t("blocked")}
             </Badge>
           )}

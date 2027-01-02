@@ -20,8 +20,8 @@ export function ReviewBadge({ relation }: { relation: ReviewRelation }) {
       className={cn(
         "h-[18px] px-1.5 text-[10px] [&>svg]:size-[11px]",
         self
-          ? "border-[#BDB6AC] text-[#57534E] dark:border-[#5A534D] dark:text-[#D6CFC7]"
-          : "border-transparent bg-[#C5DDF7] font-semibold text-[#0B4A94] dark:bg-[#27507D] dark:text-[#B5D8FA]",
+          ? "border-border text-muted-foreground"
+          : "border-info-border bg-info-surface font-semibold text-info-text",
       )}
     >
       <Icon aria-hidden />
@@ -37,7 +37,7 @@ export function ReviewerAvatar({ size }: { size: number }) {
       aria-hidden
       data-testid="reviewer-avatar"
       style={{ width: size, height: size }}
-      className="flex shrink-0 items-center justify-center rounded-md border border-dashed border-[#9A938A] bg-secondary text-[#57534E] dark:border-[#8F877F] dark:bg-[#37322F] dark:text-[#D6CFC7]"
+      className="flex shrink-0 items-center justify-center rounded-md border border-dashed border-muted-foreground bg-secondary text-muted-foreground"
     >
       <ClipboardCheck className="size-1/2" />
     </span>

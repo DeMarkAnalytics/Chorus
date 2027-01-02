@@ -117,7 +117,7 @@ export function TaskBlockForm({ taskUuid, block, saving, onSave, onCancel }: {
         <Button variant="outline" size="sm" className="h-8 border-border text-xs text-foreground" disabled={saving} onClick={onCancel}>
           {t("common.cancel")}
         </Button>
-        <Button size="sm" className="h-8 bg-primary text-xs text-white hover:bg-[#B56A42]" disabled={saving} onClick={submit}>
+        <Button size="sm" className="h-8 text-xs" disabled={saving} onClick={submit}>
           {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           {t(block ? "common.save" : "tasks.block.mark")}
         </Button>

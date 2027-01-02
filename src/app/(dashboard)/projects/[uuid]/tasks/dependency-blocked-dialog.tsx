@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { ideaSetsPath } from "@/lib/idea-panel-tab";
 import { clientLogger } from "@/lib/logger-client";
+import { OUTLINE_BUTTON_COLORS } from "@/lib/outline-button-colors";
 import { BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
 import type { TaskBlocker } from "@/services/task.service";
 import type { TaskSetOfTask } from "@/services/task-set-view.service";
@@ -45,7 +46,7 @@ function WaitingSet({ taskSet: { set } }: { taskSet: TaskSetOfTask }) {
     <>
       <SetCard set={set} className="border-0">
         <p className="text-xs font-medium leading-[18px] text-foreground">{heading}</p>
-        <AwaitedList waitingFor={set.waitingFor} position={set.position} now={now} colors="blocker" label={heading} />
+        <AwaitedList waitingFor={set.waitingFor} position={set.position} now={now} label={heading} />
       </SetCard>
       <p className="text-sm text-muted-foreground">{t("blocked.hint")}</p>
     </>
@@ -140,7 +141,8 @@ export function DependencyBlockedDialog({ blocked, onClose, onForced, onStatusCh
               {t("common.cancel")}
             </Button>
             <Button
-              className="bg-[#E65100] hover:bg-[#BF4400] text-white"
+              variant="outline"
+              className={OUTLINE_BUTTON_COLORS.warning}
               onClick={handleForceMove}
               disabled={forceMoving}
             >

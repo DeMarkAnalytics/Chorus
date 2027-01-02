@@ -2,12 +2,9 @@
 //
 // Unit tests for the shared resource-graph status presentation module.
 //
-// The module is the single source of truth for both the canvas painter (which
-// needs raw hex) and the DOM badge (which uses Tailwind `bg-[#..] text-[#..]`).
-// The key invariant is canvas↔DOM color parity: for every known status value,
-// the `bg`/`fg` hex pair MUST equal the hex inside its Tailwind `colorClass`.
-// A divergence between those two would manifest as two different colors for
-// the same status — one in the canvas pill and one in the outline badge.
+// The module says what the badge of a graph card shows. Its colors are color
+// roles: a status has the roles of `@/lib/status-colors`, as in every other
+// place of the app, and the type of a document is a gray tag.
 //
 // We also pin: (a) every concrete status has a defined i18n labelKey;
 // (b) an unknown / sentinel value resolves to UNKNOWN_FALLBACK (no crash, no
@@ -16,82 +13,64 @@
 import { describe, it, expect } from "vitest";
 import {
   KNOWN_STATUS_VALUES,
-  PROPOSAL_STATUS_COLOR,
   STATUS_UNKNOWN_SENTINEL,
-  TASK_STATUS_COLOR,
   UNKNOWN_FALLBACK,
   resolveNodeStatusVisual,
 } from "../node-status";
+import { statusColors } from "@/lib/status-colors";
 import type { ResourceGraphNodeType } from "@/services/resource-graph.service";
-
-// Parse a Tailwind arbitrary-color class string into its LIGHT bg/fg hex pair.
-// Strips `dark:` variants first so a `dark:bg-[#..]` never shadows the light one.
-function parseColorClass(colorClass: string): { bg: string; fg: string } {
-  const lightOnly = colorClass
-    .replace(/dark:bg-\[#[0-9A-Fa-f]+\]/g, "")
-    .replace(/dark:text-\[#[0-9A-Fa-f]+\]/g, "");
-  const bg = lightOnly.match(/bg-\[(#[0-9A-Fa-f]+)\]/)?.[1] ?? "";
-  const fg = lightOnly.match(/text-\[(#[0-9A-Fa-f]+)\]/)?.[1] ?? "";
-  return { bg, fg };
-}
-
-// Parse the `dark:bg-[#..] dark:text-[#..]` pair (empty string if absent).
-function parseDarkColorClass(colorClass: string): { bg: string; fg: string } {
-  const bg = colorClass.match(/dark:bg-\[(#[0-9A-Fa-f]+)\]/)?.[1] ?? "";
-  const fg = colorClass.match(/dark:text-\[(#[0-9A-Fa-f]+)\]/)?.[1] ?? "";
-  return { bg, fg };
-}
 
 const TYPES: ResourceGraphNodeType[] = ["idea", "proposal", "task", "document"];
 
-describe("resolveNodeStatusVisual — canvas↔DOM color parity", () => {
-  it("returns a complete { labelKey, colorClass, bg, fg } record for every known status", () => {
+describe("resolveNodeStatusVisual — color roles", () => {
+  it("returns a label and three role class names for every known status", () => {
     for (const type of TYPES) {
       for (const value of KNOWN_STATUS_VALUES[type]) {
         const visual = resolveNodeStatusVisual(type, value);
         expect(visual.labelKey, `${type}/${value}: labelKey`).toMatch(/\w+\.\w+/);
-        expect(visual.colorClass, `${type}/${value}: colorClass`).toMatch(/bg-\[#/);
-        expect(visual.colorClass, `${type}/${value}: colorClass`).toMatch(/text-\[#/);
-        expect(visual.bg, `${type}/${value}: bg`).toMatch(/^#[0-9A-Fa-f]+$/);
-        expect(visual.fg, `${type}/${value}: fg`).toMatch(/^#[0-9A-Fa-f]+$/);
+        expect(visual.colors.surface, `${type}/${value}: surface`).toMatch(/^bg-[a-z0-9-]+$/);
+        expect(visual.colors.text, `${type}/${value}: text`).toMatch(/^text-[a-z0-9-]+$/);
+        expect(visual.colors.outline, `${type}/${value}: outline`).toMatch(/^border-[a-z0-9-]+$/);
       }
     }
   });
 
-  it("for every status, the bg/fg hex pair equals the hex INSIDE the Tailwind colorClass", () => {
-    // This is the load-bearing invariant — if it ever fails, the canvas pill
-    // and the DOM badge would render in different colors for the same value.
-    for (const type of TYPES) {
+  it("gives a status the roles of the shared status list, as a round pill", () => {
+    for (const type of ["idea", "proposal", "task"] as const) {
       for (const value of KNOWN_STATUS_VALUES[type]) {
         const visual = resolveNodeStatusVisual(type, value);
-        const parsed = parseColorClass(visual.colorClass);
-        expect(parsed.bg.toLowerCase(), `${type}/${value}: bg hex`).toBe(
-          visual.bg.toLowerCase(),
-        );
-        expect(parsed.fg.toLowerCase(), `${type}/${value}: fg hex`).toBe(
-          visual.fg.toLowerCase(),
-        );
+        expect(visual.colors, `${type}/${value}`).toEqual(statusColors(type, value));
+        expect(visual.shape, `${type}/${value}`).toBe("pill");
       }
     }
   });
 
-  it("for every status, darkBg/darkFg equal the `dark:` hex in colorClass (or fall back to the light hex)", () => {
-    // The canvas painter picks darkBg/darkFg under `.dark`; they must match the
-    // `dark:` half of the DOM badge's colorClass, or fall back to the light hex
-    // when the status carries no dark variant.
-    for (const type of TYPES) {
-      for (const value of KNOWN_STATUS_VALUES[type]) {
-        const visual = resolveNodeStatusVisual(type, value);
-        const parsedDark = parseDarkColorClass(visual.colorClass);
-        const expectedDarkBg = parsedDark.bg || visual.bg;
-        const expectedDarkFg = parsedDark.fg || visual.fg;
-        expect(visual.darkBg.toLowerCase(), `${type}/${value}: darkBg hex`).toBe(
-          expectedDarkBg.toLowerCase(),
-        );
-        expect(visual.darkFg.toLowerCase(), `${type}/${value}: darkFg hex`).toBe(
-          expectedDarkFg.toLowerCase(),
-        );
-      }
+  it("gives each status of a task its own family", () => {
+    expect(resolveNodeStatusVisual("task", "open").colors.text).toBe("text-status-open-text");
+    expect(resolveNodeStatusVisual("task", "assigned").colors.text).toBe("text-status-assigned-text");
+    expect(resolveNodeStatusVisual("task", "in_progress").colors.text).toBe("text-status-in-progress-text");
+    expect(resolveNodeStatusVisual("task", "to_verify").colors.text).toBe("text-status-to-verify-text");
+    expect(resolveNodeStatusVisual("task", "done").colors.text).toBe("text-status-done-text");
+    expect(resolveNodeStatusVisual("task", "closed").colors.text).toBe("text-status-closed-text");
+  });
+
+  it("colors an idea by who has to act, and a proposal by its status", () => {
+    expect(resolveNodeStatusVisual("idea", "open").colors.surface).toBe("bg-secondary");
+    expect(resolveNodeStatusVisual("idea", "building").colors.surface).toBe("bg-info-surface");
+    expect(resolveNodeStatusVisual("idea", "verify_work").colors.surface).toBe("bg-warning-surface");
+    expect(resolveNodeStatusVisual("idea", "done").colors.surface).toBe("bg-status-done-surface");
+    expect(resolveNodeStatusVisual("proposal", "draft").colors.surface).toBe("bg-secondary");
+    expect(resolveNodeStatusVisual("proposal", "pending").colors.surface).toBe("bg-warning-surface");
+    expect(resolveNodeStatusVisual("proposal", "approved").colors.surface).toBe("bg-success-surface");
+    expect(resolveNodeStatusVisual("proposal", "closed").colors.surface).toBe("bg-status-closed-surface");
+  });
+
+  it("shows every type of a document as the same gray tag", () => {
+    for (const value of KNOWN_STATUS_VALUES.document) {
+      const visual = resolveNodeStatusVisual("document", value);
+      expect(visual.shape, value).toBe("tag");
+      expect(visual.colors.surface, value).toBe("bg-secondary");
+      expect(visual.colors.text, value).toBe("text-muted-foreground");
     }
   });
 });
@@ -141,26 +120,16 @@ describe("resolveNodeStatusVisual — fallback / sentinel", () => {
     }
   });
 
-  it("the fallback's bg/fg hex equals the hex in its colorClass", () => {
-    const parsed = parseColorClass(UNKNOWN_FALLBACK.colorClass);
-    expect(parsed.bg.toLowerCase()).toBe(UNKNOWN_FALLBACK.bg.toLowerCase());
-    expect(parsed.fg.toLowerCase()).toBe(UNKNOWN_FALLBACK.fg.toLowerCase());
-  });
-});
-
-describe("resolveNodeStatusVisual — exported maps match resolver output", () => {
-  // The lifted PROPOSAL_STATUS_COLOR / TASK_STATUS_COLOR maps are re-exported
-  // so node-tooltip.tsx (T1's shim) can keep using them verbatim. The
-  // resolver MUST return the same colorClass strings.
-  it("proposal: resolver.colorClass equals PROPOSAL_STATUS_COLOR[value]", () => {
-    for (const [value, colorClass] of Object.entries(PROPOSAL_STATUS_COLOR)) {
-      expect(resolveNodeStatusVisual("proposal", value).colorClass).toBe(colorClass);
-    }
+  it("a status of another kind resolves to the fallback", () => {
+    expect(resolveNodeStatusVisual("task", "approved")).toEqual(UNKNOWN_FALLBACK);
+    expect(resolveNodeStatusVisual("proposal", "in_progress")).toEqual(UNKNOWN_FALLBACK);
   });
 
-  it("task: resolver.colorClass equals TASK_STATUS_COLOR[value]", () => {
-    for (const [value, colorClass] of Object.entries(TASK_STATUS_COLOR)) {
-      expect(resolveNodeStatusVisual("task", value).colorClass).toBe(colorClass);
-    }
+  it("the fallback is a neutral pill with the label for an unknown status", () => {
+    expect(UNKNOWN_FALLBACK).toEqual({
+      labelKey: "graph.status.unknown",
+      colors: { surface: "bg-secondary", text: "text-muted-foreground", outline: "border-border" },
+      shape: "pill",
+    });
   });
 });

@@ -12,7 +12,8 @@ import {
   badgeClass, NoPullRequestBadge, PullRequestLink, PullRequestStatusBadge, rowProblem, SourceLine, Warning,
 } from "@/components/branches/record-parts";
 import { isHiddenTaskLink } from "@/lib/task-links";
-import { BLOCKER_STATUS_COLORS, BLOCKER_STATUS_FALLBACK, TASK_PANEL_STATUS_COLORS, TASK_STATUS_KEYS } from "@/lib/task-status-style";
+import { statusPill } from "@/lib/status-colors";
+import { TASK_STATUS_KEYS } from "@/lib/task-status-style";
 import { cn } from "@/lib/utils";
 import type { AwaitedPullRequestView, AwaitedTaskView, TaskSetView } from "@/services/task-set-view.service";
 
@@ -100,15 +101,14 @@ function HiddenRow({ children }: { children: string }) {
   );
 }
 
-function TaskRow({ task, showSet, colors }: { task: AwaitedTaskView; showSet: boolean; colors: "panel" | "blocker" }) {
+function TaskRow({ task, showSet }: { task: AwaitedTaskView; showSet: boolean }) {
   const t = useTranslations();
-  const color = colors === "panel" ? TASK_PANEL_STATUS_COLORS[task.status] ?? "" : BLOCKER_STATUS_COLORS[task.status] ?? BLOCKER_STATUS_FALLBACK;
   return (
     <li className={cn(row, "flex items-center gap-2 px-2.5 py-1.5")}>
       <ListChecks aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate text-xs leading-[18px] text-foreground" title={task.title}>{task.title}</span>
       {showSet && <span className={earlierSet}>{t("taskSets.label", { position: task.setPosition })}</span>}
-      <Badge className={cn("shrink-0 text-[10px]", color)}>{t(`status.${TASK_STATUS_KEYS[task.status] ?? task.status}`)}</Badge>
+      <Badge className={cn("shrink-0 text-[10px]", statusPill("task", task.status))}>{t(`status.${TASK_STATUS_KEYS[task.status] ?? task.status}`)}</Badge>
     </li>
   );
 }
@@ -147,14 +147,12 @@ interface AwaitedListProps {
   position: number;
   /** The time that "3 h ago" is counted from. */
   now: number;
-  /** The task panel's status colours, or those of the list of blocking tasks. */
-  colors?: "panel" | "blocker";
   /** Names the list for a screen reader. */
   label: string;
 }
 
 /** The tasks and then the branches and pull requests that a set waits for. Each names its set when they come from more than one. */
-export function AwaitedList({ waitingFor, position, now, colors = "panel", label }: AwaitedListProps) {
+export function AwaitedList({ waitingFor, position, now, label }: AwaitedListProps) {
   const t = useTranslations();
   const positions = new Set([...waitingFor.tasks, ...waitingFor.pullRequests].flatMap((item) => (isHiddenTaskLink(item) ? [] : [item.setPosition])));
   const showSet = positions.size > 1;
@@ -162,7 +160,7 @@ export function AwaitedList({ waitingFor, position, now, colors = "panel", label
     <ul aria-label={label} className="space-y-1.5">
       {waitingFor.tasks.map((task, index) => (isHiddenTaskLink(task)
         ? <HiddenRow key={`task-${index}`}>{t("tasks.hiddenLinkedTask")}</HiddenRow>
-        : <TaskRow key={task.uuid} task={task} showSet={showSet} colors={colors} />))}
+        : <TaskRow key={task.uuid} task={task} showSet={showSet} />))}
       {waitingFor.pullRequests.map((record, index) => (isHiddenTaskLink(record)
         ? <HiddenRow key={`record-${index}`}>{t("taskSets.hiddenRecord")}</HiddenRow>
         : <PullRequestRow key={record.uuid} record={record} showSet={showSet} position={position} now={now} />))}

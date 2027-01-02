@@ -44,6 +44,7 @@ import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import type { BoardScope, BoardTasks, TaskLink, TaskResponse } from "@/services/task.service";
 import type { TaskBlock } from "@/lib/task-block";
+import { statusPill } from "@/lib/status-colors";
 import { visibleUnresolvedLinks } from "@/lib/task-links";
 import { totalTaskStoryPoints } from "@/lib/task-story-points";
 import { DependencyBlockedDialog, type BlockedStart } from "./dependency-blocked-dialog";
@@ -97,16 +98,6 @@ interface KanbanBoardProps {
   scope?: BoardScope;
   openQuestionTasks: Set<string>;
 }
-
-// Status color configuration
-const statusColors: Record<string, string> = {
-  open: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]",
-  assigned: "bg-[#E3F2FD] dark:bg-[#13253a] text-[#1976D2] dark:text-[#5AA9F0]",
-  in_progress: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#5A9E6F] dark:text-[#6FD19A]",
-  to_verify: "bg-[#F3E5F5] dark:bg-[#281630] text-[#7B1FA2] dark:text-[#C98FE0]",
-  done: "bg-[#E0F2F1] dark:bg-[#12292a] text-[#00796B] dark:text-[#4FD1C0]",
-  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
-};
 
 // Kanban column configuration
 const columnConfigs = [
@@ -511,7 +502,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                 transition={ANIM.spring}
                               >
                                 {workerCounts[task.uuid] > 0 && (
-                                  <div className="absolute -top-3 -right-3 z-10 flex h-11 w-11 items-center justify-center rounded-full border-2 border-green-400 bg-card shadow-sm">
+                                  <div className="absolute -top-3 -right-3 z-10 flex h-11 w-11 items-center justify-center rounded-full border-2 border-success-border bg-card shadow-sm">
                                     <img src="/typing-animation.gif" alt="" className="h-8 w-8" />
                                   </div>
                                 )}
@@ -520,7 +511,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                 aria-busy={checking.has(task.uuid) || undefined}
                                 className={`cursor-pointer p-4 transition-all aria-busy:animate-pulse ${
                                   blocked
-                                    ? "border-dashed border-[#D1D1D1] dark:border-[#3a3a40] bg-card/60"
+                                    ? "border-dashed border-border bg-card/60"
                                     : "border-border bg-card hover:border-primary"
                                 } hover:shadow-sm ${
                                   snapshot.isDragging
@@ -529,16 +520,12 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                 }`}
                               >
                                 <div className="mb-2 flex items-start justify-between">
-                                  <Badge
-                                    className={
-                                      statusColors[task.status] || ""
-                                    }
-                                  >
+                                  <Badge className={statusPill("task", task.status)}>
                                     {t(`status.${STATUS_I18N[task.status] || task.status}`)}
                                   </Badge>
                                   <div className="flex items-center gap-1.5">
                                     {task.storyPoints != null && task.storyPoints > 0 && (
-                                    <span className="flex items-center gap-1 rounded bg-[#FFF3E0] dark:bg-[#3a2a12] px-2 py-0.5 text-xs font-medium text-[#E65100] dark:text-[#F0A050]">
+                                    <span className="flex items-center gap-1 rounded bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
                                       <svg
                                         xmlns="http://www.w3.org/2000/svg"
                                         viewBox="0 0 24 24"
@@ -594,7 +581,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                       )}
                                     </span>
                                   ) : task.status === "open" && canEdit ? (
-                                    <span className="text-[#9F4E2C] dark:text-[#E2A27D]">
+                                    <span className="text-link">
                                       {t("common.assign")}
                                     </span>
                                   ) : (
@@ -603,8 +590,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                   <span className="flex items-center gap-1">
                                     {openQuestionTasks.has(task.uuid) && <QuestionsPendingBadge className="h-4" />}
                                     {workerCounts[task.uuid] > 0 && (
-                                      <Badge variant="outline" className="h-4 gap-1 border-green-300 dark:border-[#2a4a34] px-1.5 text-[10px] text-green-700 dark:text-[#6FD19A]">
-                                        <span className="inline-block h-1.5 w-1.5 rounded-full bg-green-500" />
+                                      <Badge variant="outline" className="h-4 gap-1 border-success-border px-1.5 text-[10px] text-success-text">
+                                        <span className="inline-block h-1.5 w-1.5 rounded-full bg-success-border" />
                                         {t("sessions.workerCount", { count: workerCounts[task.uuid] })}
                                       </Badge>
                                     )}
@@ -616,10 +603,10 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                       let badgeClass = "bg-secondary text-muted-foreground";
                                       if (isVerifyCol) {
                                         badgeClass = allPassed
-                                          ? "bg-green-50 text-green-700 dark:bg-[#14281a] dark:text-[#6FD19A]"
+                                          ? "bg-success-surface text-success-text"
                                           : hasFailed
-                                            ? "bg-red-50 text-[#C4574C] dark:bg-[#331619] dark:text-[#F0897E]"
-                                            : "bg-amber-50 text-[#D97706] dark:bg-[#332a12] dark:text-[#E0B44E]";
+                                            ? "bg-error-surface text-error-text"
+                                            : "bg-warning-surface text-warning-text";
                                       }
                                       return (
                                         <Badge className={`h-4 gap-1 border-0 px-1.5 text-[9px] ${badgeClass}`}>
@@ -719,7 +706,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       >
         <DialogHeader className="shrink-0 px-6 pt-6 pb-4">
           <DialogTitle className="flex items-center gap-2.5">
-            <TriangleAlert className="h-5 w-5 text-[#C4574C] dark:text-[#F0897E]" />
+            <TriangleAlert className="h-5 w-5 text-error-text" />
             {t("acceptanceCriteria.title")}
           </DialogTitle>
           <DialogDescription className="text-[13px] leading-relaxed text-muted-foreground">
@@ -736,21 +723,21 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
               key={criterion.uuid}
               className={`rounded-lg border p-3 space-y-2 ${
                 criterion.status === "failed"
-                  ? "border-red-200 dark:border-[#5a2a2e] bg-card"
+                  ? "border-error-border bg-card"
                   : "border-border bg-card"
               }`}
             >
               <div className="flex items-center gap-2">
                 <div className={`h-2 w-2 rounded-full shrink-0 ${
-                  criterion.status === "failed" ? "bg-[#C4574C]" : "bg-[#F59E0B]"
+                  criterion.status === "failed" ? "bg-error-text" : "bg-warning-text"
                 }`} />
                 <span className="text-xs font-semibold text-foreground">{criterion.description}</span>
               </div>
               <div className="flex items-center gap-2 pl-4">
                 <Badge className={`text-[10px] border-0 ${
                   criterion.status === "failed"
-                    ? "bg-red-50 text-[#C4574C] dark:bg-[#331619] dark:text-[#F0897E]"
-                    : "bg-amber-50 text-[#D97706] dark:bg-[#332a12] dark:text-[#E0B44E]"
+                    ? "bg-error-surface text-error-text"
+                    : "bg-warning-surface text-warning-text"
                 }`}>
                   {t(`acceptanceCriteria.status.${criterion.status}`)}
                 </Badge>
@@ -766,16 +753,16 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
               <CriterionEvidence
                 label={t("acceptanceCriteria.verifyEvidence")}
                 content={criterion.evidence}
-                className="ml-4 rounded-md bg-red-50 dark:bg-[#331619] [&_[data-streamdown=table-wrapper]_button[title='View_fullscreen']]:hidden"
+                className="ml-4 rounded-md bg-error-surface [&_[data-streamdown=table-wrapper]_button[title='View_fullscreen']]:hidden"
               />
             </div>
           ))}
         </div>
 
-        <DialogFooter className="shrink-0 border-t border-[#E5E2DC] dark:border-[#2a2a2e] px-6 py-4">
+        <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
           <Button
             ref={gateDialogDismiss}
-            className="rounded-lg bg-[#C4574C] hover:bg-[#A3433A] text-white"
+            className="rounded-lg"
             onClick={() => setGateDialogOpen(false)}
           >
             {t("acceptanceCriteria.dismiss")}

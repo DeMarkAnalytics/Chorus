@@ -24,6 +24,7 @@ import { useCanEditProject } from "@/contexts/project-access-context";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { isAgentAssignee } from "@/lib/assignee-identity";
 import { priorityColors } from "@/lib/priority-colors";
+import { statusPill } from "@/lib/status-colors";
 import { motion } from "framer-motion";
 import { buildTaskScopeQuery, parseTaskScopeFilter, taskMatchesScope, toBoardScope, IDEA_UUID_PARAM, PROPOSAL_UUIDS_PARAM } from "./task-scope-filter";
 import { getTaskIdeaSourceAction } from "./[taskUuid]/source-actions";
@@ -61,16 +62,6 @@ interface TaskViewToggleProps {
   initialScopeKey?: string;
   currentUserUuid: string;
 }
-
-// Status color configuration (same as kanban-board)
-const statusColors: Record<string, string> = {
-  open: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]",
-  assigned: "bg-[#E3F2FD] dark:bg-[#13253a] text-[#1976D2] dark:text-[#5AA9F0]",
-  in_progress: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#5A9E6F] dark:text-[#6FD19A]",
-  to_verify: "bg-[#F3E5F5] dark:bg-[#281630] text-[#7B1FA2] dark:text-[#C98FE0]",
-  done: "bg-[#E0F2F1] dark:bg-[#12292a] text-[#00796B] dark:text-[#4FD1C0]",
-  closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
-};
 
 // Status to i18n key mapping
 const statusI18nKeys: Record<string, string> = {
@@ -356,7 +347,6 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
         </div>
         {canEdit && (
           <Button
-            className="bg-primary hover:bg-[#B56A42] text-white"
             onClick={() => {
               if (selectedTaskUuid) closePanel();
               setShowCreatePanel(true);
@@ -429,14 +419,14 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
                       <div className="flex shrink-0 items-center gap-2">
                         {openQuestionTasks.has(task.uuid) && <QuestionsPendingBadge />}
                         {task.storyPoints != null && task.storyPoints > 0 && (
-                          <span className="rounded bg-[#FFF3E0] dark:bg-[#3a2a12] px-2 py-0.5 text-xs font-medium text-[#E65100] dark:text-[#F0A050]">
+                          <span className="rounded bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
                             {task.storyPoints}h
                           </span>
                         )}
                         <Badge className={priorityColors[task.priority] || ""}>
                           {t(`priority.${task.priority}`)}
                         </Badge>
-                        <Badge className={statusColors[task.status] || ""}>
+                        <Badge className={statusPill("task", task.status)}>
                           {t(`status.${statusI18nKeys[task.status] || task.status}`)}
                         </Badge>
                       </div>

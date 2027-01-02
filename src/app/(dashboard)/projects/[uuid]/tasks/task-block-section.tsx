@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Ban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { clientLogger } from "@/lib/logger-client";
-import { BLOCKED_SURFACE, BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
+import { BLOCKED_OUTLINE, BLOCKED_SURFACE, BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
 import { setTaskBlockAction } from "./[taskUuid]/actions";
 import { TaskBlockFacts } from "./task-block-facts";
 import { TaskBlockForm, type TaskBlockInput } from "./task-block-form";
@@ -114,7 +114,7 @@ export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
           onCancel={closeForm}
         />
       ) : block && (
-        <div className={`mt-2 rounded-lg p-3 ${BLOCKED_SURFACE}`}>
+        <div className={`mt-2 rounded-lg p-3 ${BLOCKED_OUTLINE} ${BLOCKED_SURFACE}`}>
           <div className="flex items-start gap-2">
             <Ban className={`mt-[3px] h-3.5 w-3.5 shrink-0 ${BLOCKED_TEXT}`} aria-hidden />
             <p className="min-w-0 whitespace-pre-wrap break-words text-[13px] leading-5 text-foreground">{block.reason}</p>

@@ -72,10 +72,7 @@ export function TaskActions({ taskUuid, status, currentUserUuid }: TaskActionsPr
     <div className="flex gap-2">
       {status === "open" && (
         <>
-          <Button
-            onClick={() => setShowAssignModal(true)}
-            className="bg-primary hover:bg-[#B56A42] text-white"
-          >
+          <Button onClick={() => setShowAssignModal(true)}>
             <UserPlus className="mr-2 h-4 w-4" />
             {t("common.assign")}
           </Button>
@@ -96,7 +93,6 @@ export function TaskActions({ taskUuid, status, currentUserUuid }: TaskActionsPr
         <Button
           onClick={handleVerify}
           disabled={isPending}
-          className="bg-green-600 hover:bg-green-700 text-white"
         >
           {isPending ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
