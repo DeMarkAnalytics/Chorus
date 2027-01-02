@@ -3,9 +3,9 @@
 Not for merge. These pictures belong to the task "New colors in Proposals and Documents" (04d6c555).
 
 They are from a production build (`next build`, `next start`) with made-up data (`scripts/seed.mjs`), taken with
-headless Chrome at 2x and reduced to half. The build is of the source of commit `4d647cfef`: it was made one step
-earlier, before the three new test files were added, and no other file changed after it. Each screen is in light
-and dark. The theme is changed on the open page, through the class on `<html>`, without a reload. The page text
+headless Chrome at 2x and reduced to half. All pictures were taken again after the fix of the tag corners, from a
+build of the source of the fix commit `7cabba6ee` ("fix(brand): give the type tag a corner radius of 4 px"). Each
+screen is in light and dark. The theme is changed on the open page, through the class on `<html>`, without a reload. The page text
 is in Geist, as the app loads it (`document.fonts`: Geist and Geist Mono loaded).
 
 | Screen | Light | Dark |
@@ -43,6 +43,7 @@ is in Geist, as the app loads it (`document.fonts`: Geist and Geist Mono loaded)
 | Proposal panel: the small task graph | `idea-panel-proposal-graph-light.png` | `idea-panel-proposal-graph-dark.png` |
 | The small task graph, nearer | `idea-panel-proposal-graph-close-light.png` | `idea-panel-proposal-graph-close-dark.png` |
 | Proposal panel of an idea (draft): rows without a task | `idea-panel-proposal-draft-light.png` | `idea-panel-proposal-draft-dark.png` |
+| The same panel, one row open: the mark "Required" on two criteria, none on the optional one | `idea-panel-proposal-draft-criteria-light.png` | `idea-panel-proposal-draft-criteria-dark.png` |
 | Task board: the proposal filter with one proposal chosen | `tasks-proposal-filter-light.png` | `tasks-proposal-filter-dark.png` |
 
 ## Against the approved pictures
@@ -54,6 +55,9 @@ dark. The made-up data has the same titles, so the pictures can be laid side by 
   gray tags with square corners, the chosen tab on the main color.
 - **Proposal board:** status pills with an outline, gray content tags with square corners, the count and the button
   on the main color.
+- **Corner radius of the tags: 4 px, measured.** The first version of these pictures (commit `4d647cfef`) had 8 px,
+  and this page said that the tags match. That was wrong: the task reviewer found it with a pixel reading. The
+  section "Corner radius of the type tags" below has the values read from the page now.
 - **Different, and not from this change:** the mark "Questions pending" on the card "Newsletter sign-up in the
   footer" is still orange. The approved picture shows it as a yellow pill with an outline. Its file,
   `src/components/questions-pending-badge.tsx`, is shared with other screens and is still on the "not done yet" list.
@@ -104,6 +108,7 @@ read.
 | `idea-panel-proposal-graph` | 38 | 4.03 | 5.51 | 1 / 0 |
 | `idea-panel-proposal-graph-close` | 38 | 4.03 | 5.51 | 1 / 0 |
 | `idea-panel-proposal-draft` | 33 | 4.03 | 6.18 | 1 / 0 |
+| `idea-panel-proposal-draft-criteria` | 40 | 4.03 | 6.18 | 1 / 0 |
 | `tasks-proposal-filter` | 6 | 14.06 | 9.91 | 0 / 0 |
 
 The texts under the limit, all in light, and the file each one comes from. None is in a file of this task:
@@ -136,6 +141,33 @@ this change, and this change does not touch them:
   edited (a field scrolls).
 - On a phone, the button "Create Proposal" runs out of the window at 390 px: the head of the page does not wrap.
 
+**Corner radius of the type tags.** `scripts/rad.mjs` reads the computed `border-radius` of every type tag on four
+screens, in both themes. A type tag is an element with the classes of `src/lib/type-tag.ts`.
+
+| Screen | Tags | Computed radius, light and dark | Height |
+|---|---|---|---|
+| Proposal board | 8 (Task Breakdown, Document + Tasks, New Document, Document Update) | 4 px on all four corners | 20 px |
+| Documents list | 9 (one per type) | 4 px on all four corners | 22.5 px |
+| Page of a document | 1 (Tech Design) | 4 px on all four corners | 22 px |
+| Draft proposal, references | 4 (Docs, Repository, Issue / PR, Paper / Blog) | 4 px on all four corners | 19 px |
+
+`scripts/radpx.py` reads the top-left corner of the first tag from a 2x picture: for each pixel row from the top of
+the tag, how far to the right the fill of the tag starts. Proposal board, light, the same tag and the same place:
+
+| Build | Offsets per pixel row |
+|---|---|
+| `4d647cfef` (class `rounded`, 8 px) | –, 12, 9, 7, 6, 4, 3, 2, 2, 1, 1, 0 |
+| the fix (class `rounded-sm`, 4 px) | –, 6, 3, 1, 1, 0 |
+
+The first row has no pixel of the full fill color in either build. The reading counts only pixels close to the
+fill color, so it starts a little later than a reading that also counts the soft edge.
+
+The chip with the version of a document ("v1") on the page of a document is not a type tag. It is older than
+this change, has the class `rounded`, and its radius is 8 px. This change does not touch it.
+
+**The mark "Required" on the proposal panel.** Two marks on the open row, each an outline badge: text
+`rgb(20, 33, 31)` (`foreground`), outline 1 px `rgb(220, 229, 226)` (`border`), no fill (light).
+
 **Task graphs.** Editor: 5 nodes, 5 lines. Proposal panel: 6 nodes, 5 lines. The line between two tasks has the
 computed `stroke` `rgb(94, 112, 0)` in light, which is `kind-task`.
 
@@ -143,6 +175,6 @@ computed `stroke` `rgb(94, 112, 0)` in light, which is `kind-task`.
 
 A PostgreSQL database with the migrations applied, its address and `DEFAULT_USER` / `DEFAULT_PASSWORD` in the
 `.env` of the checkout, then: `scripts/start.sh`, `node scripts/login.mjs`, `node scripts/seed.mjs`,
-`node scripts/shots.mjs all`. The form of a new proposal lists the ideas of the signed-in person: the note at
+`node scripts/shots.mjs all`, and for the corners `node scripts/rad.mjs` and then `python3 scripts/radpx.py`. The form of a new proposal lists the ideas of the signed-in person: the note at
 the end of `scripts/seed.mjs` says which two ideas to give to that person. The paths at the top of
 `scripts/lib.mjs` and `scripts/start.sh` are those of the machine they ran on.

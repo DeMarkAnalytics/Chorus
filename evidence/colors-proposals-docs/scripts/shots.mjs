@@ -324,6 +324,11 @@ if (want("panel")) {
   // A draft proposal on the panel: rows without a task.
   await go(page, `${project}/dashboard/${seed.I.blog}?tab=proposal`, "Data model for posts and categories");
   await both(page, "idea-panel-proposal-draft");
+  // One row open: the criteria with the mark "Required" (two required, one optional).
+  await page.getByRole("button", { name: /Data model for posts and categories/ }).first().click();
+  await page.getByText("A post without a category cannot be saved").first().waitFor({ timeout: 15000 });
+  say("panel required marks", JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-slot="badge"]')].filter((el) => el.textContent.trim() === "Required").map((el) => { const cs = getComputedStyle(el); return { variant: el.dataset.variant, color: cs.color, border: cs.borderTopWidth + " " + cs.borderTopColor, background: cs.backgroundColor, radius: cs.borderTopLeftRadius }; }))));
+  await both(page, "idea-panel-proposal-draft-criteria");
   await ctx.close();
 }
 
