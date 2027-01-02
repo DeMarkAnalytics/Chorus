@@ -17,7 +17,7 @@ import { GitHostSettings } from "../git-host-settings";
 const URL = "/api/git-hosts/github/connection";
 const TOKEN = "github_pat_SECRET";
 const texts = en.integrations.gitHosts;
-const none = { hostId: "github", connected: false, secretsWritable: true, account: null, tokenExpiresAt: null, lastOkAt: null, problem: null, envVar: null };
+const none = { hostId: "github", connected: false, secretsWritable: true, account: null, tokenExpiresAt: null, lastOkAt: null, problem: null, envVar: null, missingPermissions: [] as string[], permissionsHelpUrl: "https://example.com/help" };
 const connected = { ...none, connected: true, account: "octo", lastOkAt: "2026-12-25T10:00:00.000Z", tokenExpiresAt: "2027-01-31T09:30:00.000Z" };
 const ok = (data: unknown) => new Response(JSON.stringify({ success: true, data }));
 const fail = (status: number, code: string) => new Response(JSON.stringify({ success: false, error: { code, message: `raw ${code}` } }), { status });
@@ -40,7 +40,7 @@ describe("Git host settings", () => {
     const input = await screen.findByLabelText("Access token");
     expect(within(screen.getByRole("listitem")).getByText("Not connected")).toBeInTheDocument();
     expect(input).toHaveAttribute("type", "password");
-    expect(input).toHaveAccessibleDescription(expect.stringContaining("Pull requests, read-only"));
+    expect(input).toHaveAccessibleDescription(expect.stringContaining("three permissions, all read-only: Pull requests, Actions and Commit statuses"));
     expect(screen.getByRole("button", { name: "Connect" })).toBeDisabled();
     await user.type(input, TOKEN);
     await user.click(screen.getByRole("button", { name: "Connect" }));
@@ -164,5 +164,54 @@ describe("Git host settings", () => {
       await waitFor(() => expect(screen.getByRole("note")).toHaveTextContent(problems[problem].replaceAll("{name}", "GitHub")));
       cleanup();
     }
+  });
+});
+
+describe("a token that can't read the checks", () => {
+  const card = () => within(within(screen.getByRole("listitem")).getByText("GitHub").closest<HTMLElement>("[data-slot=card]") ?? screen.getByRole("listitem"));
+
+  it("names what is missing, what still works and how to add it, and the connection stays connected", async () => {
+    mount({ ...connected, missingPermissions: ["actions", "commit_statuses"] });
+    const note = within(await screen.findByRole("note"));
+    expect(note.getByText("Chorus can't read the checks")).toBeInTheDocument();
+    expect(note.getByText(/^The token lacks two permissions\. Everything else works/)).toBeInTheDocument();
+    expect(note.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Actions: read. For the workflow runs of a commit.", "Commit statuses: read. For the statuses that other services set on a commit.",
+    ]);
+    expect(note.getByText(/^Add them to the token on GitHub\./)).toBeInTheDocument();
+    expect(note.getByRole("link", { name: "How to add a permission" })).toHaveAttribute("href", "https://example.com/help");
+    expect(screen.getByText("Connected")).toBeInTheDocument();
+    expect(screen.getByText("Checks can't be read")).toBeInTheDocument();
+  });
+
+  it("names one missing permission, and an ID without a text as it is", async () => {
+    mount({ ...connected, missingPermissions: ["actions"], permissionsHelpUrl: null });
+    const note = within(await screen.findByRole("note"));
+    expect(note.getByText(/^The token lacks one permission\./)).toBeInTheDocument();
+    expect(note.getByText(/^Add it to the token on GitHub\./)).toBeInTheDocument();
+    expect(note.queryByRole("link")).toBeNull();
+    cleanup();
+    mount({ ...connected, missingPermissions: ["deployments"] });
+    expect(within(await screen.findByRole("note")).getByText("deployments")).toBeInTheDocument();
+  });
+
+  it("isn't mentioned while nothing is missing", async () => {
+    mount(connected);
+    expect(await screen.findByText("octo")).toBeInTheDocument();
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(card().queryByText("Checks can't be read")).toBeNull();
+  });
+
+  it.each(["en", "zh", "ja", "ko"] as const)("has every text in %s", async (locale) => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    mount({ ...connected, missingPermissions: ["actions", "commit_statuses"] }, locale);
+    const note = await screen.findByRole("note");
+    const own = messages[locale].integrations.gitHosts;
+    expect(note).toHaveTextContent(own.missing.title);
+    expect(within(note).getByRole("link", { name: own.missing.help })).toBeInTheDocument();
+    expect(screen.getByText(own.checksUnreadable)).toBeInTheDocument();
+    expect(note.textContent).not.toMatch(/gitHosts\.|[{}<>]/);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 });

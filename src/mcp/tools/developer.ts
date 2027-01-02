@@ -19,6 +19,7 @@ import { TaskStartBlockedError } from "@/services/unresolved-dependencies-error"
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import { zArray } from "./schema-utils";
 import { MAX_CRITERIA_PER_WRITE, MAX_CRITERION_EVIDENCE_LENGTH } from "@/lib/acceptance-criteria";
+import { watchNote, withWatch } from "@/services/pull-request-watch.service";
 import { recordBranch, recordBranchSchema, removeBranchRecord } from "@/services/idea-branches/record.service";
 import { registerPermissionedTool } from "./register-helpers";
 import { enforceToolClassification } from "./collection-contract";
@@ -331,7 +332,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
     "task:write",
     "chorus_record_branch",
     {
-      description: "Record the branch you work on, and its pull request once you open one, so that people see them on the Idea and the Task. Call it when you create the branch, when you open the pull request, and when its status changes. Recording the same branch or pull request again updates its record. Give either `taskUuid` (the record is stored on the Task's Idea and linked to the Task) or `ideaUuid`.",
+      description: "Record the branch you work on, and its pull request once you open one, so that people see them on the Idea and the Task. Call it when you create the branch, when you open the pull request, and when its status changes. Recording the same branch or pull request again updates its record. The answer says in `watch` whether Chorus watches the pull request and whom it wakes when something changes, or why it doesn't, and in `next` what to do. Give either `taskUuid` (the record is stored on the Task's Idea and linked to the Task) or `ideaUuid`.",
       inputSchema: recordBranchSchema.extend({
         taskUuid: z.string().optional().describe("Task UUID. Give this or `ideaUuid`"),
         ideaUuid: z.string().optional().describe("Idea UUID, for a branch without a Task"),
@@ -339,8 +340,10 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
     },
     async ({ taskUuid, ideaUuid, ...input }) => {
       try {
-        const record = await recordBranch(auth, { taskUuid, ideaUuid }, input);
-        return { content: [{ type: "text", text: JSON.stringify(record, null, 2) }] };
+        const [record] = await withWatch([await recordBranch(auth, { taskUuid, ideaUuid }, input, { waitForFirstRead: true })]);
+        const { watch = { active: false, reason: "no_pull_request" as const, wakes: [] }, ...pullRequest } = record.pullRequest ?? {};
+        const answer = { ...record, pullRequest: record.pullRequest && pullRequest, watch, next: watchNote(watch) };
+        return { content: [{ type: "text", text: JSON.stringify(answer, null, 2) }] };
       } catch (error) {
         return refusal(error);
       }

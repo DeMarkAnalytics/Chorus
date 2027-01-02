@@ -3,12 +3,15 @@ import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { recordedBranchNameWarning } from "@/services/idea-branches/branch-name";
 import { directIdeasOfTasks } from "@/services/idea-branches/direct-idea";
-import { ideaOwner, plain, sendOnce, type NoticeOutcome, type Recipient } from "@/services/idea-notice.service";
+import { personOf, plain, sendOnce, wantsPullRequests, type NoticeOutcome, type Recipient } from "@/services/idea-notice.service";
 import {
   findIdeasWithOpenReviews, isUnmerged, LARGE_PULL_REQUEST_FILES, LARGE_PULL_REQUEST_LINES, loadReviewGroups, lockReviewState, openRecord,
   type LoadedGroup, type ReviewedPullRequest, type ReviewGroup,
 } from "@/services/pull-request-review.service";
+import type { NotificationDetails } from "@/types/notification-details";
 import type { ResearchDb } from "@/services/research-eligibility.service";
+import { isReadyTold, markReadyAsTold, startWatches } from "@/services/pull-request-watch-marks.service";
+import { refreshPullRequestWatch } from "@/services/pull-request-watch.service";
 import { resolveLiveAssignee } from "@/services/task.service";
 
 const log = logger.child({ module: "pull-request-review-notice" });
@@ -29,7 +32,8 @@ export type ReviewChange = ReviewActor & ({ tasks: ChangedTask[] } | { branch: s
 
 type GroupMarks = { finalAskedAt?: Date | null; canLeaveSince?: Date | null; leaveDraftToldAt?: Date | null };
 type PullRequestMarks = { unreviewedSince?: Date | null; unreviewedToldAt?: Date | null; readyToldAt?: Date | null; sizeToldAt?: Date | null };
-type Mark = (tx: ResearchDb) => Promise<unknown>;
+/** `person`: whoever got the message. Left out when it was turned off. */
+type Mark = (tx: ResearchDb, person?: Recipient) => Promise<unknown>;
 
 interface Notice {
   /** The same message has the same key each time it is planned. */
@@ -37,6 +41,7 @@ interface Notice {
   to: "agent" | "person";
   action: string;
   text: string;
+  details?: NotificationDetails;
   /** Saves that it was sent. */
   mark: Mark;
 }
@@ -58,20 +63,6 @@ const markPullRequest = (branchUuid: string, marks: PullRequestMarks): Mark => (
   tx.pullRequestReviewState.upsert({ where: { branchUuid }, create: { branchUuid, ...marks }, update: marks });
 
 const linkOf = ({ url, repository, number }: ReviewedPullRequest) => plain(url ?? `${repository}#${number}`);
-
-/** The person of an idea: its assignee, the owner of the assigned agent, or whoever created it. */
-async function personOf(db: ResearchDb, companyUuid: string, idea: Parameters<typeof ideaOwner>[2]): Promise<Recipient | null> {
-  for (const candidate of [idea, { ...idea, assigneeType: null, assigneeUuid: null }]) {
-    const owner = await ideaOwner(db, companyUuid, candidate);
-    if (owner?.type === "user") return owner;
-    const agent = owner && await db.agent.findFirst({ where: { uuid: owner.uuid, companyUuid }, select: { ownerUuid: true } });
-    if (agent?.ownerUuid) return { type: "user", uuid: agent.ownerUuid };
-  }
-  return null;
-}
-
-const wantsPullRequests = async (db: ResearchDb, { type, uuid }: Recipient) =>
-  (await db.notificationPreference.findUnique({ where: { ownerType_ownerUuid: { ownerType: type, ownerUuid: uuid } }, select: { pullRequests: true } }))?.pullRequests ?? true;
 
 /** The agent puts the name in a shell command. */
 const withWarning = (branch: string, text: string) => [text, recordedBranchNameWarning(branch)].filter(Boolean).join("\n");
@@ -131,15 +122,17 @@ function planGroup(
 
 /** Message 2 and the two notifications to the person, for one pull request. `groups`: a replacement can be in two. */
 function planPullRequest(
-  groups: { group: ReviewGroup; pullRequest: ReviewedPullRequest }[], row: Partial<PullRequestMarks> | undefined, agentUuid: string | null,
+  groups: { group: ReviewGroup; pullRequest: ReviewedPullRequest }[], row: Partial<PullRequestMarks> | undefined,
+  { companyUuid, agentUuid }: { companyUuid: string; agentUuid: string | null },
 ): Due {
   const [{ pullRequest }] = groups;
-  const { branchUuid, headSha, reviewedSha, reviewedAt: reviewedAtText, size } = pullRequest;
+  const { branchUuid, repository, number, url, headSha, reviewedSha, reviewedAt: reviewedAtText, size } = pullRequest;
   const due: Due = { notices: [], silent: [] };
   const now = new Date();
   const mark = (marks: PullRequestMarks) => markPullRequest(branchUuid, marks);
+  const details: NotificationDetails = { pullRequest: { repository, number, url } };
   const tell = (to: Notice["to"], action: string, text: string, marks: PullRequestMarks) =>
-    due.notices.push({ key: `${action} ${branchUuid}`, to, action, text, mark: mark(marks) });
+    due.notices.push({ key: `${action} ${branchUuid}`, to, action, text, ...(to === "person" && { details }), mark: mark(marks) });
 
   // Without any review in the group, message 1 asks for the final review instead.
   const isUncovered = isUnmerged(pullRequest) && (!reviewedSha || headSha !== reviewedSha)
@@ -152,10 +145,16 @@ function planPullRequest(
   }
 
   const reviewedAt = reviewedAtText ? new Date(reviewedAtText) : null;
-  const wasTold = row?.readyToldAt && !(reviewedAt && row.readyToldAt < reviewedAt);
+  const wasTold = isReadyTold(row?.readyToldAt, reviewedAt);
   if (!wasTold && groups.every((view) => view.pullRequest.state === "ready")) {
     // Never before the review it belongs to: the database's clock can be ahead of this one.
-    tell("person", REVIEW_NOTICE_ACTIONS.ready, texts.ready(pullRequest), { readyToldAt: reviewedAt && reviewedAt > now ? reviewedAt : now });
+    const toldAt = reviewedAt && reviewedAt > now ? reviewedAt : now;
+    due.notices.push({
+      key: `${REVIEW_NOTICE_ACTIONS.ready} ${branchUuid}`, to: "person", action: REVIEW_NOTICE_ACTIONS.ready, text: texts.ready(pullRequest),
+      details,
+      // `ready` means that the newest commit was reviewed, so it is known.
+      mark: (tx, person) => markReadyAsTold(tx, { companyUuid, branchUuid, sha: headSha! }, person ?? null, toldAt),
+    });
   }
   if (size?.tooLarge && !row?.sizeToldAt) tell("person", REVIEW_NOTICE_ACTIONS.too_large, texts.tooLarge(pullRequest, size), { sizeToldAt: now });
   return due;
@@ -186,7 +185,7 @@ async function plan(db: ResearchDb, ideaUuid: string, change?: ReviewChange): Pr
 
   const due = [
     ...loaded.map((found) => planGroup(found, groupRows.find(({ branch }) => branch === found.group.branch), { ideaUuid, agentUuid, change })),
-    ...[...inGroups].map(([branchUuid, groups]) => planPullRequest(groups, stateRows.find((row) => row.branchUuid === branchUuid), agentUuid)),
+    ...[...inGroups].map(([branchUuid, groups]) => planPullRequest(groups, stateRows.find((row) => row.branchUuid === branchUuid), { companyUuid, agentUuid })),
   ];
   const notices = due.flatMap((found) => found.notices);
   const silent = due.flatMap((found) => found.silent);
@@ -205,12 +204,15 @@ const saveSilent = (ideaUuid: string, change?: ReviewChange): Promise<void> => p
   for (const mark of (await plan(tx, ideaUuid, change))?.silent ?? []) await mark(tx);
 });
 
-async function send({ companyUuid, idea, projectName }: Plan, recipient: Recipient, { key, to, action, text }: Notice, change?: ReviewChange): Promise<NoticeOutcome> {
+async function send({ companyUuid, idea, projectName }: Plan, recipient: Recipient, { key, to, action, text, details }: Notice, change?: ReviewChange): Promise<NoticeOutcome> {
   // From the plan inside the lock: a review can have been recorded since the first look, and the mark must be newer than it.
   let mark: Mark = async () => {};
   return sendOnce(
     // The comment is for the agent. A person has the notification and the idea's page.
-    { companyUuid, idea, projectName, recipient, action, text, asComment: to === "agent" },
+    {
+      companyUuid, projectUuid: idea.projectUuid, projectName, to: [{ recipient, target: { type: "idea", uuid: idea.uuid, title: idea.title } }],
+      action, text, asComment: to === "agent", details,
+    },
     async (tx) => {
       await lockReviewState(tx, idea.uuid);
       const now = await plan(tx, idea.uuid, change);
@@ -219,7 +221,7 @@ async function send({ companyUuid, idea, projectName }: Plan, recipient: Recipie
       ({ mark } = due);
       return due.text === text && now.recipients[to]?.uuid === recipient.uuid && now.idea.projectUuid === idea.projectUuid ? "due" : "changed";
     },
-    (tx) => mark(tx),
+    (tx) => mark(tx, to === "person" ? recipient : undefined),
   );
 }
 
@@ -231,6 +233,7 @@ const ATTEMPTS = 3;
  * calls it too, so nothing is lost when the server stops in between.
  */
 export async function refreshReviewState(ideaUuid: string, change?: ReviewChange): Promise<void> {
+  await startWatches(ideaUuid);
   // Another round only when a text or a recipient changed between the first look and the lock.
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     const planned = await plan(prisma, ideaUuid, change);
@@ -247,9 +250,15 @@ export async function refreshReviewState(ideaUuid: string, change?: ReviewChange
 
 const logFailure = (ideaUuid: string) => (err: unknown) => log.error({ err, ideaUuid }, "Could not tell what the pull requests of an idea need");
 
+/** The shared pull requests first, then what is new about each one: whether the work is finished and who is told can be different now. */
+async function refreshPullRequests(ideaUuid: string, change?: ReviewChange): Promise<void> {
+  await refreshReviewState(ideaUuid, change).catch(logFailure(ideaUuid));
+  await refreshPullRequestWatch(ideaUuid).catch(logFailure(ideaUuid));
+}
+
 /** Does not wait: no page or tool waits for a message. */
 export function startReviewRefresh(ideaUuid: string, change?: ReviewChange): void {
-  refreshReviewState(ideaUuid, change).catch(logFailure(ideaUuid));
+  void refreshPullRequests(ideaUuid, change);
 }
 
 type LinkedTask = ChangedTask & { companyUuid: string; ideaUuid?: string | null; proposalUuid: string | null; isDesign: boolean };
@@ -261,7 +270,7 @@ export async function refreshReviewsOfTasks(tasks: LinkedTask[], actor?: ReviewA
   const [{ companyUuid }] = linked;
   // A task that moved to another idea is listed twice, with both links.
   const ideaOf = await directIdeasOfTasks(prisma, companyUuid, linked.map(({ ideaUuid, proposalUuid }, index) => ({ uuid: `${index}`, ideaUuid: ideaUuid ?? null, proposalUuid })));
-  for (const ideaUuid of new Set(ideaOf.values())) if (ideaUuid) await refreshReviewState(ideaUuid, actor && { ...actor, tasks: linked }).catch(logFailure(ideaUuid));
+  for (const ideaUuid of new Set(ideaOf.values())) if (ideaUuid) await refreshPullRequests(ideaUuid, actor && { ...actor, tasks: linked });
 }
 
 /** Does not wait: no page or tool waits for a message. */

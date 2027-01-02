@@ -13,7 +13,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { formatDateTime } from "@/lib/format-date";
 import { list } from "@/services/notification.service";
-import { clearTaskBlock, pollTaskBlocks, setTaskBlock } from "@/services/task-block.service";
+import { clearMergedBlock, clearTaskBlock, pollTaskBlocks, setTaskBlock } from "@/services/task-block.service";
 import { createWorld, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
 
 const mocks = vi.hoisted(() => ({
@@ -52,6 +52,8 @@ it.each(Object.entries(locales))("%s translates all task-block notification text
   expect(notifications.taskBlockEndTime).toContain("{time}");
   expect(notifications.taskDependenciesStillWaiting).toMatch(/\S/);
   expect(notifications.taskCanStart).toMatch(/\S/);
+  expect(notifications.pullRequest.awaitedMerged).toContain("{repository}");
+  expect(notifications.pullRequest.awaitedMerged).toContain("{number}");
 });
 
 describe("task-block notices from storage and live delivery", { timeout: 30_000 }, () => {
@@ -96,6 +98,7 @@ describe("task-block notices from storage and live delivery", { timeout: 30_000 
     { event: "clear", label: "This task was unblocked", sender: "person", tab: "activity" },
     { event: "clear with a dependency", label: "This task was unblocked", sender: "person", tab: "activity" },
     { event: "clear in a waiting set", label: "This task was unblocked", sender: "person", tab: "activity" },
+    { event: "merge", label: "This task was unblocked when PR #17 in acme/lab was merged", sender: "Chorus", tab: "activity" },
     { event: "expire", label: "This task was unblocked when its block expired", sender: "Chorus", tab: "activity" },
   ])("shows the action, reason, sender and timing or status in both surfaces on $event", async ({ event, label, sender, tab }) => {
     const reason = "<b>Waiting for samples</b>\nfrom the lab";
@@ -128,6 +131,13 @@ describe("task-block notices from storage and live delivery", { timeout: 30_000 
     if (event !== "set") {
       await setTaskBlock(world.person, task.uuid, { reason, until: until.toISOString() });
     }
+    const merged = event === "merge" ? await db.awaitedPullRequest.create({ data: {
+      companyUuid: world.companyUuid, hostId: "github", repo: "acme/lab", repoKey: "acme/lab",
+      number: 17, url: "https://github.com/acme/lab/pull/17", hostStatus: "merged",
+    } }) : null;
+    if (merged) {
+      await db.task.update({ where: { uuid: task.uuid }, data: { blockedPullRequestUuid: merged.uuid } });
+    }
     function intl(child: ReactNode) {
       return <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">{child}</NextIntlClientProvider>;
     }
@@ -139,6 +149,8 @@ describe("task-block notices from storage and live delivery", { timeout: 30_000 
         await setTaskBlock(world.person, task.uuid, {
           reason, until: until.toISOString(), waitingOn: { type: "user", uuid: world.outsider.actorUuid },
         });
+      } else if (merged) {
+        await clearMergedBlock(world.companyUuid, task.uuid, merged);
       } else if (event === "expire") {
         await pollTaskBlocks(until);
       } else {

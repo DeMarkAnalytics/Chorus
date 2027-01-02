@@ -31,6 +31,8 @@ import { ideaNotificationPath } from "@/lib/idea-panel-tab";
 import { TaskBlockNoticeDetails } from "@/components/task-block-notice-details";
 import type { TaskBlockNotice } from "@/lib/task-block-notice";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
+import { useNotificationText } from "@/hooks/use-notification-text";
+import type { NotificationDetails } from "@/types/notification-details";
 import {
   DashboardEventProvider,
   useDashboardEvents,
@@ -78,6 +80,7 @@ interface NotificationToastEvent {
   entityType?: string;
   entityUuid?: string;
   projectUuid?: string;
+  details?: NotificationDetails;
   taskBlock?: TaskBlockNotice;
 }
 
@@ -127,6 +130,7 @@ function NotificationProviderInner({ children }: NotificationProviderProps) {
   const subscribersRef = useRef<Set<() => void>>(new Set());
   const router = useRouter();
   const t = useTranslations("notifications");
+  const textOf = useNotificationText();
 
   const notify = useCallback(() => {
     subscribersRef.current.forEach((cb) => cb());
@@ -159,7 +163,7 @@ function NotificationProviderInner({ children }: NotificationProviderProps) {
 
       const actionLabel = data.taskBlock?.expired
         ? t("taskUnblockedAtEndTime")
-        : t(`types.${data.action}` as Parameters<typeof t>[0]);
+        : textOf({ action: data.action, entityType: data.entityType, details: data.details });
       const title = data.entityTitle;
       const description = `${data.actorName} · ${actionLabel}`;
 
@@ -187,7 +191,7 @@ function NotificationProviderInner({ children }: NotificationProviderProps) {
             : undefined,
       });
     },
-    [t, router]
+    [t, textOf, router]
   );
 
   useEffect(() => {

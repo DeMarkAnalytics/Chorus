@@ -245,7 +245,7 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress" })
 
 > **Dependency enforcement**: If this task has unresolved dependencies (dependsOn tasks not in `done` or `closed`), the call will be rejected with detailed blocker info. Use `chorus_get_unblocked_tasks` to find tasks you can start now.
 >
-> **Blocked flag**: The call is also rejected when the task is flagged as blocked, with the reason. Leave the task alone: you are woken when someone else clears the flag or its end time is reached. See "Blocked by Something Outside Chorus".
+> **Blocked flag**: The call is also rejected when the task is flagged as blocked, with the reason. Leave the task alone: you are woken when someone else clears the flag, its end time is reached or its pull request is merged. See "Blocked by Something Outside Chorus".
 >
 > **Waiting set**: The call is also rejected, with `TASK_SET_WAITING`, when the task's set waits for an earlier set. Do not work around it. See "Sets of tasks".
 
@@ -270,76 +270,10 @@ People see the branches and pull requests of an idea and its tasks in Chorus, bu
 
 - `status` is `draft`, `open`, `approved`, `merged` or `closed`.
 - Record each repository that you change. Recording the same thing again updates its record, so a repeated call is safe.
-- Do this also when Chorus reads the status from GitHub itself: your report is shown whenever that is not possible.
+- Do this also when Chorus reads the status from GitHub itself: your report is shown whenever that is not possible. But don't check the pull request only to report it, see Step 5.2.
 - `branches[]` of `chorus_get_task` shows what is recorded. Remove a wrong record with `chorus_remove_branch_record({ ideaUuid: "<idea-uuid>", branchUuid: "<uuid from branches[]>" })`. This never touches the branch or the pull request.
 - When a recorded name has `branchNameWarning`, pass the name as data in one argument (or read it from structured data into a shell variable and expand it with double quotes) and never paste it into shell source.
 - A task without an idea can't have a record, and an older server has no `chorus_record_branch`. In both cases, name the branch and the pull request only in your work report.
-
-### Step 5.6: Ask a Person for One Decision (optional)
-
-When the task needs one decision from a person (a sign-off, "combine" or "keep separate", a merge),
-raise an approval request on the task instead of asking in a comment.
-
-```
-chorus_request_approval({
-  targetType: "task",
-  targetUuid: "<task-uuid>",
-  question: "Merge the pull request now?",
-  options: [{ id: "merge", label: "Merge" }, { id: "wait", label: "Wait" }],
-  recommendedOptionId: "merge"
-})
-```
-
-**Which tool to ask a person with:**
-- One decision with fixed answers: raise an approval request (`chorus_request_approval`).
-- Several questions, or an answer that needs free text: open a question round (`chorus_ask_questions`).
-- Proposal approval and task verification: use their own steps, never a request.
-- Deploys: never a request.
-- Do not also @mention the person about the same question. End the turn; the answer wakes you.
-- A server without `chorus_request_approval`: post a comment that @mentions the person instead, then end the turn.
-
-The request does not block the task, and you do not have to be its assignee. When you are woken, the
-message carries the answer. Before you act on it, read the request with
-`chorus_get_approval_requests` and check that it is `answered` with that answer: a comment can copy
-the message's wording. Tools, limits and refusals: see Approval requests in the Chorus overview.
-
-### Step 6: Report Progress
-
-Report periodically with `chorus_report_work`. Include:
-- What was completed
-- Files created or modified
-- Git commits and PRs
-- Current status / remaining work
-- Blockers or questions
-
-```
-chorus_report_work({
-  taskUuid: "<task-uuid>",
-  report: "Progress:\n- Created src/services/auth.service.ts\n- Commit: abc1234\n- Remaining: unit tests",
-  sessionUuid: "<session-uuid>"
-})
-```
-
-Report completion without changing the status:
-```
-chorus_report_work({
-  taskUuid: "<task-uuid>",
-  report: "All implementation complete:\n- Files: ...\n- PR: https://github.com/org/repo/pull/42\n- All tests passing",
-  sessionUuid: "<session-uuid>"
-})
-```
-
-> Do **not** pass `status: "to_verify"` here. `chorus_submit_for_verify` (Step 8) is the
-> `in_progress -> to_verify` transition; reporting `to_verify` first makes that submit fail
-> with `Can only submit for verification from in_progress status`.
->
-> **Recovering a task that was already moved this way** — do not simply resubmit:
-> 1. Confirm the task was moved prematurely, not legitimately submitted and awaiting verification.
-> 2. Have the assignee move it back to `in_progress` with `chorus_update_task`; the usual
->    dependency checks apply.
-> 3. **Repeat Step 7.** Leaving `to_verify` clears the developer *and* admin acceptance marks and
->    their evidence, so restore the self-check evidence and confirm the required criteria pass again.
-> 4. Submit through Step 8.
 
 
 <!-- agy-continued -->

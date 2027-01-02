@@ -14,6 +14,8 @@
 //   approval_requested  an open ApprovalRequest names the viewer as an addressee, or
 //                       nobody who is active with project access and the viewer is a workspace admin;
 //                       its item is not closed, deleted or a deployment
+//   pull_request_ready  a recorded pull request can be merged and the viewer is
+//                       the idea's person, until "Not now": pull-request-pending.service.ts
 //   exec_interrupted    DaemonExecution.status = interrupted, target not terminal
 //   exec_failed_turn    latest DaemonSessionTurn of a session carries wakeError,
 //                       session idea not terminal
@@ -59,6 +61,7 @@ import {
   SAME_STOP_WINDOW_MS, WAKE_NOT_STARTED, conversationTarget, interruptedRunOf, isGivenAway, runContinuesRun, runContinuesTurn,
   runErrorText, runWakeTarget, turnStoppedAt, turnWakeTarget, wakeErrorText, type AgentRun, type Assignment, type WakeTarget,
 } from "@/services/pending-stops";
+import { listReadyPullRequests, PULL_REQUEST_KEY } from "@/services/pull-request-pending.service";
 import { findWaitingTasks } from "@/services/task-set.service";
 import {
   ideaRequesterUuids, isFinishedGateTarget, latestPendingIdeaRounds, proposalRequesterUuids,
@@ -80,6 +83,7 @@ export type PendingItemType =
   | "elaboration_pending"
   | "questions_pending"
   | "approval_requested"
+  | "pull_request_ready"
   | "exec_interrupted"
   | "exec_failed_turn"
   | "agent_offline"
@@ -128,6 +132,8 @@ export interface PendingItem {
   actions: PendingActionKind[];
   /** Set on `approval_requested` items only. */
   request?: Pick<ApprovalRequestView, "uuid" | "question" | "details" | "options" | "recommendedOptionId" | "links">;
+  /** Set on `pull_request_ready` items only. */
+  pullRequest?: { number: number; repository: string; url: string | null };
   /** Set on `exec_interrupted` and `exec_failed_turn` items only. */
   wake?: PendingWake;
   /** swarm_plan_pending only: the run to confirm / cancel. */
@@ -158,6 +164,7 @@ export const PENDING_ITEM_TYPES: readonly PendingItemType[] = [
   "elaboration_pending",
   "questions_pending",
   "approval_requested",
+  "pull_request_ready",
   "exec_interrupted",
   "exec_failed_turn",
   "agent_offline",
@@ -165,7 +172,7 @@ export const PENDING_ITEM_TYPES: readonly PendingItemType[] = [
 ];
 
 export const PENDING_TYPE_GROUPS: Record<"approvals" | "elaboration" | "execution", PendingItemType[]> = {
-  approvals: ["proposal_pending", "task_to_verify", "approval_requested", ...(SWARM_ENABLED ? ["swarm_plan_pending" as const] : [])],
+  approvals: ["proposal_pending", "task_to_verify", "approval_requested", "pull_request_ready", ...(SWARM_ENABLED ? ["swarm_plan_pending" as const] : [])],
   elaboration: ["elaboration_pending", "questions_pending"],
   execution: ["exec_interrupted", "exec_failed_turn", "agent_offline"],
 };
@@ -176,6 +183,7 @@ const CATEGORY: Record<PendingItemType, PendingCategory> = {
   elaboration_pending: "human_wait",
   questions_pending: "human_wait",
   approval_requested: "human_wait",
+  pull_request_ready: "human_wait",
   exec_interrupted: "execution",
   exec_failed_turn: "execution",
   agent_offline: "execution",
@@ -429,7 +437,7 @@ async function buildList(
   const wantSwarm = want.has("swarm_plan_pending");
 
   // ---- Phase 1: waiting source rows ----
-  const [proposals, tasks, pendingRounds, ownedAgents, allQuestionRounds, approvalRequests, swarmRuns] = await Promise.all([
+  const [proposals, tasks, pendingRounds, ownedAgents, allQuestionRounds, approvalRequests, readyPullRequests, swarmRuns] = await Promise.all([
     want.has("proposal_pending")
       ? prisma.proposal.findMany({
           where: { companyUuid, projectUuid: inProjects, status: "pending" },
@@ -481,6 +489,9 @@ async function buildList(
       : Promise.resolve([]),
     want.has("approval_requested")
       ? openRequestsFor(companyUuid, viewer, projectSet)
+      : Promise.resolve([]),
+    want.has("pull_request_ready")
+      ? listReadyPullRequests(companyUuid, viewer, projects)
       : Promise.resolve([]),
     wantSwarm
       ? prisma.swarmRun.findMany({
@@ -657,7 +668,8 @@ async function buildList(
   const docUuids = [...new Set([...documentInputUuids, ...taskProposalDocUuids, ...execDocumentUuids])];
   const dependencyRoots = [...new Set([...tasks.map((t) => t.uuid), ...execTaskUuids])];
   const proposalTaskUuids = tasks.map((t) => t.uuid);
-  const instanceAssignees = [...new Set(tasks.filter((t) => t.assigneeType === "agent_instance" && t.assigneeUuid).map((t) => t.assigneeUuid!))];
+  const assignees = [...tasks.map((t) => ({ type: t.assigneeType, uuid: t.assigneeUuid })), ...readyPullRequests.map((pr) => pr.assignee)];
+  const instanceAssignees = [...new Set(assignees.flatMap(({ type, uuid }) => (type === "agent_instance" && uuid) || []))];
 
   // ---- Phase 3: referenced entities, impact, waitingSince ----
   const [ideas, documents, execTasks, execProposals, dependents, activities, criteria, stalledTasks, stalledIdeas, assigneeInstances] = await Promise.all([
@@ -773,6 +785,7 @@ async function buildList(
   for (const { latest } of latestPendingRounds) noteActor(latest.createdByType, latest.createdByUuid);
   for (const r of questionRounds) noteActor(r.createdByType, r.createdByUuid);
   for (const { request } of approvalRequests) noteActor("agent", request.createdByUuid);
+  for (const { assignee } of readyPullRequests) noteActor(assignee.type, assignee.uuid);
   for (const r of swarmRuns) actorAgentUuids.add(r.mainAgentUuid);
   for (const a of ownedAgents) actorAgentUuids.delete(a.uuid); // names already known
 
@@ -1007,6 +1020,27 @@ async function buildList(
       mutating: [],
       // Not `mutating`: an addressee may answer with view-only access.
       passive: ["answer_request", "open"],
+    });
+  }
+
+  for (const pr of readyPullRequests) {
+    const { branchUuid, sha, number, repository, host, url, projectUuid, target, taskCount, assignee } = pr;
+    drafts.push({
+      key: `${PULL_REQUEST_KEY}${branchUuid}`,
+      type: "pull_request_ready",
+      projectUuid,
+      entity: { ...target, href: itemHrefs[target.type](projectUuid, target.uuid) },
+      reason: pr.isApprovedOnHost ? "pending.reason.pullRequestApproved" : "pending.reason.pullRequestReviewed",
+      reasonParams: { number, repo: repository, host },
+      waitingSince: pr.since.toISOString(),
+      version: sha,
+      actor: actorOf(assignee.type, assignee.uuid),
+      evidence: [],
+      impact: taskCount ? { tasks: taskCount } : {},
+      pullRequest: { number, repository, url },
+      mutating: [],
+      // Not `mutating`: hiding it changes only the person's own list.
+      passive: ["open", "dismiss"],
     });
   }
 

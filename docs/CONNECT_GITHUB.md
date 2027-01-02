@@ -1,8 +1,9 @@
 # Connect GitHub
 
 Chorus shows the branches and pull requests of each idea. Agents and people record them. With a connection to GitHub, Chorus also
-reads the real status of every recorded pull request: draft, open, approved, merged or closed. Without one, it shows the status
-that was recorded.
+reads the real status of every recorded pull request: draft, open, approved, merged or closed. It also reads the reviews, conflicts and
+checks. When something changes, it wakes the agent that works on the pull request, and it tells the person who merges when it is ready.
+Without a connection, Chorus shows the status that was recorded, and agents check their pull requests themselves.
 
 One read-only token serves the whole workspace. There are two ways to give it to Chorus:
 
@@ -36,9 +37,43 @@ can read private repositories can also write to them.
 3. **Resource owner:** choose the organization or account that owns the repositories. An organization that is missing from the list has blocked
    these tokens. A token works for one owner, and Chorus stores one token, so private repositories of a second owner can't be read.
 4. **Repository access:** choose **Only select repositories** and select the ones your ideas change.
-5. **Permissions:** add one repository permission, **Pull requests**, with the access **Read-only**. If GitHub adds **Metadata: Read-only** by
+5. **Permissions:** add three repository permissions, each with the access **Read-only**: **Pull requests**, **Actions** and **Commit statuses**.
+   Only the first one is required, see [Permissions for checks](#permissions-for-checks). If GitHub adds **Metadata: Read-only** by
    itself, leave it. Chorus needs no other permission.
 6. Click **Generate token** and copy it. GitHub shows it only once.
+
+### Permissions for checks
+
+A pull request's checks come from two places on GitHub, and each has its own permission. Both are read-only:
+
+| Permission | What Chorus reads with it |
+|---|---|
+| **Actions** | The runs of GitHub Actions workflows for the newest commit |
+| **Commit statuses** | The statuses that other services, such as an external CI system, set on that commit |
+
+**Without them, everything else works.** Chorus still reads the status, reviews, conflicts and approvals of private repositories, and still says
+when a pull request can be merged, because GitHub itself decides that. Only the checks are missing: ideas and tasks don't name failed checks,
+and no agent is woken when one fails. With one of the two permissions, Chorus reads the checks from that place only. Public repositories need
+neither.
+
+**Settings → Integrations** names a permission that the token lacks.
+
+**Not visible with any permission:** checks of apps that use only GitHub's Checks API, because fine-grained tokens can't read them. If such a
+check is required and fails, the pull request just isn't ready to merge.
+
+### Add a permission to an existing token
+
+1. On GitHub, open **Settings → Developer settings → Personal access tokens → Fine-grained tokens** with the account that created the token,
+   and click the token's name.
+2. Edit its repository permissions: add **Actions** and **Commit statuses**, both **Read-only**, and save. Don't regenerate the token, because
+   that gives it a new value.
+3. If the token belongs to an organization, an owner may have to approve the change like a new token, see
+   [the next step](#2-get-the-organizations-approval).
+4. Change nothing in Chorus. About 3 minutes later it reads the checks, and **Settings → Integrations** no longer names the permission.
+
+GitHub's documentation doesn't describe how to edit a token (checked on 2027-01-01), so the page can look different. If Settings still names the
+permission after the approval, create a new token with all three permissions and replace the old one: with **Replace token** in Settings, or in
+the server's environment.
 
 ## 2. Get the organization's approval
 
@@ -82,8 +117,16 @@ To disconnect, remove the variables and restart. A token that was saved in Setti
 
 ### What Chorus reads
 
-Chorus reads each pull request after it was recorded, when someone opens its idea, and every 3 minutes until it is merged or closed.
-It sends only queries and never changes anything on GitHub.
+Chorus reads each pull request after it was recorded, when someone opens its idea, and every 3 minutes until it is merged, or closed with
+its work finished. It also reads a pull request that a blocked task waits for, until it is merged. It sends only queries and never changes
+anything on GitHub.
+
+GitHub works out whether a pull request has a conflict only when it is asked, and often doesn't know yet at the first question. The check
+every 3 minutes then asks once more about 10 seconds later.
+
+Of a review, Chorus stores who wrote it, its result, its time and its link, never its text. In a public repository, everybody can review a
+pull request, so Chorus uses only the reviews of people with write access and of installed GitHub Apps. The checks are read for at most 55 pull requests
+at a time, so with more open ones a failed check can take longer than 3 minutes to show.
 
 ## Expiry
 
@@ -101,6 +144,7 @@ After the expiry, ideas show the newer of the last status from GitHub and the re
 |---|---|
 | **GitHub rejected the token** | It expired, was revoked or was not copied completely. Create a new one and replace it. After a refusal Chorus waits 30 minutes before it tries the same token again; a new token is used at once |
 | **GitHub can't find this PR**, on an idea or a task | Check the pull request's number. If it is right, add the repository to the token, check its resource owner, or have the organization approve the token. GitHub gives the same answer for a wrong number, a deleted repository and one that the token can't read |
+| **Chorus can't read the checks**, in Settings | The token lacks the permission that is named there. [Add it](#add-a-permission-to-an-existing-token), or leave it: everything else works |
 | **GitHub's rate limit is reached** | Nothing. Chorus waits until the time that GitHub names |
 | **The stored token can't be decrypted** | `CHORUS_SECRETS_KEY` is missing or has changed. Restore it, or replace the token |
 
