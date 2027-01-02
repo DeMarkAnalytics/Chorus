@@ -746,13 +746,15 @@ resources:
 
 ```sh
 kubectl -n "$NAMESPACE" logs -l app.kubernetes.io/instance=chorus,app.kubernetes.io/component=chorus \
-  -c chorus --prefix --tail=-1 | grep -E 'Slack external|Provider configuration|External socket|Connection failed|OpenPencil'
+  -c chorus --prefix --tail=-1 | grep -E 'Slack external|Provider configuration|External socket|Connection failed|receive health notifications|OpenPencil'
 ```
 
 - **Slack：** 一个实例会输出 `External socket ownership acquired`，然后输出 `External socket connected`。
   `Connection failed and will retry` 表示此实例无法访问 Slack，或者 Slack 拒绝了令牌。
   `Slack external communications cannot start` 和 `Provider configuration is invalid` 会指出缺少或错误的设置。
-  缺少 `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY` 时，Slack 仍会启动，日志里没有相关提示，新的私信也无法送达 Chorus。
+  缺少 `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY` 时，Slack 仍会启动，启动日志不会提示缺少这项设置，新的私信也没有默认投递目标。
+  如果也没有配置有效的运维实体，Chorus 之后尝试发送健康通知时可能会记录
+  `Set a valid ops entity or default DM entity to receive health notifications`。
 - **OpenPencil：** 按照[测试连接](CONNECT_OPENPENCIL.md#6-test-the-connection)（英文），将设计链接到提案并截取一个画框。
   如果失败，日志中会有类似 `OpenPencil render failed` 的一行，并说明原因。
 
@@ -773,7 +775,8 @@ kubectl -n "$NAMESPACE" logs -l app.kubernetes.io/instance=chorus,app.kubernetes
   无论运行多少个实例，都无法完全避免这种情况。只运行一个实例时，中断时间更长：在我们的测试中，停止或只更改设置时为 4 至 5 秒。更换镜像需要更长时间。请在空闲时段升级。
 - **每个安装使用一个 Slack 应用。** 锁只在一个数据库内有效。两个安装使用相同的令牌时，会互相抢走消息。
 
-在使用 Linux 默认 TCP 设置时，旧版 Chorus 可能会让 PostgreSQL 为丢失的实例保留锁约两小时。只运行一个实例时，替换它的新 Pod 也需等待旧锁释放。
+在当前版本中，只运行一个实例时，替换它的新 Pod 也需等待 PostgreSQL 释放旧锁，断网后通常只需等待几十秒。
+在使用 Linux 默认 TCP 设置时，旧版 Chorus 可能会让 PostgreSQL 为丢失的实例保留锁约两小时。
 如果恢复停滞，请检查哪个实例持有锁，以及它在哪台机器上运行。Kubernetes 可能会在几分钟内仍将丢失的实例显示为 `Running`。
 
 ```sh
