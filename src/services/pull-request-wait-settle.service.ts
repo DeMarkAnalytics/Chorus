@@ -1,5 +1,6 @@
 // Ends or questions the wait of blocked tasks for a pull request: a merge clears the block, a close without a merge is told. It looks at
 // what is stored, never at what changed, so after a stop or a failed send the next pass does the same.
+import { PRODUCT_NAME } from "@/lib/brand";
 import type { AwaitedPullRequest } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
@@ -39,7 +40,7 @@ async function planClosed(db: ResearchDb, taskUuid: string, awaitedUuid: string)
     companyUuid, projectUuid, projectName: project.name, to: [...to.values()], isMuted,
     text: [
       `PR ${plain(name)} was closed without a merge, and this task still waits for it: ${plain(awaited.url)}`,
-      "Next: if the task doesn't need this PR any more, clear the block. If another PR replaces it, set the block again with that one. Otherwise end your turn: Chorus clears the block if this PR is opened again and merged.",
+      `Next: if the task doesn't need this PR any more, clear the block. If another PR replaces it, set the block again with that one. Otherwise end your turn: ${PRODUCT_NAME} clears the block if this PR is opened again and merged.`,
     ].join("\n"),
     details: { pullRequest: { repository: awaited.repo, number: awaited.number, url: awaited.url }, news: ["closed" as const] },
   };

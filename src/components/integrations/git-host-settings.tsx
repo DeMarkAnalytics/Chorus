@@ -69,7 +69,7 @@ export function GitHostSettings({ hosts }: { hosts: GitHostEntry[] }) {
                 <div className="flex flex-col items-start gap-1.5">
                   <StatusBadge view={load.views[id]} />
                   {load.views[id].missingPermissions.length > 0 && (
-                    <Badge className="bg-amber-50 text-[11px] text-amber-700 dark:bg-[#2E2310] dark:text-[#F2C26B]"><EyeOff aria-hidden="true" />{t("gitHosts.checksUnreadable")}</Badge>
+                    <Badge className="border-warning-border bg-warning-surface text-[11px] text-warning-text"><EyeOff aria-hidden="true" />{t("gitHosts.checksUnreadable")}</Badge>
                   )}
                 </div>
                 <a href="#git-host-config" className="self-start pt-0.5 text-primary hover:underline" onClick={() => setSelectedId(id)}>{t("configure")}</a>

@@ -4,10 +4,15 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import en from "../../../../messages/en.json";
-import ja from "../../../../messages/ja.json";
-import ko from "../../../../messages/ko.json";
-import zh from "../../../../messages/zh.json";
+import enFile from "../../../../messages/en.json";
+import jaFile from "../../../../messages/ja.json";
+import koFile from "../../../../messages/ko.json";
+import zhFile from "../../../../messages/zh.json";
+import { PRODUCT_NAME } from "@/lib/brand";
+import { withProductName } from "@/i18n/product-name";
+
+// The messages name the product with a marker; the app fills it in when it loads them.
+const [en, ja, ko, zh] = [enFile, jaFile, koFile, zhFile].map((file) => withProductName(file)) as [typeof enFile, typeof jaFile, typeof koFile, typeof zhFile];
 
 const { authFetch, toast } = vi.hoisted(() => ({ authFetch: vi.fn(), toast: vi.fn() }));
 vi.mock("@/lib/auth-client", () => ({ authFetch }));
@@ -173,7 +178,7 @@ describe("a token that can't read the checks", () => {
   it("names what is missing, what still works and how to add it, and the connection stays connected", async () => {
     mount({ ...connected, missingPermissions: ["actions", "commit_statuses"] });
     const note = within(await screen.findByRole("note"));
-    expect(note.getByText("Chorus can't read the checks")).toBeInTheDocument();
+    expect(note.getByText(`${PRODUCT_NAME} can't read the checks`)).toBeInTheDocument();
     expect(note.getByText(/^The token lacks two permissions\. Everything else works/)).toBeInTheDocument();
     expect(note.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Actions: read. For the workflow runs of a commit.", "Commit statuses: read. For the statuses that other services set on a commit.",

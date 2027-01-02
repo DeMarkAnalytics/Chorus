@@ -80,7 +80,7 @@ export function PullRequestStatusBadge({ status }: { status: PullRequestStatus }
 export function PullRequestLabelBadge({ label }: { label: PullRequestLabel }) {
   const t = useTranslations("branches.label");
   const { icon: Icon, className } = LABEL[label];
-  return <Badge className={cn(badgeClass, "border-0", className)}><Icon aria-hidden="true" />{t(label)}</Badge>;
+  return <Badge className={cn(badgeClass, className)}><Icon aria-hidden="true" />{t(label)}</Badge>;
 }
 
 /** The review state of a pull request on a shared branch, as the server worked it out. */

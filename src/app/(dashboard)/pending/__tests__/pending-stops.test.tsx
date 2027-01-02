@@ -1155,8 +1155,8 @@ describe("a pull request that can be merged", () => {
   it("has the label of a pull request that is ready, and no button in the main colour", () => {
     renderList([ready, proposal]);
     const own = row(ready);
-    expect(own.getByText("Ready to merge").className).toContain("green");
-    expect(own.getByText("Pull request").className).not.toContain("green");
+    expect(own.getByText("Ready to merge").className).toContain("bg-success-surface");
+    expect(own.getByText("Pull request").className).not.toContain("bg-success-surface");
     expect(own.getByRole("link", { name: "Open PR" }).getAttribute("data-variant") ?? own.getByRole("link", { name: "Open PR" }).className).toMatch(/outline|border/);
     // High enough for a finger on a phone.
     for (const control of [own.getByRole("link", { name: "Open PR" }), own.getByRole("button", { name: "Not now" })]) expect(control.className).toContain("max-sm:h-11");

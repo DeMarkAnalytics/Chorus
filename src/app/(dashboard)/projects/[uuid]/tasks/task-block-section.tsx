@@ -23,7 +23,7 @@ function PullRequestOutlook({ pullRequest: { status, problem, host, waitsForRepo
     : problem === "auth" || problem === "token_unreadable" ? watch("token_refused", { host }) : null;
   if (status !== "closed") return <p className="mt-2 text-xs leading-[18px] text-muted-foreground">{lasting ?? t("unblocksOnMerge")}</p>;
   return (
-    <div className="mt-2.5 flex items-start gap-2 border-t border-[#B33C00] pt-2.5 text-xs leading-[18px] text-foreground dark:border-[#F0A050]">
+    <div className="mt-2.5 flex items-start gap-2 border-t border-warning-border pt-2.5 text-xs leading-[18px] text-foreground">
       <TriangleAlert className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${BLOCKED_TEXT}`} aria-hidden />
       <div className="min-w-0">
         <p className="font-semibold">{t("pullRequestClosed")}</p>

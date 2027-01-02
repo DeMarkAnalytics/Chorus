@@ -1287,13 +1287,13 @@
       "recipientWithoutAccess": "This person or agent can't see this project. Choose someone else.",
       "changedMeanwhile": "The flag changed while this form was open. Cancel to see it, or save again to replace it.",
       "pullRequest": "Pull request",
-      "pullRequestHint": "A link to a PR. Chorus unblocks the task when the PR is merged.",
+      "pullRequestHint": "A link to a PR. %PRODUCT% unblocks the task when the PR is merged.",
       "already_merged": "This PR is already merged, so the task can't wait for it.",
       "not_a_pull_request": "This is not a link to a pull request.",
-      "not_watched": "Chorus can't watch this PR, because it has no working connection to {host}.",
+      "not_watched": "%PRODUCT% can't watch this PR, because it has no working connection to {host}.",
       "no_access": "{host} can't find this PR, or the token can't read its repository.",
-      "unblocksOnMerge": "Chorus unblocks the task when this PR is merged.",
-      "unblocksOnReport": "Chorus can't read this PR on {host}. It unblocks the task once an agent or a person reports the merge.",
+      "unblocksOnMerge": "%PRODUCT% unblocks the task when this PR is merged.",
+      "unblocksOnReport": "%PRODUCT% can't read this PR on {host}. It unblocks the task once an agent or a person reports the merge.",
       "pullRequestClosed": "This PR was closed without a merge.",
       "pullRequestClosedNext": "The task stays blocked. Name another PR with “Change”, or unblock the task."
     },
@@ -1774,14 +1774,14 @@
       "more": "+{count} more",
       "separator": ", ",
       "checksRunning": "Checks are still running.",
-      "checksUnreadable": "Chorus can't read the checks of this repository.",
+      "checksUnreadable": "%PRODUCT% can't read the checks of this repository.",
       "conflict": "Conflict with the base branch.",
       "olderApproval": "Approved at {commit}. Newer commits aren't approved yet."
     },
     "watch": {
-      "active": "Chorus watches this PR. It wakes {names} when the PR needs work.",
-      "activeForPerson": "Chorus watches this PR. No agent is assigned, so it tells the idea's person when the PR needs work.",
-      "title": "Chorus doesn't watch this PR",
+      "active": "%PRODUCT% watches this PR. It wakes {names} when the PR needs work.",
+      "activeForPerson": "%PRODUCT% watches this PR. No agent is assigned, so it tells the idea's person when the PR needs work.",
+      "title": "%PRODUCT% doesn't watch this PR",
       "reason": {
         "not_connected": "{host} is not connected.",
         "no_access": "{host} can't find this PR, or the token can't read its repository.",
@@ -4791,9 +4791,9 @@
       },
       "checksUnreadable": "Checks can't be read",
       "missing": {
-        "title": "Chorus can't read the checks",
-        "text": "The token lacks {count, plural, one {one permission} =2 {two permissions} other {# permissions}}. Everything else works: Chorus still reads the status, the reviews and the conflicts of each PR.",
-        "next": "Add {count, plural, one {it} other {them}} to the token on {name}. Chorus reads the checks about 3 minutes later.",
+        "title": "%PRODUCT% can't read the checks",
+        "text": "The token lacks {count, plural, one {one permission} =2 {two permissions} other {# permissions}}. Everything else works: %PRODUCT% still reads the status, the reviews and the conflicts of each PR.",
+        "next": "Add {count, plural, one {it} other {them}} to the token on {name}. %PRODUCT% reads the checks about 3 minutes later.",
         "help": "How to add a permission"
       }
     },

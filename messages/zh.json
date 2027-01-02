@@ -1287,13 +1287,13 @@
       "recipientWithoutAccess": "此人或智能体无法查看此项目。请选择其他人。",
       "changedMeanwhile": "打开此表单期间，阻塞信息已更改。取消可查看新内容，再次保存则会将其替换。",
       "pullRequest": "拉取请求",
-      "pullRequestHint": "PR 的链接。PR 合并后，Chorus 会解除任务的阻塞。",
+      "pullRequestHint": "PR 的链接。PR 合并后，%PRODUCT% 会解除任务的阻塞。",
       "already_merged": "此 PR 已经合并，任务无需等待它。",
       "not_a_pull_request": "这不是拉取请求的链接。",
-      "not_watched": "Chorus 无法关注此 PR，因为与 {host} 的连接不可用。",
+      "not_watched": "%PRODUCT% 无法关注此 PR，因为与 {host} 的连接不可用。",
       "no_access": "{host} 找不到此 PR，或者令牌无法读取其仓库。",
-      "unblocksOnMerge": "此 PR 合并后，Chorus 会解除任务的阻塞。",
-      "unblocksOnReport": "Chorus 无法在 {host} 上读取此 PR。智能体或用户报告合并后，Chorus 会解除任务的阻塞。",
+      "unblocksOnMerge": "此 PR 合并后，%PRODUCT% 会解除任务的阻塞。",
+      "unblocksOnReport": "%PRODUCT% 无法在 {host} 上读取此 PR。智能体或用户报告合并后，%PRODUCT% 会解除任务的阻塞。",
       "pullRequestClosed": "此 PR 未合并就已关闭。",
       "pullRequestClosedNext": "任务仍处于阻塞状态。请通过“更改”指定另一个 PR，或解除任务的阻塞。"
     },
@@ -1774,14 +1774,14 @@
       "more": "另外 {count} 项",
       "separator": "、",
       "checksRunning": "检查仍在运行。",
-      "checksUnreadable": "Chorus 无法读取此仓库的检查。",
+      "checksUnreadable": "%PRODUCT% 无法读取此仓库的检查。",
       "conflict": "与基础分支有冲突。",
       "olderApproval": "已在 {commit} 获得批准。较新的提交尚未获得批准。"
     },
     "watch": {
-      "active": "Chorus 正在关注此 PR。PR 需要处理时会唤醒 {names}。",
-      "activeForPerson": "Chorus 正在关注此 PR。没有分配智能体，因此 PR 需要处理时会通知想法的负责人。",
-      "title": "Chorus 没有关注此 PR",
+      "active": "%PRODUCT% 正在关注此 PR。PR 需要处理时会唤醒 {names}。",
+      "activeForPerson": "%PRODUCT% 正在关注此 PR。没有分配智能体，因此 PR 需要处理时会通知想法的负责人。",
+      "title": "%PRODUCT% 没有关注此 PR",
       "reason": {
         "not_connected": "{host} 未连接。",
         "no_access": "{host} 找不到此 PR，或者令牌无法读取其仓库。",
@@ -4791,9 +4791,9 @@
       },
       "checksUnreadable": "无法读取检查",
       "missing": {
-        "title": "Chorus 无法读取检查",
-        "text": "令牌缺少 {count, plural, other {# 项权限}}。其他功能正常：Chorus 仍会读取每个 PR 的状态、审查和冲突。",
-        "next": "请在 {name} 上为令牌添加{count, plural, other {这些权限}}。大约 3 分钟后，Chorus 会读取检查。",
+        "title": "%PRODUCT% 无法读取检查",
+        "text": "令牌缺少 {count, plural, other {# 项权限}}。其他功能正常：%PRODUCT% 仍会读取每个 PR 的状态、审查和冲突。",
+        "next": "请在 {name} 上为令牌添加{count, plural, other {这些权限}}。大约 3 分钟后，%PRODUCT% 会读取检查。",
         "help": "如何添加权限"
       }
     },

@@ -1287,13 +1287,13 @@
       "recipientWithoutAccess": "この人またはエージェントはこのプロジェクトを閲覧できません。別の相手を選択してください。",
       "changedMeanwhile": "このフォームを開いている間に、ブロックの内容が変更されました。確認するにはキャンセルし、置き換えるにはもう一度保存してください。",
       "pullRequest": "プルリクエスト",
-      "pullRequestHint": "PR へのリンク。PR がマージされると、Chorus が課題のブロックを解除します。",
+      "pullRequestHint": "PR へのリンク。PR がマージされると、%PRODUCT% が課題のブロックを解除します。",
       "already_merged": "この PR はすでにマージされているため、課題はこれを待てません。",
       "not_a_pull_request": "プルリクエストへのリンクではありません。",
-      "not_watched": "{host} への接続が機能していないため、Chorus はこの PR を見守れません。",
+      "not_watched": "{host} への接続が機能していないため、%PRODUCT% はこの PR を見守れません。",
       "no_access": "{host} でこの PR が見つからないか、トークンでそのリポジトリを読み取れません。",
-      "unblocksOnMerge": "この PR がマージされると、Chorus が課題のブロックを解除します。",
-      "unblocksOnReport": "Chorus は {host} でこの PR を読み取れません。エージェントまたは人がマージを報告すると、課題のブロックを解除します。",
+      "unblocksOnMerge": "この PR がマージされると、%PRODUCT% が課題のブロックを解除します。",
+      "unblocksOnReport": "%PRODUCT% は {host} でこの PR を読み取れません。エージェントまたは人がマージを報告すると、課題のブロックを解除します。",
       "pullRequestClosed": "この PR はマージされずにクローズされました。",
       "pullRequestClosedNext": "課題はブロック中のままです。「変更」で別の PR を指定するか、ブロックを解除してください。"
     },
@@ -1774,14 +1774,14 @@
       "more": "他 {count} 件",
       "separator": "、",
       "checksRunning": "チェックはまだ実行中です。",
-      "checksUnreadable": "Chorus はこのリポジトリのチェックを読み取れません。",
+      "checksUnreadable": "%PRODUCT% はこのリポジトリのチェックを読み取れません。",
       "conflict": "ベースブランチと競合しています。",
       "olderApproval": "{commit} で承認済みです。それより新しいコミットはまだ承認されていません。"
     },
     "watch": {
-      "active": "Chorus がこの PR を見守っています。PR に対応が必要になると {names} を起動します。",
-      "activeForPerson": "Chorus がこの PR を見守っています。エージェントが割り当てられていないため、PR に対応が必要になると着想の担当者に知らせます。",
-      "title": "Chorus はこの PR を見守っていません",
+      "active": "%PRODUCT% がこの PR を見守っています。PR に対応が必要になると {names} を起動します。",
+      "activeForPerson": "%PRODUCT% がこの PR を見守っています。エージェントが割り当てられていないため、PR に対応が必要になると着想の担当者に知らせます。",
+      "title": "%PRODUCT% はこの PR を見守っていません",
       "reason": {
         "not_connected": "{host} に接続されていません。",
         "no_access": "{host} でこの PR が見つからないか、トークンでそのリポジトリを読み取れません。",
@@ -4791,9 +4791,9 @@
       },
       "checksUnreadable": "チェックを読み取れません",
       "missing": {
-        "title": "Chorus はチェックを読み取れません",
-        "text": "トークンに権限が {count, plural, other {# つ}}足りません。その他は動作しています。Chorus は各 PR のステータス、レビュー、競合を引き続き読み取ります。",
-        "next": "{name} でトークンに{count, plural, other {権限}}を追加してください。約 3 分後に Chorus がチェックを読み取ります。",
+        "title": "%PRODUCT% はチェックを読み取れません",
+        "text": "トークンに権限が {count, plural, other {# つ}}足りません。その他は動作しています。%PRODUCT% は各 PR のステータス、レビュー、競合を引き続き読み取ります。",
+        "next": "{name} でトークンに{count, plural, other {権限}}を追加してください。約 3 分後に %PRODUCT% がチェックを読み取ります。",
         "help": "権限を追加する方法"
       }
     },

@@ -8,8 +8,9 @@ import type { PullRequestLine } from "@/services/idea-branches/shown-pull-reques
 import type { WatchStatus } from "@/services/pull-request-watch.service";
 import { Line, TextLink } from "./record-parts";
 
-const amber = "text-amber-800 dark:text-[#F2C46D]";
-const red = "text-red-700 dark:text-[#F28B8B]";
+// Somebody has to act: the warning text role. A failed check: the error text role.
+const amber = "text-warning-text";
+const red = "text-error-text";
 
 function FailedChecks({ line: { count, named, more }, url }: { line: Extract<PullRequestLine, { kind: "checks_failed" }>; url: string | null }) {
   const t = useTranslations("branches.lines");
@@ -62,7 +63,7 @@ export function WatchNote({ watch: { active, reason, wakes }, host }: { watch: W
   }
   if (reason !== "not_connected" && reason !== "no_access" && reason !== "token_refused") return null;
   return (
-    <div role="note" className={`flex items-start gap-2 rounded-md bg-amber-100 px-3 py-2 text-xs leading-[18px] dark:bg-[#2E2310] ${amber}`}>
+    <div role="note" className={`flex items-start gap-2 rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-xs leading-[18px] ${amber}`}>
       <BellOff aria-hidden="true" className="mt-[3px] size-3 shrink-0" />
       <div className="min-w-0 wrap-anywhere">
         <p className="font-medium">{t("title")}</p>

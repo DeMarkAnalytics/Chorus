@@ -1,5 +1,6 @@
 // Watches every recorded pull request: tells its agent what is new, and the idea's person when it can be merged. It compares the stored
 // facts with what was told, never "before" with "after", so after a stop or a failed send the next pass tells the same.
+import { PRODUCT_NAME } from "@/lib/brand";
 import type { Prisma } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
@@ -163,19 +164,19 @@ export async function repositoriesWithWatch<P extends object, T extends { uuid: 
 
 const CHECK_YOURSELF = "Check the pull request yourself.";
 const NOT_WATCHED: Record<NonNullable<WatchStatus["reason"]>, string> = {
-  no_pull_request: "Chorus watches a pull request once it is recorded. Record it with its link when you open it.",
-  not_connected: `Chorus doesn't watch this pull request: the workspace has no connection to its Git host. ${CHECK_YOURSELF}`,
-  no_access: `Chorus doesn't watch this pull request: its token can't read this repository. ${CHECK_YOURSELF}`,
-  token_refused: `Chorus doesn't watch this pull request: the Git host refuses the token, or the token can't be read. ${CHECK_YOURSELF}`,
-  not_read_yet: "Chorus hasn't read this pull request yet. Call this tool once more. If the answer is the same, check the pull request yourself.",
+  no_pull_request: `${PRODUCT_NAME} watches a pull request once it is recorded. Record it with its link when you open it.`,
+  not_connected: `${PRODUCT_NAME} doesn't watch this pull request: the workspace has no connection to its Git host. ${CHECK_YOURSELF}`,
+  no_access: `${PRODUCT_NAME} doesn't watch this pull request: its token can't read this repository. ${CHECK_YOURSELF}`,
+  token_refused: `${PRODUCT_NAME} doesn't watch this pull request: the Git host refuses the token, or the token can't be read. ${CHECK_YOURSELF}`,
+  not_read_yet: `${PRODUCT_NAME} hasn't read this pull request yet. Call this tool once more. If the answer is the same, check the pull request yourself.`,
 };
 
 /** What the agent that recorded the pull request does next. */
 export function watchNote({ active, reason, wakes }: WatchStatus): string {
   if (reason) return NOT_WATCHED[reason];
-  if (!active) return "Nothing more can change on this pull request, so Chorus doesn't watch it.";
+  if (!active) return `Nothing more can change on this pull request, so ${PRODUCT_NAME} doesn't watch it.`;
   const told = wakes.length ? `wakes ${wakes.map(plain).join(", ")}` : "tells the idea's person, because no agent is assigned,";
-  return `Chorus watches this pull request and ${told} when it needs work. End your turn instead of waiting for it.`;
+  return `${PRODUCT_NAME} watches this pull request and ${told} when it needs work. End your turn instead of waiting for it.`;
 }
 
 // ===== What is due =====
@@ -207,10 +208,10 @@ function nextStep(news: PullRequestNews[]): string {
   const [first] = news;
   if (first === "merged") return "Next: finish what is left of the work.";
   if (first === "closed") return "Next: if it is still needed, open a new PR and record it. Otherwise say on this page why not.";
-  const wakes = "Then end your turn. Chorus wakes you when the PR changes again.";
+  const wakes = `Then end your turn. ${PRODUCT_NAME} wakes you when the PR changes again.`;
   if (news.some((kind) => kind === "changes_requested" || kind === "conflict" || kind === "checks_failed")) return `Next: fix this on the PR's branch and push. ${wakes}`;
   if (news.includes("review")) return `Next: read the comments. If they ask for a change, make it on the PR's branch and push. ${wakes}`;
-  return "Next: end your turn. Chorus wakes you when the PR changes again.";
+  return `Next: end your turn. ${PRODUCT_NAME} wakes you when the PR changes again.`;
 }
 
 /** Names and links only. Never the text of a review: it comes from outside and would reach the agent's prompt. */
@@ -235,7 +236,7 @@ function newsText({ row, facts, told }: WatchedPullRequest, news: PullRequestNew
     },
     approved: () => {
       const approval = approvalWithComments(facts, told);
-      const then = status === "draft" ? "The PR is still a draft, so it can't be merged yet." : "Chorus tells the person who merges.";
+      const then = status === "draft" ? "The PR is still a draft, so it can't be merged yet." : `${PRODUCT_NAME} tells the person who merges.`;
       return [`Approved at ${shortSha(headSha)}. ${then}`, ...(approval ? [reviewLine(approval)] : [])];
     },
     merged: () => ["Merged"],

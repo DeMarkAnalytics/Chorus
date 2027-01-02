@@ -1287,13 +1287,13 @@
       "recipientWithoutAccess": "이 사람 또는 에이전트는 이 프로젝트를 볼 수 없습니다. 다른 대상을 선택하세요.",
       "changedMeanwhile": "이 양식이 열려 있는 동안 차단 내용이 변경되었습니다. 확인하려면 취소하고, 바꾸려면 다시 저장하세요.",
       "pullRequest": "풀 리퀘스트",
-      "pullRequestHint": "PR 링크입니다. PR이 병합되면 Chorus가 작업 차단을 해제합니다.",
+      "pullRequestHint": "PR 링크입니다. PR이 병합되면 %PRODUCT%가 작업 차단을 해제합니다.",
       "already_merged": "이 PR은 이미 병합되어 작업이 기다릴 수 없습니다.",
       "not_a_pull_request": "풀 리퀘스트 링크가 아닙니다.",
-      "not_watched": "{host}에 제대로 연결되어 있지 않아 Chorus가 이 PR을 지켜볼 수 없습니다.",
+      "not_watched": "{host}에 제대로 연결되어 있지 않아 %PRODUCT%가 이 PR을 지켜볼 수 없습니다.",
       "no_access": "{host}에서 이 PR을 찾을 수 없거나 토큰으로 저장소를 읽을 수 없습니다.",
-      "unblocksOnMerge": "이 PR이 병합되면 Chorus가 작업 차단을 해제합니다.",
-      "unblocksOnReport": "Chorus가 {host}에서 이 PR을 읽을 수 없습니다. 에이전트나 사람이 병합을 보고하면 작업 차단을 해제합니다.",
+      "unblocksOnMerge": "이 PR이 병합되면 %PRODUCT%가 작업 차단을 해제합니다.",
+      "unblocksOnReport": "%PRODUCT%가 {host}에서 이 PR을 읽을 수 없습니다. 에이전트나 사람이 병합을 보고하면 작업 차단을 해제합니다.",
       "pullRequestClosed": "이 PR은 병합되지 않고 닫혔습니다.",
       "pullRequestClosedNext": "작업은 계속 차단된 상태입니다. ‘변경’에서 다른 PR을 지정하거나 차단을 해제하세요."
     },
@@ -1774,14 +1774,14 @@
       "more": "외 {count}개",
       "separator": ", ",
       "checksRunning": "검사가 아직 실행 중입니다.",
-      "checksUnreadable": "Chorus가 이 저장소의 검사를 읽을 수 없습니다.",
+      "checksUnreadable": "%PRODUCT%가 이 저장소의 검사를 읽을 수 없습니다.",
       "conflict": "기준 브랜치와 충돌합니다.",
       "olderApproval": "{commit}에서 승인되었습니다. 이후 커밋은 아직 승인되지 않았습니다."
     },
     "watch": {
-      "active": "Chorus가 이 PR을 지켜봅니다. PR에 작업이 필요하면 다음 에이전트를 깨웁니다: {names}.",
-      "activeForPerson": "Chorus가 이 PR을 지켜봅니다. 배정된 에이전트가 없으므로 PR에 작업이 필요하면 아이디어 담당자에게 알립니다.",
-      "title": "Chorus가 이 PR을 지켜보지 않습니다",
+      "active": "%PRODUCT%가 이 PR을 지켜봅니다. PR에 작업이 필요하면 다음 에이전트를 깨웁니다: {names}.",
+      "activeForPerson": "%PRODUCT%가 이 PR을 지켜봅니다. 배정된 에이전트가 없으므로 PR에 작업이 필요하면 아이디어 담당자에게 알립니다.",
+      "title": "%PRODUCT%가 이 PR을 지켜보지 않습니다",
       "reason": {
         "not_connected": "{host}에 연결되어 있지 않습니다.",
         "no_access": "{host}에서 이 PR을 찾을 수 없거나 토큰으로 저장소를 읽을 수 없습니다.",
@@ -4791,9 +4791,9 @@
       },
       "checksUnreadable": "검사를 읽을 수 없음",
       "missing": {
-        "title": "Chorus가 검사를 읽을 수 없습니다",
-        "text": "토큰에 권한이 {count, plural, other {#개}} 부족합니다. 나머지는 모두 작동합니다. Chorus는 각 PR의 상태, 검토, 충돌을 계속 읽습니다.",
-        "next": "{name}에서 토큰에 {count, plural, other {권한}}을 추가하세요. 약 3분 후 Chorus가 검사를 읽습니다.",
+        "title": "%PRODUCT%가 검사를 읽을 수 없습니다",
+        "text": "토큰에 권한이 {count, plural, other {#개}} 부족합니다. 나머지는 모두 작동합니다. %PRODUCT%는 각 PR의 상태, 검토, 충돌을 계속 읽습니다.",
+        "next": "{name}에서 토큰에 {count, plural, other {권한}}을 추가하세요. 약 3분 후 %PRODUCT%가 검사를 읽습니다.",
         "help": "권한 추가 방법"
       }
     },
