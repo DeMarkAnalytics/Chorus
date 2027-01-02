@@ -3446,8 +3446,8 @@ those threads. Requests are answered on the Pending page.
 ### Link people to the messaging service
 
 Link each person's account on the service to their Chorus user in Settings > Integrations.
-Mentions, approval request messages and daily summaries go to the first messaging
-service, in registration order, where the recipient is linked and the service is
+Mentions, approval request messages, messages about pull requests that can be merged,
+and daily summaries go to the first messaging service, in registration order, where the recipient is linked and the service is
 switched on. A comment that answers an earlier one with `replyToCommentUuid` stays in
 the conversation that comment came from.
 

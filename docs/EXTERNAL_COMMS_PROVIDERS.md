@@ -38,8 +38,8 @@ SDK only in the provider's own folder.
 2. **Add one line to `providers/index.ts`.** The order of the list is the order in which Chorus prefers providers.
 3. **Map people.** `identityMapping(<id>, …)` from `config/identity.ts` returns two parts for the setting that links user IDs of
    the service to Chorus users. Spread `field` into that setting's entry in `declaration.fields`, and put `table` in
-   `declaration.tables` under the same key. Without `table`, a save succeeds but stores no links. Mentions, approval requests and
-   summaries reach only linked people, and only a linked workspace admin can approve something.
+   `declaration.tables` under the same key. Without `table`, a save succeeds but stores no links. Mentions, approval requests,
+   pull requests that can be merged, and summaries reach only linked people, and only a linked workspace admin can approve something.
 4. **Add the texts** to all four files in `messages/`, under `integrations.<id>`: `description`, `connected` (the badge of a
    live connection), `unavailable`, `title` and `help` of each section, and `label` and `help` of each field. A map field also
    needs `keyLabel` and `valueLabel`, and a secret field needs `placeholder`. Each error code from `defineProblems("<id>.", …)`
