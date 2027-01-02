@@ -32,7 +32,7 @@ const CONNECTION_PROBLEMS: Problem[] = ["not_connected", "token_unreadable", "au
 
 const RELOAD_MS = 60_000;
 const iconButton = "size-6 text-muted-foreground";
-const trashIcon = "size-3.5 text-destructive dark:text-[#F28B8B]";
+const trashIcon = "size-3.5 text-destructive";
 
 interface RecordRowProps {
   record: RecordView;
@@ -85,7 +85,7 @@ function RecordRow({ record, hostId, review, sizeLimits, showCurrent, now, onEdi
   );
 }
 
-const noticeClass = "rounded-lg border border-[#F3D98B] bg-amber-100 px-3 py-[9px] dark:border-[#5A4216] dark:bg-[#2E2310]";
+const noticeClass = "rounded-lg border border-warning-border bg-warning-surface px-3 py-[9px]";
 
 const withPullRequest = (repositories: RepositoryView[]) => repositories.flatMap(({ branches }) => branches).filter(({ pullRequest }) => pullRequest);
 

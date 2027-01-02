@@ -355,7 +355,8 @@ describe("NotificationPopup — approval requests", () => {
     expect(row.textContent).toContain("Marvin");
     // Not the fallback icon of an unknown action.
     expect(row.querySelector("svg.lucide-circle-question-mark, svg.lucide-circle-help")).toBeTruthy();
-    expect(row.querySelector("svg")?.getAttribute("class")).toContain("text-primary");
+    // The color of "asked for a decision" in Activity.
+    expect(row.querySelector("svg")?.getAttribute("class")).toContain("text-warning-text");
     expect(screen.queryByTestId("notification-no-longer-pending")).toBeNull();
 
     const user = userEvent.setup({ pointerEventsCheck: 0 });
@@ -388,8 +389,8 @@ describe("NotificationPopup — approval requests", () => {
   });
 
   it.each([
-    ["pull_request_ready", "A pull request can be merged", "text-green-600"],
-    ["pull_request_too_large", "A pull request is very large", "text-amber-600"],
+    ["pull_request_ready", "A pull request can be merged", "text-success-text"],
+    ["pull_request_too_large", "A pull request is very large", "text-warning-text"],
   ])("opens the idea for %s", async (action, label, color) => {
     const payload = { notifications: [requestNotification({ entityType: "idea", entityUuid: "item-1", action, actorName: "Chorus", stillPending: undefined })], unreadCount: 1 };
     fixtureQueue.push(payload, payload);

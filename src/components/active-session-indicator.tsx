@@ -111,7 +111,7 @@ export function ActiveSessionIndicator({
       }}
       onKeyDown={(event) => event.stopPropagation()}
       className={cn(
-        "group/active relative gap-1.5 overflow-visible border-emerald-500/35 bg-emerald-500/10 font-semibold text-emerald-700 shadow-none transition-[background-color,border-color,box-shadow] hover:border-emerald-500/60 hover:bg-emerald-500/15 hover:text-emerald-700 hover:shadow-[0_3px_10px_-5px_rgba(16,185,129,0.8)] focus-visible:border-emerald-500 focus-visible:ring-emerald-500/50 dark:border-emerald-500/35 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:border-emerald-500/60 dark:hover:bg-emerald-500/15 dark:hover:text-emerald-300",
+        "group/active relative gap-1.5 overflow-visible border-success-border bg-success-surface font-semibold text-success-text shadow-none transition-[background-color,border-color,box-shadow] hover:border-success-text hover:bg-success-surface hover:text-success-text hover:shadow-[0_3px_10px_-5px_var(--success-border)] focus-visible:border-success-text focus-visible:ring-success-border dark:border-success-border dark:bg-success-surface dark:hover:bg-success-surface",
         surface === "tracker"
           ? "h-7 min-w-7 px-1 text-[11px]"
           : surface === "sidebar"
@@ -124,10 +124,10 @@ export function ActiveSessionIndicator({
         <AgentAvatar
           name={sessionIdentity(leadSession)}
           size={avatarSize}
-          className="rounded-full ring-1 ring-emerald-600/25"
+          className="rounded-full ring-1 ring-success-border"
         />
-        <span className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full border-2 border-card bg-emerald-500" />
-        <span className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-emerald-400/75 motion-safe:animate-ping motion-reduce:animate-none" />
+        <span className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full border-2 border-card bg-success-border" />
+        <span className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-success-border/75 motion-safe:animate-ping motion-reduce:animate-none" />
       </span>
       {sessions.length > 1 && <span>{sessions.length}</span>}
     </Button>
@@ -176,9 +176,9 @@ export function ActiveSessionIndicator({
                 <AgentAvatar
                   name={sessionIdentity(session)}
                   size={30}
-                  className="rounded-lg ring-1 ring-border transition-shadow group-hover/session:ring-emerald-500/45"
+                  className="rounded-lg ring-1 ring-border transition-shadow group-hover/session:ring-success-border"
                 />
-                <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-card bg-emerald-500" />
+                <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-card bg-success-border" />
               </span>
               <span className="min-w-0">
                 <span className="block truncate text-xs font-medium text-foreground">

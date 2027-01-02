@@ -114,7 +114,7 @@ function Section({ taskUuid, className, children }: TaskSetSectionProps) {
     <section className={className} data-testid="task-set-section">
       {children}
       {refusal && (
-        <p role="alert" className="mb-2 flex items-start gap-2 rounded-lg bg-destructive/10 p-3 text-[13px] leading-5 text-destructive dark:text-[#F28B8B]">
+        <p role="alert" className="mb-2 flex items-start gap-2 rounded-lg border border-error-border bg-error-surface p-3 text-[13px] leading-5 text-error-text">
           <CircleAlert aria-hidden="true" className="mt-[3px] size-3.5 shrink-0" />
           <span className="min-w-0 wrap-anywhere">{t(`task.refused.${refusal.key}`, { title: "", position: 0, ...refusal })}</span>
         </p>

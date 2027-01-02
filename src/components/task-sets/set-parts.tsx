@@ -26,10 +26,10 @@ type SetStateName = TaskSetView["state"];
 type WaitingFor = TaskSetView["waitingFor"];
 
 const STATE: Record<SetStateName, { icon: LucideIcon; className: string }> = {
-  waiting: { icon: Hourglass, className: "border-0 bg-amber-100 text-amber-800 dark:bg-[#33290F] dark:text-[#F2C46D]" },
-  can_start: { icon: CirclePlay, className: "border-0 bg-blue-100 text-blue-700 dark:bg-[#1B3552] dark:text-[#5AA9F0]" },
-  in_progress: { icon: CircleDot, className: "border-0 bg-[#E8F5E9] text-[#3F7D53] dark:bg-[#14281A] dark:text-[#6FD19A]" },
-  done: { icon: CircleCheck, className: "border-border bg-transparent text-muted-foreground" },
+  waiting: { icon: Hourglass, className: "border-warning-border bg-warning-surface text-warning-text" },
+  can_start: { icon: CirclePlay, className: "border-info-border bg-info-surface text-info-text" },
+  in_progress: { icon: CircleDot, className: statusPill("task", "in_progress") },
+  done: { icon: CircleCheck, className: statusPill("task", "done") },
 };
 
 /** The state of a set, as the server worked it out. */

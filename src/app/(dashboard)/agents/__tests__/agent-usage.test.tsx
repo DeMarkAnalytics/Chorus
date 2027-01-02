@@ -103,8 +103,8 @@ describe("AgentUsage", () => {
 
   it.each([
     [74, "allowed", null],
-    [75, "allowed", "[--progress-indicator:#D4A017]"],
-    [89, "allowed_warning", "[--progress-indicator:#D4A017]"],
+    [75, "allowed", "[--progress-indicator:var(--color-warning-text)]"],
+    [89, "allowed_warning", "[--progress-indicator:var(--color-warning-text)]"],
     [90, "allowed_warning", "[--progress-indicator:var(--color-destructive)]"],
     [20, "rejected", "[--progress-indicator:var(--color-destructive)]"],
   ] as const)("colours a %s%% %s bar by threshold and status", (usedPercent, status, colour) => {
@@ -220,7 +220,7 @@ describe("session limit markers and state", () => {
 
   it.each([
     ["ok", "OK", null],
-    ["slow", "Slow", "[--progress-indicator:#D4A017]"],
+    ["slow", "Slow", "[--progress-indicator:var(--color-warning-text)]"],
     ["stop", "Stop", "[--progress-indicator:var(--color-destructive)]"],
   ] as const)("colours a %s bar and states it in text", (state, text, colour) => {
     renderLimits([win("five_hour", { state, usedPercent: 95 }), win("seven_day")]);

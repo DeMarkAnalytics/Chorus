@@ -497,7 +497,7 @@ export function createSuggestionPopupRenderer(
     const loader = document.createElement("div");
     loader.className = "flex items-center justify-center py-3 px-4";
     loader.innerHTML =
-      '<div class="h-4 w-4 animate-spin rounded-full border-2 border-[#9A9A9A] border-t-transparent"></div>';
+      '<div class="h-4 w-4 animate-spin rounded-full border-2 border-muted-foreground border-t-transparent"></div>';
     container.appendChild(loader);
     return;
   }
@@ -572,7 +572,7 @@ export function createSuggestionPopupRenderer(
         } else {
           const avatar = document.createElement("div");
           avatar.className =
-            "flex h-6 w-6 items-center justify-center rounded-full bg-primary text-white";
+            "flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground";
           avatar.innerHTML =
             '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>';
           avatarWrap.appendChild(avatar);
@@ -602,7 +602,7 @@ export function createSuggestionPopupRenderer(
       if (item.type === "agent" && item.online) {
         const dot = document.createElement("span");
         dot.className =
-          "absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#22C55E] ring-2 ring-white";
+          "absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-success-border ring-2 ring-card";
         dot.title = labels.online;
         avatarWrap.appendChild(dot);
       }
@@ -632,7 +632,7 @@ export function createSuggestionPopupRenderer(
         const statusEl = document.createElement("div");
         if (count > 0) {
           statusEl.className =
-            "mt-0.5 truncate text-[10px] font-medium text-[#15803D] dark:text-[#4FD07A]";
+            "mt-0.5 truncate text-[10px] font-medium text-success-text";
           statusEl.textContent = `▶ ${labels.activeCount(count)}`;
         } else {
           statusEl.className = "mt-0.5 truncate text-[10px] text-muted-foreground";
@@ -1020,7 +1020,7 @@ export const MentionEditor = forwardRef<MentionEditorRef, MentionEditorProps>(
         }),
         CustomMention.configure({
           HTMLAttributes: {
-            class: "text-blue-600 font-medium",
+            class: "text-link font-medium",
           },
           renderText({ node }) {
             return `@${node.attrs.label ?? node.attrs.id}`;
@@ -1293,7 +1293,7 @@ export const MentionEditor = forwardRef<MentionEditorRef, MentionEditorProps>(
             pointer-events: none;
           }
           .tiptap .mention {
-            color: #2563eb;
+            color: var(--color-link);
             font-weight: 500;
           }
         `}</style>

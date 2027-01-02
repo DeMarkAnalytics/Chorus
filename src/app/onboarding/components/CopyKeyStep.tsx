@@ -75,7 +75,7 @@ export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
             >
               {copyStatus === "copied" ? (
                 <>
-                  <Check className="mr-1 h-4 w-4 text-green-500" />
+                  <Check className="mr-1 h-4 w-4 text-success-text" />
                   {t("copyKey.copied")}
                 </>
               ) : (
@@ -89,9 +89,9 @@ export function CopyKeyStep({ onNext, apiKey }: CopyKeyStepProps) {
 
           {copyStatus === "failed" && <p role="alert" className="text-sm text-destructive">{common("copyFailed")}</p>}
 
-          <div className="flex items-start gap-2 rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-800 dark:bg-yellow-950">
-            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-yellow-600 dark:text-yellow-400" />
-            <p className="text-sm font-medium text-yellow-700 dark:text-yellow-300">
+          <div className="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-surface p-3">
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-warning-text" />
+            <p className="text-sm font-medium text-warning-text">
               {t("copyKey.warning")}
             </p>
           </div>

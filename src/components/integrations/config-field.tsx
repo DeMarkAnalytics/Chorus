@@ -28,9 +28,9 @@ interface FieldProps {
 
 const INPUT = "bg-card text-[13px] md:text-[13px] dark:bg-background";
 const LOCKED = "border-border bg-secondary text-muted-foreground dark:bg-secondary";
-const WARN = "text-amber-700 dark:text-[#F2C26B]";
-// The dark destructive token is about 3.3:1 on the card, so dark uses the error text of the notices.
-const REMOVE = "text-[13px] text-destructive hover:bg-destructive/10 hover:text-destructive dark:text-[#F28B8B] dark:hover:bg-destructive/20 dark:hover:text-[#F28B8B]";
+const WARN = "text-warning-text";
+// Under the pointer the word takes the error text: the destructive color is too weak on the pointer fill in dark mode.
+const REMOVE = "text-[13px] text-destructive hover:bg-accent hover:text-error-text";
 
 // i18n keys next to the field's own label, e.g. integrations.slack.identityMap.keyLabel.
 const sibling = (field: FieldView, name: string) => field.labelKey.replace(/\.label$/, `.${name}`);
@@ -38,7 +38,7 @@ const sibling = (field: FieldView, name: string) => field.labelKey.replace(/\.la
 export function EnvBadge({ name }: { name: string }) {
   const t = useTranslations("integrations");
   return (
-    <Badge variant="outline" className="h-auto max-w-full shrink whitespace-normal break-all border-blue-200 bg-blue-50 text-[11px] text-blue-700 dark:border-[#24406E] dark:bg-[#14213A] dark:text-[#8DB4FF]">
+    <Badge variant="outline" className="h-auto max-w-full shrink whitespace-normal break-all border-info-border bg-info-surface text-[11px] text-info-text">
       <Lock aria-hidden="true" />{t("envOverrideNamed", { name })}
     </Badge>
   );
@@ -122,7 +122,7 @@ function SecretEditor({ field, id, draft, writable, disabled, invalid, described
           <Sizer text={t("integrations.tokenRemoveOnSave")} className="pl-8 font-medium" />
           <Trash2 className={cn("absolute left-3 top-1/2 size-[13px] -translate-y-1/2", WARN)} aria-hidden="true" />
           <Input id={id} readOnly aria-invalid={invalid} aria-describedby={describedBy} value={t("integrations.tokenRemoveOnSave")}
-            className={cn(INPUT, WARN, "border-amber-200 bg-amber-50 pl-8 font-medium dark:border-[#5A4216] dark:bg-[#2E2310] dark:aria-invalid:border-destructive")} />
+            className={cn(INPUT, WARN, "border-warning-border bg-warning-surface pl-8 font-medium dark:bg-warning-surface dark:aria-invalid:border-destructive")} />
         </div>
         {/* Keyed so it mounts fresh instead of reusing the Replace button, which would skip autoFocus. */}
         <Button key="keep" type="button" variant="ghost" autoFocus className="text-[13px] text-muted-foreground" disabled={disabled}
@@ -147,7 +147,7 @@ function SecretEditor({ field, id, draft, writable, disabled, invalid, described
         <Input id={id} readOnly disabled={!writable} aria-invalid={invalid} aria-describedby={describedBy} value={value}
           className={cn(INPUT, "text-muted-foreground", field.isSet && "sm:pr-40", !writable && `${LOCKED} disabled:opacity-60`)} />
         {field.isSet && (
-          <Badge className="absolute right-3 top-1/2 hidden -translate-y-1/2 bg-green-50 text-[11px] text-green-700 sm:inline-flex dark:bg-[#14281A] dark:text-[#6FD19A]">
+          <Badge className="absolute right-3 top-1/2 hidden -translate-y-1/2 border-success-border bg-success-surface text-[11px] text-success-text sm:inline-flex">
             <ShieldCheck aria-hidden="true" />{t("integrations.storedEncrypted")}
           </Badge>
         )}

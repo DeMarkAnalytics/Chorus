@@ -180,7 +180,7 @@ export default function CompanyDetailPage({
             </Button>
           </Link>
         </div>
-        <div className="rounded-lg bg-destructive/10 p-4 text-sm text-destructive">
+        <div className="rounded-lg border border-error-border bg-error-surface p-4 text-sm text-error-text">
           {error || t("admin.companyNotFound")}
         </div>
       </div>
@@ -360,12 +360,12 @@ export default function CompanyDetailPage({
 
         {/* Messages */}
         {error && (
-          <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+          <div className="rounded-lg border border-error-border bg-error-surface p-3 text-sm text-error-text">
             {error}
           </div>
         )}
         {success && (
-          <div className="rounded-lg bg-green-50 p-3 text-sm text-green-600">
+          <div className="rounded-lg border border-success-border bg-success-surface p-3 text-sm text-success-text">
             {success}
           </div>
         )}

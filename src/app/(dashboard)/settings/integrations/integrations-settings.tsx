@@ -54,13 +54,13 @@ function ConnectionBadge({ view }: { view: ProviderConfigView }) {
     const secrets = view.fields.filter(field => field.type === "secret");
     const envTokens = secrets.length > 0 && secrets.every(field => field.source === "env");
     return (
-      <Badge className="bg-green-50 text-[11px] text-green-700 dark:bg-[#14281A] dark:text-[#6FD19A]">
+      <Badge className="border-success-border bg-success-surface text-[11px] text-success-text">
         <CircleCheck aria-hidden="true" />{t(envTokens ? "connection.connectedEnv" : `${view.provider}.connected`)}
       </Badge>
     );
   }
   if (view.connection === "disabled") return <Badge variant="outline" className="bg-secondary text-[11px] text-muted-foreground">{t("connection.disabled")}</Badge>;
-  return <Badge className="bg-amber-50 text-[11px] text-amber-700 dark:bg-[#2E2310] dark:text-[#F2C26B]">{t("connection.disconnected")}</Badge>;
+  return <Badge className="border-warning-border bg-warning-surface text-[11px] text-warning-text">{t("connection.disconnected")}</Badge>;
 }
 
 /** Shown as not available until a provider with the same ID is registered. */

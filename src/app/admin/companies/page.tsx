@@ -114,8 +114,8 @@ export default function CompaniesPage() {
       <Card className="mb-6">
         <CardContent className="pt-6">
           <div className="flex items-start gap-3">
-            <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-blue-50">
-              <Info className="h-4 w-4 text-blue-600" />
+            <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-info-surface">
+              <Info className="h-4 w-4 text-info-text" />
             </div>
             <div className="flex-1">
               <CardTitle className="text-sm font-medium">
@@ -137,7 +137,7 @@ export default function CompaniesPage() {
                 >
                   {copyStatus === "copied" ? (
                     <>
-                      <Check className="mr-1.5 h-3.5 w-3.5 text-green-600" />
+                      <Check className="mr-1.5 h-3.5 w-3.5 text-success-text" />
                       {t("common.copied")}
                     </>
                   ) : (

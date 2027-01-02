@@ -103,10 +103,11 @@ export function MentionBadge({ mention, displayName }: MentionBadgeProps) {
     <Popover>
       <PopoverTrigger asChild>
         <Badge
-          variant="secondary"
+          variant="outline"
           // A real button role for the trigger so keyboard users can open the
           // popover; the inline-flex badge keeps the name + dot on one line.
-          className="cursor-pointer gap-1 align-baseline"
+          // The chip stands on a card color, where the online dot is strong enough.
+          className="cursor-pointer gap-1 bg-card align-baseline"
           aria-label={t("badgeAria", { name: displayName, status: statusLabel })}
         >
           <StatusDot online={online} />

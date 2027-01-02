@@ -143,7 +143,7 @@ export function AgentCreateForm({
     // Success State (modal only — embedded callers render their own success UX)
     return (
       <div className="p-6">
-        <div className="mb-4 flex items-center gap-2 text-green-600">
+        <div className="mb-4 flex items-center gap-2 text-success-text">
           <Check className="h-5 w-5" />
           <span className="font-medium">{t("settings.apiKeyCreated")}</span>
         </div>
@@ -151,12 +151,14 @@ export function AgentCreateForm({
           {t("settings.apiKeyCreatedDesc")}
         </p>
         <div className="mb-4 flex items-center gap-2">
-          <code className="flex-1 rounded bg-foreground px-3 py-2 font-mono text-sm text-background">
+          {/* A key has no spaces. Without a break it is wider than a narrow window and pushes "Copy" out of view. */}
+          <code data-testid="created-key" className="min-w-0 flex-1 break-all rounded bg-foreground px-3 py-2 font-mono text-sm text-background">
             {createdKey}
           </code>
           <Button
             variant="outline"
             size="sm"
+            className="shrink-0"
             onClick={() => copyToClipboard(createdKey)}
           >
             {copied ? t("common.copied") : t("common.copy")}

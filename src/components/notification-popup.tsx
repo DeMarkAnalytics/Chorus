@@ -21,6 +21,7 @@ import {
   CircleHelp,
   TriangleAlert,
   Clock,
+  type LucideIcon,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { staggerItem } from "@/lib/animation";
@@ -31,6 +32,7 @@ import { Badge } from "@/components/ui/badge";
 import { authFetch } from "@/lib/auth-client";
 import { useNotification } from "@/contexts/notification-context";
 import { ideaNotificationPath } from "@/lib/idea-panel-tab";
+import { notificationIconColor } from "@/lib/notification-icon-color";
 import { taskNotificationPath } from "@/lib/task-panel-tab";
 import { useSwarmModalOptional } from "@/components/swarm/swarm-modal-context";
 import { fetchSwarmRun } from "@/components/swarm/swarm-client";
@@ -55,75 +57,58 @@ interface Notification {
   stillPending?: boolean;
 }
 
-// ===== Utility: hash-based color for project badges =====
-
-const PROJECT_COLORS = [
-  { bg: "bg-amber-100 dark:bg-amber-900/30", text: "text-amber-800 dark:text-amber-300" },
-  { bg: "bg-blue-100 dark:bg-blue-900/30", text: "text-blue-800 dark:text-blue-300" },
-  { bg: "bg-emerald-100 dark:bg-emerald-900/30", text: "text-emerald-800 dark:text-emerald-300" },
-  { bg: "bg-violet-100 dark:bg-violet-900/30", text: "text-violet-800 dark:text-violet-300" },
-  { bg: "bg-rose-100 dark:bg-rose-900/30", text: "text-rose-800 dark:text-rose-300" },
-  { bg: "bg-cyan-100 dark:bg-cyan-900/30", text: "text-cyan-800 dark:text-cyan-300" },
-  { bg: "bg-orange-100 dark:bg-orange-900/30", text: "text-orange-800 dark:text-orange-300" },
-  { bg: "bg-indigo-100 dark:bg-indigo-900/30", text: "text-indigo-800 dark:text-indigo-300" },
-];
-
-function hashProjectColor(projectUuid: string) {
-  let hash = 0;
-  for (let i = 0; i < projectUuid.length; i++) {
-    hash = (hash * 31 + projectUuid.charCodeAt(i)) | 0;
-  }
-  return PROJECT_COLORS[Math.abs(hash) % PROJECT_COLORS.length];
-}
-
-// ===== Utility: type icon with semantic color =====
+// ===== Utility: type icon; its color is the role of the same action in Activity =====
 
 function getTypeIcon(action: string) {
+  return { Icon: typeIcon(action), color: notificationIconColor(action) };
+}
+
+function typeIcon(action: string): LucideIcon {
   switch (action) {
     case "idea_creation_requested":
-      return { Icon: Lightbulb, color: "text-primary" };
+      return Lightbulb;
     case "research_requested":
-      return { Icon: Search, color: "text-primary" };
+      return Search;
     case "task_assigned":
     case "idea_claimed":
-      return { Icon: UserCheck, color: "text-primary" }; // terracotta
+      return UserCheck;
     case "proposal_approved":
     case "task_verified":
     case "task_set_can_start":
     case "pull_request_ready":
     case "swarm_run_completed":
-      return { Icon: CheckCircle2, color: "text-green-600" };
+      return CheckCircle2;
     case "pull_request_too_large":
-      return { Icon: TriangleAlert, color: "text-amber-600" };
+      return TriangleAlert;
     case "task_set_pr_closed":
     case "at_job_missed":
     case "proposal_rejected":
     case "task_reopened":
     case "swarm_request_cancelled":
-      return { Icon: XCircle, color: "text-red-500" };
+      return XCircle;
     case "swarm_run_auto_finalized":
       // A normal end of a run the main agent never finalized: neutral, not a failure.
-      return { Icon: Clock, color: "text-muted-foreground" };
+      return Clock;
     case "comment_added":
-      return { Icon: MessageSquare, color: "text-orange-500" };
+      return MessageSquare;
     case "mentioned":
-      return { Icon: AtSign, color: "text-blue-600" };
+      return AtSign;
     case "proposal_submitted":
-      return { Icon: Send, color: "text-blue-500" };
+      return Send;
     case "task_status_changed":
-      return { Icon: RefreshCw, color: "text-blue-500" };
+      return RefreshCw;
     case "task_handed_off":
-      return { Icon: ArrowRightLeft, color: "text-primary" };
+      return ArrowRightLeft;
     case "task_released":
-      return { Icon: Undo2, color: "text-muted-foreground" };
+      return Undo2;
     case "report_created":
-      return { Icon: Flag, color: "text-emerald-600" };
+      return Flag;
     case "pending_digest":
-      return { Icon: Inbox, color: "text-primary" };
+      return Inbox;
     case "approval_requested":
-      return { Icon: CircleHelp, color: "text-primary" };
+      return CircleHelp;
     default:
-      return { Icon: Send, color: "text-muted-foreground" };
+      return Send;
   }
 }
 
@@ -313,7 +298,6 @@ export function NotificationPopup({ onClose }: NotificationPopupProps) {
 
   const renderItem = (notification: Notification) => {
     const { Icon, color } = getTypeIcon(notification.action);
-    const projectColor = hashProjectColor(notification.projectUuid);
     const isUnread = !notification.readAt;
 
     return (
@@ -345,7 +329,7 @@ export function NotificationPopup({ onClose }: NotificationPopupProps) {
           {notification.projectName && (
             <Badge
               variant="secondary"
-              className={`mb-1 block h-auto max-w-full whitespace-normal break-words px-1.5 py-0 text-[10px] font-medium ${projectColor.bg} ${projectColor.text} border-0`}
+              className={`mb-1 block h-auto max-w-full whitespace-normal break-words px-1.5 py-0 text-[10px] border-border bg-secondary font-medium text-muted-foreground`}
             >
               {notification.projectName}
             </Badge>

@@ -382,6 +382,7 @@
   },
   "activity": {
     "taskCreated": "{actor}님이 이 작업을 생성했습니다",
+    "taskBranchRecorded": "{actor}님이 브랜치를 기록했습니다",
     "taskAssigned": "{actor}님이 이 작업에 배정되었습니다",
     "taskAssignedBy": "{actor}님이 이 작업을 배정했습니다",
     "taskClaimed": "{actor}님이 이 작업을 가져갔습니다",

@@ -208,7 +208,7 @@ export function ApprovalRequestOutcome({ request }: { request: Outcome }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-testid="approval-outcome">
       <p className={`flex items-start gap-1.5 text-sm text-foreground ${WRAP_ANYWHERE}`}>
-        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2E7D32] dark:text-[#6FD19A]" aria-hidden />
+        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success-text" aria-hidden />
         <span className="min-w-0">
           <span className="font-medium">{answer?.label ?? request.selectedOptionId}</span>
           <span className="text-xs text-muted-foreground">
@@ -386,7 +386,7 @@ export function ApprovalAnswerDialog({
             <p className="text-xs text-muted-foreground">{t("dialog.finalHint")}</p>
 
             {error && (
-              <p role="alert" className="text-xs text-destructive dark:text-[#F28B8B]">
+              <p role="alert" className="text-xs text-error-text">
                 {t(`errors.${ERROR_KEY[error] ?? "failed"}`, { max: APPROVAL_LIMITS.note })}
               </p>
             )}

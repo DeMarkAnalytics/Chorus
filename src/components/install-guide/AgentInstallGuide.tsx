@@ -411,8 +411,8 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 {t("install.openClaw.troubleshootingTitle")}
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <div className="mt-2 rounded-md border border-amber-500/20 bg-amber-500/5 p-3">
-                  <p className="text-sm font-medium text-amber-600 dark:text-amber-400">
+                <div className="mt-2 rounded-md border border-warning-border bg-warning-surface p-3">
+                  <p className="text-sm font-medium text-warning-text">
                     {t("install.openClaw.troubleshootingError")}
                   </p>
                   <p className="mt-1 text-sm text-muted-foreground">

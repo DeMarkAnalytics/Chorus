@@ -95,7 +95,8 @@ describe("personal project team controls", () => {
     expect(role(messages.settings.teams.roles.lead.name).getByText("Alice")).toBeInTheDocument();
     const unbind = screen.getByRole("button", { name: messages.projectTeam.unbind });
     expect(unbind).toHaveAttribute("data-variant", "ghost");
-    expect(unbind).toHaveClass("text-destructive", "hover:bg-destructive/10", "hover:text-destructive", "dark:hover:bg-destructive/20");
+    // A word that removes: red, and the darker red on the gray fill under the pointer.
+    expect(unbind).toHaveClass("text-destructive", "hover:bg-accent", "hover:text-error-text");
   });
 
   it.each([false, true])("shows overridden badges after editing a role (frozen=%s)", async (frozen) => {

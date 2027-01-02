@@ -83,19 +83,22 @@ afterEach(() => {
 describe("the state of a pull request", () => {
   it.each<[PrState, string, string, string]>([
     ["unknown", "Not checked yet", "border-dashed", "lucide-clock"],
-    ["draft", "Draft", "bg-[#F1EFEA]", "lucide-git-pull-request-draft"],
-    ["not_finished", "Not finished", "bg-amber-100", "lucide-triangle-alert"],
-    ["new_commits", "New commits not reviewed yet", "bg-[#FFF3E0]", "lucide-git-commit-horizontal"],
-    ["in_review", "In review", "bg-blue-100", "lucide-eye"],
-    ["ready", "Ready to merge", "bg-green-100", "lucide-circle-check"],
-    ["merged", "Merged", "bg-purple-100", "lucide-git-merge"],
-    ["closed", "Closed", "bg-red-100", "lucide-git-pull-request-closed"],
-  ])("%s is said in text, a color of its own and an icon", async (state, text, color, icon) => {
+    ["draft", "Draft", "bg-secondary", "lucide-git-pull-request-draft"],
+    ["not_finished", "Not finished", "bg-warning-surface", "lucide-triangle-alert"],
+    ["new_commits", "New commits not reviewed yet", "bg-warning-surface", "lucide-git-commit-horizontal"],
+    ["in_review", "In review", "bg-status-open-surface", "lucide-eye"],
+    ["ready", "Ready to merge", "bg-success-surface", "lucide-circle-check"],
+    ["merged", "Merged", "bg-status-done-surface", "lucide-git-merge"],
+    ["closed", "Closed", "bg-status-closed-surface", "lucide-git-pull-request-closed"],
+  ])("%s is said in text, the color of its meaning and an icon", async (state, text, color, icon) => {
     const badges = within(await showOne(state)).getAllByText(text).filter((found) => found.dataset.slot === "badge");
     expect(badges).toHaveLength(1);
     expect(badges[0].className.split(" ")).toContain(color);
-    // Each color has its own for the dark theme. The dashed badge uses theme colors only.
-    if (state !== "unknown") expect(badges[0].className).toMatch(/dark:bg-\[#\w+\].*dark:text-\[#\w+\]/);
+    // A state is a pill with an outline, text and fill of one family. The roles have their own values for the dark theme.
+    const family = color.replace(/^bg-|-surface$/g, "");
+    if (state === "draft") expect(badges[0]).toHaveClass("border-border", "text-muted-foreground");
+    else if (state !== "unknown") expect(badges[0]).toHaveClass(`border-${family}-border`, `text-${family}-text`);
+    expect(badges[0].className).not.toMatch(/border-0|\[#|dark:(?:bg|text|border)-/);
     expect(badges[0].querySelector("svg")).toHaveClass(icon);
   });
 

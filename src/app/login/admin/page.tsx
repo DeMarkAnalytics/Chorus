@@ -127,7 +127,7 @@ function AdminLoginForm() {
             </div>
 
             {error && (
-              <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+              <div className="rounded-lg border border-error-border bg-error-surface p-3 text-sm text-error-text">
                 {error}
               </div>
             )}

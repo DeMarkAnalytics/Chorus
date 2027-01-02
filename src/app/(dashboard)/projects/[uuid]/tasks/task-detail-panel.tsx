@@ -1,6 +1,6 @@
 "use client";
 
-import { activityActorName } from "@/lib/activity-text";
+import { activityActorName, activityDot } from "@/lib/activity-text";
 import { CriterionEvidence } from "@/components/criterion-evidence";
 import { useState, useEffect, useLayoutEffect, useId, useCallback, useRef } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
@@ -214,35 +214,6 @@ function formatRelativeTime(dateString: string, t: any): string {
   return formatDateTime(date);
 }
 
-// Activity dot color: the text color of the same verb. Every verb that is not listed is a change.
-// Tailwind only finds whole class names, so none of them is put together from parts.
-const GOOD_RESULT = "bg-success-text";
-const PERSON_ACTS = "bg-warning-text";
-const REFUSED = "bg-error-text";
-const COMPLETED = "bg-status-done-text";
-const ACTIVITY_DOT_COLORS: Record<string, string> = {
-  created: GOOD_RESULT,
-  task_created: GOOD_RESULT,
-  approved: GOOD_RESULT,
-  unblocked: GOOD_RESULT,
-  branch_recorded: GOOD_RESULT,
-  pull_request_merged: GOOD_RESULT,
-  at_job_ran: GOOD_RESULT,
-  approval_answered: GOOD_RESULT,
-  approval_requested: PERSON_ACTS,
-  at_job_missed: PERSON_ACTS,
-  design_waived: PERSON_ACTS,
-  blocked: PERSON_ACTS,
-  block_changed: PERSON_ACTS,
-  rejected: REFUSED,
-  design_snapshot_failed: REFUSED,
-  completed: COMPLETED,
-  task_completed: COMPLETED,
-};
-function getActivityDotColor(action: string): string {
-  return Object.hasOwn(ACTIVITY_DOT_COLORS, action) ? ACTIVITY_DOT_COLORS[action] : "bg-info-text";
-}
-
 const storedText = (entry: unknown) => (typeof entry === "string" && entry.trim() ? entry.trim() : null);
 
 /** What an activity stored with it. Older rows store nothing, or a JSON string. */
@@ -292,8 +263,11 @@ function formatActivityMessage(activity: ActivityResponse, t: any): string {
   const { action } = activity;
 
   switch (action) {
+    case "created":
     case "task_created":
       return t("activity.taskCreated", { actor: actorName });
+    case "branch_recorded":
+      return t("activity.taskBranchRecorded", { actor: actorName });
     case "assigned":
       return t("activity.taskAssignedBy", { actor: actorName });
     case "task_assigned":
@@ -1654,7 +1628,7 @@ export function TaskDetailPanel({
                         activities.map((activity) => (
                           <div key={activity.uuid} className="flex items-start gap-2.5">
                             <div className="flex h-5 w-5 items-center justify-center rounded-full bg-secondary">
-                              <div className={`h-2 w-2 rounded-full ${getActivityDotColor(activity.action)}`} />
+                              <div className={`h-2 w-2 rounded-full ${activityDot(activity.action)}`} />
                             </div>
                             <div className="flex-1">
                               <p className="text-xs text-foreground">

@@ -3,8 +3,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import notDone from "./typed-in-colors.not-done.json";
+import notDoneList from "./typed-in-colors.not-done.json";
 
+// The list is empty when every file is done, and an empty list has no type for its entries.
+const notDone: string[] = notDoneList;
 const ROOT = path.resolve(__dirname, "../..");
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 const FILES = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "src"], { cwd: ROOT, encoding: "utf8" })

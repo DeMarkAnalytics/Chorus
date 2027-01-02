@@ -325,7 +325,7 @@ export default function LoginPage() {
                   </Button>
                 </div>
               </div>
-              {error && <div role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
+              {error && <div role="alert" className="rounded-lg border border-error-border bg-error-surface p-3 text-sm text-error-text">{error}</div>}
               <Button type="submit" disabled={loading} className="w-full">{loading ? t("login.checking") : t("login.defaultAuth.submit")}</Button>
               <Button type="button" variant="link" disabled={loading} onClick={handleRolePickerBack}>{t("login.rolePicker.back")}</Button>
             </form>
@@ -370,7 +370,7 @@ export default function LoginPage() {
               </div>
 
               {error && (
-                <div className="mt-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                <div className="mt-4 rounded-lg border border-error-border bg-error-surface p-3 text-sm text-error-text">
                   {error}
                 </div>
               )}
@@ -426,7 +426,7 @@ export default function LoginPage() {
                 </div>
 
                 {error && (
-                  <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                  <div className="rounded-lg border border-error-border bg-error-surface p-3 text-sm text-error-text">
                     {error}
                   </div>
                 )}
@@ -463,7 +463,7 @@ export default function LoginPage() {
                 </div>
 
                 {error && (
-                  <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                  <div className="rounded-lg border border-error-border bg-error-surface p-3 text-sm text-error-text">
                     {error}
                   </div>
                 )}

@@ -185,9 +185,9 @@ describe("NotificationProvider shared transport", () => {
     const [title, options] = toast.mock.calls[0] as [string, { description: string; icon: React.ReactElement; action: { onClick: () => void } }];
     expect(title).toBe("Ship the screens");
     expect(options.description).toBe("Marvin · types.approval_requested");
-    // Its own icon in the brand colour, not the grey fallback of an unknown action.
+    // Its own icon in the color of "asked for a decision" in Activity, not the gray fallback of an unknown action.
     const icon = render(options.icon, { container: container.appendChild(document.createElement("div")) });
-    expect(icon.container.querySelector("svg")?.getAttribute("class")).toContain("text-primary");
+    expect(icon.container.querySelector("svg")?.getAttribute("class")).toContain("text-warning-text");
     expect(icon.container.querySelector("svg")?.getAttribute("class")).not.toContain("lucide-send");
     options.action.onClick();
     expect(stableMocks.router.push).toHaveBeenCalledWith("/projects/project-a/tasks/task-9?tab=overview");

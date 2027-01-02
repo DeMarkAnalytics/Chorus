@@ -15,7 +15,7 @@ import { AwaitedList, useAwaitedCount } from "./set-parts";
 
 type Failure = "reasonRequired" | "notWaiting" | "forbidden" | "failed";
 const FAILURE_OF: Record<string, Failure> = { CONFLICT: "notWaiting", FORBIDDEN: "forbidden", VALIDATION_ERROR: "reasonRequired" };
-const errorText = "flex items-start gap-1.5 text-xs leading-[18px] text-destructive dark:text-[#F28B8B]";
+const errorText = "flex items-start gap-1.5 text-xs leading-[18px] text-error-text";
 
 interface AllowSetDialogProps {
   set: TaskSetView;
@@ -65,7 +65,7 @@ export function AllowSetDialog({ set, now, onClose, onClosed, onAllowed }: Allow
         </DialogHeader>
         <form onSubmit={submit} noValidate className="space-y-4">
           {failure && !reasonIsWrong && (
-            <p role="alert" className="flex items-start gap-2 rounded-lg bg-destructive/10 p-3 text-[13px] leading-5 text-destructive dark:text-[#F28B8B]">
+            <p role="alert" className="flex items-start gap-2 rounded-lg border border-error-border bg-error-surface p-3 text-[13px] leading-5 text-error-text">
               <CircleAlert aria-hidden="true" className="mt-[3px] size-3.5 shrink-0" />
               <span className="min-w-0">{t(`allow.${failure}`)}</span>
             </p>

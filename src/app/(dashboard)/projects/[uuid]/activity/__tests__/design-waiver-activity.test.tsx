@@ -92,7 +92,8 @@ describe.each(Object.entries({ en, zh, ja, ko }))("%s Activity page: failed desi
     expect(row(container, 0).detail).toBe(text.designSnapshotFailures.replace("{designs}", "Card details, Confirmation"));
     expect(row(container, 1).detail).toBeNull();
     expect(row(container, 2).detail).toBeNull();
-    expect(row(container, 0).action.className).toMatch(/^text-\S+ dark:text-\S+$/);
+    // A failure has the error color.
+    expect(row(container, 0).action.className).toBe("text-error-text");
     expect(screen.queryByText(text.actionUpdated)).toBeNull();
     expect(errors).toEqual([]);
   });
@@ -145,8 +146,8 @@ describe("Activity page: design waivers", () => {
     expect(waived.card.querySelector("p")!.title).toBe(waived.detail);
     expect(waived.detail).toContain("Second line.");
     expect(titled.detail).toBe("Export wizard");
-    // Both colours have a dark variant.
-    expect(waived.action.className).toMatch(/^text-\S+ dark:text-\S+$/);
+    // "No design needed" asks a person to look: the warning color.
+    expect(waived.action.className).toBe("text-warning-text");
   });
 
   it("shows no reason line when the stored waiver has none, and never the reason of another action", async () => {
@@ -161,7 +162,8 @@ describe("Activity page: design waivers", () => {
     expect(row(container, 0).sentence[1]).toBe(en.activity.actionDesignWaived);
     expect(row(container, 3).sentence[1]).toBe(en.activity.actionUpdated);
     expect(row(container, 4).sentence[1]).toBe(en.activity.actionDesignWaiverRemoved);
-    expect(row(container, 4).action.className).toMatch(/^text-\S+ dark:text-\S+$/);
+    // The Undo is a change.
+    expect(row(container, 4).action.className).toBe("text-info-text");
   });
 
   it("still shows an unknown action as updated, with its title", async () => {

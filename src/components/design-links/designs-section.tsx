@@ -76,7 +76,7 @@ export function DesignsSection({ proposalUuid, initialOpen, count: serverCount, 
   const Arrow = open ? ChevronUp : ChevronDown;
 
   return (
-    <Card data-testid="designs-section" className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
+    <Card data-testid="designs-section" className="border-border shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
       <Collapsible open={open} onOpenChange={toggle}>
         {/* The whole header is one button, with nothing else to click inside it. The ring is inset because the card clips. */}
         <CollapsibleTrigger className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-6 py-4 text-left outline-none transition-colors hover:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset data-[state=open]:rounded-b-none">

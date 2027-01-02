@@ -274,6 +274,19 @@ span[style*="--sdm-tbg"] {
 [data-streamdown="code-block"] pre {
   overflow-x: auto;
 }
+/* The surface under colored code. The colors are the library's own and are made for a white or a near-black page:
+   the red of a keyword and the gray of a comment reach 4.5 to 1 in light mode only on `card`, and every color is
+   strongest in dark mode on `background`. A fill for inline code must not reach the code of a block. */
+[data-streamdown="code-block-body"] {
+  background-color: var(--card);
+}
+.dark [data-streamdown="code-block-body"] {
+  background-color: var(--background);
+}
+[data-streamdown="code-block-body"] pre,
+[data-streamdown="code-block-body"] code {
+  background-color: transparent;
+}
 /* Code block action buttons (Download/Copy) - parent uses pointer-events-none */
 [data-streamdown="code-block-actions"] {
   pointer-events: auto;

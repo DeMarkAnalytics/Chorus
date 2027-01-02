@@ -61,6 +61,8 @@ import { fetchSwarmEligibility, fetchSwarmRun, newIdempotencyKey, swarmErrorText
 import { useSwarmModalOptional } from "@/components/swarm/swarm-modal-context";
 import { PlanSummary, planSummaryFromRun } from "@/components/swarm/plan-summary";
 import { SWARM_CONFIRM_BUTTON } from "@/components/swarm/swarm-status";
+import { REJECT_WORD_OUTLINED } from "@/lib/reject-word";
+import { statusPill } from "@/lib/status-colors";
 import type { SwarmRunDetailDTO, SwarmTargetType } from "@/services/swarm-run.types";
 
 export type PendingTab = "all" | "approvals" | "elaboration" | "execution";
@@ -84,17 +86,19 @@ const REFUSAL_TEXT: Record<Exclude<StopRefusalCode, "stale">, string> = {
 /** A message with "Undo" stays long enough to reach its button with the keyboard. */
 const UNDO_TOAST_MS = 8000;
 
-// Status pills: light hue + dark: pair (CLAUDE.md dark-theme rules).
-const TYPE_BADGE_CLASS: Record<PendingItemType, string> = {
-  proposal_pending: "bg-[#E3F2FD] text-[#1565C0] dark:bg-[#132536] dark:text-[#7DB8F0]",
-  task_to_verify: "bg-[#F3E5F5] text-[#7B1FA2] dark:bg-[#2A1830] dark:text-[#CE93D8]",
-  elaboration_pending: "bg-[#FFF3E0] text-[#B26A00] dark:bg-[#33240f] dark:text-[#F0B860]",
-  questions_pending: "bg-[#FFF3E0] text-[#B26A00] dark:bg-[#33240f] dark:text-[#F0B860]",
-  approval_requested: "bg-[#E8F5E9] text-[#2E7D32] dark:bg-[#14281a] dark:text-[#6FD19A]",
-  exec_interrupted: "bg-[#FFEBEE] text-[#C62828] dark:bg-[#331619] dark:text-[#F08078]",
-  exec_failed_turn: "bg-[#FFEBEE] text-[#C62828] dark:bg-[#331619] dark:text-[#F08078]",
-  agent_offline: "bg-[#ECEFF1] text-[#546E7A] dark:bg-[#22282b] dark:text-[#A7B6BE]",
-  swarm_plan_pending: "bg-secondary text-muted-foreground",
+// The kind of an item is a round pill with an outline, in the colors of what it asks for.
+// Tailwind only finds whole class names, so none of them is put together from parts.
+const PERSON_ACTS_PILL = "border-warning-border bg-warning-surface text-warning-text";
+export const TYPE_BADGE_CLASS: Record<PendingItemType, string> = {
+  proposal_pending: "border-info-border bg-info-surface text-info-text",
+  task_to_verify: statusPill("task", "to_verify"),
+  elaboration_pending: PERSON_ACTS_PILL,
+  questions_pending: PERSON_ACTS_PILL,
+  approval_requested: PERSON_ACTS_PILL,
+  exec_interrupted: PERSON_ACTS_PILL,
+  exec_failed_turn: "border-error-border bg-error-surface text-error-text",
+  agent_offline: "border-border bg-secondary text-muted-foreground",
+  swarm_plan_pending: PERSON_ACTS_PILL,
 };
 
 // Defaults for params that an item can lack, so the message always resolves.
@@ -670,7 +674,10 @@ function PendingRowHeader({ item, now }: { item: PendingItem; now: number }) {
   const waiting = elapsedBucket(item.waitingSince, now);
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs">
-      <Badge className={TYPE_BADGE_CLASS[item.type]}>{t(`pending.type.${item.type}`)}</Badge>
+      <Badge className={TYPE_BADGE_CLASS[item.type]}>
+        {item.type === "swarm_plan_pending" && <Network aria-hidden />}
+        {t(`pending.type.${item.type}`)}
+      </Badge>
       <span className="truncate text-muted-foreground">{item.projectName}</span>
       <span className="ml-auto flex items-center gap-1 text-muted-foreground" title={item.waitingSince}>
         <Clock className="h-3.5 w-3.5" />
@@ -741,12 +748,12 @@ function impactChips(item: PendingItem, t: ReturnType<typeof useTranslations>): 
 }
 
 const ACTION_STYLE: Record<DialogKind, { icon: typeof Check; className: string; variant: "default" | "outline" }> = {
-  approve_proposal: { icon: Check, variant: "default", className: "bg-[#5A9E6F] hover:bg-[#4A8E5F] text-white dark:bg-[#3F7A52] dark:hover:bg-[#4A8E5F]" },
-  verify_task: { icon: Check, variant: "default", className: "bg-[#5A9E6F] hover:bg-[#4A8E5F] text-white dark:bg-[#3F7A52] dark:hover:bg-[#4A8E5F]" },
-  reject_proposal: { icon: X, variant: "outline", className: "text-[#D32F2F] dark:text-[#F08078]" },
+  approve_proposal: { icon: Check, variant: "default", className: "" },
+  verify_task: { icon: Check, variant: "default", className: "" },
+  reject_proposal: { icon: X, variant: "outline", className: REJECT_WORD_OUTLINED },
   reopen_task: { icon: RotateCcw, variant: "outline", className: "" },
   confirm_swarm_plan: { icon: Network, variant: "default", className: SWARM_CONFIRM_BUTTON },
-  cancel_swarm_plan: { icon: X, variant: "outline", className: "text-destructive hover:text-error-text" },
+  cancel_swarm_plan: { icon: X, variant: "outline", className: REJECT_WORD_OUTLINED },
 };
 
 const ACTION_LABEL: Record<DialogKind, string> = {

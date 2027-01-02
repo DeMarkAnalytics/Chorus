@@ -26,7 +26,7 @@ vi.mock("sonner", () => ({ toast }));
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("@/contexts/pending-count-context", () => ({ usePendingCount: () => ({ count: 1, generation: 0, refresh }) }));
 
-import { PendingList } from "../pending-list";
+import { PendingList, TYPE_BADGE_CLASS } from "../pending-list";
 
 const swarmItem: PendingItem = {
   key: "swarm_plan_pending:r1",
@@ -71,9 +71,10 @@ describe("Pending swarm plan card", () => {
     expect(row.textContent).toContain("2 workers");
     expect(screen.getByTestId("pending-action-confirm_swarm_plan")).toBeTruthy();
     expect(screen.getByTestId("pending-action-cancel_swarm_plan")).toBeTruthy();
-    // Colors from the shared roles: the kind is a gray tag, and the word that cancels is red also under the pointer.
+    // Colors from the shared roles: the kind is a pill of the warning family with its icon, and the word that cancels is red also under the pointer.
     const kind = within(row).getAllByText(en.pending.type.swarm_plan_pending).find((part) => part.getAttribute("data-slot") === "badge")!;
-    expect(kind.className).toContain("bg-secondary text-muted-foreground");
+    expect(kind.className.split(" ")).toEqual(expect.arrayContaining(["border-warning-border", "bg-warning-surface", "text-warning-text"]));
+    expect(kind.querySelector("svg.lucide-network")).toBeTruthy();
     const cancel = screen.getByTestId("pending-action-cancel_swarm_plan");
     expect(cancel.className).toContain("text-destructive hover:text-error-text");
     for (const part of [kind, cancel, screen.getByTestId("pending-action-confirm_swarm_plan")]) expect(part.className).not.toMatch(/\[#/);
@@ -150,5 +151,30 @@ describe("Pending swarm plan card", () => {
     resolve({ success: true });
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     expect(actions.cancelSwarmPlanFromPending).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the kind of a pending item", () => {
+  // The row "Kind of a pending item" of the color table.
+  it.each([
+    ["proposal_pending", "info"],
+    ["task_to_verify", "status-to-verify"],
+    ["swarm_plan_pending", "warning"],
+    ["elaboration_pending", "warning"],
+    ["questions_pending", "warning"],
+    ["approval_requested", "warning"],
+    ["exec_interrupted", "warning"],
+    ["exec_failed_turn", "error"],
+  ])("%s is a pill of the %s family, with its outline", (type, family) => {
+    const classes = TYPE_BADGE_CLASS[type as keyof typeof TYPE_BADGE_CLASS].split(" ");
+    expect(classes).toEqual(expect.arrayContaining([`border-${family}-border`, `bg-${family}-surface`, `text-${family}-text`]));
+  });
+
+  it("agent offline is the neutral badge", () => {
+    expect(TYPE_BADGE_CLASS.agent_offline.split(" ")).toEqual(expect.arrayContaining(["border-border", "bg-secondary", "text-muted-foreground"]));
+  });
+
+  it("no kind cancels its outline or names a color of its own", () => {
+    for (const classes of Object.values(TYPE_BADGE_CLASS)) expect(classes).not.toMatch(/border-0|border-transparent|\[#|dark:/);
   });
 });

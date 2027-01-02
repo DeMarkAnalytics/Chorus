@@ -22,11 +22,11 @@ async function loadView(hostId: string): Promise<GitHostConnectionView> {
 
 function StatusBadge({ view }: { view: GitHostConnectionView }) {
   const t = useTranslations("integrations.gitHosts");
-  if (view.problem) return <Badge className="bg-amber-50 text-[11px] text-amber-700 dark:bg-[#2E2310] dark:text-[#F2C26B]">{t("problem")}</Badge>;
+  if (view.problem) return <Badge className="border-warning-border bg-warning-surface text-[11px] text-warning-text">{t("problem")}</Badge>;
   if (!view.connected) return <Badge variant="outline" className="bg-secondary text-[11px] text-muted-foreground">{t("notConnected")}</Badge>;
   // The server checks a token from the environment by itself, some minutes after it starts.
   if (view.envVar && !view.account && !view.lastOkAt) return <Badge variant="outline" className="bg-secondary text-[11px] text-muted-foreground">{t("notChecked")}</Badge>;
-  return <Badge className="bg-green-50 text-[11px] text-green-700 dark:bg-[#14281A] dark:text-[#6FD19A]"><CircleCheck aria-hidden="true" />{t("connected")}</Badge>;
+  return <Badge className="border-success-border bg-success-surface text-[11px] text-success-text"><CircleCheck aria-hidden="true" />{t("connected")}</Badge>;
 }
 
 /** The "Git hosts" group of Settings > Integrations. Render it only for a workspace admin. */

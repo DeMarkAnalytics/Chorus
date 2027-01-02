@@ -196,9 +196,9 @@ export default async function ActivityPage({ params }: PageProps) {
 
                   return (
                     <Card key={activity.uuid} className="flex items-start gap-4 border-border p-4" style={{ animation: `fade-in-up 0.2s ease-out ${index * 0.04}s both` }}>
-                      <div className={`mt-0.5 flex h-8 w-8 items-center justify-center rounded-full ${activity.isAgent ? "bg-[#E3F2FD] dark:bg-[#13253a]" : "bg-secondary"}`}>
+                      <div className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-full bg-secondary">
                         {activity.isAgent ? (
-                          <Monitor className="h-4 w-4 text-[#1976D2] dark:text-[#5AA9F0]" />
+                          <Monitor className="h-4 w-4 text-muted-foreground" />
                         ) : activity.actorType === "user" && activity.actorUuid ? (
                           <UserAvatar userUuid={activity.actorUuid} name={activity.actorName} avatarSeed={activity.avatarSeed} size={32} decorative />
                         ) : (
@@ -212,7 +212,7 @@ export default async function ActivityPage({ params }: PageProps) {
                         <div className="flex items-center gap-2 text-sm">
                           <span className="font-medium text-foreground">{activity.actorName}</span>
                           <span className={actionConf.color}>{t(actionConf.i18nKey)}</span>
-                          <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${entityConf.color}`}>
+                          <span className={`px-1.5 py-0.5 text-xs font-medium ${entityConf.color}`}>
                             {t(entityConf.i18nKey)}
                           </span>
                         </div>

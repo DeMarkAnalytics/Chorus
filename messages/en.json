@@ -382,6 +382,7 @@
   },
   "activity": {
     "taskCreated": "{actor} created this task",
+    "taskBranchRecorded": "{actor} recorded a branch",
     "taskAssigned": "{actor} was assigned to this task",
     "taskAssignedBy": "{actor} assigned this task",
     "taskClaimed": "{actor} claimed this task",
