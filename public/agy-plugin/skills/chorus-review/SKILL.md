@@ -205,6 +205,30 @@ When approved:
 - Document drafts become real Documents
 - Task drafts become real Tasks (status: `open`)
 
+**Refused with `DESIGN_CHANGED`:** a linked design is not as it was when the proposal was submitted. The proposal stays pending, and nothing was created. `error.details.designs` lists the designs, each with a `result`. These need your confirmation: `changed`, `added`, `removed`, `missing` (gone from the design file) and `no_submitted_picture` (nothing from the submission to compare with). `same` and `unchecked` (the design tool gave no answer) do not.
+
+1. **Look at each design that needs a confirmation.** Fetch its new picture from `current.imageUrl` and the submitted one from `submitted.imageUrl`, where there is one. Call these REST paths with your Chorus API key. Compare the two pictures, and the new one with the plan. For a `missing` design, `current` is the last picture that Chorus stored. A `removed` design has no picture: check that the plan no longer needs it.
+2. **Approve again with `confirmedDesigns`.** Name every design that needs a confirmation. Copy its `linkUuid`, its `result`, and its `current.snapshotUuid` as `snapshotUuid` (`null` for a removed design, and for one whose `current` is null). You can leave out `same` and `unchecked` designs.
+
+   ```
+   chorus_admin_approve_proposal({
+     proposalUuid: "<proposal-uuid>",
+     reviewNote: "Approved with the changed designs: <what changed>",
+     confirmedDesigns: [
+       { linkUuid: "<link-uuid>", snapshotUuid: "<current.snapshotUuid>", result: "changed" },
+       { linkUuid: "<removed-link-uuid>", snapshotUuid: null, result: "removed" }
+     ]
+   })
+   ```
+
+   The pictures you confirm become the approved ones, and builders follow them.
+3. **Refused again?** A design changed since, or your list was not complete. `changedSinceShown: true` marks those designs. Look at them again, and take the list from the new refusal.
+
+Do not confirm in these cases:
+- **The new design does not fit the plan:** reject the proposal and say why.
+- **You cannot see a design that is still linked:** its picture does not open, it has none and you cannot open the design itself, or the refusal has no pictures because you lack `design:read`. Tell a person in a comment on the proposal that @mentions them, then end the turn.
+- **The Design gate above applies:** the person agreed to the design before this change. Show them what changed, and confirm only after they agree to it.
+
 **Reject:**
 
 ```
@@ -276,73 +300,6 @@ For an unmanaged Idea, the agent who verifies its last task asks Chorus for `tar
 - **VERDICT: FAIL** → do not reopen the verified tasks; instead add new fix tasks to the approved proposal via `/chorus-quick-dev` (`chorus_create_tasks` with `proposalUuid` set to the current approved proposal so the fix tasks attach to it; for an Idea with no approved proposal, create them as Quick Tasks with the same top-level `ideaUuid` and no `proposalUuid`). Group related small BLOCKERs by default; split only materially large or independently testable fixes. Require AC self-check, independent task review, and admin verification for every fix task. Re-run aggregate review only after every fix is successfully `done`; a failed or cancelled fix stops the loop and escalates. Bounded by `maxCodeReviewRounds`.
 
 > **Advisory / behavioral** — the gateway does not change the Idea's stored status; the admin honors its verdict. Run it **before** writing any idea-completion report (the report must not be written while a `FAIL` is outstanding).
-
-#### B3: Mark Acceptance Criteria
-
-Review and mark each criterion:
-
-```
-chorus_mark_acceptance_criteria({
-  taskUuid: "<task-uuid>",
-  criteria: [
-    { uuid: "<criterion-uuid>", status: "passed" },
-    { uuid: "<criterion-uuid>", status: "passed" },
-    { uuid: "<criterion-uuid>", status: "failed", evidence: "Missing edge case handling" }
-  ]
-})
-```
-
-#### B4: Verify or Reopen
-
-**Design tasks:** a design task (`isDesign`) whose proposal is not approved yet is not verified now. On PASS, wait: mark its AC and verify it once the proposal is approved. A FAIL is reopened as usual.
-
-**Verify (all required AC passed):**
-
-```
-chorus_admin_verify_task({ taskUuid: "<task-uuid>" })
-```
-
-This moves the task to `done`. **Important:** verifying may unblock downstream tasks. Check:
-
-```
-chorus_get_unblocked_tasks({ projectUuid: "<project-uuid>" })
-```
-
-If new tasks are unblocked, assign them or notify developers.
-
-**Reopen (needs fixes):**
-
-```
-chorus_admin_reopen_task({ taskUuid: "<task-uuid>" })
-
-chorus_add_comment({
-  targetType: "task",
-  targetUuid: "<task-uuid>",
-  content: "Reopened: Missing error handling for user-not-found edge case."
-})
-```
-
-The task returns to `in_progress`. All acceptance criteria are reset.
-
-#### B5: Close / Delete Tasks
-
-```
-# Close (preserves history)
-chorus_admin_close_task({ taskUuid: "<task-uuid>" })
-
-# Delete (permanent, use sparingly)
-chorus_admin_delete_task({ taskUuid: "<task-uuid>" })
-```
-
-#### B6: Release an In-Progress Task
-
-When the agent working on a task cannot continue and no other agent should take it yet, release it:
-
-```
-chorus_admin_release_task({ taskUuid: "<task-uuid>", reason: "<why the task is released>" })
-```
-
-The task goes back to `open` with no owner and keeps its comments, acceptance criteria, references and dependencies. The reason is required and is posted as a comment that wakes nobody. The previous owner is checked out and notified, and its open question rounds and approval requests on the task are withdrawn. Only an `in_progress` task can be released this way (`TASK_NOT_IN_PROGRESS` otherwise). To give the task to another agent in one step, use `chorus_pm_handoff_task` (see the orchestrate skill).
 
 
 <!-- agy-continued -->
