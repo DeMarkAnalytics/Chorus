@@ -430,12 +430,13 @@ type Check = { name: string; url: string | null; state: "running" | "passed" | "
 const FAILED_RUN = new Set(["failure", "timed_out", "startup_failure"]);
 
 function runChecks({ workflow_runs: runs }: z.infer<typeof runsSchema>): Check[] {
-  // Anybody can open a pull request with the same commit from a fork, and its runs are listed too.
-  const own = runs.filter((run) => run.head_repository?.id === run.repository.id);
+  // Anybody can open a pull request with the same commit from a fork, and its runs are listed too. They never replace an own one.
+  const isOwn = (run: (typeof runs)[number]) => run.head_repository?.id === run.repository.id;
   const newest = new Map<string, (typeof runs)[number]>();
-  for (const run of own.length ? own : runs) {
+  for (const run of runs) {
     const key = `${run.workflow_id} ${run.event}`;
-    if (run.run_number > (newest.get(key)?.run_number ?? -1)) newest.set(key, run);
+    const known = newest.get(key);
+    if (!known || (isOwn(run) === isOwn(known) ? run.run_number > known.run_number : isOwn(run))) newest.set(key, run);
   }
   return [...newest.values()].map(({ name, html_url: url, status, conclusion }) => ({
     name: name || "Workflow", url,

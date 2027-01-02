@@ -442,13 +442,18 @@ describe("checks", () => {
     for (const [, init] of fetchMock.mock.calls) expect(init).toMatchObject({ redirect: "manual", headers: { Authorization: `Bearer ${TOKEN}` } });
   });
 
-  it("takes the runs of a fork with the same commit only when the repository has none of its own", async () => {
+  it("a run of a fork with the same commit never replaces the repository's own one of the same workflow and event", async () => {
     const fork = { run_number: 9, head_repository: { id: 2 } };
-    expect(await read([run({ ...fork, conclusion: "action_required" }), run({ conclusion: "failure" })])).toMatchObject({ state: "failed" });
-    expect(await read([run({ ...fork, conclusion: "failure" }), run()])).toMatchObject({ state: "passed", failed: [] });
-    expect(await read([run({ ...fork, conclusion: "failure" })])).toMatchObject({ state: "failed" });
-    // The fork was deleted.
-    expect(await read([run({ ...fork, head_repository: null, conclusion: "failure" })])).toMatchObject({ state: "failed" });
+    const waits = run({ ...fork, conclusion: "action_required" }), fails = run({ ...fork, conclusion: "failure" });
+    for (const order of [[waits, run({ conclusion: "failure" })], [run({ conclusion: "failure" }), waits]]) expect(await read(order)).toMatchObject({ state: "failed" });
+    for (const order of [[fails, run()], [run(), fails]]) expect(await read(order)).toMatchObject({ state: "passed", failed: [] });
+  });
+
+  it("the failed run of a pull request from a fork counts next to runs that GitHub gives to the repository", async () => {
+    for (const head_repository of [{ id: 2 }, null]) {
+      const failed = run({ event: "pull_request", head_repository, conclusion: "failure" });
+      expect(await read([failed, run({ workflow_id: 2, event: "dynamic" }), run({ event: "pull_request_review" })])).toMatchObject({ state: "failed", failed: [{ name: "Test" }] });
+    }
   });
 
   it("asks under the current name of a renamed repository, until the old name belongs to another one", async () => {
