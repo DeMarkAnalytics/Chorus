@@ -42,11 +42,12 @@ function getToastIcon(action: string) {
     case "idea_claimed":
       return <UserCheck className="h-4 w-4 text-[#C67A52]" />;
     case "proposal_approved":
-    case "task_unblocked":
     case "task_verified":
       return <CheckCircle2 className="h-4 w-4 text-green-600" />;
+    case "task_unblocked":
+      return <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400" />;
     case "task_waits_for_you":
-      return <TriangleAlert className="h-4 w-4 text-amber-600" />;
+      return <TriangleAlert className="h-4 w-4 text-amber-600 dark:text-amber-400" />;
     case "proposal_rejected":
     case "task_reopened":
       return <XCircle className="h-4 w-4 text-red-500" />;

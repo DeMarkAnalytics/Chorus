@@ -89,13 +89,15 @@ function getTypeIcon(action: string) {
     case "idea_claimed":
       return { Icon: UserCheck, color: "text-primary" }; // terracotta
     case "proposal_approved":
-    case "task_unblocked":
     case "task_verified":
     case "task_set_can_start":
     case "pull_request_ready":
     case "swarm_run_completed":
       return { Icon: CheckCircle2, color: "text-green-600" };
+    case "task_unblocked":
+      return { Icon: CheckCircle2, color: "text-green-600 dark:text-green-400" };
     case "task_waits_for_you":
+      return { Icon: TriangleAlert, color: "text-amber-600 dark:text-amber-400" };
     case "pull_request_too_large":
       return { Icon: TriangleAlert, color: "text-amber-600" };
     case "task_set_pr_closed":
