@@ -2,9 +2,28 @@
 
 ## [Unreleased]
 
+### Added
+
+- `CHORUS_CAPABILITY_REPORT=0` stops the Claude Code and Codex daemons from sending the list of skills, plugins, MCP servers and settings names. See "Capability report" in `docs/DAEMON.md`.
+- The estimated costs cover Fable 5.2, Opus 5.6, Sonnet 5.6 and more GPT-6 models. The short names `opus`, `sonnet` and `fable` mean the current models.
+
 ### Changed
 
 - The production Docker image runs Chorus and its embedded database as the `node` user (UID 1000) by default. At startup it transfers ownership of `/app/data` and its contents to UID and GID 1000, including files on host bind mounts under that path.
+- The sidebar shows Projects, Pending, Agents and Schedules on every page. Inside a project, its name and options are directly under Projects. The pinned and recent projects are on every page as the same open list, which can no longer be folded inside a project.
+- Every signed-in user can open Agents and sees the agents they own there. Workspace admins and the users in `CHORUS_AGENT_DASHBOARD_ADMINS` see all agents.
+- Every signed-in user can view Schedules, in the projects they can see. Only the users in `CHORUS_AGENT_DASHBOARD_ADMINS` can change them, in projects they can edit.
+- An agent's own session limits are changed by its owner or a workspace admin. `CHORUS_AGENT_DASHBOARD_ADMINS` alone no longer allows it. Without local accounts, it still covers agents without an owner. The company's default limits are changed by the same people as before.
+- New projects start with one feature branch per idea turned on, so agents there push to an idea's branch and open its draft pull request without asking. Existing projects keep their setting, and a person can turn it off in the project's settings for ideas whose work has not started.
+- Skills and subagents that Chorus cannot find on disk are shown on the Capabilities tab with "source unknown" instead of being hidden.
+- A note beside the session limits says what they do: running work is never stopped, but an agent at Stop gets no task hand-offs and is not picked for reviews.
+
+### Fixed
+
+- The busy time of an agent no longer counts the hours or days in which a session was idle. Reading a session no longer counts as activity.
+- The input tokens and the estimated costs of Codex and TRAE sessions are no longer too low. Cached tokens were taken off twice, and writing to the cache was not priced.
+- A company can be deleted when several of its agents have reported their capabilities.
+- A `NEXTAUTH_URL` that doesn't begin with `http://` or `https://` is now reported in one error in the server's log at the start. Chorus doesn't use a value such as `chorus.example.com`, and said nothing about it before.
 
 ## [0.25.0] - 2026-12-18
 

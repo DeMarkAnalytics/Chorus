@@ -9,10 +9,11 @@ const additions = {
   development: ["task:write"],
   review: [],
   lead: ["idea:write", "idea:admin", "proposal:write", "proposal:admin", "task:write", "task:admin", "document:write"],
+  worker: [],
 };
 
 describe("agent team role contract", () => {
-  it("exports exactly the four stable role IDs", () => {
+  it("exports exactly the four stable role IDs, without the swarm worker", () => {
     expect(AGENT_TEAM_ROLES).toEqual(["product", "development", "review", "lead"]);
   });
 

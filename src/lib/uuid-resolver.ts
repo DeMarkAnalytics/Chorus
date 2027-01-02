@@ -167,7 +167,8 @@ export async function resolveAssigneeAgentUuid(
 export async function isAssignmentOwnedByActor(
   auth: AuthContext,
   assigneeType: string | null,
-  assigneeUuid: string | null
+  assigneeUuid: string | null,
+  db?: Parameters<typeof resolveAssigneeAgentUuid>[3]
 ): Promise<boolean> {
   if (!assigneeType || !assigneeUuid) return false;
   if (assigneeType === "agent") {
@@ -177,7 +178,8 @@ export async function isAssignmentOwnedByActor(
     const agentUuid = await resolveAssigneeAgentUuid(
       auth.companyUuid,
       assigneeType,
-      assigneeUuid
+      assigneeUuid,
+      db
     );
     return agentUuid !== null && agentUuid === auth.actorUuid;
   }

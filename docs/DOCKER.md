@@ -197,7 +197,7 @@ For a full `DATABASE_URL`, percent-encode reserved characters in the credentials
 |---|---|
 | `DEFAULT_USER` | Email address for built-in login (bypasses OIDC). Auto-provisions the user and company on first login. |
 | `DEFAULT_PASSWORD` | Password for the default user (plain text, compared via bcrypt at runtime). |
-| `NEXTAUTH_URL` | Public-facing base URL of the app (default: `http://localhost:8637`). Set this when running behind a reverse proxy. Shared links take the address of their picture from it. |
+| `NEXTAUTH_URL` | Public-facing base URL of the app (default: `http://localhost:8637`). Set this when running behind a reverse proxy. It must begin with `http://` or `https://`. For any other value Chorus logs one error at the start, and it doesn't use a value such as `chorus.example.com`. Shared links take the address of their picture from it. |
 | `COOKIE_SECURE` | Set to `"false"` to disable secure cookies for HTTP-only deployments (default: `"false"` in docker-compose). Set to `"true"` when deploying with HTTPS in production. |
 
 ### Logging
@@ -216,7 +216,7 @@ Production Docker images always output JSON to stdout (ready for CloudWatch / EL
 | Variable | Description |
 |---|---|
 | `SUPER_ADMIN_EMAIL` | Email for the super admin account (has access to `/admin` panel). |
-| `SUPER_ADMIN_PASSWORD_HASH` | Bcrypt hash of the super admin password. Generate with: `node -e "require('bcrypt').hash('password',10).then(console.log)"` |
+| `SUPER_ADMIN_PASSWORD_HASH` | Bcrypt hash of the super admin password. Generate it in a checkout of this repository after `pnpm install`: `node -e "require('bcryptjs').hash('password',10).then(console.log)"` |
 
 ## Image Details
 

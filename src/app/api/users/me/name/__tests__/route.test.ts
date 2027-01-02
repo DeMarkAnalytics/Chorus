@@ -67,6 +67,13 @@ describe("PATCH self display name", () => {
     expect((await PATCH(request({ name: "Valid" }, "http://internal:8637"), context)).status).toBe(200);
   });
 
+  it.each(["localhost:8637", "chorus.test"])("reads the configured address only as http or https: %s", async configured => {
+    vi.stubEnv("NEXTAUTH_URL", configured);
+    expect((await PATCH(request({ name: "Valid" }, "null"), context)).status).toBe(403);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect((await PATCH(request({ name: "Valid" }, "http://internal:8637"), context)).status).toBe(200);
+  });
+
   it.each(["http://192.168.31.153:9999", "https://192.168.31.153:18637"])("rejects mismatched port or protocol: %s", async origin => {
     const direct = request({ name: "Valid" }, origin);
     direct.headers.set("host", "192.168.31.153:18637");

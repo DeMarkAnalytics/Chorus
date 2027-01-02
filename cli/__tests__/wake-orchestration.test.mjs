@@ -425,7 +425,7 @@ describe("buildPrompt", () => {
     expect(p.toLowerCase()).toContain("do not merge");
     // The one exception is a push to the idea's branch, and it never covers a merge.
     expect(p).toContain("without explicit human approval. One exception: when a task's `delivery` sends its work to the idea's branch");
-    expect(p).toContain("It never covers a merge.");
+    expect(p).toContain("A person merges the PRs.");
     expect(p).toContain("@[Alice](user:user-1)"); // mention guidance
   });
 

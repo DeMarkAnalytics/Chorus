@@ -121,6 +121,9 @@ COPY --from=builder /app/node_modules/dotenv ./node_modules/dotenv
 # Copy PGlite packages for embedded DB mode (when no DATABASE_URL is provided)
 COPY --from=builder /pglite-deps/node_modules/@electric-sql ./node_modules/@electric-sql
 
+# License and notices travel with every copy of the program
+COPY LICENSE.txt NOTICE.md THIRD_PARTY_NOTICES.md ./
+
 # Keep the mount points writable for either startup user. Docker copies their
 # ownership and mode into a fresh named volume.
 RUN mkdir -p /app/data /app/.next/cache \

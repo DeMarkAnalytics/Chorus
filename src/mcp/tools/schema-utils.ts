@@ -6,15 +6,8 @@
 
 import { z } from "zod";
 
-/**
- * Drop-in replacement for `z.array(schema)` that also accepts a JSON-encoded
- * string and parses it back into an array before Zod validation runs.
- *
- * Usage:  zArray(z.string())          // replaces z.array(z.string())
- *         zArray(z.object({...}))     // replaces z.array(z.object({...}))
- *         zArray(z.string(), 200)     // replaces z.array(z.string()).max(200)
- */
-export function zArray<T extends z.ZodTypeAny>(schema: T, max?: number) {
+/** Lets a list schema also accept the JSON string of a list. Its limits and description stay as they are. */
+export function acceptJsonList<T extends z.ZodTypeAny>(list: T) {
   return z.preprocess((val) => {
     if (typeof val === "string") {
       try {
@@ -25,7 +18,19 @@ export function zArray<T extends z.ZodTypeAny>(schema: T, max?: number) {
       }
     }
     return val;
-  }, max === undefined ? z.array(schema) : z.array(schema).max(max));
+  }, list);
+}
+
+/**
+ * Drop-in replacement for `z.array(schema)` that also accepts a JSON-encoded
+ * string and parses it back into an array before Zod validation runs.
+ *
+ * Usage:  zArray(z.string())          // replaces z.array(z.string())
+ *         zArray(z.object({...}))     // replaces z.array(z.object({...}))
+ *         zArray(z.string(), 200)     // replaces z.array(z.string()).max(200)
+ */
+export function zArray<T extends z.ZodTypeAny>(schema: T, max?: number) {
+  return acceptJsonList(max === undefined ? z.array(schema) : z.array(schema).max(max));
 }
 
 /** One structured question, shared by the elaboration and generic question-round tools. */

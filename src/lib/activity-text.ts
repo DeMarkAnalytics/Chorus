@@ -35,6 +35,7 @@ export const ACTIVITY_ACTIONS = {
   repository_removed: { i18nKey: "activity.actionRepositoryRemoved", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
   pull_request_merged: { i18nKey: "activity.actionPullRequestMerged", color: "text-green-700 dark:text-green-400" },
   pull_request_closed: { i18nKey: "activity.actionPullRequestClosed", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
+  final_review_recorded: { i18nKey: "activity.actionFinalReviewRecorded", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
   assigned: { i18nKey: "activity.actionAssigned", color: DEFAULT_ACTION_COLOR },
   status_changed: { i18nKey: "activity.actionStatusChanged", color: DEFAULT_ACTION_COLOR },
   submitted: { i18nKey: "activity.actionSubmitted", color: DEFAULT_ACTION_COLOR },
@@ -85,6 +86,7 @@ export const ACTIVITY_ACTIONS = {
   revoked: { i18nKey: "activity.actionRevoked", color: DEFAULT_ACTION_COLOR },
   task_set_allowed: { i18nKey: "activity.actionTaskSetAllowed", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
   task_set_changed: { i18nKey: "activity.actionTaskSetChanged", color: "text-[#1976D2] dark:text-[#5AA9F0]" },
+  swarm_worker_delivered: { i18nKey: "activity.actionSwarmWorkerDelivered", color: DEFAULT_ACTION_COLOR },
 } satisfies Record<string, ActivityText>;
 
 export type ActivityAction = keyof typeof ACTIVITY_ACTIONS;

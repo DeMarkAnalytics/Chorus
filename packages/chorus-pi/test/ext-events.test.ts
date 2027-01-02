@@ -463,6 +463,8 @@ test("aggregate reviewer nudge uses the lower cap for both review paths", async 
   const reminder = userMessages.find((message) => message.includes("chorus-code-reviewer"));
   expect(reminder).toContain("If the round exceeds 2, stop and ask a person before requesting or starting a reviewer.");
   expect(reminder).not.toContain("three-round Chorus cap");
+  expect(reminder).toContain("match the verified task's delivery.branch");
+  expect(reminder).toContain("missing contains final_review");
 });
 
 test("plain mcp with target event.input.tool does not nudge", async () => {

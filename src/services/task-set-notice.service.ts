@@ -1,20 +1,14 @@
 // Tells the owner of an idea when a later set of its tasks can start, and when a pull request that a set waits for was closed without merging.
 import logger from "@/lib/logger";
-import { neutralizeMentions } from "@/lib/mention-format";
 import { prisma } from "@/lib/prisma";
-import { SYSTEM_ACTOR } from "@/lib/system-actor";
-import { createSystemCommentInTx } from "./comment.service";
-import { createNotificationInCommit, type CommitNotification, type NotificationCreateParams } from "./notification.service";
+import { ideaOwner, plain, sendOnce, type NoticeOutcome, type Recipient } from "./idea-notice.service";
 import type { ResearchDb } from "./research-eligibility.service";
 import { loadNotifiedSets, lockSets, type NotifiedSet } from "./task-set.service";
-import { resolveLiveAssignee } from "./task.service";
 
 const log = logger.child({ module: "task-set-notice" });
 
-/** What a person's notification is called. An agent gets `mentioned`, which every installed daemon wakes on and shows the text of. */
+/** What a person's notification is called. */
 export const SET_NOTICE_ACTIONS = { can_start: "task_set_can_start", pr_closed: "task_set_pr_closed" } as const;
-
-type Recipient = { type: "user" | "agent"; uuid: string };
 
 interface Notice {
   kind: keyof typeof SET_NOTICE_ACTIONS;
@@ -36,20 +30,7 @@ interface Plan {
   reopened: string[];
 }
 
-// Titles and reasons come from people and agents. Each stays on its line, and a mention in it stays text: the comment must wake nobody.
-const plain = (text: string) => neutralizeMentions(text.replace(/[\r\n\u2028\u2029]+/g, " ")).trim();
 const nameOf = ({ set }: NotifiedSet, capital = false) => `${capital ? "Set" : "set"} ${set.position} "${plain(set.title)}"`;
-
-async function recipientOf(db: ResearchDb, companyUuid: string, idea: { assigneeType: string | null; assigneeUuid: string | null; createdByUuid: string }): Promise<Recipient | null> {
-  const assignee = idea.assigneeType && idea.assigneeUuid
-    ? await resolveLiveAssignee(companyUuid, { type: idea.assigneeType, uuid: idea.assigneeUuid }, db)
-    : null;
-  // The creator has no type of its own: a person or an agent created the idea.
-  const owner = assignee
-    ?? await resolveLiveAssignee(companyUuid, { type: "user", uuid: idea.createdByUuid }, db)
-    ?? await resolveLiveAssignee(companyUuid, { type: "agent", uuid: idea.createdByUuid }, db);
-  return owner && { type: owner.type, uuid: owner.uuid };
-}
 
 /** Everything that is due for the sets of one proposal. The same call inside the lock decides whether a message is still due. */
 async function plan(db: ResearchDb, proposalUuid: string): Promise<Plan | null> {
@@ -104,7 +85,7 @@ async function plan(db: ResearchDb, proposalUuid: string): Promise<Plan | null> 
 
   return {
     companyUuid, idea, projectName: idea.project.name, notices,
-    recipient: notices.length ? await recipientOf(db, companyUuid, idea) : null,
+    recipient: notices.length ? await ideaOwner(db, companyUuid, idea) : null,
     waitingAgain: later.filter(({ state, openNotifiedAt, hasStarted }) => state === "waiting" && openNotifiedAt && !hasStarted).map(({ set }) => set.uuid),
     reopened: loaded.toldClosed.filter(({ isClosed }) => !isClosed).map(({ uuid }) => uuid),
   };
@@ -120,62 +101,21 @@ async function forget(proposalUuid: string): Promise<void> {
   });
 }
 
-type Outcome = "sent" | "stopped" | "changed";
-
-/**
- * Sends one message. The notification, the agent's wake, the field that says it was sent and the comment are saved in one
- * transaction, so a second run and a restart find either all of them or none.
- */
-async function send(proposalUuid: string, { companyUuid, idea, projectName }: Plan, recipient: Recipient, notice: Notice): Promise<Outcome> {
-  // In an object: the callback below changes it, which the compiler doesn't follow for a plain variable.
-  const result: { outcome: Outcome; publish?: () => void } = { outcome: "stopped" };
-  const save: CommitNotification = (write) => prisma.$transaction(async (tx) => {
-    // Every query in here must use `tx`: PGlite has one connection and would hang.
+/** Sends one message. Under the lock it is worked out again, so two runs at the same moment send it once. */
+const send = (proposalUuid: string, { companyUuid, idea, projectName }: Plan, recipient: Recipient, { kind, uuid, text }: Notice): Promise<NoticeOutcome> => sendOnce(
+  { companyUuid, idea, projectName, recipient, action: SET_NOTICE_ACTIONS[kind], text, asComment: true },
+  async (tx) => {
     await lockSets(tx, proposalUuid);
     const now = await plan(tx, proposalUuid);
-    const due = now?.notices.find(({ kind, uuid }) => kind === notice.kind && uuid === notice.uuid);
-    if (!now || !due) return null;
-    if (due.text !== notice.text || now.recipient?.type !== recipient.type || now.recipient.uuid !== recipient.uuid || now.idea.projectUuid !== idea.projectUuid) {
-      result.outcome = "changed";
-      return null;
-    }
-    // null: the recipient can't see the project. Nothing is saved, and the next pass tries again.
-    const stored = await write(tx);
-    if (!stored) return null;
-    const sentAt = new Date();
-    if (notice.kind === "can_start") await tx.taskSet.update({ where: { uuid: notice.uuid }, data: { openNotifiedAt: sentAt } });
-    else await tx.ideaBranch.update({ where: { uuid: notice.uuid }, data: { closedNotifiedAt: sentAt } });
-    // A busy agent gets its waiting events together, and an installed daemon then shows only the newest mention on the idea.
-    const comment = await createSystemCommentInTx(tx, { companyUuid, targetType: "idea", targetUuid: idea.uuid, content: notice.text }, idea.projectUuid);
-    result.publish = comment.publish;
-    return stored;
-  });
-  // Sent only once the transaction is committed: a commit can still fail after the last write.
-  const commit: CommitNotification = async (write) => {
-    const stored = await save(write);
-    if (stored) result.outcome = "sent";
-    return stored;
-  };
-
-  const params: NotificationCreateParams = {
-    companyUuid, projectUuid: idea.projectUuid, projectName,
-    recipientType: recipient.type, recipientUuid: recipient.uuid,
-    entityType: "idea", entityUuid: idea.uuid, entityTitle: plain(idea.title),
-    // The sender is Chorus, also when the recipient caused the change: a message from an agent to itself is dropped.
-    actorType: SYSTEM_ACTOR.type, actorUuid: SYSTEM_ACTOR.uuid, actorName: SYSTEM_ACTOR.name,
-    message: notice.text,
-    ...(recipient.type === "agent" ? { action: "mentioned", resumeOwnSession: true } : { action: SET_NOTICE_ACTIONS[notice.kind] }),
-  };
-  try {
-    await createNotificationInCommit(params, commit);
-  } catch (err) {
-    // Delivery can also fail after the commit; the message is saved by then, and the comment has its text.
-    if (result.outcome !== "sent") throw err;
-    log.error({ err, proposalUuid, kind: notice.kind }, "Set message saved, but its live delivery failed");
-  }
-  if (result.outcome === "sent") result.publish?.();
-  return result.outcome;
-}
+    const due = now?.notices.find((notice) => notice.kind === kind && notice.uuid === uuid);
+    if (!now || !due) return "stopped";
+    const isSame = due.text === text && now.recipient?.type === recipient.type && now.recipient.uuid === recipient.uuid && now.idea.projectUuid === idea.projectUuid;
+    return isSame ? "due" : "changed";
+  },
+  (tx, sentAt) => (kind === "can_start"
+    ? tx.taskSet.update({ where: { uuid }, data: { openNotifiedAt: sentAt } })
+    : tx.ideaBranch.update({ where: { uuid }, data: { closedNotifiedAt: sentAt } })),
+);
 
 const ATTEMPTS = 3;
 

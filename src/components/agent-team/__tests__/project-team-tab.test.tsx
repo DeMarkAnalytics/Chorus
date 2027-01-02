@@ -17,6 +17,7 @@ import { ProjectAccessProvider } from "@/contexts/project-access-context";
 import type { ProjectAgentTeamDto } from "@/types/project-agent-team";
 import ja from "../../../../messages/ja.json";
 import ko from "../../../../messages/ko.json";
+import { AGENT_TEAM_ROLES } from "@/lib/agent-team-roles";
 
 const capable: AgentTeamCandidateDto = { uuid: "agent-one", name: "Alice", effectivePermissions: [...AGENT_TEAM_ROLE_DEFINITIONS.lead.requiredPermissions] };
 const second: AgentTeamCandidateDto = { ...capable, uuid: "agent-two", name: "Bob" };
@@ -50,7 +51,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const projectTeam: ProjectAgentTeamDto = {
   projectUuid: "project-one", templateUuid: team.uuid, templateName: team.name, frozen: false, revision: 1, overrides: {}, myRoles: [], handoffWarning: null,
-  roles: { product: [], development: [], review: [], lead: [{ agentUuid: capable.uuid, agentName: capable.name, eligible: true, missingPermissions: [], hasProjectAccess: true, online: false, activeCount: 0 }] },
+  roles: { product: [], development: [], review: [], lead: [{ agentUuid: capable.uuid, agentName: capable.name, eligible: true, missingPermissions: [], hasProjectAccess: true, online: false, activeCount: 0 }], worker: [] },
 };
 const projectTemplate = { ...team, members: [{ role: "lead", agentUuid: capable.uuid, agentName: capable.name, eligible: true, missingPermissions: [] }] };
 
@@ -84,10 +85,12 @@ describe("personal project team controls", () => {
     setupProject();
     mountProject("editor", locale);
     const messages = { en, zh, ja, ko }[locale];
-    for (const labels of Object.values(messages.settings.teams.roles)) {
+    for (const id of AGENT_TEAM_ROLES) {
+      const labels = messages.settings.teams.roles[id];
       const row = within(await screen.findByRole("group", { name: labels.name }));
       expect(row.getByText(labels.description)).toHaveAttribute("title", labels.description);
     }
+    expect(screen.queryByText(messages.settings.teams.roles.worker.name)).not.toBeInTheDocument(); // swarm is off
     expect(role(messages.settings.teams.roles.product.name).getByText(messages.projectTeam.emptyRole)).toBeInTheDocument();
     expect(role(messages.settings.teams.roles.lead.name).getByText("Alice")).toBeInTheDocument();
     const unbind = screen.getByRole("button", { name: messages.projectTeam.unbind });
@@ -229,7 +232,7 @@ describe("personal project team controls", () => {
     let saved: ProjectAgentTeamDto = {
       ...projectTeam, templateUuid: frozen ? null : projectTeam.templateUuid, frozen,
       overrides: { development: ["deleted-agent"] },
-      roles: { product: [], development: [], review: [], lead: [] },
+      roles: { product: [], development: [], review: [], lead: [], worker: [] },
     };
     const user = setupProject(saved);
     authFetch.mockImplementation(async (url: string, init?: RequestInit) => {

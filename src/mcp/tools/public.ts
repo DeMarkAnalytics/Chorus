@@ -36,7 +36,9 @@ import { TASK_STORY_POINTS_HINT } from "@/lib/task-story-points";
 import * as proposalService from "@/services/proposal.service";
 import * as referenceArtifactService from "@/services/reference-artifact.service";
 import { listIdeaBranches, listTaskBranches } from "@/services/idea-branches/view.service";
+import { getReviewScope, listReviewGroups, pullRequestsMerged } from "@/services/pull-request-review.service";
 import { getTaskDelivery } from "@/services/task-delivery.service";
+import { prisma } from "@/lib/prisma";
 import { REFERENCE_TYPES } from "@/services/reference-artifact.service";
 import * as activityService from "@/services/activity.service";
 import * as commentService from "@/services/comment.service";
@@ -449,7 +451,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
   server.registerTool(
     "chorus_get_task",
     {
-      description: "Get detailed information and context for a single Task. Includes `branches[]` — the branches and pull requests recorded for it, each with its status, and who or what reported that and when. Includes `delivery` — where this task's work goes: `mode` is `own_pr` (a pull request of its own) or `idea_branch`, which adds the idea's `branch`, the task's temporary `taskBranch`, and for each repository of the idea its `target` and pull request. Read it before you push.",
+      description: "Get detailed information and context for a single Task. Includes `branches[]` — the branches and pull requests recorded for it, each with its status, and who or what reported that and when. Includes `delivery` — where this task's work goes: `mode` is `own_pr` (a pull request of its own) or `idea_branch`, which adds the idea's `branch`, the task's temporary `taskBranch`, and for each repository of the idea its `target` and pull request. Read it before you push. Includes `reviewScope` — when the task shares a branch with others, the `commitLine` that marks its commits and the `branches[]` they are on; a reviewer judges only those commits. Null otherwise.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
       }),
@@ -462,7 +464,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
       // Inline reference read path (q6=a): surface the task's linked reference
       // artifacts so an authoring/review agent sees the evidence on the same
       // call. Additive + backward-compatible; no separate reference-read tool.
-      const [references, questionRounds, branches, delivery] = await Promise.all([
+      const [references, questionRounds, branches, delivery, reviewScope] = await Promise.all([
         referenceArtifactService.listReferences({
           companyUuid: auth.companyUuid,
           targetType: "task",
@@ -471,9 +473,10 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
         questionRoundSummary("task", task.uuid),
         listTaskBranches(auth.companyUuid, task.uuid),
         getTaskDelivery(auth.companyUuid, task.uuid),
+        getReviewScope(prisma, auth.companyUuid, task.uuid),
       ]);
       return {
-        content: [{ type: "text", text: JSON.stringify({ ...task, references, questionRounds, branches, delivery }, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify({ ...task, references, questionRounds, branches, delivery, reviewScope }, null, 2) }],
       };
     }
   );
@@ -639,13 +642,15 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
         reviewerUuid: z.string().optional().describe("Leave out to let Chorus pick the reviewer. A named reviewer must differ from the caller and must not be an author of the work"),
         round: z.number().int().min(1).describe("Current review round (1-3). A higher round is refused: ask a person to decide"),
         note: z.string().optional().describe("Optional extra instructions appended to the request"),
+        branch: z.string().optional().describe("Only for an idea: which `reviewGroups[].branch` to review. Needed when more than one of them is not merged yet"),
+        reviewKind: z.enum(["full", "new_commits"]).optional().describe("Only for an idea with `reviewGroups[]`: the whole diff, or only what came after the last passed review. Without it, `new_commits` once an open pull request of the branch has a passed review"),
       }),
     },
-    async ({ targetType, targetUuid, reviewerUuid, round, note }) => {
+    async ({ targetType, targetUuid, reviewerUuid, round, note, branch, reviewKind }) => {
       try {
         const result = await reviewRequestService.requestReview({
           companyUuid: auth.companyUuid, actorUuid: auth.actorUuid, auth,
-          targetType, targetUuid, reviewerUuid, round, note,
+          targetType, targetUuid, reviewerUuid, round, note, branch, reviewKind,
         });
         return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
       } catch (error) {
@@ -660,7 +665,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
   server.registerTool(
     "chorus_report_capabilities",
     {
-      description: 'Replace your capability inventory at session start. Send identifiers only, never secrets, values or contents. Use source "builtin" for items that ship with the agent itself. claude_code_version is the Claude Code version, or "codex-<version>" for Codex.',
+      description: 'Replace your capability inventory at session start. Send identifiers only, never secrets, values or contents. Use source "builtin" for items that ship with the agent itself, which the dashboard hides, and "unknown" when you cannot tell where an item comes from. claude_code_version is the Claude Code version, or "codex-<version>" for Codex.',
       inputSchema: capabilityReport,
     },
     async (report) => ({
@@ -824,7 +829,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
   server.registerTool(
     "chorus_get_idea",
     {
-      description: "Get detailed information for a single Idea. Includes `derivedStatus` / `badgeHint` (server-computed lifecycle status: union of approved-proposal and directly linked Quick Tasks; themes roll up from children), `featureBranch` (whether the idea has its own feature branch: read `enabled`; `fixed` means work has started), `featureBranchName` (the branch its work goes to: `name`, `source` and `fixed`; null while `featureBranch.enabled` is false), `reports[]` — full content of the idea's completion reports, newest first, and `repositories[]` — the recorded branches and pull requests, each with its status, and who or what reported that and when.",
+      description: "Get detailed information for a single Idea. Includes `derivedStatus` / `badgeHint` (server-computed lifecycle status: union of approved-proposal and directly linked Quick Tasks; themes roll up from children), `featureBranch` (whether the idea has its own feature branch: read `enabled`; `fixed` means work has started), `featureBranchName` (the branch its work goes to: `name`, `source` and `fixed`; null while `featureBranch.enabled` is false), `reports[]` — full content of the idea's completion reports, newest first, and `repositories[]` — the recorded branches and pull requests, each with its status, and who or what reported that and when. Includes `reviewGroups[]` — for each branch that several tasks share, the review `state` of its pull requests, whether they may leave draft (`canLeaveDraft`) and what is `missing`; and `pullRequestsMerged` — null without a shared pull request.",
       inputSchema: z.object({
         ideaUuid: z.string().describe("Idea UUID"),
       }),
@@ -840,16 +845,17 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext, p
       // Inline reference read path (q6=a): surface the idea's linked reference
       // artifacts so an authoring/review agent sees the evidence on the same
       // call. Additive + backward-compatible; mirrors get_task / get_proposal.
-      const [references, repositories] = await Promise.all([
+      const [references, repositories, reviewGroups] = await Promise.all([
         referenceArtifactService.listReferences({
           companyUuid: auth.companyUuid,
           targetType: "idea",
           targetUuid: idea.uuid,
         }),
         listIdeaBranches(auth.companyUuid, idea.uuid),
+        listReviewGroups(prisma, { companyUuid: auth.companyUuid, ideaUuid: idea.uuid }),
       ]);
       return {
-        content: [{ type: "text", text: JSON.stringify({ ...idea, references, repositories }, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify({ ...idea, references, repositories, reviewGroups, pullRequestsMerged: pullRequestsMerged(reviewGroups) }, null, 2) }],
       };
     }
   );

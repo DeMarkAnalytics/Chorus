@@ -4,6 +4,7 @@ const mockPrisma = vi.hoisted(() => ({
   agent: { findMany: vi.fn() },
   daemonConnection: { findMany: vi.fn(), groupBy: vi.fn() },
   daemonExecution: { groupBy: vi.fn() },
+  swarmAttempt: { groupBy: vi.fn(async () => []) },
   agentSession: { findMany: vi.fn(), groupBy: vi.fn() },
   agentSessionInterval: { findMany: vi.fn() },
   daemonSessionTurn: { findMany: vi.fn() },
@@ -38,11 +39,11 @@ import { NextRequest } from "next/server";
 import { GET } from "@/app/api/agents/dashboard/route";
 import { getAgentDashboard, getSessionIntervalHistoryStart } from "@/services/agent-dashboard.service";
 import { enrichAgentLiveness, searchMentionables, type Mentionable } from "@/services/mention.service";
-import type { AuthContext } from "@/types/auth";
+import type { UserAuthContext } from "@/types/auth";
 import { emptyAgentTokens } from "@/services/agent-token-usage.service";
 
 const companyUuid = "company-1";
-const auth = { type: "user", companyUuid, actorUuid: "user-1" } as AuthContext;
+const auth = { type: "user", companyUuid, actorUuid: "user-1" } as UserAuthContext;
 const H = 60 * 60 * 1000;
 const M = 60 * 1000;
 const now = new Date("2026-12-03T12:00:00.000Z");
@@ -182,7 +183,7 @@ const noReadingLimits = {
 };
 
 describe("getAgentDashboard", () => {
-  it("scopes the optional agent filter to the caller's company", async () => {
+  it("asks only for the caller's own agents, also with an agent filter", async () => {
     seedTwoAgents();
     mockPrisma.agent.findMany.mockResolvedValueOnce([{ uuid: "agent-a", name: "Alpha", owner: null }]);
 
@@ -190,7 +191,7 @@ describe("getAgentDashboard", () => {
 
     expect(agents.map(agent => agent.uuid)).toEqual(["agent-a"]);
     expect(mockPrisma.agent.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { companyUuid: auth.companyUuid, builtInKind: null, uuid: "agent-a" },
+      where: { companyUuid: auth.companyUuid, builtInKind: null, ownerUuid: auth.actorUuid, uuid: "agent-a" },
     }));
     expect(mockPrisma.agentSession.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ companyUuid: auth.companyUuid, agentUuid: { in: ["agent-a"] } }),
@@ -583,7 +584,7 @@ describe("getAgentDashboard v2: tokens and plan limits", () => {
 });
 
 describe("GET /api/agents/dashboard with the real service", () => {
-  const ADMIN = "2edc1c42-0ec8-4952-9cca-ff5db4010a41";
+  const ADMIN = "3f6b1c2d-8e4a-4d7b-9a15-6c0e2f4b8d91";
   const sample = {
     agentUuid: "agent-a", credentialKey: "Alpha:daemon", credentialKind: "daemon", source: "claude_code",
     window: "five_hour", usedPercent: 75, resetsAt: new Date("2026-12-03T15:00:00Z"), status: "allowed", observedAt: at(10 * M),

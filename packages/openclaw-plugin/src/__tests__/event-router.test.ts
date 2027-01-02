@@ -546,7 +546,7 @@ describe("ChorusEventRouter — where the work goes (daemon parity)", () => {
     "Never merge.";
   const PUSH_RULE_EXCEPTION =
     "One exception: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval " +
-    "to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge.";
+    "to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.";
   const ROUTED_ACTIONS = [
     "task_assigned", "mentioned", "elaboration_requested", "elaboration_answered", "elaboration_verified", "start_development",
     "yolo_requested", "questions_answered", "proposal_rejected", "proposal_approved", "idea_claimed", "task_verified", "task_reopened",

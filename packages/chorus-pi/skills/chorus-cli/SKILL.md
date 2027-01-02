@@ -4,7 +4,7 @@ description: How to install, configure, and use the `chorus` CLI — install it,
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0"
+  version: "0.25.0-demark.11"
   category: project-management
   mcp_server: chorus
 ---
@@ -20,7 +20,7 @@ full flag surface.
 
 ```bash
 # DeMark's build. Never install @chorus-aidlc/chorus from npm: that is upstream's and replaces it.
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.10/chorus-aidlc-chorus-0.25.0-demark.10.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.11/chorus-aidlc-chorus-0.25.0-demark.11.tgz
 chorus --version                          # must be >= 0.17.0 (provides `chorus agents` + `chorus mcp`)
                                           # `chorus design-tab` needs DeMark's 0.25.0-demark.4 or later
 ```
@@ -57,10 +57,9 @@ Agent configuration lives in `~/.chorus/daemon.json`; `chorus agents` is the CRU
   at launch; the session becomes continuable once a daemon starts in that directory.
   - `--idea <uuid>` anchors the conversation to an Idea (default: ad-hoc).
   - `--no-sync` registers nothing (zero Chorus session calls) — the plain foreground launch.
-  - Claude Code / Pi get a derived session id injected; passing your own session flag
-    after `--` (e.g. `--session-id`, `--resume`, `--continue`) keeps the run visible but not
-    continuable. Codex / TRAE / Kiro / agy ids are discovered after launch. opencode / openclaw /
-    dsh are visible only (not continuable).
+  - Pi receives a derived session ID. Passing your own session flag after `--`
+    (e.g. `--session-id`, `--resume`, `--continue`) makes the run visible in Chorus
+    without letting the daemon resume it.
   - Sync never blocks the agent: problems print at most one warning line; details go to
     `~/.chorus/logs/cli-session-sync.log` (the API key is never logged).
 

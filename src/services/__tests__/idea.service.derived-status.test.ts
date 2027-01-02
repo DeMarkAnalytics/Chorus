@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { mockPrisma } = vi.hoisted(() => ({
   mockPrisma: {
+    ideaRepository: { findMany: vi.fn(async () => []) },
     idea: {
       findMany: vi.fn(),
       findFirst: vi.fn(),
@@ -765,6 +766,7 @@ describe("getTrackerGroups", () => {
       isContainer: undefined,
       childProgress: null,
       referenceCount: 0,
+      awaitsMerge: false,
     });
   });
 

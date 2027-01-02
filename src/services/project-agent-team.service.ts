@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { AGENT_TEAM_ROLES, getAgentTeamRoleEligibility } from "@/lib/agent-team-roles";
+import { isWriteConflict } from "@/lib/prisma-retry";
+import { AGENT_TEAM_ROLES, getAgentTeamRoleEligibility, type AgentTeamRole } from "@/lib/agent-team-roles";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import type { ErrorCodeType } from "@/lib/api-response";
 import type { AuthContext } from "@/types/auth";
@@ -34,6 +35,10 @@ async function scopeFor(auth: AuthContext, projectUuid: string, client: ProjectT
 async function loadTeam(auth: AuthContext, projectUuid: string, client: ProjectTeamClient, ignoreMissingAccess = false) {
   const scope = await scopeFor(auth, projectUuid, client, false, ignoreMissingAccess);
   if (!scope) return null;
+  return loadTeamIn(scope, client);
+}
+
+async function loadTeamIn(scope: { companyUuid: string; ownerUuid: string; projectUuid: string }, client: ProjectTeamClient) {
   const config = await client.projectAgentTeam.findFirst({ where: scope });
   if (!config) return null;
   const template = config.templateUuid ? await client.agentTeam.findFirst({
@@ -82,14 +87,20 @@ export async function getProjectAgentTeam(auth: AuthContext, projectUuid: string
 }
 
 /**
- * Whether a serializable transaction lost to another one and can be run again. Prisma reports that as P2034 from a
- * model query, and as P2010 with PostgreSQL's 40001 from a raw one, such as a row lock that waited for a delete.
+ * The Team roles each agent holds in `ownerUuid`'s personal Team on the project (empty map when
+ * the owner has no Team there). No access checks and no eligibility filter: callers gate who may
+ * see the owner-private roster.
  */
-export function isTransactionConflict(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("code" in error)) return false;
-  if (error.code === "P2034") return true;
-  const meta = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } } }).meta;
-  return error.code === "P2010" && meta?.driverAdapterError?.cause?.originalCode === "40001";
+export async function projectTeamRolesByAgent(
+  companyUuid: string, ownerUuid: string, projectUuid: string, client: ProjectTeamClient = prisma,
+): Promise<Map<string, AgentTeamRole[]>> {
+  const loaded = await loadTeamIn({ companyUuid, ownerUuid, projectUuid }, client);
+  const byAgent = new Map<string, AgentTeamRole[]>();
+  if (!loaded) return byAgent;
+  for (const role of AGENT_TEAM_ROLES) {
+    for (const agentUuid of loaded.effective[role] ?? []) byAgent.set(agentUuid, [...(byAgent.get(agentUuid) ?? []), role]);
+  }
+  return byAgent;
 }
 
 export async function projectTeamTransaction<Result>(work: (client: ProjectTeamClient) => Promise<Result>): Promise<Result> {
@@ -97,7 +108,7 @@ export async function projectTeamTransaction<Result>(work: (client: ProjectTeamC
     try {
       return await prisma.$transaction(work, { isolationLevel: "Serializable", timeout: 20_000 });
     } catch (error) {
-      if (attempt < 3 && isTransactionConflict(error)) continue;
+      if (attempt < 3 && isWriteConflict(error)) continue;
       throw error;
     }
   }

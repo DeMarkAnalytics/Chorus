@@ -31,6 +31,10 @@ import {
 // ===== Type Definitions =====
 
 export interface NotificationCreateParams {
+  // Optional caller-chosen notification uuid. Used by idempotent producers (the swarm
+  // completion outbox) so a re-driven delivery collides on the unique uuid instead of
+  // creating a second notification / wake turn. Omitted → database default.
+  uuid?: string;
   companyUuid: string;
   projectUuid: string;
   recipientType: string;
@@ -162,6 +166,7 @@ export const NOTIFICATION_PREFERENCE_KEYS = [
   "questionsAnswered",
   "approvalRequested",
   "mentioned",
+  "pullRequests",
   "pendingDigest",
 ] as const;
 
@@ -509,6 +514,7 @@ async function countUnread(where: Prisma.NotificationWhereInput): Promise<number
 
 function notificationData(params: NotificationCreateParams) {
   return {
+    ...(params.uuid ? { uuid: params.uuid } : {}),
     companyUuid: params.companyUuid,
     projectUuid: params.projectUuid,
     recipientType: params.recipientType,
@@ -1184,6 +1190,7 @@ export async function getPreferences(
     questionsAnswered: pref.questionsAnswered,
     approvalRequested: pref.approvalRequested,
     mentioned: pref.mentioned,
+    pullRequests: pref.pullRequests,
     pendingDigest: pref.pendingDigest,
   };
 }
@@ -1234,6 +1241,7 @@ export async function updatePreferences(
     questionsAnswered: pref.questionsAnswered,
     approvalRequested: pref.approvalRequested,
     mentioned: pref.mentioned,
+    pullRequests: pref.pullRequests,
     pendingDigest: pref.pendingDigest,
   };
 }

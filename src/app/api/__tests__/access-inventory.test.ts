@@ -30,7 +30,7 @@ const rel = (file: string) => relative(ROOT, file).split(sep).join("/");
 // Any of these in a route file counts as an access check.
 const ROUTE_ACCESS = /\b(requireProjectAccess|requireEntityAccess|requireProjectOperation|getProjectAccess)\b|project-member\.service|project-group(-preview)?\.service/;
 
-// Schedule and at-job handlers gate dashboard access, then delegate project authorization to their services.
+// Schedule and at-job handlers check the level each route names, then delegate project authorization to their services.
 const SCHEDULE_ROUTE = /^src\/app\/api\/(?:schedules|at-jobs)\//;
 const SCHEDULE_ACCESS = /withScheduleAccess\b/;
 const SCHEDULE_SERVICE = /@\/services\/(?:schedule|at-job)(?:-runner)?\.service/;
@@ -83,10 +83,10 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/design/credentials/[providerId]/route.ts": "caller's own design token (company and actor scoped); listing all needs a workspace admin; revoking another's needs one or the agent's owner",
   "src/app/api/design/providers/route.ts": "provider list with the caller's own token status; company scoped, no project data",
   "src/app/api/agents/[uuid]/route.ts": "agent management (owner or workspace admin)",
-  "src/app/api/agents/[uuid]/capabilities/route.ts": "company agent inventory (dashboard allow-listed users only)",
-  "src/app/api/agents/[uuid]/queue/route.ts": "agent work queue (dashboard allow-listed users only); titles filtered by accessibleProjectUuids in agent-queue.service",
+  "src/app/api/agents/[uuid]/capabilities/route.ts": "agent inventory (own agents; all for workspace admins and the allow-list), no project data",
+  "src/app/api/agents/[uuid]/queue/route.ts": "agent work queue (own agents; all for workspace admins and the allow-list); titles filtered by accessibleProjectUuids in agent-queue.service",
   "src/app/api/agents/[uuid]/sessions/route.ts": "agent sessions (owner or workspace admin)",
-  "src/app/api/agents/dashboard/route.ts": "company agent list with presence, busy time and limits (env allow-listed user UUIDs; no project data)",
+  "src/app/api/agents/dashboard/route.ts": "agent list with presence, busy time and limits (own agents; all for workspace admins and the allow-list), no project data",
   "src/app/api/agents/route.ts": "company agent list; create for the caller",
   "src/app/api/session-limits/activity/route.ts": "company-level session limit audit entries (no project); workspace admin or allow-listed user only",
   "src/app/api/api-keys/[uuid]/route.ts": "API key revocation (agent owner or workspace admin)",
@@ -118,6 +118,26 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/daemon/execution-state/route.ts": "daemon transport",
   "src/app/api/daemon/executions/route.ts": "daemon transport",
   "src/app/api/daemon/pending-turns/route.ts": "daemon transport",
+  // add-swarm-run-single-agent: project access is enforced in swarm-run.service
+  // (requireEntityAccess on the target / requireProjectAccess on the run's project).
+  "src/app/api/swarm-runs/route.ts": "swarm run create / list; target and Idea access checked in swarm-run.service",
+  "src/app/api/swarm-runs/eligibility/route.ts": "swarm eligibility; target viewer + editor access checked in swarm-run.service",
+  "src/app/api/swarm-runs/executors/route.ts": "swarm executor list; target viewer access + main agent / its owner checked in swarm-executor.service",
+  "src/app/api/swarm-runs/[uuid]/route.ts": "swarm run read / plan edit; run project access checked in swarm-run.service",
+  "src/app/api/swarm-runs/[uuid]/events/route.ts": "swarm event log; run project viewer access checked in swarm-run.service",
+  "src/app/api/swarm-runs/[uuid]/confirm/route.ts": "swarm confirm; user editor access on project and target checked in swarm-run.service",
+  "src/app/api/swarm-runs/[uuid]/cancel/route.ts": "swarm cancel; main agent / project editor checked in swarm-run.service",
+  "src/app/api/swarm-runs/[uuid]/revoked-merge/route.ts": "revoked-branch merge confirmation; run project viewer / editor access + main agent owner checked in swarm-revoked-merge.service",
+  "src/app/api/daemon/swarm-attempts/[uuid]/received/route.ts": "daemon transport; attempt owned by the caller's agent + connection (swarm-dispatch.service)",
+  "src/app/api/daemon/swarm-attempts/[uuid]/ack/route.ts": "daemon transport; attempt owned by the caller's agent + connection (swarm-dispatch.service)",
+  "src/app/api/daemon/swarm-attempts/[uuid]/exit/route.ts": "daemon transport; attempt owned by the caller's agent + connection (swarm-dispatch.service)",
+  "src/app/api/daemon/swarm-attempts/[uuid]/verify/route.ts": "daemon transport; attempt owned by the caller's agent + connection (swarm-dispatch.service)",
+  "src/app/api/daemon/swarm-workers/[uuid]/worktree/route.ts": "daemon transport; only the run's main agent (the caller's own key) may report its worker worktrees (swarm-dispatch.service)",
+  "src/app/api/daemon/swarm-workers/[uuid]/retained-head/route.ts": "daemon transport; only the worker's executor (the caller's own key) may report its retained branch HEAD (swarm-revoked-merge.service)",
+  "src/app/api/swarm-worker/context/route.ts": "chw_ worker credential bound to one attempt (no project authority)",
+  "src/app/api/swarm-worker/heartbeat/route.ts": "chw_ worker credential bound to one attempt (no project authority)",
+  "src/app/api/swarm-worker/progress/route.ts": "chw_ worker credential bound to one attempt (no project authority)",
+  "src/app/api/swarm-worker/deliver/route.ts": "chw_ worker credential bound to one attempt (no project authority)",
   "src/app/api/daemon/report-interrupt/route.ts": "daemon transport",
   "src/app/api/daemon/resume/route.ts": "daemon transport",
   "src/app/api/daemon/transcript/route.ts": "daemon transport",
@@ -186,7 +206,23 @@ describe("API route access inventory", () => {
       .map((r) => r.path)).toEqual([]);
   });
 
-  it("every schedule and at-job route gates dashboard access and calls its service", () => {
+  it("lists every schedule and at-job route that people who may not change schedules can call", () => {
+    const open = routes.filter((r) => SCHEDULE_ROUTE.test(r.path)).flatMap((r) => {
+      const source = readFileSync(r.file, "utf8");
+      const handlers = [...source.matchAll(/^export (?:const|async function|function) (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b/gm)];
+      return handlers.flatMap(({ 1: method, index }) => {
+        const level = /^export const \w+ = withScheduleAccess(?:<[^>]*>)?\(\s*"manage"/.test(source.slice(index));
+        return level ? [] : [`${method} ${r.path.replace(/^src\/app\/api\/|\/route\.ts$/g, "")}`];
+      });
+    });
+    expect(open.sort()).toEqual([
+      "GET at-jobs", "GET at-jobs/[uuid]",
+      "GET schedules", "GET schedules/[uuid]", "GET schedules/[uuid]/runs",
+      "GET schedules/options", // only without a project
+    ]);
+  });
+
+  it("every schedule and at-job route checks its level and calls its service", () => {
     expect(routes.filter((r) => SCHEDULE_ROUTE.test(r.path))
       .filter((r) => {
         const source = readFileSync(r.file, "utf8");
@@ -249,11 +285,15 @@ const NON_PROJECT_ACTIONS: Record<string, string> = {
     "findPendingStop returns only the viewer's own stops in projects they can see",
   "src/app/(dashboard)/pending/approval-request-actions.ts#answerApprovalRequestAction":
     "answerRequest checks project access on the stored target, then addressee or workspace admin",
+  "src/app/(dashboard)/pending/actions.ts#confirmSwarmPlanFromPending":
+    "guardSwarmRun reads through getRun (project viewer check); confirmPlan re-checks editor access on the project and target",
+  "src/app/(dashboard)/pending/actions.ts#cancelSwarmPlanFromPending":
+    "guardSwarmRun reads through getRun (project viewer check); cancelRun enforces project editor access",
 };
 
 // Whole files of server actions that are not project-scoped.
 const NON_PROJECT_ACTION_FILES: Record<string, string> = {
-  "src/app/(dashboard)/agents/[uuid]/actions.ts": "company-scoped agent limits for human sessions, owner/admin writes only, no project data",
+  "src/app/(dashboard)/agents/[uuid]/actions.ts": "agent limits for human sessions, on agents the user may see, no project data; an agent's limits by its managers, the company default by workspace admins and the allow-list",
   "src/app/(dashboard)/settings/actions.ts": "user/agent settings (agents, keys and sessions by owner or workspace admin) — no project data",
 };
 

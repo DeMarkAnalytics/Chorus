@@ -83,7 +83,7 @@ git push -u origin {branch-name}
 ```
 
 ```bash
-gh pr create --title "{type}: {title under 70 chars}" --body "$(cat <<'EOF'
+gh pr create -R DeMarkAnalytics/Chorus --title "{type}: {title under 70 chars}" --body "$(cat <<'EOF'
 ## Summary
 - Change 1
 - Change 2
@@ -105,7 +105,7 @@ EOF
 ### 5. Check CI
 
 ```bash
-gh pr checks {pr-number}
+gh pr checks {pr-number} -R DeMarkAnalytics/Chorus
 ```
 
 - **All pass** — report to user, ready for merge
@@ -116,8 +116,8 @@ gh pr checks {pr-number}
 Get the failed logs:
 
 ```bash
-gh pr checks {pr-number}                          # find failed run ID
-gh run view {run-id} --log-failed 2>&1 | tail -80  # read failure details
+gh pr checks {pr-number} -R DeMarkAnalytics/Chorus                           # find failed run ID
+gh run view {run-id} -R DeMarkAnalytics/Chorus --log-failed 2>&1 | tail -80  # read failure details
 ```
 
 Common failure types and fixes:
@@ -145,7 +145,7 @@ git push
 Re-check CI — repeat until green:
 
 ```bash
-gh pr checks {pr-number}
+gh pr checks {pr-number} -R DeMarkAnalytics/Chorus
 ```
 
 ### 7. Merge
@@ -153,7 +153,7 @@ gh pr checks {pr-number}
 Only when user explicitly requests. Default to squash merge:
 
 ```bash
-gh pr merge {pr-number} --squash --delete-branch
+gh pr merge {pr-number} -R DeMarkAnalytics/Chorus --squash --delete-branch
 git checkout main && git pull
 ```
 

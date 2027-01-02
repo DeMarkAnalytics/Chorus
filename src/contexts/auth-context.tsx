@@ -18,7 +18,6 @@ import {
   clearUserManager,
 } from "@/lib/auth-client";
 import { clientLogger } from "@/lib/logger-client";
-import { AGENT_DASHBOARD_ACCESS_HEADER } from "@/types/auth";
 
 // User info from OIDC
 interface UserInfo {
@@ -41,7 +40,8 @@ interface AuthContextState {
   /** The server's configured public origin, when it has a valid one. */
   publicOrigin?: string;
   loading: boolean;
-  canViewAgentDashboard: boolean | null;
+  /** Logged out or expired. Stays false while the session is only unknown, as after a network failure. */
+  sessionEnded: boolean;
   error: string | null;
   logout: () => Promise<void>;
   refreshSession: () => Promise<boolean>;
@@ -51,7 +51,7 @@ interface AuthContextState {
 
 const AuthContext = createContext<AuthContextState | null>(null);
 const SESSION_PROBE_TIMEOUT_MS = 10_000;
-const UNKNOWN_ACCESS_RETRY_MS = 5_000;
+const UNKNOWN_SESSION_RETRY_MS = 5_000;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -59,7 +59,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [company, setCompany] = useState<CompanyInfo | null>(null);
   const [publicOrigin, setPublicOrigin] = useState<string>();
   const [loading, setLoading] = useState(true);
-  const [canViewAgentDashboard, setCanViewAgentDashboard] = useState<boolean | null>(null);
+  // True once a probe answered or the session ended; until then the probe is retried.
+  const [sessionKnown, setSessionKnown] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const avatarSaveRevision = useRef(0);
   const nameSaveRevision = useRef(0);
@@ -78,26 +79,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Defined before fetchSession so the 401 path below can call it.
   const handleSessionExpired = useCallback(() => {
     setUser(null);
-    setCanViewAgentDashboard(false);
+    setSessionKnown(true);
     setCompany(null);
     setError("Session expired. Please log in again.");
-    // The verdict's recovery attempt has already proven the stored refresh token dead —
-    // purge the localStorage copy so future /login visits don't re-attempt a doomed
-    // recovery (fire-and-forget; the redirect must not wait on it).
+    // The stored refresh token is proven dead; purge it so /login does not retry a doomed recovery.
     void purgeDeadSession();
     router.push("/login");
   }, [router]);
 
-  // Fetch current session from backend.
-  //
-  // The probe (`/api/session`) is matcher-covered, so the middleware refreshes an
-  // expiring/expired access cookie on the probe request itself — no separate priming
-  // request is needed. A single 401 still does NOT mean the session is dead: the
-  // middleware is lenient about transient refresh failures (IdP hiccup, iOS radio not
-  // up yet), so we retry ONCE (a second refresh chance), then attempt the localStorage
-  // refresh-token recovery (iOS cookie purge), and only a 401 that survives all of it
-  // is a true re-login condition. A transient/network failure must NOT redirect (the
-  // next request retries), so it leaves session state untouched.
+  // The middleware refreshes the access cookie on this request and forgives transient failures,
+  // so only a 401 that survives a retry and the recovery means login. Network errors change nothing.
   const fetchSession = useCallback(async (signal: AbortSignal) => {
     const startingAvatarRevision = avatarSaveRevision.current;
     const startingNameRevision = nameSaveRevision.current;
@@ -114,14 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Retry once — a second middleware refresh chance for transient failures.
         response = await probe();
         if (response.status === 401) {
-          // Last resort before declaring death (idea 3bf0819c): the double-401 may be
-          // an iOS cookie purge whose early resync (init/revalidate) lost a race —
-          // e.g. the radio wasn't up at resume instant, or a parallel prober reached
-          // this verdict before the recovery chain finished. Rebuild the refresh
-          // materials from the localStorage store and give the middleware ONE more
-          // chance. The helper no-ops (false) without a stored refresh token, and a
-          // genuinely dead RT fails the IdP exchange during the prime — so true
-          // session death still lands in handleSessionExpired right below.
+          // iOS may have purged the cookies: rebuild them from the stored refresh token and probe once more.
           const restored = await resyncRefreshTokenFromStore(signal);
           signal.throwIfAborted();
           if (restored) response = await probe();
@@ -147,7 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         setCompany(data.data.company);
         setPublicOrigin(data.data.publicOrigin);
-        setCanViewAgentDashboard(response.headers?.get(AGENT_DASHBOARD_ACCESS_HEADER) === "true");
+        setSessionKnown(true);
         return true;
       }
       return false;
@@ -185,12 +169,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshSession]);
 
   useEffect(() => {
-    if (loading || canViewAgentDashboard !== null) return;
+    if (loading || sessionKnown) return;
     const timer = setInterval(() => {
       if (!document.hidden) void refreshSession();
-    }, UNKNOWN_ACCESS_RETRY_MS);
+    }, UNKNOWN_SESSION_RETRY_MS);
     return () => clearInterval(timer);
-  }, [loading, canViewAgentDashboard, refreshSession]);
+  }, [loading, sessionKnown, refreshSession]);
 
   useEffect(() => {
     const onPageShow = (e: PageTransitionEvent) => {
@@ -220,7 +204,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await authLogout();
 
       setUser(null);
-      setCanViewAgentDashboard(false);
+      setSessionKnown(true);
       setCompany(null);
       router.push("/login");
     } catch (err) {
@@ -238,7 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         company,
         publicOrigin,
         loading,
-        canViewAgentDashboard,
+        sessionEnded: sessionKnown && !user,
         error,
         logout,
         refreshSession,

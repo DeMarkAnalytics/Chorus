@@ -112,7 +112,7 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
   } as never })).uuid;
   /** Changes a task without the services, so nothing is told in the background. */
   const editTask = (uuid: string, data: TaskData) => db.task.update({ where: { uuid }, data: data as never });
-  const finishFirst = () => editTask(tasks[0], { status: "done" });
+  const finishFirst = () => editTask(tasks[0], { status: "done", completedAt: new Date() });
   const actor = (auth: AuthContext) => ({ actorType: auth.type, actorUuid: auth.actorUuid, auth });
 
   type Stored = Partial<Parameters<PrismaClient["ideaBranch"]["create"]>[0]["data"]>;

@@ -6,6 +6,7 @@ import { checkAgentPermission, getAuthContext } from "@/lib/auth";
 import { recordBranch } from "@/services/idea-branches/record.service";
 import { listIdeaBranches } from "@/services/idea-branches/view.service";
 import { requireEntityAccess } from "@/services/project-access.service";
+import { viewIdeaReview } from "@/services/pull-request-review-view.service";
 
 type Params = { uuid: string };
 
@@ -16,7 +17,8 @@ export const GET = withErrorHandler<Params>(async (request: NextRequest, { param
   if (denied) return denied;
   const { uuid } = await params;
   await requireEntityAccess(auth, "idea", uuid, "viewer");
-  return success({ repositories: await listIdeaBranches(auth.companyUuid, uuid) });
+  const repositories = await listIdeaBranches(auth.companyUuid, uuid);
+  return success({ repositories, review: await viewIdeaReview(auth.companyUuid, uuid, repositories) });
 });
 
 export const POST = withErrorHandler<Params>(async (request: NextRequest, { params }) => {

@@ -9,6 +9,11 @@ const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 const bus = vi.hoisted(() => ({ emit: vi.fn(), emitChange: vi.fn(), emitPresence: vi.fn(), emitProjectAccessChanged: vi.fn(), on: vi.fn(), off: vi.fn() }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: bus, controlEventName: (id: string) => `control:${id}` }));
+// Recording a pull request starts these in the background, where their queries would be counted too.
+// Not built from the original: loading it here would give the services that it imports the real functions.
+vi.mock("@/services/idea-branches/refresh", () => ({ startRefresh: vi.fn() }));
+vi.mock("@/services/pull-request-review-notice.service", () => ({ startReviewRefresh: vi.fn(), startReviewRefreshOfTasks: vi.fn() }));
+vi.mock("@/services/task-set-notice.service", () => ({ startSetRefresh: vi.fn(), startIdeaSetRefresh: vi.fn() }));
 
 import logger from "@/lib/logger";
 import { buildCheckinResponse } from "@/services/checkin.service";

@@ -9,16 +9,21 @@ import { getGitHost } from "@/services/git-hosts/registry";
 import { ProjectNotFoundError, requireEntityAccess } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { isValidBranchName } from "./branch-name";
+import { commitIdSchema } from "./commit-id";
 import { changedMeanwhile, conflict, lockIdea, noteChange, pageUpdate, withTasks, type Idea, type LinkedTasks } from "./change";
 import { directIdeasOfTasks } from "./direct-idea";
 import { fixFeatureBranchName } from "./feature-branch-name";
 import { startRefresh } from "./refresh";
 import { parseRepository, type RepositoryRefusal } from "./repositories";
 import { isFinished, shownStatus } from "./shown-status";
+import { lockReviewState } from "@/services/pull-request-review.service";
+import { startReviewRefresh } from "@/services/pull-request-review-notice.service";
 import { assertRecordNotInUse } from "@/services/task-set.service";
 import { startIdeaSetRefresh } from "@/services/task-set-notice.service";
 import { branchViews, type TaskBranchView } from "./view.service";
 
+/** What a database integer holds. */
+const MAX_COUNT = 2_147_483_647;
 const branchName = z.string().refine(isValidBranchName, "This is not a valid git branch name");
 const status = z.enum(PULL_REQUEST_STATUSES);
 
@@ -27,6 +32,10 @@ export const recordBranchSchema = z.object({
   branch: branchName.describe("Branch name"),
   pullRequestUrl: z.string().optional().describe("Link to the pull request, once it exists. Needs `status`"),
   status: status.optional().describe("Status of the pull request. Without `pullRequestUrl` it updates the newest pull request of this branch"),
+  headSha: commitIdSchema.optional().describe("Full ID of the newest commit of the pull request. This and the next three need `status`: each report replaces all four, and one that you leave out counts as not known"),
+  canMerge: z.boolean().optional().describe("Whether the Git host would allow the merge now. Leave it out when the host has not worked it out yet"),
+  changedLines: z.number().int().min(0).max(MAX_COUNT).optional().describe("Added plus deleted lines of the pull request"),
+  changedFiles: z.number().int().min(0).max(MAX_COUNT).optional().describe("Number of changed files of the pull request"),
 });
 export type RecordBranchInput = z.infer<typeof recordBranchSchema>;
 
@@ -95,19 +104,30 @@ async function lockTask(tx: ExtendedTransactionClient, companyUuid: string, task
   if (task.projectUuid !== idea.projectUuid || ideaUuid !== idea.uuid) throw changedMeanwhile();
 }
 
-const reportOf = (auth: AuthContext, status: string) => ({
+/** What the change means for the sets and the shared pull requests of the idea. */
+function startRefreshes(companyUuid: string, ideaUuid: string) {
+  startIdeaSetRefresh(companyUuid, ideaUuid);
+  startReviewRefresh(ideaUuid);
+}
+
+type ReportedFacts = Pick<RecordBranchInput, "headSha" | "canMerge" | "changedLines" | "changedFiles">;
+
+/** Replaces the whole earlier report: an old commit next to a new status could make a pull request look ready. */
+const reportOf = (auth: AuthContext, status: string, { headSha, canMerge, changedLines, changedFiles }: ReportedFacts = {}) => ({
   reportedStatus: status, reportedByType: auth.type, reportedByUuid: auth.actorUuid, reportedAt: new Date(),
+  reportedHeadSha: headSha ?? null, reportedCanMerge: canMerge ?? null, reportedLines: changedLines ?? null, reportedFiles: changedFiles ?? null,
 });
 
 /** Records a branch, and its pull request once there is one, for a task or an idea. Recording the same one again updates it. */
 export async function recordBranch(auth: AuthContext, target: RecordTarget, input: unknown): Promise<TaskBranchView> {
-  const { repository: repositoryInput, branch, pullRequestUrl, status } = parse(recordBranchSchema, input);
+  const { repository: repositoryInput, branch, pullRequestUrl, status, ...facts } = parse(recordBranchSchema, input);
   const { companyUuid } = auth;
   const { taskUuid } = target;
   const idea = await targetIdea(auth, target);
   const { host, repo, repoKey, url } = parseRepository(repositoryInput);
   const pullRequest = pullRequestUrl === undefined ? null : parsePullRequest(host, { repo, repoKey }, pullRequestUrl);
-  if (pullRequest && !status) throw unprocessable(STATUS_NEEDED);
+  const hasFacts = Object.values(facts).some((fact) => fact !== undefined);
+  if ((pullRequest || hasFacts) && !status) throw unprocessable(STATUS_NEEDED);
 
   const { row, publish } = await prisma.$transaction(async (tx) => {
     await lockIdea(tx, companyUuid, idea);
@@ -121,7 +141,7 @@ export async function recordBranch(auth: AuthContext, target: RecordTarget, inpu
     });
     const sameBranch = rows.filter((row) => row.branch === branch);
     const isLinked = (row: LinkedTasks) => row.tasks.some((link) => link.taskUuid === taskUuid);
-    const report = status && reportOf(auth, status);
+    const report = status && reportOf(auth, status, facts);
 
     let existing: (typeof rows)[number] | undefined;
     let change: Prisma.IdeaBranchUncheckedUpdateInput | undefined;
@@ -158,7 +178,7 @@ export async function recordBranch(auth: AuthContext, target: RecordTarget, inpu
   });
 
   publish?.();
-  if (publish) startIdeaSetRefresh(companyUuid, idea.uuid);
+  if (publish) startRefreshes(companyUuid, idea.uuid);
   if (row.prNumber !== null) startRefresh(companyUuid, [row.uuid]);
   return (await branchViews(companyUuid, [row]))[0];
 }
@@ -166,6 +186,7 @@ export async function recordBranch(auth: AuthContext, target: RecordTarget, inpu
 // Everything known about a pull request. Correcting the pull request of a record forgets it.
 const NO_FACTS = {
   reportedStatus: null, reportedByType: null, reportedByUuid: null, reportedAt: null,
+  reportedHeadSha: null, reportedCanMerge: null, reportedLines: null, reportedFiles: null,
   hostStatus: null, hostReadAt: null, hostCheckedAt: null, hostError: null,
   headSha: null, additions: null, deletions: null, changedFiles: null, mergedAt: null, canMerge: null,
   closedNotifiedAt: null,
@@ -207,6 +228,11 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
       data: { branch: name, ...pullRequest, ...(isOther && NO_FACTS), ...(status && reportOf(auth, status)) },
       include: { repository: true },
     });
+    if (isOther) {
+      // A message about the earlier pull request may be on its way, and would mark this one as told.
+      await lockReviewState(tx, idea.uuid);
+      await tx.pullRequestReviewState.deleteMany({ where: { branchUuid } });
+    }
     await fixFeatureBranchName(tx, idea.uuid, row.branch);
     const publish = await noteChange(tx, auth, idea, "branch_record_changed", {
       repo: repository.repo, branch: row.branch, pullRequest: row.prNumber, status: status ?? null,
@@ -215,7 +241,7 @@ export async function updateBranchRecord(auth: AuthContext, ideaUuid: string, br
   });
 
   publish();
-  startIdeaSetRefresh(companyUuid, idea.uuid);
+  startRefreshes(companyUuid, idea.uuid);
   if (row.prNumber !== null) startRefresh(companyUuid, [row.uuid]);
   return (await branchViews(companyUuid, [row]))[0];
 }
@@ -231,13 +257,14 @@ export async function removeBranchRecord(auth: AuthContext, ideaUuid: string, br
     });
     if (!stored) throw recordNotFound();
     await assertRecordNotInUse(tx, auth, idea.uuid, branchUuid);
+    await lockReviewState(tx, idea.uuid);
     await tx.ideaBranch.delete({ where: { uuid: branchUuid } });
     return noteChange(tx, auth, idea, "branch_record_removed", {
       repo: stored.repository.repo, branch: stored.branch, pullRequest: stored.prNumber,
     }, stored.tasks);
   });
   publish();
-  startIdeaSetRefresh(companyUuid, idea.uuid);
+  startRefreshes(companyUuid, idea.uuid);
 }
 
 /** Removes a repository that has no records. */

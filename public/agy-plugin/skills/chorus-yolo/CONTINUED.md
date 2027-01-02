@@ -80,6 +80,7 @@ loop:
     break  # All complete
 
   if no unblocked tasks and some tasks not done:
+    # First run any eligible shared group review and draft transition. Then check remaining waits.
     # Open questions and approval requests can leave this list empty. Check for pending answers before escalating.
     pause for human waits, otherwise break with escalation report
 
@@ -198,6 +199,12 @@ Continue with remaining tasks -- do not halt the entire pipeline for one stuck t
 ---
 
 ### Phase 4.5: Code-Review Gateway (mandatory pre-ship)
+
+When `reviewGroups[]` from `chorus_get_idea` contains a shared group, follow [Shared pull-request review](../chorus-orchestrate/CONTINUED.md#shared-pull-request-review) as part of each wave. A later set can wait for the earlier set's PRs while that earlier group completes its own review. Use that group's branch and review kind, and count rounds within that group and cycle, starting again at round 1 after a recorded pass and escalating at the applicable limit of at most three rounds.
+
+Handle Chorus's three messages by checking fresh group state. If every task on the branch is finished, update its PR branches from their base, test, get the review and record it. If a PR has uncovered commits, refresh its facts, then test and record a clean `main_update` or request review. If the review covers the newest commits, confirm the live heads and `canLeaveDraft: true` before taking the group's PRs out of draft. Send `headSha`, `changedLines`, `changedFiles` and `canMerge` with status after every push, after the PRs leave draft or when told of an approval or merge. Use the fact reporting rules in the orchestrate skill. Report remaining waits and let a person merge the PRs. The final set also checks the whole Idea, and the completion report still waits for every task.
+
+Without a shared review group, use the original code-review gateway below.
 
 Before the completion report or shipping, read the current aggregate code-review verdict on the Idea. For a managed Idea, the orchestrator starts this review at submission as described above. For an unmanaged Idea, the agent who verified the last task asks Chorus for it. If the current request is confirmed delivered, end the turn. The caller can retry the same round if delivery is uncertain. The examples below apply only on local fallback.
 

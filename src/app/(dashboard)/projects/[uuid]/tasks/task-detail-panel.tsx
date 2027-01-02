@@ -75,6 +75,7 @@ import {
   type AcceptanceCriteriaItemDraft,
 } from "@/components/acceptance-criteria-editor";
 import { AssignTaskModal } from "./assign-task-modal";
+import { UseSwarmButton } from "@/components/swarm/use-swarm-button";
 import { VerifyTaskDialog } from "@/components/verify-task-dialog";
 import { toAcceptanceScope } from "@/lib/approval-scope";
 import {
@@ -97,9 +98,7 @@ import { TASK_STORY_POINTS_MAX, TASK_STORY_POINTS_MIN } from "@/lib/task-story-p
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import {
   isTaskPanelTab,
-  readStoredTaskPanelTab,
   resolveTaskPanelTab,
-  saveTaskPanelTab,
   type TaskPanelTab,
 } from "@/lib/task-panel-tab";
 
@@ -443,8 +442,7 @@ export function TaskDetailPanel({
   const [editError, setEditError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Storage is read after mount (before paint) so the server render and hydration agree.
-  const [activeTab, setActiveTab] = useState<TaskPanelTab>(() => resolveTaskPanelTab(urlTab, null));
+  const [activeTab, setActiveTab] = useState<TaskPanelTab>(() => resolveTaskPanelTab(urlTab));
   const [commentCount, setCommentCount] = useState(0);
   const [countTaskUuid, setCountTaskUuid] = useState(task?.uuid);
   if (countTaskUuid !== task?.uuid) {
@@ -452,13 +450,12 @@ export function TaskDetailPanel({
     setCommentCount(0);
   }
   useLayoutEffect(() => {
-    setActiveTab(resolveTaskPanelTab(urlTab, readStoredTaskPanelTab()));
+    setActiveTab(resolveTaskPanelTab(urlTab));
   }, [task?.uuid, urlTab]);
 
   const handleTabChange = (value: string) => {
     if (!isTaskPanelTab(value)) return;
     setActiveTab(value);
-    saveTaskPanelTab(value);
     onTabChange?.(value);
   };
 
@@ -622,7 +619,7 @@ export function TaskDetailPanel({
     if (reopened) onReopened?.();
   };
 
-  // The edit form and its error live on Overview; showing it is not a tab preference, so it is not saved.
+  // The edit form and its error live on Overview.
   const showOverview = () => {
     setActiveTab("overview");
     onTabChange?.("overview");
@@ -1724,6 +1721,15 @@ export function TaskDetailPanel({
               </>
             ) : task && canEdit ? (
               <>
+                {task.status !== "done" && task.status !== "closed" && (
+                  <UseSwarmButton
+                    targetType="task"
+                    targetUuid={task.uuid}
+                    title={task.title}
+                    refreshKey={`${task.status}:${task.assignee?.type ?? ""}:${task.assignee?.uuid ?? ""}`}
+                    className="border-border"
+                  />
+                )}
                 {canStart && (
                   <Button
                     className="flex-1 bg-[#1976D2] hover:bg-[#1565C0] text-white"

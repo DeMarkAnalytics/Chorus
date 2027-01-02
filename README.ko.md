@@ -69,7 +69,7 @@ Idea ──> Proposal ──> [Document + Task DAG] ──> Execute ──> Veri
 두 개의 명령이면 됩니다. 데이터베이스도, Docker도, 설정 파일도 필요 없습니다.
 
 ```bash
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.10/chorus-aidlc-chorus-0.25.0-demark.10.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.11/chorus-aidlc-chorus-0.25.0-demark.11.tgz
 chorus
 ```
 
@@ -121,6 +121,8 @@ API 키는 **Settings → Agents → Create API Key**에서 만듭니다. 키는
 
 아이디어와 작업에 PR의 실제 상태를 표시하려면 워크스페이스 관리자나 서버 운영자가 GitHub를 연결합니다: [docs/CONNECT_GITHUB.md](docs/CONNECT_GITHUB.md)(영어).
 
+Slack에서 에이전트의 메시지를 받고 답하려면 Slack 앱을 연결합니다: [docs/CONNECT_SLACK.md](docs/CONNECT_SLACK.md)(영어).
+
 디자인의 실시간 미리 보기와 스냅샷을 사용하려면 [OpenPencil 연결 가이드](docs/CONNECT_OPENPENCIL.md)(영어)를 참고하세요.
 
 ---
@@ -156,4 +158,4 @@ API 키는 **Settings → Agents → Create API Key**에서 만듭니다. 키는
 
 ## 라이선스
 
-AGPL-3.0 — [LICENSE.txt](LICENSE.txt)를 참고하세요
+이 프로그램은 [Chorus](https://github.com/Chorus-AIDLC/Chorus)의 수정 버전이며, 2026년 12월부터 변경되었습니다. 라이선스는 AGPL-3.0입니다. [LICENSE.txt](LICENSE.txt)와 [NOTICE.md](NOTICE.md)를 참고하세요.

@@ -243,10 +243,12 @@ The design of the Chorus UI lives in OpenPencil: one document per area, plus a s
 
 6. **Task dependencies form a DAG**: Use `TaskDependency` model. Frontend renders with @xyflow/react + dagre for layout. Circular dependency detection is handled at the service level.
 
-7. **`docs/design.pen` is frozen**: Never edit it, and never update `docs/design.pen.sha256` to get a change past the archive test. The one exception is a merge from upstream that changes the file: follow "Upstream merges" in `docs/design/README.md`. For any other design change, ask for a design task.
+7. **`docs/design.pen` is frozen**: Never edit it, and never update `docs/design.pen.sha256` to get a change past the archive test. For a design change, ask for a design task.
 
 8. **Server Components vs Client Components**: Default to Server Components. Only add `"use client"` when you need interactivity (useState, useEffect, event handlers). Server Actions (`"use server"`) are used for mutations called from client components.
 
 9. **Cross-platform dependencies only**: This project is published to npm (`@chorus-aidlc/chorus`) and must run on linux-x64, linux-arm64, darwin-x64, darwin-arm64 (Apple Silicon), and Windows. Never add dependencies with native C/C++/Rust bindings (e.g., `bcrypt`, `better-sqlite3`, `sharp`). Always prefer pure JS/WASM alternatives (e.g., `bcryptjs`, PGlite, `@napi-rs/*` with multi-platform prebuilds). Before adding a new dependency, check if it has native bindings — if it does, find a pure JS alternative or ensure it ships prebuilds for all target platforms.
 
 10. **Plugin shell scripts must be Bash 3.2 compatible**: macOS ships with Bash 3.2 (`/bin/bash`) and Claude Code uses it to run hooks. Do NOT use Bash 4+ features in `public/chorus-plugin/bin/*.sh`. Common traps: `${VAR,,}` (use `tr '[:upper:]' '[:lower:]'`), `${VAR^^}` (use `tr '[:lower:]' '[:upper:]'`), `declare -A` (associative arrays), `readarray`/`mapfile`, `|&`, `&>>`. Run `/bin/bash public/chorus-plugin/bin/test-syntax.sh` on macOS to verify.
+
+11. **Never write to the original project without a person's yes**: No issue, pull request or comment in `Chorus-AIDLC/Chorus` unless a person approved that message. Reading it is fine. Name the repository in every `gh` command that writes (`-R <owner>/<repo>`, or the full path for `gh api`), because in a checkout with both remotes the default can be the original project. Fix a security problem here first. The message to them then says only that a problem exists and asks for a private contact.

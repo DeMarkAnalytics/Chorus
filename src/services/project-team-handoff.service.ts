@@ -3,12 +3,13 @@ import { z } from "zod";
 import type { AuthContext } from "@/types/auth";
 import { AGENT_TEAM_ROLES } from "@/lib/agent-team-roles";
 import { eventBus } from "@/lib/event-bus";
+import { isWriteConflict } from "@/lib/prisma-retry";
 import { createActivityInTx } from "@/services/activity.service";
 import { pinActivityValue } from "@/services/assignment-target.service";
 import { computeIdeaDerivedStatus, rollupThemeDerivedStatus, type DerivedIdeaStatus } from "@/services/idea.service";
 import { loadIdeaTaskData } from "@/services/idea-task-context.service";
 import { computeProjectAccess, levelAtLeast } from "@/services/project-access.service";
-import { getProjectAgentTeam, isTransactionConflict, ProjectTeamError, projectTeamTransaction, type ProjectTeamClient } from "@/services/project-agent-team.service";
+import { getProjectAgentTeam, ProjectTeamError, projectTeamTransaction, type ProjectTeamClient } from "@/services/project-agent-team.service";
 import { lockProjects } from "@/services/project-group-mutation.service";
 import { tryLockLiveAgent } from "@/services/task-owner-change";
 
@@ -258,7 +259,7 @@ export async function handoffProjectTeam(auth: AuthContext, projectUuid: string,
     if (saved.count !== 1) conflict();
     return { result: { candidates, count: candidates.length, changedCount: changed.length }, publish };
   }).catch((caught: unknown) => {
-    if (isTransactionConflict(caught)) conflict();
+    if (isWriteConflict(caught)) conflict();
     throw caught;
   });
   for (const publish of committed.publish) publish();

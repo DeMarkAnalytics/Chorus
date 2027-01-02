@@ -4,7 +4,7 @@ description: Chorus Review workflow — approve/reject proposals, verify tasks, 
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.25.0-demark.10"
+  version: "0.25.0-demark.11"
   category: project-management
   mcp_server: chorus
 ---
@@ -83,7 +83,7 @@ Post one comment with exactly one plain final line at column 1: `VERDICT: PASS`,
 
 ## Review Strategy
 
-Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for whole-Idea review. Follow the dispatch outcomes above.
+Only the current active orchestrator requests reviews for a managed Idea; a developer or product delegate submits and leaves routing to that orchestrator. For unmanaged work the submitter asks for proposal/task review, and the agent verifying the last task asks for code review of its shared group, or of the whole Idea when it has no shared review groups. Follow the dispatch outcomes above.
 
 1. **Local reviewer fallback.** Spawn `chorus:proposal-reviewer` (for proposals), `chorus:task-reviewer` (for tasks), or `chorus:code-reviewer` (the final ship-time gateway over an Idea's aggregate code change, after its last task is verified — pass the `ideaUuid`; it posts its VERDICT on the **idea**) as a read-only sub-agent. Then wait for it to complete using this harness's waiting mechanism — in Claude Code, the sub-agent's completion notification. The launch result is not the verdict: these reviewer subagent types report an async launch regardless of the flag you pass, so the decision must come from the comment, not the dispatch. It posts a VERDICT comment with detailed findings.
 2. **Read THIS round's VERDICT.** After the reviewer completes, call `chorus_get_comments` for the entity under review and find the `VERDICT:` comment posted **after your dispatch** — not an older round's. Do not advance the pipeline before you have read that comment. There are exactly three possible outcomes:
@@ -166,10 +166,10 @@ The `full` view returns: title, description, input ideas, **document drafts** (P
 
 Each set gets pull requests of its own, and a later set waits until the earlier pull requests are merged. That wait costs time, so every later set must be needed:
 
-- [ ] **Each set's reason holds.** For every set after the first, read its `reason` and its tasks. The tasks must be unable to work until the earlier pull request is merged, for example because they need a published package or a deployed service. "It depends on an earlier task" is not a reason: such a task builds on the same branch and stays in the same set.
-- [ ] **Each reason names what the set waits for**: which merge, release or deploy, and why the tasks can't work without it.
-- [ ] **No task is in a later set without need.** A task that can work on the earlier branch belongs to the earlier set.
-- [ ] **A release or a deploy between two sets is a set of its own**, without a pull request, and not a task of the earlier set.
+- [ ] **Each set's reason holds.** Verify that the tasks need an earlier PR to merge or that a person requested a split due to the earlier PR's size. A dependency on code available on the same branch alone does not justify a set.
+- [ ] **The reason is specific.** Name the required merge, release or deploy, or the PR size and the work the split moves.
+- [ ] **The tasks match the reason.** Keep work together when it can share a branch and there is no approved size split. Only work that has not started can move to a new set after approval.
+- [ ] **Work that needs the merge goes in a later set.** A release or deploy that needs no PR goes into a set of its own. If a task that needs a merge is still in the earlier set, reject the proposal and ask its author to regroup the task drafts with `chorus_pm_set_task_sets`.
 - [ ] **The warnings are answered.** `W-SET-NO-DEP` from `chorus_pm_validate_proposal` says that no task in a later set depends on an earlier set, which is a sign that the sets are not needed. `W-SET-OFF` says that the idea does not use one feature branch, so the sets have no effect.
 
 When a reason does not hold, reject the proposal. Name the set in the note, and the tasks that can share the earlier pull request. Approving the proposal approves the split.
@@ -262,7 +262,13 @@ On local fallback only: Spawn `chorus:task-reviewer` per the [Review Strategy](#
 - **VERDICT: PASS** or **PASS WITH NOTES** → proceed to B3 (mark AC) and B4 (verify).
 - **VERDICT: FAIL** → skip to B4 and **reopen** the task. Do NOT mark AC as passed.
 
-#### B2.6: Final Code-Review Gateway (after an Idea's LAST task is verified)
+#### B2.6: Final Code-Review Gateway
+
+When `chorus_get_idea` returns a review group for this task's shared branch, follow [Shared pull-request review](../orchestrate/SKILL.md#shared-pull-request-review) for that group before using the whole-Idea path below. For a managed Idea begin eligible group reviews alongside task reviews. For unmanaged work, the authorized agent who verifies the last task in the group asks for that group's review. Find its branch in `reviewGroups[]`. A later set's wait does not postpone an earlier group's review. Use `branch`, `reviewKind` and the group and cycle's round (at most three, starting at 1 after a recorded pass). Individual task verification stays separate.
+
+For the group's finished-task message, prepare its branches, run the tests, request and record the final review, then check the draft gate. For the message about uncovered commits, refresh the PR facts, then test and record a clean `main_update` or request review of the uncovered work. For the message that the final review covers the newest commits, re-read `canLeaveDraft` and the live heads before taking all eligible PRs of that group out of draft. Report updated `headSha`, `changedLines`, `changedFiles` and `canMerge` with status after every push, after taking PRs out of draft or when told of approval or merge. Use the Git host values and unknown handling in the orchestrate skill. A person merges the PRs.
+
+Without a shared review group, use the original whole-Idea gateway below when the last task of the Idea is verified.
 
 Follow [Team review routing](../orchestrate/SKILL.md#team-review-routing) first. Use the current verdict on a remote review wake. Leave an open request pending. Start a local reviewer only on `self_review` or the older-server fallback.
 

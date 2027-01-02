@@ -322,7 +322,7 @@ def test_yolo_keeps_the_rule_and_adds_the_one_exception(node_output):
     assert prompts.PUSH_RULE_EXCEPTION == node_output["pushRuleException"]
     assert prompts.PUSH_RULE_EXCEPTION == (
         "One exception: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval "
-        "to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge.")
+        "to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.")
     yolo = _wake("yolo_requested", entityType="idea", entityUuid="i-2222")
     prompt = prompts.build_prompt(yolo)
     assert ("do NOT merge or push a pull request without explicit human approval. "

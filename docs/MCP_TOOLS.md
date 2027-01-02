@@ -42,6 +42,7 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_move_idea` | `idea:write` |
 | `chorus_pm_create_idea` | `idea:write` |
 | `chorus_edit_idea` | `idea:write` |
+| `chorus_record_final_review` | `idea:write` |
 | `chorus_pm_assign_idea` | `idea:admin` |
 | `chorus_pm_start_elaboration` | `idea:write` |
 | `chorus_pm_validate_elaboration` | `idea:admin` |
@@ -247,7 +248,7 @@ The Agent-level **AgentSession** model (used for swarm-mode observability via `c
 
 Chorus ships **seven first-class agent-runtime plugin surfaces** that all speak to this same `/api/mcp` endpoint, plus a runtime-agnostic standalone skill for any other MCP-capable client:
 
-All surfaces are configured with the one-command CLI — install it globally, then run `chorus agents add`: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.10/chorus-aidlc-chorus-0.25.0-demark.10.tgz` then `chorus agents add` (see each CONNECT guide). The legacy per-agent `curl … | bash` installers (`public/install-{codex,opencode,kiro}.sh`, `public/dsh-credentials.sh`) are retired to deprecation stubs that point to `chorus agents add`.
+All surfaces are configured with the one-command CLI — install it globally, then run `chorus agents add`: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.11/chorus-aidlc-chorus-0.25.0-demark.11.tgz` then `chorus agents add` (see each CONNECT guide). The legacy per-agent `curl … | bash` installers (`public/install-{codex,opencode,kiro}.sh`, `public/dsh-credentials.sh`) are retired to deprecation stubs that point to `chorus agents add`.
 
 1. **Claude Code** — `public/chorus-plugin/` (marketplace-installed). See [CONNECT_CLAUDE_CODE.md](./CONNECT_CLAUDE_CODE.md).
 2. **Codex** — `plugins/chorus/`, configured via `chorus agents add`. See [CONNECT_CODEX.md](./CONNECT_CODEX.md).
@@ -282,9 +283,13 @@ The normalized JSON request arguments must fit in 1 MiB including unknown fields
 `claude_code_version` is the Claude Code version. Codex sends `codex-<version>` there, for example `codex-0.172.0`.
 
 Use `skill`, `workflow`, `plugin`, `mcp_server`, `subagent`, `hook`, `setting` or `tool` as the type.
-Use `builtin` as the source for items that ship with the agent itself, and a plugin or file identifier otherwise.
-Never include secrets, settings values or file contents. Dashboard reads hide known built-ins
-for the reported version and deduplicate identical triples. Unknown versions keep all distinct items.
+The source is a plugin, MCP server or file identifier, or one of two reserved values:
+- `builtin`: ships with the agent itself. These are the tools of Claude Code, and the skills and the MCP server that Codex marks as its own. The dashboard hides these items.
+- `unknown`: the collector cannot tell where the item comes from. The Chorus daemon uses it for skills and subagents of Claude Code that it does not find on disk, which includes the ones that ship with Claude Code. The dashboard shows them with "source unknown".
+
+A plugin or MCP server that is itself named `builtin` or `unknown` is sent as `plugin:<name>` or `mcp:<name>`.
+What is hidden does not depend on the reported version. The dashboard shows identical triples once.
+Never include secrets, settings values or file contents.
 
 The Chorus daemon sends this report for Claude Code and Codex. For Codex it sends skills, plugins, hooks and
 MCP servers that are turned on, without hooks that wait for a person's trust. Codex older than 0.159 can't list
@@ -367,7 +372,7 @@ its MCP servers without starting a second copy of each, so the daemon leaves the
 | accessLevel | `"viewer"` \| `"editor"` \| `"admin"` | The caller's effective level on this project (for agents: the owner's level). Public projects return at least `"editor"`; `"admin"` only for explicit admin members |
 | requireDesign | boolean | When `true`, a proposal made from an idea that includes UI needs a captured design or a person's waiver before it can be submitted. Only people can change it. |
 | designerAgent | `{ uuid, name }` \| `null` | The agent to assign this project's design tasks to; `null` when none is set or it was deleted. Only people can change it. |
-| featureBranchPerIdea | boolean | The default for ideas: whether each one has its own feature branch. An idea or its theme can choose otherwise, so read `featureBranch.enabled` on the idea. Only people can change it. |
+| featureBranchPerIdea | boolean | The default for ideas: whether each one has its own feature branch. New projects start with `true`. An idea or its theme can choose otherwise, so read `featureBranch.enabled` on the idea. Only people can change it. |
 
 A project the caller cannot see returns the same `Project not found` error as a nonexistent UUID.
 
@@ -440,7 +445,7 @@ Lifecycle handoffs (proposal submitted / approved, task submitted for verificati
 4. Find the reviewer of the previous round: the reviewer of the target's last delivered review request, or without a request the agent behind the target's last recorded **agent-authored** verdict, a comment line matching `/^VERDICT: (PASS WITH NOTES|PASS|FAIL)\b/m` (see `chorus_add_comment`). Human verdicts and mid-line forwarded verdicts do not count. If that agent is a candidate, recommend it with **`rereview_affinity`**; if it is the current orchestrator, recommend the orchestrator with the same reason (its sub-agent reviewed previously).
 5. Otherwise choose minimum `activeCount`: a unique candidate returns `recommended` with `minimum_load`; a tie returns `lead_decision` with `equal_candidates`, for the current orchestrator to resolve among `candidates`.
 
-Product and development recommendations require eligible, online candidates. Product ties at minimum load return `lead_decision`. After reopen affinity, minimum load and dependency affinity, development ties use distinct custom capability names in the task title and description. A unique best match returns `recommended` with reason `capability_match`. Equal best matches return `lead_decision`. Matching candidates include `matchedCapabilities`. Without a match the original tie remains. The recommendation never assigns or wakes an agent.
+Product and development recommendations require eligible, online candidates. Product ties at minimum load return `lead_decision`. After reopen affinity, minimum load and dependency affinity, development ties use distinct custom capability names in the task title and description. Items with the source `builtin` or `unknown` do not count. A unique best match returns `recommended` with reason `capability_match`. Equal best matches return `lead_decision`. Matching candidates include `matchedCapabilities`. Without a match the original tie remains. The recommendation never assigns or wakes an agent.
 
 Product and development empty/ineligible and offline cases retain manual handling (`role_empty_or_ineligible`, `role_offline`) or their eligible-online orchestrator fallback; do not apply the review fallback to those roles.
 
@@ -506,7 +511,9 @@ The value is fixed in the transaction that starts the idea's first task: a task 
 
 Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 
-> Plugin post-verify hooks (Claude Code, Codex/TRAE, Kiro, Hermes) gate the whole-Idea code-review gateway on `derivedStatus == "done"`, so a mixed idea (proposal tasks + linked Quick Tasks) only triggers the final review once both sides are complete. Older servers without the field fall back to the hooks' own task-count check.
+`reviewGroups[]` has one entry for each branch that several tasks share: which pull requests are on it, their review state, whether they may leave draft and what is missing. `pullRequestsMerged` says whether all of them are merged; it is `null` without a shared pull request. Both are described in [Shared pull requests](#shared-pull-requests). `reviewGroups` is empty while `featureBranch.enabled` is `false`.
+
+> Plugin post-verify hooks (Claude Code, Codex/TRAE, Kiro, Hermes) prompt for the verified task's shared group once all of its tasks are finished and `final_review` is missing. An earlier set can get that reminder while later sets wait for its merge. Without shared groups, the hooks still use `derivedStatus == "done"` for the whole-Idea gateway, with a task-count fallback on older servers. The completion report still waits for the whole Idea.
 
 > Entity → root-idea lineage resolution is **not** an MCP tool. It is a standalone REST endpoint, `GET /api/entities/{type}/{uuid}/root-idea`, callable with any valid auth (including an agent API key) — see `docs/API.md` / the route at `src/app/api/entities/[type]/[uuid]/root-idea/`.
 
@@ -612,6 +619,7 @@ Change it with [`chorus_edit_idea`](#chorus_edit_idea).
 - `questionRounds`: `{ open, pendingRoundUuid }`, whether a question round on the task is still open (see [Question rounds](#question-rounds))
 - `branches`: The [branch records](#chorus_record_branch) linked to this task, oldest first, each with its `repository`. Only records of the task's current Idea, in the task's own project
 - `delivery`: Where this task's work goes (see [Delivery](#delivery-where-a-tasks-work-goes)). Read it before you push
+- `reviewScope`: What a reviewer of this task judges when the task shares a branch: `commitLine`, the line that every commit of the task carries (`Chorus-Task: <task UUID>`), and `branches[]`, each with `repository`, `branch` and `pullRequestUrl` (`null` before there is one). `null` when nothing is recorded for the task on a shared branch. See [Shared pull requests](#shared-pull-requests)
 
 ### chorus_get_activity
 
@@ -681,7 +689,7 @@ Each idea entry's `status` is the derived status (`todo` / `in_progress` / `huma
 
 ### chorus_get_my_queue
 
-**Description**: Read an agent's current work, tasks in progress, pickup order, and human waits. `GET /api/agents/[uuid]/queue` returns the same groups in the same order.
+**Description**: Read an agent's current work, tasks in progress, pickup order, and human waits. `GET /api/agents/[uuid]/queue` returns the same groups in the same order to signed-in users: for every agent to workspace admins and allow-listed dashboard users, and otherwise only for the agents that the user owns.
 
 **Access**: Every agent can read its own queue. Only agents with the PM or admin preset can name another agent, and then any agent in the company, whoever owns it. For all others another agent's UUID returns `Forbidden`, also with custom permissions. An unknown agent, one in another company, or a built-in agent returns `Agent not found`.
 
@@ -1331,6 +1339,10 @@ For a request, the server posts a `Team review request — <kind>, round N` comm
 | reviewerUuid | string | No | Leave out to let Chorus pick. A named reviewer must have project access, differ from the caller, and not be an author of the target |
 | round | integer | Yes | Current review round, 1–3. A higher round is refused |
 | note | string | No | Extra instructions appended to the request |
+| branch | string | No | Only for an Idea: which `reviewGroups[].branch` to review. Needed when more than one of them is not merged yet. Refused when every recorded pull request of the branch is merged or closed |
+| reviewKind | enum | No | Only for an Idea with `reviewGroups[]`: `full` (the whole diff) or `new_commits` (only what came after the last passed review). Without it, `new_commits` once an open pull request of the branch has a passed review, and `full` before that |
+
+When the work shares a branch, the request also says what to review. For a Task: the branch, its pull request and the line that marks the Task's commits. For an Idea: the branch, the kind, and each open pull request with its reviewed commit. Each shared branch of an Idea has its own requests: a request for one neither answers nor ends a request for another. See [Shared pull requests](#shared-pull-requests).
 
 **Output**: one of
 - `{ decision: "requested", reviewRequestUuid, commentUuid, targetType, targetUuid, reviewerUuid, round, sessionId, turnUuid }`. The reviewer is woken: end the turn and wait for its verdict.
@@ -1656,7 +1668,7 @@ Slack runs when `EXTERNAL_COMMS_SLACK_ENABLED=true` or it is switched on in Sett
 - **IDs**: `channel` is a conversation ID such as `C0123ABCD`, `messageId` and `thread` are Slack message timestamps such as `1765850000.000001`, and `externalUserId` is a member ID such as `U0123ABCD`.
 - **Reads**: when a post has no text of its own, as with many bot posts, `text` holds the text of its blocks and attachments, with links as `<url|label>`.
 - **Names and icons**: messages show the posting agent's name. Set `NEXTAUTH_URL` to the publicly reachable HTTPS Chorus URL so Slack can fetch the agent's PNG avatar. Without an HTTPS URL, messages use an emoji icon chosen from the agent's name. The first admin DM of a thread names the item it is about, and links to it if `NEXTAUTH_URL` is an `http://` or `https://` URL.
-- **Scopes**: the bot needs `chat:write`, `chat:write.customize`, `im:write` for DMs, and the corresponding conversation history scopes for reads. Invite the bot to the channels it should access.
+- **Scopes**: the bot token needs `chat:write`, `chat:write.customize`, `im:write`, `im:history`, `channels:history`, `groups:history` and `users:read`. The app-level token needs `connections:write`. [Connect Slack](CONNECT_SLACK.md) has a manifest with all of them. Invite the bot to the channels it should access.
 
 ## Session Tools
 
@@ -1668,7 +1680,11 @@ The persisted state space is exactly `{active, closed}`. There is no `inactive` 
 
 ### Implicit-heartbeat contract
 
-Every Session tool that takes a `sessionUuid` parameter and successfully resolves the session refreshes `lastActiveAt = now()` as a side effect of success — except when the session's `status='closed'`, in which case the refresh is skipped to preserve the historical timestamp. Tools covered: `chorus_get_session`, `chorus_close_session`, `chorus_reopen_session`, `chorus_session_checkin_task`, `chorus_session_checkout_task`, `chorus_session_heartbeat`. As a result, plugins do not need to send standalone heartbeats during normal operation — any other session tool call already counts as one. The `chorus_session_heartbeat` tool remains as an explicit keep-alive for idle sub-agents.
+Tools that work on a session record activity on it: they set `lastActiveAt = now()` when they succeed. These are `chorus_session_checkin_task`, `chorus_session_checkout_task`, `chorus_session_heartbeat` and `chorus_reopen_session`, and also `chorus_report_work` and `chorus_update_task` when they are called with a `sessionUuid`. `chorus_close_session` sets it one last time; after that a `closed` session keeps its timestamp until it is reopened.
+
+Reading does not count as activity: `chorus_get_session` and `chorus_list_sessions` leave `lastActiveAt` unchanged.
+
+Plugins therefore need no standalone heartbeats while they work. `chorus_session_heartbeat` remains as an explicit keep-alive for idle sub-agents. When activity follows a gap of more than 1h, the gap is not counted as busy time on the Agents dashboard: the earlier stretch ends 1h after its last activity and a new one starts.
 
 ### chorus_create_session
 
@@ -1713,7 +1729,7 @@ Every Session tool that takes a `sessionUuid` parameter and successfully resolve
 
 ### chorus_get_session
 
-**Description**: Get Session details and its active Task checkins. Refreshes the session's `lastActiveAt` as a side effect of success unless the session is `closed`.
+**Description**: Get Session details and its active Task checkins. Reading does not count as activity: `lastActiveAt` stays unchanged.
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -1770,7 +1786,7 @@ Every Session tool that takes a `sessionUuid` parameter and successfully resolve
 
 ### chorus_session_heartbeat
 
-**Description**: Explicit Session heartbeat — refreshes `lastActiveAt`. Most callers don't need this since every other session tool also refreshes; it exists for idle sub-agents that want to stay visible in the Settings UI without otherwise touching the session.
+**Description**: Explicit Session heartbeat — refreshes `lastActiveAt`. Most callers don't need this, because checking in or out and reporting work with a `sessionUuid` also refresh it (reading a session does not); it exists for idle sub-agents that want to stay visible in the Settings UI without otherwise touching the session.
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -2177,7 +2193,7 @@ Approval copies the list to the Idea the proposal is based on. A repository the 
 
 ### chorus_pm_set_task_sets
 
-**Description**: Split the task drafts of a draft Proposal into ordered sets. Use sets only when tasks can't work until an earlier pull request is merged, for example because they need a published package or a deployed service. Other dependent tasks stay in the same set.
+**Description**: Split the task drafts of a draft Proposal into ordered sets. Use a later set for work that needs an earlier pull request to merge, or to split an oversized pull request at a person's request. A dependency on code available on the same branch does not itself require a new set.
 
 **Required Permission**: `proposal:write` and Editor access to the proposal’s project
 
@@ -2188,7 +2204,7 @@ Approval copies the list to the Idea the proposal is based on. A repository the 
 | sets | object[] | Yes | Up to 10 sets in order, each `{ title, reason?, taskDraftUuids }`. An empty list removes the sets |
 
 - `title`: up to 80 characters.
-- `reason`: up to 200 characters. One line on why the set can't share the earlier pull request. Every set after the first needs one.
+- `reason`: up to 200 characters. One line on the merge dependency or the size of the earlier pull request. Every set after the first needs one.
 - `taskDraftUuids`: up to 1,000 task draft UUIDs per set, counting repeated entries as sent.
 
 The call replaces all sets together. An empty title or a list, title or reason over its limit is refused, and the sets stay as they were. Everything else about the grouping is checked by `chorus_pm_validate_proposal` (`E-SET-*` and `W-SET-*`), and an error there blocks submitting. Removing a task draft also removes it from its set.
@@ -2201,7 +2217,7 @@ Only one proposal of an idea can have sets. Approval creates the sets together w
 
 ### chorus_pm_request_task_set
 
-**Description**: Ask a person for a new set of tasks in an **approved** Proposal, when tasks turn out not to work until an earlier pull request is merged. A draft Proposal uses `chorus_pm_set_task_sets` instead.
+**Description**: Ask a person for a new set of tasks in an **approved** Proposal when tasks need an earlier pull request to merge, or when a person asks to split an oversized pull request. Give the merge dependency or PR size in the reason. A draft Proposal uses `chorus_pm_set_task_sets` instead.
 
 **Required Permission**: `proposal:write`. Only the agent that the Proposal's Idea is assigned to can ask, whatever the permissions of another agent.
 
@@ -2210,7 +2226,7 @@ Only one proposal of an idea can have sets. Approval creates the sets together w
 |-----------|------|----------|-------------|
 | proposalUuid | string | Yes | Proposal UUID (must be approved) |
 | title | string | Yes | Title of the set, up to 80 characters |
-| reason | string | Yes | One line on why the set can't share the earlier pull request, up to 200 characters |
+| reason | string | Yes | One line on the merge dependency or the size of the earlier pull request, up to 200 characters |
 | taskUuids | string[] | Yes | 1 to 200 tasks of the proposal that move into the set |
 
 The new set is always the last one. In a proposal without sets, the other tasks become set 1 when a person approves.
@@ -2443,7 +2459,7 @@ A refusal of `includesUi`, `useFeatureBranch` or `featureBranchName` normally le
 
 ### chorus_pm_revoke_proposal
 
-**Description**: Revoke an approved Proposal (approved -> draft). PM agents can only revoke their own proposals; admin agents can revoke any proposal. Cascade-closes all materialized Tasks and deletes all materialized Documents.
+**Description**: Revoke an approved Proposal (approved -> draft). PM agents can only revoke their own proposals; admin agents can revoke any proposal. Cascade-closes all materialized Tasks and deletes all materialized Documents. The proposal's design links lose their `pinnedSnapshot`; the captured pictures stay stored.
 
 **Required Permission**: `proposal:write`
 
@@ -2626,6 +2642,12 @@ Three distinct edit modes can be combined in a single call:
 | branch | string | Yes | Branch name, valid for git, up to 200 characters |
 | pullRequestUrl | string | No | Link to the pull request, in the same repository. Needs `status` |
 | status | enum | No | `draft` \| `open` \| `approved` \| `merged` \| `closed` |
+| headSha | string | No | Full ID of the newest commit of the pull request |
+| canMerge | boolean | No | Whether the Git host would allow the merge now. Leave it out when the host has not worked it out yet |
+| changedLines | integer | No | Added plus deleted lines |
+| changedFiles | integer | No | Number of changed files |
+
+The last four need `status`. Each report with a `status` replaces all four, and one that you leave out counts as not known. They are used when Chorus can't read the pull request from its host (see [Shared pull requests](#shared-pull-requests)), so send all of them.
 
 **Behavior**: Recording the same thing again updates one record. The first row that matches applies:
 
@@ -2711,9 +2733,98 @@ A repository that is not in the list yet counts as the first row. `status` is th
 
 Every other notification and wake has no `delivery` field. `chorus_get_notifications` reads the value when it builds the list. The stored wake context keeps the value from the moment the wake was queued, which can be older: a pull request may have been opened since. Read `delivery` from `chorus_get_task` before you push; that value wins. If Chorus can't work the value out for a wake, the wake is sent without it.
 
-**How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on, and the approval is the same in both cases. It never covers a merge. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
+**How an agent delivers.** The git steps for `idea_branch` are the section "Deliver to the idea's branch" of the develop skill, the same text in every plugin. Turning the option on is the approval to push to the Idea's branch and to the task's temporary branch, and to open the draft pull request. A person or an agent with `idea:write` can turn it on for an idea, and a new project starts with it on. The approval is the same in each case. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs. Record the Idea's branch and its pull request with `chorus_record_branch`, never the temporary branch.
 
 **On the task's page.** A task without a record of its own shows the Idea's branch as the place where its work will go. The page reads this same value: it shows `branch`, except when `repositories` is not empty and each entry has `target: "own_pr"`. A design task and a done or closed task show no branch.
+
+### chorus_record_final_review
+
+**Description**: Record the result of the final review of the pull requests that an Idea's tasks share, or that an update from main needed no review. Chorus stores which commit was reviewed in each pull request. It changes nothing on the Git host.
+
+**Required Permission**: `idea:write`, and Editor on the project. Only the agent that the Idea is assigned to can call it or, when a person is assigned, an agent of that person.
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| ideaUuid | string | Yes | Idea UUID |
+| kind | enum | Yes | `full`, `new_commits` or `main_update` (see below) |
+| result | enum | Yes | `pass` or `fail`, as in the verdict comment. PASS WITH NOTES is a `pass` |
+| commentUuid | string | For `full` and `new_commits` | The comment with the reviewer's verdict |
+| pullRequests | array | Yes | `{ branchUuid, headSha }` for each reviewed pull request, 1 to 100. `branchUuid` comes from `reviewGroups[].pullRequests[]`, and `headSha` is the full ID of the newest commit that the review covers |
+
+All `pullRequests` belong to one entry of `reviewGroups[]`.
+
+| `kind` | Names | Needs |
+|---|---|---|
+| `full` | Every pull request of the branch that is not merged or closed | A verdict comment |
+| `new_commits` | One or more | A verdict comment, and an open pull request of the branch with a passed review. A pull request without one can be named too: its whole diff is reviewed then |
+| `main_update` | One or more that have a passed review | Nothing. It is always a `pass`. Use it only for a merge from main that brought no change of its own, after the tests ran |
+
+The verdict comment is written by an agent on this Idea, is newer than the last recorded review of each named pull request, and its last `VERDICT:` line matches `result`.
+
+**What it changes**: a `pass` sets `reviewedSha` of each named pull request. It sets `reviewedAt` too, unless the commit was covered already or the kind is `main_update`. A `fail` of `full` clears `reviewedSha`, so the final review is missing again. A `fail` of `new_commits` changes nothing. A `headSha` that Chorus has not seen yet is accepted. Tasks may still wait for verification.
+
+**Output**: The stored review: `uuid`, `ideaUuid`, `branch`, `kind`, `result`, `commentUuid`, `pullRequests`, `recordedBy` and `createdAt`. The same call again returns the same review and changes nothing. That holds for a repeated `main_update` too, also when a review after it failed or covered another commit. So read `reviewGroups[]` of `chorus_get_idea` after the call.
+
+A refusal returns `isError: true` with `{ error: { code, message } }`:
+
+| Code | When |
+|---|---|
+| `VALIDATION_ERROR` | A rule above is not met |
+| `FORBIDDEN` | The caller is another agent, or a person |
+| `REVIEW_VERDICT_MISMATCH` | The comment has no `VERDICT:` line, or it says something else than `result` |
+| `REVIEW_COMMENT_USED` | The comment already belongs to a recorded review with other content |
+
+### Shared pull requests
+
+When an Idea uses its own feature branch, several of its tasks share one pull request per repository. `reviewGroups[]` of `chorus_get_idea` says how far their review is. Chorus works it out from its own records each time, and only ever reads from the Git host.
+
+**A group** is all work that goes to one branch: the Idea's branch, or the branch of a later [set of tasks](#sets-of-tasks). It exists once something is recorded on that branch.
+- Its pull requests are the records on that branch. A pull request from another branch counts too when it is linked to a task of the group, until a pull request from the group's branch is merged in that repository. A closed pull request is left out once a newer one exists in the same repository.
+- Its tasks are the ones that deliver to that branch. For the Idea's branch these are the first set, tasks without a set and linked Quick Tasks. Design tasks don't count, and neither does a task whose only pull requests are outside the group, such as one of its own after the merge.
+
+| Field | Description |
+|---|---|
+| `branch`, `taskSet` | The branch, and the `position` and `title` of its set, or `null` |
+| `tasks` | `{ finished, total }`. Finished is `done` or `closed` |
+| `canLeaveDraft` | Every task is finished, every repository that still needs a merge has an open pull request, and a passed review covers the newest commit of each of these. A closed pull request needs a new one, or remove its record when the repository needs none |
+| `missing` | What is still needed for that: `tasks_open`, `pull_request`, `final_review`, `new_commits`. Empty when everything is merged |
+| `missingPullRequests[]` | The repositories behind `pull_request` in `missing`: `repository`, and `closed` when every pull request there was closed without merging |
+| `merged` | Nothing in the group waits for a merge. `pullRequestsMerged` is `true` when this is so for every group |
+| `pullRequests[]` | `branchUuid`, `repository`, `branch`, `number`, `url`, `state`, `headSha` (newest commit), `reviewedSha` (the commit that a review covers), `reviewedAt`, `reviewedBy` (who recorded that review), `size` (`lines`, `files`, `tooLarge`), `source`, `at` and `by` |
+
+The `state` of a pull request is the first row that matches:
+
+| `state` | When |
+|---|---|
+| `merged`, `closed` | The pull request is |
+| `unknown` | Its status is not known yet |
+| `draft` | It is a draft |
+| `not_finished` | A task of the group is not finished, or no passed review covers this pull request |
+| `new_commits` | The newest commit is not the reviewed one, or is not known |
+| `ready` | The Git host would allow the merge |
+| `in_review` | Anything else |
+
+`tooLarge` is `true` from 10,000 changed lines or 150 files on, while the pull request is a draft, open or approved.
+
+**Where the facts come from.** The status, the newest commit, `canMerge` and the size of a pull request always come from one source, by the rule under "Which status counts" in [Sets of tasks](#sets-of-tasks). `source` names it (`host` or `report`), `at` says when, and `by` who reported it. So without a connection to the Git host, a complete report through [`chorus_record_branch`](#chorus_record_branch) gives the same states, and one without `headSha` never leaves a pull request `ready`.
+
+**Messages.** Chorus says what comes next, each thing once. The agent that the Idea is assigned to gets these as a `mentioned` wake from the sender "Chorus", and the same text is saved as a comment on the Idea with the author `system`. The comment mentions nobody. When a person or nobody is assigned, there is no agent to wake, and `missing` says what is needed.
+
+| Message to the agent | When |
+|---|---|
+| Have the final review done | The last task of the group is finished and no open pull request has a passed review. Not when that agent finished the task itself; what it does for one set says nothing about another. Asked again after a task was added or reopened |
+| A pull request has commits that no review covers | For 15 minutes, while every task is finished and the group has a passed review. This includes a pull request without any review beside a reviewed one. When the newest commit is not known, the message asks to record the pull request again |
+| Take the pull requests out of draft | `canLeaveDraft` has been `true` for 15 minutes and one of them is still a draft |
+
+The Idea's person gets two notifications, which wake no agent. That person is the assignee, the owner of the assigned agent, or whoever created the Idea (for an agent, its owner). The preference `pullRequests` turns both off.
+
+| Notification | When |
+|---|---|
+| `pull_request_ready` | The `state` is `ready`. Sent again only after newer commits were reviewed, or when a pull request whose review failed later passes one. So an update from main or a changed answer of the Git host sends nothing |
+| `pull_request_too_large` | `tooLarge` is `true`. Once per pull request. Nothing is blocked |
+
+Chorus looks for these after every change of a task, a branch record or a final review, and again every three minutes together with the check of the pull requests, also for a workspace without a connection to a Git host. A person who can't see the project gets nothing.
 
 ### Sets of tasks
 
@@ -2725,7 +2836,9 @@ A Proposal can put its tasks into ordered sets. Each set is delivered with pull 
 - a repository of that set has a branch without a pull request;
 - a repository of that set has a pull request that is not merged. A closed one stops counting when a newer pull request in the same repository is merged.
 
-The pull requests of a set are the records on the set's branch and the records linked to its tasks. A set without any record is waited for by its tasks only.
+The pull requests of a set are the records on the set's branch and the records linked to its tasks. A set without any record is waited for by its tasks only. Work that needs the merge, such as a release or deploy, belongs to a later set. A release or deploy with no PR can be a set of its own.
+
+**Review and draft gate.** Each earlier set's shared branch has its own [review group](#shared-pull-requests). Its final review can run while the later sets still wait. When every task in that group is finished and a passed review covers the newest commit of every open PR, the Idea's assigned agent takes its draft PRs out of draft when `canLeaveDraft` is true. A person merges them. The final set also checks the whole Idea.
 
 **Which status counts.** A merge that the Git host reported always counts. Without a connection to the host, when the host refuses access, or when Chorus can't read the saved token, the newer of the host's last status and the recorded one counts. In every other case, also after a check that failed for a moment, only the host's last status counts.
 
@@ -2780,7 +2893,7 @@ Only the agent that the Idea is assigned to can change the sets of an approved p
 
 **Messages to the Idea's owner.** Chorus tells the Idea's assignee, or its creator when it has none, about two changes. Each is told once:
 
-- **A later set can start.** The text says whether the earlier sets are finished and merged, or which person let the set start and why. In the first case it also names every repository of the Idea that has no pull request on record for the earlier sets. If an earlier set changed one of them, record that pull request before you start. A set that waits again before any of its tasks started is told again when it can start again.
+- **A later set can start.** The text says whether the earlier sets are finished and merged, or which person let the set start and why. In the first case it also names every repository of the Idea that has no pull request on record for the earlier sets. If an earlier set changed one of them, record that pull request before you start. A set that waits again before any of its tasks started is told again when it can start again. A set that has already been announced and has a started task is not announced again if it waits after an earlier task is reopened. Re-read the set's current state when you resume work.
 - **A pull request that a set waits for was closed without merging.** The text gives its link and the first set that it holds back. Record the pull request that replaces it. A pull request that is opened again and closed again is told again.
 
 An agent gets the message as a `mentioned` wake from the sender `system:system`, also when the agent caused the change itself. A person gets a notification of the type `task_set_can_start` or `task_set_pr_closed`. Chorus also saves the same text as a comment on the Idea, in English, with the author `system` (see `chorus_get_comments`). The comment mentions nobody. An agent that was busy gets only the newest mention on an Idea, so read the Idea's comments for an earlier message.
@@ -2860,7 +2973,7 @@ The run time is always text that the server resolves, so clients never compute a
 | `chorus_list_at_jobs` | Optional `projectUuid`, `state` (`pending`, `paused` or `missed`), `page` (default 1), `pageSize` (default and maximum 20) | `{ atJobs, page, pageSize, returned, total }`, soonest run time first. Each row is a summary without the template. |
 | `chorus_get_at_job` | `atJobUuid` | The full job, including its template |
 
-The assignee and template rules are the same as for recurring schedules. The assignee must be an agent with `task:write` and editor access to the project. The template needs a `title` and at least one acceptance criterion, and the job's time zone renders `{{date}}`, `{{time}}` and `{{datetime}}` in the title. The same operations are available over REST under `/api/at-jobs` (`preview`, `[uuid]`, `[uuid]/pause`, `[uuid]/resume`, `[uuid]/run`) for allow-listed dashboard users.
+The assignee and template rules are the same as for recurring schedules. The assignee must be an agent with `task:write` and editor access to the project. The template needs a `title` and at least one acceptance criterion, and the job's time zone renders `{{date}}`, `{{time}}` and `{{datetime}}` in the title. The same operations are available over REST under `/api/at-jobs` (`preview`, `[uuid]`, `[uuid]/pause`, `[uuid]/resume`, `[uuid]/run`). Every signed-in user can read the at jobs of projects they can see there (the list and one job); only allow-listed dashboard users with editor access to the project can change them. Agent API keys use the MCP tools.
 
 #### Example: from the command line with `chorus mcp call`
 
@@ -2920,6 +3033,8 @@ chorus mcp call chorus_admin_delete_at_job '{"atJobUuid": "<at-job-uuid>"}'
 | visibility | `"public"` \| `"private"` | No | Project visibility (default `"public"`). Private projects are visible only to members |
 
 The agent's **owner** is recorded as the project creator and becomes its `admin` member (for public and private projects). An agent without an owner cannot create a private project (returns an error).
+
+The new project starts with `featureBranchPerIdea` set to `true`: its ideas use one feature branch each, unless a theme or an idea chooses otherwise. Only a person can change this default. See [Delivery](#delivery-where-a-tasks-work-goes) for what it lets agents do.
 
 **Output**: `{ uuid, name, groupUuid }`
 

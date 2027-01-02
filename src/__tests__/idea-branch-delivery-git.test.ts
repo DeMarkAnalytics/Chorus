@@ -1,15 +1,17 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { deliverySection } from "./helpers/delivery-section";
+import { gitSandbox, type ShellResult } from "./helpers/git-sandbox";
 
 // Runs the git commands of "Deliver to the idea's branch" in the develop skill against a local bare repository and several clones.
 // Every command is taken from the section's own text: `run` refuses a command that the section does not contain, and the last test
 // fails when the section has a git command that no test ran. It needs no network.
 const root = path.resolve(__dirname, "../..");
 const section = deliverySection(readFileSync(path.join(root, "public/skill/develop-chorus/SKILL.md"), "utf8"));
+const taskReview = readFileSync(path.join(root, "public/skill/task-reviewer-chorus/SKILL.md"), "utf8");
+const finalReview = readFileSync(path.join(root, "public/skill/code-reviewer-chorus/SKILL.md"), "utf8");
 
 const BRANCH = "idea/ab12cd34-one-branch";
 const BASE = "main";
@@ -18,44 +20,16 @@ const TASK_B = "22222222-2222-4222-8222-222222222222";
 // The name of the mark is the section's own, so a test that needs a mark of its own worktree fails when the section changes it.
 const SAVED = section.match(/^SAVED="([^"]+)"/m)?.[1] ?? "";
 
-const sandbox = mkdtempSync(path.join(tmpdir(), "chorus-delivery-git-"));
-afterAll(() => rmSync(sandbox, { recursive: true, force: true }));
-
-// The host's own git settings (signing, hooks, a default branch name, an editor) must not change the result.
-const gitEnv = {
-  NODE_ENV: "test" as const,
-  PATH: process.env.PATH ?? "",
-  HOME: sandbox,
-  GIT_CONFIG_GLOBAL: path.join(sandbox, "gitconfig"),
-  GIT_CONFIG_NOSYSTEM: "1",
-  GIT_TERMINAL_PROMPT: "0",
-  GIT_EDITOR: "true",
-  GIT_AUTHOR_NAME: "Agent", GIT_AUTHOR_EMAIL: "agent@example.invalid",
-  GIT_COMMITTER_NAME: "Agent", GIT_COMMITTER_EMAIL: "agent@example.invalid",
-  LC_ALL: "C",
-};
-writeFileSync(gitEnv.GIT_CONFIG_GLOBAL, "[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n");
-
-interface Result { status: number; stdout: string; stderr: string }
+const { dir: sandbox, env: gitEnv, shell, git, remove } = gitSandbox("chorus-delivery-git-");
+afterAll(remove);
 
 /** One agent's clone, with the variables that the section tells the agent to set. */
 interface Agent { dir: string; task: string }
 
-function shell(dir: string, command: string, env: Record<string, string> = {}): Result {
-  const result = spawnSync("bash", ["-c", command], { cwd: dir, env: { ...gitEnv, ...env }, encoding: "utf8" });
-  if (result.error) throw result.error;
-  return { status: result.status ?? -1, stdout: result.stdout.trim(), stderr: result.stderr.trim() };
-}
-
-/** A git command of the test's own, for setting a scene and for reading the result. It must succeed. */
-function git(dir: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd: dir, env: gitEnv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-}
-
 const used = new Set<string>();
 
 /** Runs a command exactly as the section has it, with the section's variables. `fill` replaces the `<...>` parts. */
-function run(agent: Agent, command: string, fill: Record<string, string> = {}, extraEnv: Record<string, string> = {}): Result {
+function run(agent: Agent, command: string, fill: Record<string, string> = {}, extraEnv: Record<string, string> = {}): ShellResult {
   if (!section.includes(command)) throw new Error(`The section does not contain this command: ${command}`);
   for (const line of command.split("\n")) used.add(line.trim()); // a block of two commands counts for both
   const filled = Object.entries(fill).reduce((text, [name, value]) => text.replaceAll(`<${name}>`, value), command);
@@ -142,6 +116,90 @@ const remoteHeads = (remote: string) => git(remote, "for-each-ref", "--format=%(
 const subjects = (dir: string, range: string) => git(dir, "log", "--format=%s", range).split("\n").filter(Boolean);
 const head = (agent: Agent) => git(agent.dir, "rev-parse", "HEAD");
 
+function reviewCommand(agent: Agent, prompt: string, prefix: string, variables: Record<string, string>) {
+  const command = [...prompt.matchAll(/^[ \t]*(git [^`\n]+)$|`(git [^`\n]+)`/gm)]
+    .map((match) => match[1] ?? match[2])
+    .filter((line) => line.startsWith(prefix));
+  expect(command, prefix).toHaveLength(1);
+  const result = shell(agent.dir, command[0], { BASE, BRANCH, ...variables });
+  expect(result, command[0]).toMatchObject({ status: 0, stderr: "" });
+  return result.stdout;
+}
+
+describe("Git commands for shared pull request reviews", () => {
+  const taskCommits = (reviewer: Agent, task: string) =>
+    reviewCommand(reviewer, taskReview, "git log --no-merges --reverse", { TASK: task });
+  const newCommits = (reviewer: Agent, reviewed: string) =>
+    reviewCommand(reviewer, finalReview, "git log --no-merges --format=", { REVIEWED: reviewed });
+  const newMerges = (reviewer: Agent, reviewed: string) =>
+    reviewCommand(reviewer, finalReview, "git rev-list --merges", { REVIEWED: reviewed });
+  const mergeDiff = (reviewer: Agent, merge: string) =>
+    reviewCommand(reviewer, finalReview, "git show --remerge-diff", { MERGE: merge });
+
+  function reviewScene(name: string) {
+    const { clone, moveMain } = scene(name);
+    const author = clone("author", TASK_A);
+    git(author.dir, "switch", "-c", BRANCH);
+    const firstTask = commit(author, "base.txt", "line one\nchanged by task A\nline three\n", "task A");
+    const secondTask = commit({ ...author, task: TASK_B }, "task-b.txt", "task B\n", "task B");
+    git(author.dir, "push", "origin", BRANCH);
+    return { author, clone, moveMain, firstTask, secondTask };
+  }
+
+  it("finds only the commits bearing the requested task's exact line", () => {
+    const { author, clone, firstTask, secondTask } = reviewScene("review-tasks");
+    git(author.dir, "commit", "--allow-empty", "-m", "untagged",
+      "-m", `This text mentions Chorus-Task: ${TASK_A}\n\nChorus-Task: ${TASK_B}-other`);
+    git(author.dir, "push", "origin", BRANCH);
+    const reviewer = clone("reviewer");
+    expect(taskCommits(reviewer, TASK_A)).toBe(firstTask);
+    expect(taskCommits(reviewer, TASK_B)).toBe(secondTask);
+    expect(newCommits(reviewer, firstTask).split("\n")).toEqual([
+      expect.stringMatching(/^[0-9a-f]+ untagged$/), expect.stringMatching(/^[0-9a-f]+ task B$/),
+    ]);
+  });
+
+  it("finds a clean update from main after fetching, even if main was stale", () => {
+    const { author, clone, moveMain, secondTask } = reviewScene("review-clean-update");
+    const reviewer = clone("reviewer");
+    const mainUpdate = moveMain("main.txt", "from main\n", "main-only change");
+    git(author.dir, "fetch", "origin");
+    git(author.dir, "merge", "--no-edit", "origin/main");
+    const merge = head(author);
+    // Simulate a reviewer who refreshed the PR branch without fetching main.
+    git(author.dir, "push", "origin", BRANCH);
+    git(reviewer.dir, "fetch", "origin", `refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}`);
+    expect(git(reviewer.dir, "rev-parse", "origin/main")).not.toBe(mainUpdate);
+    expect(newCommits(reviewer, secondTask)).toMatch(/ main-only change$/);
+
+    git(reviewer.dir, "fetch", "origin");
+    expect(git(reviewer.dir, "rev-parse", "origin/main")).toBe(mainUpdate);
+    expect(newCommits(reviewer, secondTask)).toBe("");
+    expect(newMerges(reviewer, secondTask)).toBe(merge);
+    expect(mergeDiff(reviewer, merge)).toBe("");
+  });
+
+  it.each(["resolved conflict", "extra merge edit"])("finds the %s even when no new non-merge commits remain", (scenario) => {
+    const { author, clone, moveMain, secondTask } = reviewScene(`review-${scenario.replaceAll(" ", "-")}`);
+    if (scenario === "resolved conflict") {
+      moveMain("base.txt", "line one\nchanged on main\nline three\n", "main conflict");
+    } else {
+      moveMain("main.txt", "from main\n", "main-only change");
+    }
+    git(author.dir, "fetch", "origin");
+    const mergeResult = shell(author.dir, "git merge --no-commit --no-ff origin/main");
+    expect(mergeResult.status).toBe(scenario === "resolved conflict" ? 1 : 0);
+    write(author, "base.txt", `line one\n${scenario}\nline three\n`);
+    git(author.dir, "add", "base.txt");
+    git(author.dir, "commit", "-m", scenario);
+    git(author.dir, "push", "origin", BRANCH);
+    const reviewer = clone("reviewer");
+    expect(newCommits(reviewer, secondTask)).toBe("");
+    expect(newMerges(reviewer, secondTask)).toBe(head(author));
+    expect(mergeDiff(reviewer, head(author))).toContain(`+${scenario}`);
+  });
+});
+
 /** Find worktrees that use this task branch, including a detached merge in step 6. */
 function worktreesWithTaskBranch(agent: Agent): string[] {
   return ok(agent, WORKTREES).split("\n").flatMap((line) => {
@@ -195,7 +253,7 @@ function commit(agent: Agent, file: string, text: string, subject: string): stri
 }
 
 /** Step 3, both commands as one block, as an agent pastes it. */
-const save = (agent: Agent): Result => run(agent, SAVE_BLOCK);
+const save = (agent: Agent): ShellResult => run(agent, SAVE_BLOCK);
 
 /** Step 4 without conflicts: repeats until git accepts the push. Returns how many pushes it took. */
 function deliver(agent: Agent): number {
@@ -208,7 +266,7 @@ function deliver(agent: Agent): number {
 }
 
 /** Step 7. */
-function cleanUp(agent: Agent): Result | null {
+function cleanUp(agent: Agent): ShellResult | null {
   if (run(agent, MARK).stdout === "") return null;
   return run(agent, DELETE_BLOCK); // both commands as one block
 }

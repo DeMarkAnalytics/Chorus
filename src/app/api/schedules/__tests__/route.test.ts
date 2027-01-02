@@ -9,6 +9,7 @@ import { POST as run } from "../[uuid]/run/route";
 import { GET as history } from "../[uuid]/runs/route";
 import { POST as preview } from "../preview/route";
 import { GET as options } from "../options/route";
+import { withScheduleAccess } from "../handler";
 
 const mocks = vi.hoisted(() => ({
   getAuthContext: vi.fn(),
@@ -100,6 +101,9 @@ const accessCases = [
   ["GET /options", options, "GET", "/options"],
 ] as const;
 
+/** What a user who may not change schedules can still call. */
+const VIEW_CASES: string[] = ["GET /", "GET /[uuid]", "GET /[uuid]/runs", "GET /options"];
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", "admin");
@@ -120,16 +124,50 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("Schedules REST access", () => {
-  it.each(accessCases)("%s requires an allow-listed user", async (_label, handler, method, path) => {
+  const servicesCalled = () => Object.entries(mocks).filter(([name, mock]) => name !== "getAuthContext" && mock.mock.calls.length);
+
+  it.each(accessCases)("%s is open to a user who isn't allow-listed only if it is a view", async (label, handler, method, path) => {
     mocks.getAuthContext.mockResolvedValue({ ...user, actorUuid: "someone-else" });
-    expect((await handler(request(method, path), params)).status).toBe(403);
+    const isView = VIEW_CASES.includes(label);
+    expect((await handler(request(method, path), params)).status).toBe(isView ? 200 : 403);
+    expect(servicesCalled()).toHaveLength(isView ? 1 : 0);
+  });
+
+  it.each(accessCases)("%s rejects agents and anonymous callers", async (_label, handler, method, path) => {
     mocks.getAuthContext.mockResolvedValue({ ...user, type: "agent", ownerUuid: "admin" });
     expect((await handler(request(method, path), params)).status).toBe(403);
     mocks.getAuthContext.mockResolvedValue(null);
     expect((await handler(request(method, path), params)).status).toBe(401);
-    for (const [name, service] of Object.entries(mocks)) {
-      if (name !== "getAuthContext") expect(service).not.toHaveBeenCalled();
-    }
+    expect(servicesCalled()).toEqual([]);
+  });
+});
+
+it("keeps a route that names no level closed to people who may not change schedules", async () => {
+  mocks.getAuthContext.mockResolvedValue({ ...user, actorUuid: "someone-else" });
+  const work = vi.fn();
+  const handler = withScheduleAccess(undefined as never, work);
+  expect((await handler(request("GET", "/new"), params)).status).toBe(403);
+  expect(work).not.toHaveBeenCalled();
+});
+
+describe("Schedules options", () => {
+  const plainUser = { ...user, actorUuid: "someone-else" };
+
+  it.each(["/options?projectUuid=project", "/options?projectUuid="])("keeps %s, which only the editor needs, for people who may change schedules", async (path) => {
+    mocks.getAuthContext.mockResolvedValue(plainUser);
+    expect((await options(request("GET", path), params)).status).toBe(403);
+    expect(mocks.listScheduleOptions).not.toHaveBeenCalled();
+  });
+
+  it("marks no project as editable for someone who may not change schedules", async () => {
+    mocks.getAuthContext.mockResolvedValue(plainUser);
+    const readable = await options(request("GET", "/options"), params);
+    expect((await readable.json()).data).toEqual({
+      projects: [{ uuid: "project", name: "QA", canEdit: false }], assignees: listOptions.assignees,
+    });
+    mocks.getAuthContext.mockResolvedValue(user);
+    const editable = await options(request("GET", "/options"), params);
+    expect((await editable.json()).data).toEqual(listOptions);
   });
 });
 
@@ -140,6 +178,18 @@ describe("Schedules REST service contracts", () => {
     });
     expect((await run(req, params)).status).toBe(403);
     expect(mocks.runNow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["https://chorus.test", "https://chorus.test", 200],
+    ["localhost:8637", "null", 403],
+    ["chorus.test", "null", 403],
+    ["localhost:8637", "http://localhost", 200],
+  ])("reads the configured address only as http or https: %s with Origin %s", async (configured, origin, status) => {
+    vi.stubEnv("NEXTAUTH_URL", configured);
+    const req = new NextRequest("http://localhost/api/schedules/schedule/run", { method: "POST", headers: { Origin: origin } });
+    expect((await run(req, params)).status).toBe(status);
+    expect(mocks.runNow).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
   });
 
   it("filters schedules by project and serializes timestamps", async () => {

@@ -4,6 +4,7 @@ import type { Prisma, Task } from "@/generated/prisma/client";
 import { ApiError } from "@/lib/api-handler";
 import { eventBus } from "@/lib/event-bus";
 import logger from "@/lib/logger";
+import { oneLine } from "@/lib/one-line";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { formatSessionAnchor } from "@/lib/session-anchor";
 import { TASK_BLOCK_REASON_MAX, type TaskBlock, type TaskBlockRefusal } from "@/lib/task-block";
@@ -78,10 +79,6 @@ async function lockTask(tx: ExtendedTransactionClient, companyUuid: string, task
     SELECT "uuid" FROM "Task" WHERE "uuid" = ${taskUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE
   `;
   return rows.length ? tx.task.findUnique({ where: { uuid: taskUuid } }) : null;
-}
-
-function oneLine(value: string) {
-  return value.replace(/[\r\n\u2028\u2029]+/g, " ");
 }
 
 async function notification(task: Task, recipient: Actor, actor: Actor, message: (actorName: string) => string): Promise<NotificationCreateParams> {

@@ -8,7 +8,7 @@ This guide connects [Google Antigravity CLI](https://antigravity.google/) (`agy`
 
 - A Chorus instance that is running and reachable, for example `http://localhost:8637` or a deployed URL.
 - A Chorus **API key** that starts with `cho_`. Create one in the web UI under **Settings → Agents → Create API Key**.
-- Node.js and the `chorus` CLI: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.10/chorus-aidlc-chorus-0.25.0-demark.10.tgz`.
+- Node.js and the `chorus` CLI: `npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.11/chorus-aidlc-chorus-0.25.0-demark.11.tgz`.
 
 ## Step 1: Install agy
 
@@ -54,9 +54,9 @@ The plugin source is `public/agy-plugin/`. It contains:
 - **Rules:** `rules/AGENTS.md`, the Chorus platform context.
 - **Hooks** (`hooks.json`):
   - `SessionStart` runs check-in and injects context. The full check-in is injected for the main conversation. A subagent (whose `conversationId` differs from `rootConversationId`) gets sub-agent session context instead.
-  - `PreToolUse` (matcher `*`) enforces the restricted `chorus` permission posture. It is a no-op in yolo.
+  - `PreToolUse` (matcher `*`) enforces the restricted `chorus` permission posture, which is off in yolo. For `invoke_subagent` it also records the types of the new subagents, in case one starts before `PostToolUse` has named it, and queues a note for the parent when at least one of them is a worker.
   - `PostToolUse` handles `call_mcp_tool`, `mcp_chorus_chorus_*` and `invoke_subagent`. It sends reviewer reminders after workflow MCP calls and opens sub-agent sessions.
-  - `PreInvocation` delivers queued reminders.
+  - `PreInvocation` delivers queued reminders. It also gives a worker subagent its session and context when its type was not known at `SessionStart`, and reopens the closed session of a subagent that is woken again, or gives it a new one.
   - `Stop` handles heartbeat and checkout, and closes a sub-agent session on its `fullyIdle: true` stop.
 - **No `mcp_config.json`.** The Chorus MCP server comes from the global `agy mcp add` registration in Step 3.
 

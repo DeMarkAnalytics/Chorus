@@ -5,8 +5,6 @@
 import type { AgentOwnerAccess } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
 
-export const AGENT_DASHBOARD_ACCESS_HEADER = "X-Chorus-Agent-Dashboard";
-
 export type ActorType = "user" | "agent" | "super_admin";
 export type AgentRole = "pm" | "developer" | "admin" | "pm_agent" | "developer_agent" | "admin_agent" | "designer" | "designer_agent";
 
@@ -40,6 +38,21 @@ export interface AgentAuthContext extends AuthContext {
   ownerUuid?: string;
   agentName: string;
   projectUuids?: string[]; // Default projects from X-Chorus-Project/X-Chorus-Project-Group headers (optional)
+  // Set only for a request authenticated with a per-attempt swarm worker token (`chw_`).
+  // Every field is resolved server-side from the credential row, never from the client.
+  // While set, the deny-by-default worker guard (src/lib/swarm-worker-guard.ts) applies.
+  swarmWorker?: SwarmWorkerDescriptor;
+}
+
+// Swarm worker attempt bound to a `chw_` credential (add-swarm-run-single-agent §3.3)
+export interface SwarmWorkerDescriptor {
+  runUuid: string;
+  workerUuid: string;
+  attempt: number;
+  workerIndex: number;
+  credentialUuid: string;
+  rootIdeaUuid: string;
+  projectUuid: string;
 }
 
 // Super Admin authentication context

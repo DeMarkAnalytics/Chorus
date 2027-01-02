@@ -233,7 +233,7 @@ const CONVERSATION_TYPES = new Set(["user", "assistant"]);
  * @typedef {Object} TokenUsage
  * @property {number|null} inputTokens          New (non-cache) input tokens.
  * @property {number|null} outputTokens         Generated tokens.
- * @property {number|null} cacheCreationTokens  Cache-WRITE tokens (Claude only; others null).
+ * @property {number|null} cacheCreationTokens  Cache-WRITE tokens; null when the backend reports none.
  * @property {number|null} cacheReadTokens      Cache-READ tokens.
  * @property {string|null} model                Model id (canonical where known). NOT read from
  *                                              the `usage` object — Anthropic's usage carries no
@@ -341,47 +341,16 @@ export function extractTurnUsage(obj) {
 }
 
 /**
- * Extract the per-turn token usage from a Codex `codex exec --json` stream object,
- * or null when the object is not a usage-bearing `turn.completed` event. The Codex
- * counterpart to {@link extractTurnUsage} — the two are discriminated purely by the
- * top-level event type (`turn.completed` vs `result`), which are disjoint, so no
- * backend flag is needed (same as `extractTranscriptText`'s dual dialect).
- *
- * Source of truth = the `turn.completed` event's `.usage` (verified against a live
- * `codex exec --json` run on codex-cli 0.145.0 and ../codex/codex-rs/exec/src/exec_events.rs
- * `Usage`). Field names are snake_case: `input_tokens`, `cached_input_tokens`,
- * `cache_write_input_tokens`, `output_tokens`, `reasoning_output_tokens`.
- *
- * Mapping into the shared TokenUsage shape:
- *   • inputTokens         ← input_tokens
- *   • outputTokens        ← output_tokens  (ALONE — see below; matches Claude, whose
- *       output already folds thinking.)
+ * Token usage of a Codex `turn.completed` frame, or null for any other frame. Never throws.
+ *   • inputTokens         ← input_tokens (normalized: without cached and written tokens)
+ *   • outputTokens        ← output_tokens (already includes reasoning_output_tokens)
  *   • cacheReadTokens     ← cached_input_tokens
- *   • cacheCreationTokens ← cache_write_input_tokens
- *   • model               ← null  (the Codex --json stream carries no model id on ANY event)
- *   • source              ← CODEX_USAGE_SOURCE
- *
- * `reasoning_output_tokens` is deliberately NOT added to `output_tokens`: in Codex /
- * the OpenAI Responses API it is a SUBDIVISION *inside* `output_tokens`
- * (`output_tokens_details.reasoning_tokens`), not a separate bucket — adding it would
- * double-count. Verified against ../codex/codex-rs/codex-api/src/sse/responses.rs
- * (`From<ResponseCompletedUsage>` sources reasoning_output_tokens from the output
- * details; its test asserts input:100 + output:10 = total:110 with reasoning:5 inside
- * output) and protocol.rs `blended_total()` = non_cached_input + output_tokens (reasoning
- * is shown only as a parenthetical, never summed).
- *
- * An older codex-cli that omits `cache_write_input_tokens` degrades gracefully (reads
- * null) — no version pin. Every numeric field is `toTokenInt`-guarded (garble → null).
- * Returns null for every non-`turn.completed` frame (item.completed/thread.started/
- * turn.started AND Claude's `result`), so the transcript-text path and the Claude usage
- * path are both untouched. Never throws — an unrecognized shape yields null (defensive
- * against CLI drift).
+ *   • cacheCreationTokens ← cache_write_input_tokens (null from an older codex-cli)
+ *   • model               ← model, which only the App Server adapter sets
  *
  * @param {any} obj  One parsed stream NDJSON object.
- * @param {{ source?: string }} [opts]  `source` = usage source tag (default
- *   CODEX_USAGE_SOURCE); the transcript hooks pass the backend profile's value (see
- *   codexUsageSourceFor). An options object (not a positional string) so
- *   `frames.map(extractCodexTurnUsage)` keeps the default source.
+ * @param {{ source?: string }} [opts]  Usage source tag (default CODEX_USAGE_SOURCE). An object, so
+ *   `frames.map(extractCodexTurnUsage)` keeps the default.
  * @returns {TokenUsage | null}
  */
 export function extractCodexTurnUsage(obj, opts) {
@@ -798,6 +767,9 @@ function createTurnTranscriptUploadHooks(opts) {
      * @param {{ rootIdeaKey: string, sessionId: string, message: any }} info
      */
     async onTranscriptMessage({ sessionId, message } = {}) {
+      // `--include-partial-messages` (swarm token probe) adds `stream_event` frames —
+      // per-token deltas, never transcript text or turn usage. Drop them first.
+      if (message?.type === "stream_event") return;
       // The stream stamps the authoritative session id on every line; prefer it so a
       // session resolved only from the stream (not onSessionStart) is still attributed.
       if (sessionId) currentSessionId = sessionId;

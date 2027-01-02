@@ -8,7 +8,7 @@ import { PiSpawner } from "../pi-spawner.mjs";
 import { KiroSpawner } from "../kiro-spawner.mjs";
 import { DshSpawner } from "../dsh-spawner.mjs";
 import { AgySpawner } from "../agy-spawner.mjs";
-import { appServerChild } from "./fixtures/codex-app-server-child.mjs";
+import { appServerChild, UNREACHED_LIMITS } from "./fixtures/codex-app-server-child.mjs";
 
 const ANCHOR = "11111111-1111-4111-8111-111111111111";
 const DSH_ID = "chorus-11111111111141118111111111111111";
@@ -65,9 +65,8 @@ function makeSpawner(source, opts = {}) {
     getThreadIdFn: () => null, setThreadIdFn: vi.fn(),
     getUsageSnapshotFn: () => null, setUsageSnapshotFn: vi.fn(), hasChorusMcpServerFn: () => true,
     getConversationIdFn: () => null, setConversationIdFn: vi.fn(), readTranscriptFn: null,
-    uuidFn: () => ANCHOR, shutdownTimeoutMs: 30, timeoutMs: 200,
-    cleanupTimeoutMs: 30, stdioGraceMs: 5,
-    rpcLimits: { initializeTimeoutMs: 100, threadSetupTimeoutMs: 100, turnStartTimeoutMs: 100 },
+    uuidFn: () => ANCHOR, shutdownTimeoutMs: 60_000, timeoutMs: 60_000,
+    ...UNREACHED_LIMITS,
     ...opts,
   });
 }
@@ -81,7 +80,6 @@ describe.each(["claude", "kiro", "dsh", "pi", "agy"])("%s early-exit diagnostics
         'process.stderr.write("Error: Invalid API key (status 1)\\n");',
         "process.exit(1);",
       ].join("\n")], { ...options, detached: false }),
-      shutdownTimeoutMs: 2000,
     }), { prompt: size === "large" ? "x".repeat(200_000) : "go" });
     expect(result.wakeError).toMatchObject({
       source, kind: "execution", message: "Error: Invalid API key (status 1)", exitCode: 1,

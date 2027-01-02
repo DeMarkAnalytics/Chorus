@@ -23,7 +23,7 @@ import { ScheduleHistory } from "./schedule-history";
 import { CronSummary } from "./schedule-display";
 import {
   ScheduleActionsMenu, ScheduleCard, ScheduleField, ScheduleLastRun, ScheduleNameButton, ScheduleNextRun,
-  ScheduleStackedItem, ScheduleStatusBadge, type ScheduleRowActions,
+  ScheduleStackedItem, ScheduleStatusBadge, ViewOnlyBadge, type ScheduleRowActions,
 } from "./schedule-card";
 import { VIEW_MODES, ViewModeToggle, type ViewMode } from "@/components/view-mode-toggle";
 import { useElementWidth } from "@/hooks/use-element-width";
@@ -47,9 +47,8 @@ const ALL_COLUMNS = {
 const FOLDED_COLUMNS = { name: "w-[28%]", cron: "w-[28%]", status: "", nextRun: "w-[24%]" } as const;
 
 export function SchedulesDashboard({
-  canViewSchedules, checkingAccess, refreshSession, activeTab, onTabChange,
+  checkingAccess, refreshSession, activeTab, onTabChange,
 }: {
-  canViewSchedules: boolean;
   checkingAccess: boolean;
   activeTab?: "at-jobs" | "recurring";
   onTabChange?: (value: string) => void;
@@ -61,7 +60,7 @@ export function SchedulesDashboard({
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   // Resizing under an open dialog can swap the layout and unmount `returnFocus`; this finds the
-  // same schedule's menu button in the new one.
+  // same schedule's menu button, or without a menu its History button, in the new one.
   const returnFocusSchedule = useRef<string | null>(null);
   // A card's Run now / Pause button is disabled while its action is pending, which drops focus;
   // it is refocused once the action settles.
@@ -76,10 +75,13 @@ export function SchedulesDashboard({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const { schedules, options } = useSchedules(
-    canViewSchedules, projectFilter === ALL_PROJECTS ? null : projectFilter, revision, refreshSession,
+    !checkingAccess, projectFilter === ALL_PROJECTS ? null : projectFilter, revision, refreshSession,
   );
   const projects = options.data?.projects ?? [];
   const assignees = options.data?.assignees ?? [];
+  const canEditAny = projects.some((project) => project.canEdit);
+  // Only once the options have loaded, so nobody who may change schedules sees "View only" by mistake.
+  const viewOnly = options.status === "ready" && !canEditAny;
   const reload = () => setRevision((previous) => previous + 1);
   const [viewMode, setViewMode] = useStoredChoice<ViewMode>(SCHEDULES_VIEW_MODE_KEY, VIEW_MODES, "list");
   const isMobile = useIsMobile();
@@ -171,7 +173,7 @@ export function SchedulesDashboard({
       returnFocusSchedule.current = schedule.uuid;
     };
     return {
-      menuTriggerRef: (button) => {
+      returnFocusRef: (button) => {
         if (button) rowActions.current.set(schedule.uuid, button);
         else rowActions.current.delete(schedule.uuid);
       },
@@ -206,6 +208,11 @@ export function SchedulesDashboard({
     };
   }
 
+  // An empty table keeps the menu column for someone who may change schedules.
+  const showMenus = schedules.data?.length
+    ? projects.some((project) => project.canEdit && schedules.data?.some((item) => item.projectUuid === project.uuid))
+    : canEditAny;
+
   function openHistoryFromName(event: MouseEvent<HTMLButtonElement>, schedule: ScheduleDto) {
     returnFocus.current = event.currentTarget;
     returnFocusSchedule.current = schedule.uuid;
@@ -213,7 +220,7 @@ export function SchedulesDashboard({
   }
 
   if (checkingAccess) return <p role="status" className="p-4 text-muted-foreground md:p-6">{t("loading")}</p>;
-  if (!canViewSchedules || schedules.status === "forbidden" || options.status === "forbidden") {
+  if (schedules.status === "forbidden" || options.status === "forbidden") {
     return <p role="status" className="p-4 text-muted-foreground md:p-6">{t("forbidden")}</p>;
   }
 
@@ -225,7 +232,7 @@ export function SchedulesDashboard({
           <TabsTrigger value="at-jobs">{t("at.tab")}</TabsTrigger>
         </TabsList>
         <TabsContent value="at-jobs">
-          <AtJobs actions={atJobActions} projects={projects} refreshSession={refreshSession} />
+          <AtJobs actions={atJobActions} projects={projects} canEditAny={canEditAny} viewOnly={viewOnly} refreshSession={refreshSession} />
         </TabsContent>
         <TabsContent value="recurring" className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -234,12 +241,12 @@ export function SchedulesDashboard({
         </h1>
         <div className="flex items-center gap-3">
           <ViewModeToggle value={viewMode} onChange={setViewMode} />
-          <Button disabled={!projects.some((project) => project.canEdit)} onClick={(event) => {
+          {viewOnly ? <ViewOnlyBadge /> : <Button disabled={!canEditAny} onClick={(event) => {
             returnFocus.current = event.currentTarget;
             setEditor({ schedule: null });
           }}>
             <Plus aria-hidden="true" /> {t("create")}
-          </Button>
+          </Button>}
         </div>
       </header>
       <div className="flex items-center gap-3">
@@ -289,19 +296,23 @@ export function SchedulesDashboard({
                 {columns.map(([column, width]) => (
                   <TableHead key={column} scope="col" className={width}>{t(`columns.${column}`)}</TableHead>
                 ))}
-                <TableHead scope="col"><span className="sr-only">{t("actions")}</span></TableHead>
+                {showMenus && <TableHead scope="col"><span className="sr-only">{t("actions")}</span></TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {schedules.data?.length === 0 && <TableRow>
-                <TableCell colSpan={columns.length + 1} className="py-8 text-center text-muted-foreground">{t("empty")}</TableCell>
+                <TableCell colSpan={columns.length + (showMenus ? 1 : 0)} className="py-8 text-center text-muted-foreground">{t("empty")}</TableCell>
               </TableRow>}
               {schedules.data?.map((schedule) => {
-                const { projectName, assigneeName, ...menuProps } = itemProps(schedule);
+                const { projectName, assigneeName, canEdit, ...menuProps } = itemProps(schedule);
                 return (
                   <TableRow key={schedule.uuid}>
                     <TableCell className="wrap-anywhere">
-                      <ScheduleNameButton name={schedule.name} onClick={(event) => openHistoryFromName(event, schedule)} />
+                      <ScheduleNameButton
+                        name={schedule.name}
+                        onClick={(event) => openHistoryFromName(event, schedule)}
+                        ref={canEdit ? undefined : menuProps.actions.returnFocusRef}
+                      />
                       {!showAllColumns && (
                         <dl className="mt-1 space-y-0.5 text-xs">
                           <ScheduleField inline label={t("columns.project")}>{projectName ?? t("unavailable")}</ScheduleField>
@@ -327,9 +338,9 @@ export function SchedulesDashboard({
                       )}
                     </TableCell>
                     {showAllColumns && <TableCell><ScheduleLastRun schedule={schedule} /></TableCell>}
-                    <TableCell className="text-right">
-                      <ScheduleActionsMenu {...menuProps} includeRunActions />
-                    </TableCell>
+                    {showMenus && <TableCell className="text-right">
+                      {canEdit && <ScheduleActionsMenu {...menuProps} includeRunActions />}
+                    </TableCell>}
                   </TableRow>
                 );
               })}

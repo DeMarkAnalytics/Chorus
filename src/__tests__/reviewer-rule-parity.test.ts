@@ -275,8 +275,8 @@ const COVERAGE_RULES: Partial<Record<ReviewerKind, ReadonlyArray<{ label: string
       pattern: /When the list is empty, or an older server returns no such field, skip this check and report nothing about it/,
     },
     {
-      label: "a set is only right when its tasks can't work until the earlier pull request is merged",
-      pattern: /a set is only right when its tasks can't work until the earlier pull request is merged/,
+      label: "a set requires an earlier merge or a person's request to split a large shared PR",
+      pattern: /tasks need the earlier merge or that a person asked to split a large shared pull request/,
     },
     {
       label: "an ordinary dependency between tasks is no reason for a set",
@@ -290,10 +290,42 @@ const COVERAGE_RULES: Partial<Record<ReviewerKind, ReadonlyArray<{ label: string
     },
     {
       label: "a release or a deploy between two sets is a set of its own, without a pull request",
-      pattern: /A release or a deploy between two sets must be a set of its own, without a pull request[^.\n]{0,80}also a BLOCKER/,
+      pattern: /A task that needs the merge itself, such as a release or deploy, belongs in its own later set, without a pull request\. Putting it in the set it waits for is a BLOCKER/,
     },
   ],
 };
+
+const SHARED_BRANCH_RULES = {
+  task: [
+    /reviewScope.*commitLine/,
+    /git log --no-merges --reverse --format=%H --grep="\^Chorus-Task:/,
+    /Judge only the task's commits/,
+    /reports code changes and no commit names it.*raise a BLOCKER/,
+    /Test the newest commit of the branch/,
+    /git blame.*Post a plain finding comment on the affected task.*mention the Idea's assigned agent/,
+    /Record the failure as a NOTE.*It never fails this task/,
+  ],
+  code: [
+    /Every task of the group must be `to_verify`, `done` or `closed`/,
+    /An earlier set can be reviewed while later sets wait for its merge/,
+    /whole diff of each open PR for `full`.*`new_commits`.*after each PR's `reviewedSha`/,
+    /List and review commits with no `Chorus-Task:` line.*last set that delivers code.*whole Idea/,
+    /since its latest recorded pass.*start at round 1/,
+    /Stop at 3 rounds per group and per cycle/,
+    /Code Review — <branch> \(<kind>, Round <N>\).*full reviewed head SHA/,
+    /git rev-list --merges/,
+    /two parents and an empty remerge diff with no warnings or errors/,
+  ],
+} as const;
+
+const SHARED_CHECKOUT_RULES = [
+  /git fetch origin/,
+  /detached temporary worktree outside the project/,
+  /git worktree add --detach/,
+  /Only inside that worktree may you run.*in locked mode|own locked install command may run only inside the temporary worktree/,
+  /git worktree remove --force.*including after failures/,
+  /\*\*could not check\*\* with the reason.*PR check evidence/,
+];
 
 /** Superseded wording that must not come back. */
 const SUPERSEDED: ReadonlyArray<{ label: string; pattern: RegExp }> = [
@@ -340,7 +372,7 @@ const REJECTED_CONSTRUCTS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
 ];
 
 describe("reviewer definition parity across all surfaces", () => {
-  it("covers exactly 3 reviewers x 8 surfaces, with no generated copies", () => {
+  it("covers exactly 3 reviewers x 9 surfaces, with no generated copies", () => {
     expect(REVIEWER_FILES).toHaveLength(EXPECTED_KINDS * EXPECTED_SURFACES);
 
     const surfaces = new Set(REVIEWER_FILES.map((r) => r.surface));
@@ -409,7 +441,8 @@ describe("reviewer definition parity across all surfaces", () => {
       // silently enforces nothing — `git commit -m "x"` would pass.
       it("writes anchor-safe patterns", () => {
         const shell = declared.toolsSettings!.shell!;
-        for (const p of [...shell.deniedCommands!, ...(shell.allowedCommands ?? [])]) {
+        const proposalAllows = file.includes("proposal-reviewer") ? shell.allowedCommands ?? [] : [];
+        for (const p of [...shell.deniedCommands!, ...proposalAllows]) {
           const takesArgs = / |-/.test(p);
           const wildcardTerminated = /\.\*\)?$/.test(p);
           expect(
@@ -456,11 +489,25 @@ describe("reviewer definition parity across all surfaces", () => {
             expect(allows(cmd), `${file}: must allow read-only \`${cmd}\``).toBe(true);
           }
         } else {
-          // The code and task reviewers must run the project's own test and build
-          // commands, which these templates cannot know, so denyByDefault would
-          // block their defining job and no allow-list may be shipped.
+          // Unknown project checks still use ordinary host approvals. Only the
+          // installed checkout helper is pre-approved for the shared-branch writes.
           expect(shell.denyByDefault ?? false, `${file}: must not deny by default`).toBe(false);
-          expect(shell.allowedCommands, `${file}: must ship no command allow-list`).toBeUndefined();
+          expect(shell.allowedCommands).toEqual([
+            String.raw`^__CHORUS_REVIEW_COMMAND__ (fetch|checkout ([0-9a-f]{40}|[0-9a-f]{64})|(install|cleanup) /tmp/chorus-review\.[A-Za-z0-9]{8}/checkout)$`,
+          ]);
+          const [pattern] = shell.allowedCommands!;
+          const allows = (command: string) => new RegExp(pattern).test(command);
+          const helper = "__CHORUS_REVIEW_COMMAND__";
+          const worktree = "/tmp/chorus-review.abCD1234/checkout";
+          for (const command of [`${helper} fetch`, `${helper} checkout ${"a".repeat(40)}`,
+            `${helper} install ${worktree}`, `${helper} cleanup ${worktree}`]) {
+            expect(allows(command)).toBe(true);
+          }
+          for (const command of ["npm ci", "git worktree remove --force /project",
+            `${helper} install /project`, `${helper} checkout HEAD`, `${helper} fetch; git push`]) {
+            expect(allows(command)).toBe(false);
+          }
+          expect(shell.deniedCommands).toContain("git worktree.*");
         }
       });
 
@@ -535,6 +582,17 @@ describe("reviewer definition parity across all surfaces", () => {
         `${file} reinstates wording that created a coverage hole — see COVERAGE_RULES for why`,
       ).toBeNull();
     });
+
+    if (kind !== "proposal") {
+      const heading = kind === "task" ? "## When the task shares a branch" : "## When the Idea shares a branch";
+      const sharedSection = prompt.split(heading)[1]?.split("## Team reviewer")[0] ?? "";
+
+      it("carries the shared-branch review and temporary checkout rules", () => {
+        for (const rule of [...SHARED_BRANCH_RULES[kind], ...SHARED_CHECKOUT_RULES]) {
+          expect(sharedSection, `${file} is missing this shared-branch rule: ${rule}`).toMatch(rule);
+        }
+      });
+    }
 
     const coverage = COVERAGE_RULES[kind] ?? [];
     if (coverage.length > 0) {

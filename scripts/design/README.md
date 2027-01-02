@@ -103,7 +103,17 @@ whose token to use (`.claude/skills/release/SKILL.md`, step 4.1).
   differences don't count: the order of a layer's plugin data, which the editor changes by itself, the preview
   picture, `meta.json`, which holds the preview's size and the document's name, and the version of the file format.
   Anything else does.
-- When the two can't be compared, the document is copied, and its line in the output says why.
+- The editor stores the server's address in a document that uses a library: the `location` of each entry in the library
+  record (`enabledLibraries`, in the plugin data of the document's root layer). The export takes `location` out before it
+  compares or writes anything, and changes nothing else. So the entry is in no copy, and it never counts as a change. If
+  it can't be taken out without another change, the export stops.
+- Before a copy is written, it is unpacked and searched for the host name in `--server`, also in base64 and in archives
+  inside it. If the name is still there, in a layer's text for example, the export stops and does not write that copy.
+  The error names the document and the place, such as `layer 12:34, textData.characters`, but not the address. Have a
+  designer take it out of the document, then run the export again. Copies written before the stop stay, and each of
+  them passed the same search. Text drawn in a picture is not found, and neither is any other name the server has.
+- When the last copy can't be read, the document is copied, and its line in the output says why. When the downloaded
+  version can't be read, the export stops.
 - Each new copy is recorded in the list, with its revision and the day (UTC), as soon as it is written. A run that
   stops halfway can be run again.
 - `documents.json` records, for each document:
@@ -130,7 +140,7 @@ The token file and `NODE_EXTRA_CA_CERTS` are as for the upload; read access is e
 ## Archive check
 
 `docs/design.pen` must stay as it was when the design moved. `__tests__/archive.test.mjs` compares it with
-`docs/design.pen.sha256`; `docs/design/README.md` says when that checksum may change.
+`docs/design.pen.sha256`. That checksum never changes.
 
 ## OpenPencil version
 

@@ -32,6 +32,18 @@ address of that server.
 Agents with the designer role edit the documents. Everyone else can open them and comment. If you build UI, you do not
 edit the design, in OpenPencil or anywhere else.
 
+## Updates from the UI Kit
+
+When the UI Kit is published again, each document that uses it offers the update under Libraries ("Update all"). Do
+not accept that offer on your own, even if you may edit the document. Taking an update is a planned step that a
+designer agent does as a task of its own, so create a task for one. It is taken this way:
+
+- **With one editor open.** Everyone else closes the document before the update and keeps it closed until the update
+  is saved. A second open editor can't export the document, or its save loses a layer the update added, without an
+  error ([open-pencil#3197](https://github.com/open-pencil/open-pencil/issues/3197)).
+- **With every page loaded.**
+- **With a named version to go back to**, so the document can be restored if the update goes wrong.
+
 ## Asking for a design change
 
 BillW approves the design before the UI is built. There are two ways to get there.
@@ -73,26 +85,15 @@ made before this rule does. Delete the file and check it out again to get the re
 "Areas". The file is a record of the move, and nothing updates it when the design changes later. Frames marked
 `archive` there were out of date and did not move, so the archive is the only place they exist.
 
-## Upstream merges
-
-Upstream Chorus still keeps its design in `docs/design.pen`, so a merge from upstream can change the file. This is the
-one case where the checksum is updated. Whoever does the merge:
-
-1. Takes upstream's change to `design.pen` in the merge. Nothing else about the file is changed.
-2. Updates the checksum in the same pull request: `cd docs && sha256sum design.pen > design.pen.sha256`
-   (`shasum -a 256` on macOS).
-3. Creates a task for a designer agent to bring the change into OpenPencil. The task names the frames upstream added or
-   changed and links the upstream commit. The pull request links that task.
-
-Nothing copies upstream's change into OpenPencil by itself. Until the designer's task is done, the screens in OpenPencil
-are behind upstream for those frames.
-
 ## Copies in the repo
 
 At each Chorus release, the release steps copy every document whose design changed into this folder as a `.fig` file
 (`scripts/design/export.mjs`; the steps are in `.claude/skills/release/SKILL.md`). The copies are a backup, as recent
 as the last release. The first ones were made on 2026-12-28, when the move from Pencil was signed off. Nobody edits
 them, and nothing reads them back into OpenPencil.
+
+The editor stores the server's address in documents that use the UI Kit. The export takes it out, and writes no copy
+that still holds the server's host name (`scripts/design/README.md`, "Export").
 
 `documents.json` is the list the export reads. It names no server: whoever runs the export gives the address with
 `--server`. Each document has an entry:

@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - Dockerfile
+      - .dockerignore
+      - LICENSE.txt
+      - NOTICE.md
+      - THIRD_PARTY_NOTICES.md
       - docker-entrypoint.sh
       - 'docker/**'
       - '.github/workflows/docker-startup.yml'

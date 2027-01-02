@@ -60,7 +60,7 @@ Idea ──> Proposal ──> [Document + Task DAG] ──> Execute ──> Veri
 两条命令即可，无需数据库、无需 Docker、无需配置文件。
 
 ```bash
-npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.10/chorus-aidlc-chorus-0.25.0-demark.10.tgz
+npm install -g https://github.com/DeMarkAnalytics/chorus/releases/download/v0.25.0-demark.11/chorus-aidlc-chorus-0.25.0-demark.11.tgz
 chorus
 ```
 
@@ -129,6 +129,8 @@ Kanban 看板随 Agent 工作进度自动更新，任务卡片在 To Do → In P
 
 要在想法和任务上显示 PR 的真实状态，请由工作区管理员或运行服务器的人员连接 GitHub：[docs/CONNECT_GITHUB.md](docs/CONNECT_GITHUB.md)（英文）。
 
+要在 Slack 中接收并回复 agent 的消息，请连接 Slack 应用：[docs/CONNECT_SLACK.md](docs/CONNECT_SLACK.md)（英文）。
+
 如需实时预览设计并保存快照，请参阅[连接 OpenPencil](docs/CONNECT_OPENPENCIL.md)（英文）。
 
 ---
@@ -165,4 +167,4 @@ Kanban 看板随 Agent 工作进度自动更新，任务卡片在 To Do → In P
 
 ## License
 
-AGPL-3.0 — see [LICENSE.txt](LICENSE.txt)
+本程序是 [Chorus](https://github.com/Chorus-AIDLC/Chorus) 的修改版本，自 2026 年 12 月起有所改动。本程序采用 AGPL-3.0 许可证：请参阅 [LICENSE.txt](LICENSE.txt) 和 [NOTICE.md](NOTICE.md)。

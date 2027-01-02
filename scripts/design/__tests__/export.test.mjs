@@ -53,9 +53,12 @@ describe("design export", () => {
     return { cloud, download, asked };
   };
   const different = async () => false;
-  const exportTo = async (list, { cloud, download }, { today = "2027-01-05", sameDesign = different, write = writeFile } = {}) => {
+  const clean = async (bytes) => bytes;
+  const check = async () => {};
+  const exportTo = async (list, { cloud, download }, { today = "2027-01-05", sameDesign = different, write = writeFile, ...rest } = {}) => {
     await writeList(listPath, list);
-    return exportDocuments(cloud, list, folder, { download, sameDesign, write, today, onChanged: () => writeList(listPath, list) });
+    const onChanged = () => writeList(listPath, list);
+    return exportDocuments(cloud, list, folder, { download, clean, sameDesign, check, write, today, onChanged, ...rest });
   };
 
   it("writes a .fig for each listed document and records its revision and date", async () => {
@@ -106,6 +109,23 @@ describe("design export", () => {
       const next = server({ [id(1)]: id(8) });
       expect((await exportTo(await readList(listPath), next))[0].outcome).toBe("same version");
       expect(next.asked.downloads).toEqual([]);
+    });
+
+    it("is compared, checked and written without the server's address, and not written when the check fails", async () => {
+      const asked = [];
+      const seen = (name) => async (...files) => void asked.push([name, new TextDecoder().decode(files.at(-1))]);
+      const clean = async (bytes) => new TextEncoder().encode(`clean ${new TextDecoder().decode(bytes)}`);
+      const list = copied();
+      await exportTo(list, server({ [id(1)]: id(8) }), { clean, sameDesign: seen("compared"), check: seen("checked") });
+      expect(asked).toEqual([["compared", `clean fig ${id(8)}`], ["checked", `clean fig ${id(8)}`]]);
+      expect(await readFile(join(folder, "kit.fig"), "utf8")).toBe(`clean fig ${id(8)}`);
+      const check = async () => {
+        throw new Error("the address is still in it");
+      };
+      const error = await exportTo(list, server({ [id(1)]: id(9) }), { check }).catch((e) => e);
+      expect([error.message, error.cause.message]).toEqual(["Kit was not copied", "the address is still in it"]);
+      expect(await readFile(join(folder, "kit.fig"), "utf8")).toBe(`clean fig ${id(8)}`);
+      expect(await recorded()).toEqual([[id(8), "2027-01-05"]]);
     });
 
     it("is copied when the comparison fails, and the output says why", async () => {
@@ -163,7 +183,7 @@ describe("design export", () => {
       await writeList(listPath, list);
     };
     const { cloud, download } = server(revisions);
-    const error = await exportDocuments(cloud, list, folder, { download, sameDesign: different, write: writeFile, onChanged, progress }).catch((e) => e);
+    const error = await exportDocuments(cloud, list, folder, { download, clean, sameDesign: different, check, write: writeFile, onChanged, progress }).catch((e) => e);
     expect(error.message).toBe("Tasks was copied to tasks.fig, but that could not be recorded");
     expect(error.cause.message).toBe("No space left");
     expect(progress).toEqual({ written: 2, recorded: 1 });

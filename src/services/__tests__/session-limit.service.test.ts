@@ -6,6 +6,7 @@ const tx = vi.hoisted(() => ({
   agentSessionLimit: {
     findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(),
   },
+  agent: { findFirst: vi.fn() },
   activity: { createMany: vi.fn(), findMany: vi.fn(), count: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
@@ -14,7 +15,8 @@ vi.mock("@/lib/prisma", () => ({ prisma: {
 vi.mock("@/lib/auth", () => ({ isUser: (auth: { type: string }) => auth.type === "user" }));
 
 const owner = { type: "user", actorUuid: "owner", companyUuid: "co" } as const;
-const admin = { ...owner, actorUuid: "admin" };
+const admin = { ...owner, actorUuid: "admin", workspaceAdmin: true };
+const listed = { ...owner, actorUuid: "listed" };
 const other = { ...owner, actorUuid: "other" };
 const key = { ...admin, type: "agent", roles: ["admin_agent"] } as const;
 const limit = { unit: "percent", fiveHourSlowPercent: 1, fiveHourStopPercent: 100,
@@ -28,8 +30,11 @@ const entries = () => tx.activity.createMany.mock.calls.flatMap(([{ data }]) => 
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", "admin");
-  tx.$queryRaw.mockResolvedValue([{ ownerUuid: "owner" }]);
+  vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", "listed");
+  tx.$queryRaw.mockResolvedValue([{ uuid: "a" }]);
+  // Agent "a" belongs to "owner"; without an owner filter every agent matches.
+  tx.agent.findFirst.mockImplementation(async ({ where }: { where: { ownerUuid?: string } }) =>
+    where.ownerUuid === undefined || where.ownerUuid === "owner" ? { uuid: "a" } : null);
 });
 
 describe("session limits", () => {
@@ -85,12 +90,18 @@ describe("session limits", () => {
     await expect(clearAgentLimit(admin, "")).rejects.toMatchObject({ status: 400 });
   });
 
-  it("reserves the company default for admins", async () => {
+  it("gives an allow-listed user no right to an agent's own limits", async () => {
+    await expect(setAgentLimit(listed, "a", limit)).rejects.toMatchObject({ status: 403 });
+    await expect(clearAgentLimit(listed, "a")).rejects.toMatchObject({ status: 403 });
+    expect(table.findFirst).not.toHaveBeenCalled();
+  });
+
+  it.each([admin, listed])("reserves the company default for workspace admins and the allow-list ($actorUuid)", async auth => {
     await expect(setCompanyDefault(owner, limit)).rejects.toMatchObject({ status: 403 });
-    await setCompanyDefault(admin, limit);
-    expect(table.create).toHaveBeenCalledWith({ data: { ...limit, companyUuid: "co", agentUuid: null, updatedByUuid: "admin" } });
+    await setCompanyDefault(auth, limit);
+    expect(table.create).toHaveBeenCalledWith({ data: { ...limit, companyUuid: "co", agentUuid: null, updatedByUuid: auth.actorUuid } });
     expect(entries()).toMatchObject(THRESHOLD_ROWS.map(([window, kind, field]) => ({
-      action: "session_limit_set", targetType: "company", targetUuid: "co", actorUuid: "admin",
+      action: "session_limit_set", targetType: "company", targetUuid: "co", actorUuid: auth.actorUuid,
       value: { scope: "global", window, kind, unit: "percent", oldValue: null, newValue: limit[field] },
     })));
   });

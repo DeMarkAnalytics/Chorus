@@ -238,6 +238,7 @@ afterEach(() => {
   delete process.env.CHORUS_OPENSPEC_ACTIVE;
   delete process.env.CHORUS_OPENSPEC_MODE;
   delete process.env.CHORUS_SPEC_MODE;
+  vi.unstubAllEnvs();
 });
 
 describe("configuration and helpers", () => {
@@ -741,9 +742,27 @@ describe("runtime", () => {
     expect(text).toContain("Request review for task");
     expect(text).toContain("On requested, end the turn without polling.");
     expect(text).toContain("On self_review, start the local reviewer.");
-    expect(text).toContain("First verify whether task task-1 was the final task");
+    expect(text).toContain("First verify whether task task-1 gates an Idea review");
+    expect(text).toContain("Earlier groups can finish while later sets wait.");
+    expect(text).toContain("missing contains final_review");
     await ctx.serial("agent/turn-stopping", { agent, turn: 1, signal: new AbortController().signal });
     expect(agent.steered).toHaveLength(1);
+    await ctx.dispose();
+  });
+
+  it.each([["0", 3], ["1", 1], ["2", 2], ["5", 3], [undefined, 3]])("names the configured limit of code-review rounds (%s)", async (configured, limit) => {
+    vi.stubEnv("CHORUS_MAX_CODE_REVIEW_ROUNDS", configured);
+    const ctx = new FakeContext();
+    const agent = fakeAgent();
+    apply(asContext(ctx), config());
+    ctx.emit("agent/session-start", { agent, source: "startup" });
+    await ctx.waterfall(
+      "tools/post-execute",
+      [execution(agent, "mcp__chorus__chorus_admin_verify_task", { taskUuid: "task-1" }), success],
+      async () => ({ kind: "accept" }),
+    );
+    await ctx.serial("agent/turn-stopping", { agent, turn: 1, signal: new AbortController().signal });
+    expect(agent.steered[0].content[0].text).toContain(`The cap of this review is round ${limit}.`);
     await ctx.dispose();
   });
 

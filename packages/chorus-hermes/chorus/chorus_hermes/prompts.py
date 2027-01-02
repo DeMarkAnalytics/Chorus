@@ -190,7 +190,7 @@ def _waker_session_guidance(n: Mapping[str, Any]) -> Optional[str]:
 # ``PUSH_RULE_EXCEPTION``: the exception to "never merge or push without a person's approval".
 PUSH_RULE_EXCEPTION = (
     "One exception: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval "
-    "to push to that branch and to the task's temporary branch, and to open the draft PR. It never covers a merge."
+    "to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs."
 )
 
 # JS ``\s`` is the white space of ``_JS_WS``; Python's own ``\s`` differs.
@@ -573,6 +573,35 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
             f'projectUuid: {project}). Use chorus_get_unblocked_tasks (projectUuid: "{project}") '
             "to see whether this unblocked any tasks that are now ready to start."
         )
+    if action == "swarm_run_completed":
+        # add-swarm-run-single-agent §3.8 — mirrors cli/prompts.mjs (Hermes does not run swarm
+        # workers itself, but must render the main-agent completion wake identically).
+        return (
+            f"[Chorus] A swarm run you own on {_f(n, 'entityType')} '{title}' finished "
+            f"(entityUuid: {uuid}, projectUuid: {project}): {one_line(_f(n, 'message'))}\n"
+            "Read the results with chorus_swarm_get_deliveries (and chorus_swarm_get_run), merge each writable "
+            "worker's verified commit into your working branch with git merge --no-ff <verifiedSha> (the delivery's "
+            "verifiedSha, never the branch tip; stop and report any conflict), then call chorus_swarm_finalize with a "
+            "summary whose every item links its delivery + attempt (+ sha) and merged: [{ workerUuid, sha }] naming "
+            "the SHAs you merged, and continue the normal flow (report work, submit for verify). Finalize within 24 "
+            "hours, or Chorus finalizes the run as partially_failed for you."
+        )
+    if action == "swarm_requested":
+        # simplify-swarm-goal-entry — mirrors cli/prompts.mjs byte for byte.
+        return (
+            f"[Chorus] {one_line(_f(n, 'actorName'))} requested a swarm run on {etype} '{title}' "
+            f"(entityUuid: {uuid}, projectUuid: {project}): {one_line(_f(n, 'message'))}\n"
+            f"Read the {etype} first (chorus_get_{etype} plus chorus_get_comments). Split the goal "
+            "into parallel workers only when every shard has a clear input, a clear expected output and you can "
+            "aggregate the results. Size the worker count to the tier budget: its tokens and dollars are split evenly "
+            "across the workers, so on a small budget use fewer, fuller workers (often 2-3) rather than many thin "
+            "ones. Choose mode readonly for research or review; for code choose writable with "
+            "baseSha set to your current HEAD (git rev-parse HEAD) and non-overlapping writeScopes. Then call "
+            "chorus_swarm_launch with the runUuid and your plan (the budget comes from the requested tier; any "
+            "budget you set is ignored) and end your turn: you are woken again with swarm_run_completed when the "
+            "workers finish. If the goal should not be parallelised, call chorus_swarm_cancel with the runUuid and "
+            "a short reason instead. Never merge into the main branch yourself."
+        )
     if action == "human_instruction":
         raw = _g(n, "instructionText")
         instruction = _js_trim(raw) if isinstance(raw, str) else ""
@@ -698,4 +727,6 @@ WAKE_ACTIONS = frozenset({
     "human_instruction",
     "idea_creation_requested",
     "research_requested",
+    "swarm_run_completed",
+    "swarm_requested",
 })

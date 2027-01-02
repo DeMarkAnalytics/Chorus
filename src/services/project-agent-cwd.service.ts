@@ -212,6 +212,7 @@ export async function createProjectWithAgentCwds(params: {
         groupUuid: params.groupUuid,
         visibility,
         createdByUuid: params.createdByUuid ?? null,
+        featureBranchPerIdea: true, // on for new projects only, so the database default stays off
       },
       select: {
         uuid: true,

@@ -59,8 +59,8 @@ The authoritative preset mapping lives in `src/lib/authz/presets.ts`.
 
 No agent permission, including `*:admin`, allows these:
 
-- Changing a project's design settings (`requireDesign`, `designerAgentUuid`). A person needs the right to manage the project. The designer must be an agent with `design:write`, `task:write` and `document:write`.
-- Changing a project's default for feature branches (`featureBranchPerIdea`). A person needs the right to manage the project.
+- Changing a project's design settings (`requireDesign`, `designerAgentUuid`). A person needs the right to manage the project. The designer must be an agent with `design:write`, `task:write` and `document:write`, and with editor access to the project, as for any task it is given: in a private project through its owner, in a public project always. A designer that is already set stays when it loses this.
+- Changing a project's default for feature branches (`featureBranchPerIdea`). A person needs the right to manage the project. Every new project starts with it on, also one that an agent creates.
 - Waiving a proposal's design, or undoing the waiver. A person needs editor access to the project, the same right as approving. Waiving also needs read access to every input idea that still exists, and is possible only on a draft whose project requires a design and whose input ideas include UI or were deleted. Undoing needs editor access only.
 - Changing an idea's "includes UI" mark after a person has set it.
 - Changing or clearing an idea's feature branch choice (`useFeatureBranch`) after a person has set it. After work on the idea has started, nobody can change it, except on a theme, where it is only the default for child ideas.
@@ -68,6 +68,10 @@ No agent permission, including `*:admin`, allows these:
 - Changing or clearing the name of an idea's feature branch (`featureBranchName`) after a person has set it. After work on the idea has started, or a branch was recorded while its name was in use, nobody can change it.
 
 An agent with `idea:write` can turn an idea's or a theme's feature branch on (`useFeatureBranch`), as long as no person chose otherwise. An agent that turns it on allows itself and the idea's other agents to push to the idea's branch and to the tasks' temporary branches, and to open the draft pull request, all without asking. It never allows a merge, and an agent still can't change a person's choice. The project owner decided this on 2026-12-26.
+
+The same approval holds when an idea follows its project's default. New projects start with that default on, so agents there may push to these branches and open the draft pull request without anyone turning the option on first. To prevent this, a person turns it off in the project's settings, or for one theme or idea. Ideas whose work has already started keep what they started with. An agent can still turn it on for an idea, as described above, unless a person turned it off on that idea.
+
+Recording the final review of an idea's shared pull requests (`chorus_record_final_review`) needs `idea:write` and Editor access to the project, but the permission alone is not enough: only the agent that the idea is assigned to can do it or, when a person is assigned, an agent of that person. No other agent can, whatever its permissions, and neither can a person. See "Shared pull requests" in `docs/MCP_TOOLS.md`.
 
 ### The `Custom` option
 

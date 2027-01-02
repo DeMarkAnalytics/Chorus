@@ -1,5 +1,6 @@
 // Which agents the Agents dashboard shows, on a real database.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { UserAuthContext } from "@/types/auth";
 import type { PrismaClient } from "../../generated/prisma/client";
 import { createWorld, startDatabase, type World } from "../design-plugins/__tests__/design-database-kit";
 
@@ -14,6 +15,7 @@ describe("agents on the dashboard", { timeout: 20_000 }, () => {
   let backend: Awaited<ReturnType<typeof startDatabase>> | undefined;
   let service: typeof import("../agent-dashboard.service");
   let w: World;
+  let admin: UserAuthContext;
   let riker: string;
   let unowned: string;
   let externalComms: string;
@@ -24,7 +26,8 @@ describe("agents on the dashboard", { timeout: 20_000 }, () => {
     state.db = db;
     service = await import("../agent-dashboard.service");
     w = await createWorld(db);
-    viewer.auth = w.person;
+    admin = { ...w.person, workspaceAdmin: true };
+    viewer.auth = admin;
     riker = (await w.newAgent("Riker", ["developer_agent"])).actorUuid;
     unowned = (await db.agent.create({ data: { companyUuid: w.companyUuid, name: "Slack", roles: ["developer_agent"] } })).uuid;
     externalComms = (await db.agent.create({
@@ -33,16 +36,18 @@ describe("agents on the dashboard", { timeout: 20_000 }, () => {
   }, 60_000);
   afterAll(async () => backend?.stop());
 
-  it("shows the company's agents without the built-in ones", async () => {
+  it("shows a workspace admin all agents without the built-in ones, and others only their own", async () => {
     for (const read of [service.getAgentDashboardList, service.getAgentDashboard]) {
-      const { agents } = await read(w.person);
-      expect(agents.map(agent => agent.uuid)).toEqual([riker, unowned]);
+      const uuids = async (user: UserAuthContext) => (await read(user)).agents.map(agent => agent.uuid);
+      expect(await uuids(admin)).toEqual([riker, unowned]);
+      expect(await uuids(w.person)).toEqual([riker]);
+      expect(await uuids(w.outsider)).toEqual([]);
     }
   });
 
   it("finds no summary for a built-in agent by its UUID", async () => {
-    expect((await service.getAgentDashboard(w.person, undefined, externalComms)).agents).toEqual([]);
-    expect((await service.getAgentDashboard(w.person, undefined, riker)).agents).toHaveLength(1);
+    expect((await service.getAgentDashboard(admin, undefined, externalComms)).agents).toEqual([]);
+    expect((await service.getAgentDashboard(admin, undefined, riker)).agents).toHaveLength(1);
   });
 
   it("answers not found on a built-in agent's page", async () => {

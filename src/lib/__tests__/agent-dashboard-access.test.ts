@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-import { canViewAgentDashboard } from "@/lib/agent-dashboard-access";
+import { canManageSchedules, canViewSchedules, isAgentDashboardAdmin } from "@/lib/agent-dashboard-access";
 import type { AuthContext } from "@/types/auth";
 
 const companyUuid = "company-1";
-const ADMIN = "2edc1c42-0ec8-4952-9cca-ff5db4010a41";
+const ADMIN = "3f6b1c2d-8e4a-4d7b-9a15-6c0e2f4b8d91";
 const OPS = "6a1f0d3e-7b2c-4c55-9e10-3f4a5b6c7d8e";
 const OTHER = "9b8c7d6e-5f4a-4b3c-8d2e-1f0a9b8c7d6e";
 const user = (actorUuid: string, email?: string): AuthContext =>
@@ -17,32 +17,50 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("canViewAgentDashboard", () => {
-  it("allows an allow-listed user UUID, trimmed and case-insensitively", async () => {
-    expect(await canViewAgentDashboard(user(ADMIN))).toBe(true);
-    expect(await canViewAgentDashboard(user(OPS))).toBe(true);
+describe("canViewSchedules", () => {
+  it("allows every signed-in user, also without an allow-list", () => {
+    expect(canViewSchedules(user(ADMIN))).toBe(true);
+    expect(canViewSchedules(user(OTHER))).toBe(true);
+    delete process.env.CHORUS_AGENT_DASHBOARD_ADMINS;
+    expect(canViewSchedules(user(OTHER))).toBe(true);
   });
 
-  it("denies a user who is not on the list", async () => {
-    expect(await canViewAgentDashboard(user(OTHER))).toBe(false);
+  it("denies agents and super admins, also with an allow-listed UUID", () => {
+    expect(canViewSchedules({ type: "agent", companyUuid, actorUuid: ADMIN })).toBe(false);
+    expect(canViewSchedules({ type: "super_admin", companyUuid, actorUuid: ADMIN })).toBe(false);
+  });
+});
+
+describe.each([
+  ["isAgentDashboardAdmin", isAgentDashboardAdmin],
+  ["canManageSchedules", canManageSchedules],
+])("%s", (_name, allowed) => {
+  it("allows an allow-listed user UUID, trimmed and case-insensitively", () => {
+    expect(allowed(user(ADMIN))).toBe(true);
+    expect(allowed(user(OPS))).toBe(true);
   });
 
-  it("ignores email: an unlisted user carrying an admin's email is denied", async () => {
+  it("denies a user who is not on the list, also a workspace admin", () => {
+    expect(allowed(user(OTHER))).toBe(false);
+    expect(allowed({ ...user(OTHER), workspaceAdmin: true } as AuthContext)).toBe(false);
+  });
+
+  it("ignores email: an unlisted user carrying an admin's email is denied", () => {
     vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", `${ADMIN},admin@chorus.local`);
-    expect(await canViewAgentDashboard(user(OTHER, "admin@chorus.local"))).toBe(false);
+    expect(allowed(user(OTHER, "admin@chorus.local"))).toBe(false);
   });
 
-  it("denies agents and super admins", async () => {
-    expect(await canViewAgentDashboard({ type: "agent", companyUuid, actorUuid: ADMIN })).toBe(false);
-    expect(await canViewAgentDashboard({ type: "super_admin", companyUuid, actorUuid: ADMIN })).toBe(false);
+  it("denies agents and super admins", () => {
+    expect(allowed({ type: "agent", companyUuid, actorUuid: ADMIN })).toBe(false);
+    expect(allowed({ type: "super_admin", companyUuid, actorUuid: ADMIN })).toBe(false);
   });
 
-  it("denies everyone when the env var is unset or blank", async () => {
+  it("denies everyone when the env var is unset or blank", () => {
     for (const blank of ["", "   ", " , "]) {
       vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", blank);
-      expect(await canViewAgentDashboard(user(ADMIN))).toBe(false);
+      expect(allowed(user(ADMIN))).toBe(false);
     }
     delete process.env.CHORUS_AGENT_DASHBOARD_ADMINS;
-    expect(await canViewAgentDashboard(user(ADMIN))).toBe(false);
+    expect(allowed(user(ADMIN))).toBe(false);
   });
 });

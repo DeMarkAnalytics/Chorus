@@ -554,6 +554,7 @@ export const TOOL_COLLECTION_CLASSIFICATION = {
   chorus_report_criteria_self_check: "non-collection",
   chorus_report_work: "non-collection",
   chorus_record_branch: "non-collection",
+  chorus_record_final_review: "non-collection",
   chorus_remove_branch_record: "non-collection",
   chorus_resolve_question_round: "non-collection",
   chorus_search: "collection",
@@ -565,6 +566,21 @@ export const TOOL_COLLECTION_CLASSIFICATION = {
   chorus_update_reference: "non-collection",
   chorus_update_task: "non-collection",
   chorus_withdraw_question_round: "non-collection",
+  // add-swarm-run-single-agent: event / delivery reads are bounded per run (afterSeq +
+  // limit ≤ 500, ≤ maxWorkers × attempts deliveries), not paginated collections.
+  chorus_swarm_propose_plan: "non-collection",
+  chorus_swarm_update_plan: "non-collection",
+  chorus_swarm_launch: "non-collection",
+  chorus_swarm_get_run: "non-collection",
+  chorus_swarm_list_events: "non-collection",
+  chorus_swarm_get_deliveries: "non-collection",
+  chorus_swarm_cancel: "non-collection",
+  chorus_swarm_finalize: "non-collection",
+  chorus_swarm_list_executors: "non-collection",
+  chorus_swarm_worker_context: "non-collection",
+  chorus_swarm_heartbeat: "non-collection",
+  chorus_swarm_progress: "non-collection",
+  chorus_swarm_deliver: "non-collection",
 } as const satisfies Record<string, ToolCollectionClassification>;
 
 export function assertToolClassificationPolicy(

@@ -56,7 +56,7 @@ describe.skipIf(!databaseUrl)("providers other than Slack", () => {
   const slackUser = "UBOTH";
 
   const messageId = () => "m" + Date.now() + "-" + String(++nextId).padStart(6, "0");
-  const taskUrl = () => `https://chorus.example.test/projects/${projectUuid}/tasks/${taskUuid}`;
+  const taskUrl = () => `https://chorus.example.test/projects/${projectUuid}/tasks/${taskUuid}?tab=activity`;
   const sent = () => send.mock.calls.map(([request]) => request);
   const texts = () => sent().map(request => request.text);
 

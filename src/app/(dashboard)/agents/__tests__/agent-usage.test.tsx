@@ -238,6 +238,15 @@ describe("session limit markers and state", () => {
     expect(within(summary).getAllByTestId("limit-state")[0]).toHaveAttribute("data-state", "stop");
   });
 
+  it("says beside the overall state what the limits do, but not in the compact list", () => {
+    renderLimits([win("five_hour", { state: "stop" }), win("seven_day")], "stop");
+    const note = "Chorus never stops running work. An agent at Stop gets no task hand-offs and is not picked for reviews.";
+    expect(screen.getByTestId("agent-limits")).toHaveTextContent(note);
+    cleanup();
+    renderLimits([win("five_hour", { state: "stop" }), win("seven_day")], "stop", true);
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+  });
+
   it.each([["agent", "Per-agent"], ["global", "Global"], ["default", "Default"]] as const)("names the %s threshold source in the marker tooltip", (source, text) => {
     renderLimits([win("five_hour", { source }), win("seven_day")]);
     const slow = within(bars()[0]).getByTestId("limit-marker-slow");

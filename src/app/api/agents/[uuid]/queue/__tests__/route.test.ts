@@ -1,12 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const mockGetAuthContext = vi.fn();
 const mockGetAgentQueue = vi.fn();
+const mockCanViewAgent = vi.fn();
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
   getAuthContext: (...args: unknown[]) => mockGetAuthContext(...args),
 }));
+vi.mock("@/services/agent.service", () => ({ canViewAgent: (...args: unknown[]) => mockCanViewAgent(...args) }));
 vi.mock("@/services/agent-queue.service", () => ({
   getAgentQueue: (...args: unknown[]) => mockGetAgentQueue(...args),
 }));
@@ -33,20 +35,18 @@ const get = () => GET(
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", ADMIN);
+  mockCanViewAgent.mockResolvedValue(true);
   mockGetAgentQueue.mockResolvedValue(queue);
-});
-afterEach(() => {
-  vi.unstubAllEnvs();
 });
 
 describe("GET /api/agents/[uuid]/queue", () => {
-  it("returns the queue to a dashboard viewer", async () => {
+  it("returns the queue to a user who may see the agent", async () => {
     mockGetAuthContext.mockResolvedValue(admin);
     const res = await get();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, data: queue });
     expect(mockGetAgentQueue).toHaveBeenCalledWith(admin, "agent-1");
+    expect(mockCanViewAgent).toHaveBeenCalledWith(admin, "agent-1");
   });
 
   it("returns 401 without a login", async () => {
@@ -55,11 +55,10 @@ describe("GET /api/agents/[uuid]/queue", () => {
     expect(mockGetAgentQueue).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["a user who cannot open the Agents dashboard", { ...admin, actorUuid: "someone-else" }],
-    ["an agent, also for its own queue", { type: "agent", companyUuid, actorUuid: "agent-1", ownerUuid: ADMIN, roles: ["admin_agent"], permissions: [] }],
-  ])("returns 403 for %s", async (_name, auth) => {
-    mockGetAuthContext.mockResolvedValue(auth);
+  it("returns 403 for an agent, also for its own queue", async () => {
+    mockGetAuthContext.mockResolvedValue({
+      type: "agent", companyUuid, actorUuid: "agent-1", ownerUuid: ADMIN, roles: ["admin_agent"], permissions: [],
+    });
     expect((await get()).status).toBe(403);
     expect(mockGetAgentQueue).not.toHaveBeenCalled();
   });
@@ -68,5 +67,12 @@ describe("GET /api/agents/[uuid]/queue", () => {
     mockGetAuthContext.mockResolvedValue(admin);
     mockGetAgentQueue.mockResolvedValue(null);
     expect((await get()).status).toBe(404);
+  });
+
+  it("returns 404 without reading the queue for an agent the user may not see", async () => {
+    mockGetAuthContext.mockResolvedValue(admin);
+    mockCanViewAgent.mockResolvedValue(false);
+    expect((await get()).status).toBe(404);
+    expect(mockGetAgentQueue).not.toHaveBeenCalled();
   });
 });

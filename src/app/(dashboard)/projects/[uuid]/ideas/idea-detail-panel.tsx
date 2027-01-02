@@ -54,6 +54,9 @@ import { BranchesSection } from "@/components/branches/branches-section";
 import { SetsSection } from "@/components/task-sets/sets-section";
 import { ReferencesSection } from "@/components/references-section";
 import { ApprovalRequestsSection } from "@/components/approval-requests-section";
+import { SwarmRunsSection } from "@/components/swarm/swarm-runs-section";
+import { IdeaTeamSection } from "@/components/agent-team/idea-team-section";
+import { SWARM_ENABLED } from "@/lib/swarm-enabled";
 import { usePinThenWake } from "@/hooks/use-pin-then-wake";
 import { WakeCwdPickerDialog } from "@/components/agent-presence/wake-cwd-picker-dialog";
 import { FixedCwdAnchor } from "@/components/agent-presence/fixed-cwd-anchor";
@@ -198,6 +201,8 @@ function formatActivityMessage(activity: ActivityResponse, t: any): string {
       return t("activity.pullRequestMerged");
     case "pull_request_closed":
       return t("activity.pullRequestClosed");
+    case "final_review_recorded":
+      return t("activity.finalReviewRecorded", { actor: actorName });
     case "task_set_allowed":
       return t("activity.taskSetAllowed", { actor: actorName });
     default:
@@ -707,6 +712,10 @@ export function IdeaDetailPanel({
                     )}
                   </div>
                 </div>
+
+                {SWARM_ENABLED && <IdeaTeamSection ideaUuid={idea.uuid} />}
+
+                {SWARM_ENABLED && <SwarmRunsSection ideaUuid={idea.uuid} />}
 
                 {/* References Section — external evidence linked to the idea. */}
                 <div className="mt-5">

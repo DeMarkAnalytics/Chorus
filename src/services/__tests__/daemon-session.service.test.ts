@@ -53,6 +53,7 @@ const mockLogger = vi.hoisted(() => ({
   warn: vi.fn(),
   info: vi.fn(),
   debug: vi.fn(),
+  child: vi.fn(() => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() })),
 }));
 vi.mock("@/lib/logger", () => ({ default: mockLogger }));
 
@@ -222,7 +223,7 @@ beforeEach(() => {
 
 // ===== Constants =====
 describe("constants", () => {
-  it("TURN_TRIGGERS covers the eleven wake kinds (incl. the distinct elaboration_verified, start_development, yolo_requested and questions_answered)", () => {
+  it("TURN_TRIGGERS covers the fourteen wake kinds (incl. the distinct elaboration_verified, start_development, yolo_requested, questions_answered, swarm_run_completed, swarm_requested and swarm_worker)", () => {
     expect([...TURN_TRIGGERS].sort()).toEqual(
       [
         "elaboration",
@@ -236,6 +237,9 @@ describe("constants", () => {
         "yolo_requested",
         "questions_answered",
         "task_assigned",
+        "swarm_run_completed",
+        "swarm_requested",
+        "swarm_worker",
       ].sort(),
     );
   });
@@ -3778,6 +3782,8 @@ describe("getPendingTurnsForConnection", () => {
         { wakeTargetConnectionUuid: connectionUuid },
         { wakeTargetConnectionUuid: null, session: { originConnectionUuid: connectionUuid } },
       ],
+      // A client without the payload protocol never receives a swarm attempt.
+      AND: [{ trigger: { not: "swarm_worker" } }],
     });
 
     expect(turns).toEqual([

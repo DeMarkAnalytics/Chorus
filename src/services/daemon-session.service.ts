@@ -48,6 +48,9 @@ const OPERATION_LAUNCH_ABORT = Symbol("operationLaunchAbort");
 import { eventBus } from "@/lib/event-bus";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { executionSessionId, parseSessionAnchor } from "@/lib/session-anchor";
+import {
+  SWARM_WORKER_TRIGGER, redactSwarmTurnPayload, validateSwarmTurnPayload, type SwarmTurnPayload,
+} from "@/services/swarm-turn-payload";
 import { dispatchControl } from "@/services/daemon-control.service";
 import { WAKE_NOT_STARTED } from "@/services/pending-stops";
 import {
@@ -90,6 +93,15 @@ export const TURN_TRIGGERS = [
   "human_instruction",
   "idea_creation_requested",
   "research_requested",
+  // add-swarm-run-single-agent: ONE completion wake per SwarmRun, delivered to the
+  // main agent in the run's resolved anchor (task:<uuid> | <ideaUuid>).
+  "swarm_run_completed",
+  // simplify-swarm-goal-entry: ONE goal-request wake per requested SwarmRun, delivered to
+  // the main agent in the run's resolved anchor to plan + launch (or decline) it.
+  "swarm_requested",
+  // add-swarm-run-single-agent §3.2: one swarm worker attempt in its own top-level
+  // session `swarm:<workerUuid>:<attempt>`; carries `operationPayload.swarm`.
+  "swarm_worker",
 ] as const;
 export type TurnTrigger = (typeof TURN_TRIGGERS)[number];
 
@@ -449,7 +461,10 @@ function toTurnView(row: DaemonSessionTurnRow): TurnView {
     seq: row.seq,
     trigger: row.trigger,
     promptText: row.promptText,
-    operationPayload: row.operationPayload ?? null,
+    // Every turn view is a READ surface (session detail, transcripts, SSE, report replies):
+    // a swarm attempt's raw chw_ token never leaves through it. The daemon receives the
+    // payload only through its own pending-turns read.
+    operationPayload: redactSwarmTurnPayload(row.operationPayload ?? null),
     status: row.status,
     interruptedReason: row.interruptedReason,
     relayError: row.relayError,
@@ -618,7 +633,7 @@ export async function createPendingTurn(params: {
   sessionUuid: string;
   trigger: TurnTrigger;
   promptText?: string | null;
-  operationPayload?: OperationPayload;
+  operationPayload?: OperationPayload | SwarmTurnPayload;
   wakeContext?: WakeContext;
   wakeTargetConnectionUuid?: string;
   wakeRuntimeCwd?: string | null;
@@ -630,7 +645,7 @@ export async function createPendingTurn(params: {
   // caller — the notification chokepoint — has just resolved/created it.)
   const session = await db.daemonSession.findUnique({
     where: { uuid: params.sessionUuid },
-    select: { uuid: true, companyUuid: true, directIdeaUuid: true },
+    select: { uuid: true, companyUuid: true, directIdeaUuid: true, sessionId: true },
   });
   if (!session) {
     throw new Error(`DaemonSession ${params.sessionUuid} not found`);
@@ -644,6 +659,8 @@ export async function createPendingTurn(params: {
     validateOperationPayload(params.trigger, params.operationPayload, {
       directIdeaUuid: session.directIdeaUuid, projectUuid: idea?.projectUuid ?? null,
     });
+  } else if (params.trigger === SWARM_WORKER_TRIGGER) {
+    validateSwarmTurnPayload(params.operationPayload, { sessionId: session.sessionId, directIdeaUuid: session.directIdeaUuid });
   } else if (params.operationPayload != null) {
     throw new Error("Only dedicated turns may carry an operation payload");
   }
@@ -3081,7 +3098,7 @@ async function reopenLateWakeTurn(params: WakeReport): Promise<string | null> {
   const runs = await resumedRuns(companyUuid, closed);
   const anchor = parseSessionAnchor(sessionId, session.directIdeaUuid);
   const item = anchor.kind === "idea" ? { entityType: "idea", entityUuid: sessionId }
-    : anchor.kind === "adhoc" ? null : anchor;
+    : anchor.kind === "adhoc" || anchor.kind === "swarm" ? null : anchor;
   const late = closed.find((turn) => {
     const target = turn.executionUuid ? runs.get(turn.executionUuid)
       : item && { ...item, connectionUuid: session.originConnectionUuid };
@@ -3125,15 +3142,15 @@ async function advanceExactWake(params: WakeReport): Promise<AdvanceTurnForWakeR
       const fence = {
         companyUuid: params.companyUuid, agentUuid: params.agentUuid,
       };
-      const sessions = await tx.$queryRaw<Array<{ uuid: string }>>`
-        SELECT "uuid" FROM "DaemonSession"
-        WHERE "companyUuid" = ${params.companyUuid} AND "agentUuid" = ${params.agentUuid}
-          AND "uuid" IN (SELECT "sessionUuid" FROM "DaemonSessionTurn" WHERE "uuid" = ${params.turnUuid})
-          AND ("sessionId" = ${params.sessionId} OR "directIdeaUuid" = ${params.sessionId})
-        FOR UPDATE`;
-      if (!sessions.length) return { ok: false, reason: "not_found" };
+      const primary = await tx.daemonSessionTurn.findFirst({
+        where: {
+          uuid: params.turnUuid!,
+          session: { ...fence, OR: [{ sessionId: params.sessionId }, { directIdeaUuid: params.sessionId }] },
+        },
+      });
+      if (!primary) return { ok: false, reason: "not_found" };
       const session = await tx.daemonSession.findFirst({
-        where: { uuid: sessions[0].uuid, ...fence }, include: { agent: { select: { ownerUuid: true } } },
+        where: { uuid: primary.sessionUuid, ...fence }, include: { agent: { select: { ownerUuid: true } } },
       });
       const connection = await tx.daemonConnection.findFirst({
         where: { uuid: params.connectionUuid, companyUuid: params.companyUuid, agentUuid: params.agentUuid },
@@ -3142,8 +3159,6 @@ async function advanceExactWake(params: WakeReport): Promise<AdvanceTurnForWakeR
       if (!session || !connection) return { ok: false, reason: "not_found" };
       // isCliLeased admission gate: no exact admission while the CLI holds the session.
       if (params.status === "running" && isCliLeased(session)) return conflict("cli_leased");
-      const primary = await tx.daemonSessionTurn.findFirst({ where: { uuid: params.turnUuid!, sessionUuid: session.uuid } });
-      if (!primary) return { ok: false, reason: "not_found" };
       const stored = primary.admissionTurnUuids;
       const members = requested ?? (Array.isArray(stored) && stored.every((value) => typeof value === "string") ? stored as string[] : []);
       if (!members.length || !members.includes(primary.uuid)) return conflict();
@@ -3159,6 +3174,16 @@ async function advanceExactWake(params: WakeReport): Promise<AdvanceTurnForWakeR
           return { ok: false, reason: "not_found" };
         }
       }
+      const ideaUuid = session.directIdeaUuid;
+      const researchIdea = params.status === "running" && primary.status === "pending" &&
+        !primary.admissionUuid && ideaUuid && isResearchTurn(primary)
+        ? await tx.idea.findFirst({ where: { uuid: ideaUuid, companyUuid: params.companyUuid }, select: { projectUuid: true } })
+        : null;
+      // Research dispatch and legacy admission both take the project lock before the session.
+      if (researchIdea) await lockResearchProject(tx, params.companyUuid, researchIdea.projectUuid);
+      const sessions = await tx.$queryRaw<Array<{ uuid: string }>>`
+        SELECT "uuid" FROM "DaemonSession" WHERE "uuid" = ${session.uuid} FOR UPDATE`;
+      if (!sessions.length) return { ok: false, reason: "not_found" };
       if (primary.admissionUuid) {
         if (primary.admissionConnectionUuid !== params.connectionUuid) return { ok: false, reason: "not_found" };
         if (primary.admissionUuid !== params.admissionUuid || JSON.stringify(stored) !== JSON.stringify(members) ||
@@ -3187,11 +3212,8 @@ async function advanceExactWake(params: WakeReport): Promise<AdvanceTurnForWakeR
           } catch { return { ok: false, reason: "invalid_operation_payload" }; }
         }
         if (isResearchTurn(primary)) {
-          if (!session.directIdeaUuid) return conflict();
-          const idea = await tx.idea.findFirst({ where: { uuid: session.directIdeaUuid, companyUuid: params.companyUuid }, select: { projectUuid: true } });
-          if (!idea) return conflict();
-          await lockResearchProject(tx, params.companyUuid, idea.projectUuid);
-          if (!(await getResearchEligibility(params.companyUuid, session.directIdeaUuid, tx)).eligible) return conflict("research_stage_changed");
+          if (!researchIdea || !ideaUuid) return conflict();
+          if (!(await getResearchEligibility(params.companyUuid, ideaUuid, tx)).eligible) return conflict("research_stage_changed");
         }
         if (primary.backendSessionId && primary.backendSessionId !== params.backendSessionId) {
           return { ok: false, reason: "backend_session_conflict" };
@@ -3435,6 +3457,10 @@ export async function getPendingTurnsForConnection(params: {
         continuable: true,
       },
       ...wakeTargetFilter(params.connectionUuid),
+      // A swarm attempt is useless (and its credential unavailable) to a client that
+      // does not speak the payload protocol: never hand it out without it.
+      // (AND: DAEMON_OWNED_TURN already constrains `trigger`.)
+      ...(params.operationProtocol ? {} : { AND: [{ trigger: { not: SWARM_WORKER_TRIGGER } }] }),
     },
     orderBy: [{ session: { createdAt: "asc" } }, { seq: "asc" }],
     select: {

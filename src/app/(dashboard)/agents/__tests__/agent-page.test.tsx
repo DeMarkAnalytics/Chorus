@@ -13,7 +13,6 @@ import type { AgentSearchParams } from "../navigation";
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
-  allowed: vi.fn(),
   limits: vi.fn(),
   capabilities: vi.fn(),
   dashboard: vi.fn(),
@@ -24,8 +23,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: mocks.auth }));
-vi.mock("@/lib/agent-dashboard-access", () => ({ canViewAgentDashboard: mocks.allowed }));
-vi.mock("@/lib/logger", () => ({ default: { error: mocks.log } }));
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+vi.mock("@/lib/logger", () => ({ default: { error: mocks.log, child: () => ({}) } }));
 vi.mock("@/services/agent-capabilities.service", () => ({ readCapabilities: mocks.capabilities }));
 vi.mock("@/services/agent-dashboard.service", () => ({ getAgentDashboard: mocks.dashboard }));
 vi.mock("@/services/blockers-to-clear.service", () => ({ getBlockersToClear: mocks.blockers }));
@@ -47,7 +46,7 @@ function subscribeToHistory(onChange: () => void) {
   return () => window.removeEventListener("popstate", onChange);
 }
 
-const auth = { companyUuid: "company", actorUuid: "viewer" };
+const auth = { type: "user", companyUuid: "company", actorUuid: "viewer" };
 const generatedAt = "2026-12-22T23:00:00.000Z";
 const builtin = { source: "builtin", fiveHourSlowPercent: 70, fiveHourStopPercent: 90, weeklySlowPercent: 70, weeklyStopPercent: 90 };
 const totals = { in: 1000, out: 500, cacheRead: 0, cacheWrite: 0, estUsd: 3 };
@@ -114,10 +113,8 @@ beforeEach(() => {
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
   mocks.auth.mockResolvedValue(auth);
-  mocks.allowed.mockResolvedValue(true);
   mocks.limits.mockResolvedValue({
     name: "Example agent",
-    editable: true,
     effective: builtin,
     company: null,
   });
@@ -148,7 +145,7 @@ async function openPage(search: AgentSearchParams = {}) {
 const isBefore = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 describe("Agent detail", () => {
-  it("loads an allow-listed viewer's summary and opens capabilities first", async () => {
+  it("loads the summary and opens capabilities first", async () => {
     await openPage({ from: "agents", q: "report" });
 
     expect(mocks.capabilities).toHaveBeenCalledWith(auth.companyUuid, "agent");
@@ -326,7 +323,7 @@ describe("Agent detail", () => {
 
     /** Opens the page on Session limits. The result waits for the page's refresh, then re-renders it as the server would. */
     async function openLimits(before: typeof builtin, after: typeof builtin, company = builtin) {
-      const snapshot = (effective: typeof builtin) => ({ name: "Example agent", editable: true, effective, company });
+      const snapshot = (effective: typeof builtin) => ({ name: "Example agent", effective, company });
       mocks.dashboard.mockResolvedValue(dashboardWith(before));
       mocks.limits.mockImplementation(async (_uuid: string, change?: unknown) => {
         if (!change) return snapshot(before);
@@ -425,27 +422,33 @@ describe("Agent detail", () => {
     expect(screen.getByRole("tab", { name: "Session limits" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it.each(["sessions", "queue"])("keeps the name and limits and never fetches dashboard data for other viewers (tab=%s)", async (tab) => {
-    mocks.allowed.mockResolvedValue(false);
-    window.history.replaceState(null, "", `/agents/agent?tab=${tab}`);
-    await openPage({ from: "agents", tab });
+  it("shows only the company default to someone who may change only that", async () => {
+    mocks.limits.mockResolvedValue({ name: "Example agent", effective: null, company: { ...builtin, fiveHourSlowPercent: 55 } });
+    window.history.replaceState(null, "", "/agents/agent?tab=limits");
+    await openPage({ tab: "limits" });
 
-    expect(mocks.dashboard).not.toHaveBeenCalled();
-    expect(mocks.queue).not.toHaveBeenCalled();
-    expect(mocks.blockers).not.toHaveBeenCalled();
-    expect(screen.queryByText("Blockers to clear")).not.toBeInTheDocument();
-    expect(mocks.capabilities).not.toHaveBeenCalled();
-    expect(screen.getByRole("heading", { name: "Example agent" })).toBeVisible();
-    expect(screen.getByLabelText("Weekly slow (%)")).toBeVisible();
-    expect(screen.queryByRole("tablist")).toBeNull();
-    expect(screen.queryByText("Example owner")).toBeNull();
-    expect(screen.queryByRole("region", { name: "Token spend and plan limits" })).toBeNull();
-    expect(screen.queryByTestId("agent-limits")).toBeNull();
-    expect(screen.queryByText("Example task")).toBeNull();
-    // What the server hands to the client component, and so to the browser.
-    const element = await AgentPage({ params: Promise.resolve({ uuid: "agent" }) });
-    expect(element.props).toMatchObject({ summary: null, capabilities: null, queue: false });
-    expect(screen.getByRole("link", { name: "Back to Settings" })).toHaveAttribute("href", "/settings");
+    expect(screen.getByRole("tab", { name: "Session limits" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("spinbutton")).toHaveLength(4);
+    expect(screen.getByLabelText("5-hour slow (%)")).toHaveValue(55);
+    expect(screen.getAllByRole("button", { name: "Save" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+  });
+
+  it.each(["someone without a login", "someone who may not see the agent"])("answers not found to %s and reads nothing", async (who) => {
+    if (who === "someone without a login") mocks.auth.mockResolvedValue(null);
+    else mocks.limits.mockResolvedValue(null);
+    await expect(AgentPage({ params: Promise.resolve({ uuid: "agent" }) })).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+    for (const read of [mocks.capabilities, mocks.dashboard, mocks.queue, mocks.blockers]) expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each(["rejects", "finds no agent"])("keeps the tabs when the capabilities read %s", async (failure) => {
+    if (failure === "rejects") mocks.capabilities.mockRejectedValue(new Error("capabilities lookup failed"));
+    else mocks.capabilities.mockResolvedValue(null);
+    await openPage();
+
+    expect(screen.getByText("Inventory unavailable")).toBeVisible();
+    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    expect(mocks.log).toHaveBeenCalledTimes(1);
   });
 
   it("logs a summary failure and retains capabilities and limits", async () => {
