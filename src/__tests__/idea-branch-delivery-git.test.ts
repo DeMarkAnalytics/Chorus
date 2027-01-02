@@ -864,12 +864,6 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
       return { remote, b, c: clone("c", "33333333-3333-4333-8333-333333333333"), mergedHead, isMerged };
     }
 
-    it("without the check, a later task would create the merged branch again", () => {
-      const { remote, c } = mergedScene("unreported-without-check", "echo MERGED");
-      expect(start(c)).toBe("new");
-      expect(remoteHeads(remote).split("\n")).toContain(BRANCH);
-    });
-
     it("a later task sees it before step 1 and works on a branch of its own", () => {
       const { remote, c, isMerged } = mergedScene("unreported-before-start", "echo MERGED");
       expect(section.indexOf(PR_STATE)).toBeLessThan(section.indexOf("### 1. Start\n"));
@@ -892,10 +886,11 @@ describe("the git commands of \"Deliver to the idea's branch\"", { timeout: 120_
       expect(remoteHeads(remote).split("\n").sort()).toEqual([BASE, "own"]);
     });
 
-    it("goes on as before when the state can't be read", () => {
-      const { c, isMerged } = mergedScene("unreported-unreadable", "exit 1");
+    it("when the state can't be read, the task goes on with the steps, which create the merged branch again", () => {
+      const { remote, c, isMerged } = mergedScene("unreported-unreadable", "exit 1");
       expect(isMerged(c)).toBe(false);
       expect(start(c)).toBe("new");
+      expect(remoteHeads(remote).split("\n")).toContain(BRANCH);
     });
   });
 

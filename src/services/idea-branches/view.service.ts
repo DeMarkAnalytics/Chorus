@@ -150,11 +150,11 @@ export async function listTaskBranches(companyUuid: string, taskUuid: string): P
   return (await taskRecords(companyUuid, taskUuid)).branches;
 }
 
-type TaskRecords = { task: { projectUuid: string; isDesign: boolean; status: string } | null; ideaUuid: string | null; branches: TaskBranchView[] };
+type TaskRecords = { task: { projectUuid: string; status: string } | null; ideaUuid: string | null; branches: TaskBranchView[] };
 
 async function taskRecords(companyUuid: string, taskUuid: string): Promise<TaskRecords> {
   const task = await prisma.task.findFirst({
-    where: { uuid: taskUuid, companyUuid }, select: { uuid: true, projectUuid: true, ideaUuid: true, proposalUuid: true, isDesign: true, status: true },
+    where: { uuid: taskUuid, companyUuid }, select: { uuid: true, projectUuid: true, ideaUuid: true, proposalUuid: true, status: true },
   });
   const ideaUuid = task && (await directIdeasOfTasks(prisma, companyUuid, [task])).get(task.uuid);
   if (!ideaUuid) return { task, ideaUuid: null, branches: [] };
@@ -168,7 +168,7 @@ async function taskRecords(companyUuid: string, taskUuid: string): Promise<TaskR
 
 /**
  * The idea's branch, while the task's work goes there. The delivery service decides it, so this page and `delivery` in chorus_get_task agree.
- * Null when the work gets a pull request of its own: the idea has no feature branch or is in another project, or the idea's pull request
+ * Null when the work gets a pull request of its own: it is a design task, the idea has no feature branch or is in another project, or the idea's pull request
  * is merged in every one of its repositories. One merged repository is not enough: the work in the others still goes to the branch.
  */
 async function branchOfNextWork(companyUuid: string, taskUuid: string): Promise<string | null> {
@@ -190,8 +190,8 @@ export interface TaskRepositories {
 export async function listTaskRepositories(companyUuid: string, taskUuid: string): Promise<TaskRepositories> {
   const { task, ideaUuid, branches } = await taskRecords(companyUuid, taskUuid);
   if (!branches.length) {
-    // A design task is planning work, so it has no branch. A finished task has no more work to put on one.
-    const hasBranch = task && ideaUuid && !task.isDesign && task.status !== "done" && task.status !== "closed";
+    // A finished task has no more work to put on a branch.
+    const hasBranch = task && ideaUuid && task.status !== "done" && task.status !== "closed";
     return { ideaUuid: null, ideaBranch: hasBranch ? await branchOfNextWork(companyUuid, taskUuid) : null, repositories: [] };
   }
   const repositories = new Map<string, TaskRepositories["repositories"][number]>();
