@@ -204,6 +204,8 @@ describe("Agents multi-select (request form)", () => {
     expect(rowOf(PAM).getAttribute("data-reason")).toBe("not_capable");
     // Rows show online, capability and load.
     expect(within(rowOf(W)).getByTestId("swarm-agent-online").getAttribute("data-online")).toBe("true");
+    // The online dot has a ring in the color of a card, so it also shows in a recommended row.
+    expect(within(rowOf(W)).getByTestId("swarm-agent-online").className).toContain("bg-success-border ring-2 ring-card");
     expect(within(rowOf(W)).getByTestId("swarm-agent-capable").textContent).toBe("Swarm-capable");
     expect(within(rowOf(W)).getByTestId("swarm-agent-load").textContent).toBe("2 active");
 

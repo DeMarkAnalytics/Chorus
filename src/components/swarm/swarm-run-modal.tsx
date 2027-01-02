@@ -1259,7 +1259,7 @@ function AttemptCard({ attempt, current, deliveries, events, diagnostic, now, f 
                 <Badge className={SWARM_PILL.GREEN}>{t("signal.online")}</Badge>
               ) : (
                 <>
-                  <Badge className={SWARM_PILL.RED}>{t("signal.offline")}</Badge>
+                  <Badge className={SWARM_PILL.GREY}>{t("signal.offline")}</Badge>
                   <span className="text-[11px] text-muted-foreground">{t("signal.lastSeen", { ago: f.ago(connection.lastSeenAt, now) })}</span>
                 </>
               )}

@@ -16,6 +16,8 @@ import { CodeBlock } from "./CodeBlock";
 
 /** A link inside a gray hint. Its color is close to the words around it, so the line under it is always there. */
 const HINT_LINK = "text-link underline";
+/** Chinese and Japanese put no space after the full stop of a sentence. */
+const NO_SPACE_AFTER_SENTENCE = ["zh", "ja"];
 
 /** Commands, settings and file paths inside a sentence. */
 const code = (chunks: ReactNode) => <code className="font-mono text-foreground">{chunks}</code>;
@@ -487,7 +489,8 @@ Follow the "Setup" section to configure the MCP server,
 then call chorus_checkin() to verify the connection.`}
             />
             <p className="text-xs text-muted-foreground">
-              {t("install.other.openCodeNote")}{" "}
+              {t("install.other.openCodeNote")}
+              {NO_SPACE_AFTER_SENTENCE.includes(locale) ? null : " "}
               <a
                 href={`${SOURCE_DOCS_URL}/${locale === "zh" ? "CONNECT_OPENCODE.zh.md" : "CONNECT_OPENCODE.md"}`}
                 target="_blank"

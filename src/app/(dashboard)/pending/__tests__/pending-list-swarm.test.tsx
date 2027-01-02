@@ -71,6 +71,12 @@ describe("Pending swarm plan card", () => {
     expect(row.textContent).toContain("2 workers");
     expect(screen.getByTestId("pending-action-confirm_swarm_plan")).toBeTruthy();
     expect(screen.getByTestId("pending-action-cancel_swarm_plan")).toBeTruthy();
+    // Colors from the shared roles: the kind is a gray tag, and the word that cancels is red also under the pointer.
+    const kind = within(row).getAllByText(en.pending.type.swarm_plan_pending).find((part) => part.getAttribute("data-slot") === "badge")!;
+    expect(kind.className).toContain("bg-secondary text-muted-foreground");
+    const cancel = screen.getByTestId("pending-action-cancel_swarm_plan");
+    expect(cancel.className).toContain("text-destructive hover:text-error-text");
+    for (const part of [kind, cancel, screen.getByTestId("pending-action-confirm_swarm_plan")]) expect(part.className).not.toMatch(/\[#/);
   });
 
   it("confirms with the seen version and one idempotency key, then refreshes the list and the count", async () => {

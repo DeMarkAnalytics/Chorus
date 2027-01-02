@@ -105,6 +105,9 @@ describe("the product name comes from public/brand/identity.json", () => {
       `const d = <img alt="${former}" />;`,
       `const e = /in ${former}\\./;`,
       `const f = "Saved.\\n${former} is ready";`,
+      // A name that works today does not hide the old name beside it, and only its exact form is allowed.
+      `const g = "Chorus-Task: 1 in ${former}";`,
+      `const h = "${former}-Task list";`,
     ];
     expect(typedIn("src/a.tsx", wrong.join("\n"))).toEqual(wrong.map((_, index) => `src/a.tsx:${index + 1}`));
     expect(typedIn("src/__tests__/a.test.tsx", wrong.join("\n"))).toEqual([]);
@@ -114,6 +117,7 @@ describe("the product name comes from public/brand/identity.json", () => {
       `import { ${former}Link } from "@/components/chorus-link";`,
       'const a = "chorus agents add"; const b = process.env.CHORUS_URL; const c = "chorus_checkin()";',
       `const d = "X-Chorus-Project";`,
+      "const e = `Chorus-Task: ${taskUuid}`;",
     ];
     expect(typedIn("src/a.tsx", right.join("\n"))).toEqual([]);
   });

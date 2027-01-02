@@ -94,7 +94,7 @@ const TYPE_BADGE_CLASS: Record<PendingItemType, string> = {
   exec_interrupted: "bg-[#FFEBEE] text-[#C62828] dark:bg-[#331619] dark:text-[#F08078]",
   exec_failed_turn: "bg-[#FFEBEE] text-[#C62828] dark:bg-[#331619] dark:text-[#F08078]",
   agent_offline: "bg-[#ECEFF1] text-[#546E7A] dark:bg-[#22282b] dark:text-[#A7B6BE]",
-  swarm_plan_pending: "bg-[#F1ECFA] text-[#6A4FB6] dark:bg-[#2A2040] dark:text-[#B39DDB]",
+  swarm_plan_pending: "bg-secondary text-muted-foreground",
 };
 
 // Defaults for params that an item can lack, so the message always resolves.
@@ -746,7 +746,7 @@ const ACTION_STYLE: Record<DialogKind, { icon: typeof Check; className: string; 
   reject_proposal: { icon: X, variant: "outline", className: "text-[#D32F2F] dark:text-[#F08078]" },
   reopen_task: { icon: RotateCcw, variant: "outline", className: "" },
   confirm_swarm_plan: { icon: Network, variant: "default", className: SWARM_CONFIRM_BUTTON },
-  cancel_swarm_plan: { icon: X, variant: "outline", className: "text-[#D32F2F] dark:text-[#F08078]" },
+  cancel_swarm_plan: { icon: X, variant: "outline", className: "text-destructive hover:text-error-text" },
 };
 
 const ACTION_LABEL: Record<DialogKind, string> = {

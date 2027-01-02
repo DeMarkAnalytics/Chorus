@@ -373,7 +373,8 @@ describe("AgentInstallGuide dsh onboarding", () => {
     const panel = container.querySelector<HTMLElement>('[data-slot="tabs-content"][data-state="active"]')!;
     const note = panel.lastElementChild!;
     expect(note.tagName).toBe("P");
-    expect(note.textContent).toBe(`${sentence} ${linkText}`);
+    // A space stands before the link only where the language separates sentences with one.
+    expect(note.textContent).toBe(`${sentence}${locale === "zh" || locale === "ja" ? "" : " "}${linkText}`);
     // The size and the color of the hints under the code blocks.
     expect(note.className).toBe("text-xs text-muted-foreground");
     expect(note.previousElementSibling?.tagName).toBe("PRE");
