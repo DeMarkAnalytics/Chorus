@@ -632,6 +632,27 @@ describe("approving a proposal with linked designs, on a real database", () => {
       expect((await db.designSnapshot.findFirstOrThrow({ where: { linkUuid: links["doc/a"], trigger: "proposal_approve" } })).pinned).toBe(true);
     });
 
+    it("a newer stored picture without a save time is the current one: changed, and refused without a confirmation", async () => {
+      const { proposalUuid, links } = await kit.pending("doc/a");
+      // Stored after the submission picture, by a design tool that told no save time for it.
+      const later = await db.designSnapshot.create({ data: {
+        linkUuid: links["doc/a"], trigger: "manual", pinned: false, createdByUuid: w.person.actorUuid,
+        imageMime: "image/png", image: picture("a, edited"), sourceRevision: "saved-later", sourceSavedAt: null,
+      } });
+      kit.fake.setFailureMode("upstream");
+
+      const refused = await viaRest(proposalUuid);
+      expect(refused.status).toBe(409);
+      expect(refused.body.error).toMatchObject({ code: "DESIGN_CHANGED", details: { needsConfirmation: true, designs: [
+        { linkUuid: links["doc/a"], result: "changed", checked: false, failure: "upstream", current: { snapshotUuid: later.uuid } },
+      ] } });
+      expect(await kit.status(proposalUuid)).toBe("pending");
+      expect(await kit.stored(proposalUuid, "proposal_approve")).toBe(0);
+
+      expect((await viaRest(proposalUuid, kit.shown(refused.body.error.details))).status).toBe(200);
+      expect(await kit.approved(proposalUuid)).toEqual({ [links["doc/a"]]: { trigger: "proposal_approve", picture: "picture a, edited" } });
+    });
+
     it("a design added while the tool is off has no picture: approved with a confirmation, and recorded", async () => {
       const { proposalUuid, links } = await kit.pending("doc/a");
       kit.fake.setFailureMode("upstream");

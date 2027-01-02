@@ -337,6 +337,22 @@ describe("the design check before an approval, on a real database", () => {
       expect(design(await kit.check(proposalUuid), links["doc/a"])).toMatchObject({ result: "unchecked", checked: false, failure: "unsupported" });
     });
 
+    it("a late drawing of an older version, stored last, does not win against the newer version", async () => {
+      const { proposalUuid, links } = await kit.pending("doc/a");
+      const newer = new Date();
+      kit.save("doc", { "doc/a": picture("newer version") }, newer);
+      expect(await refreshLink(w.person, links["doc/a"])).toMatchObject({ ok: true });
+      await db.designSnapshot.create({ data: {
+        linkUuid: links["doc/a"], trigger: "manual", pinned: false, createdByUuid: w.person.actorUuid, createdAt: new Date(Date.now() + 60_000),
+        imageMime: "image/png", image: picture("older version, drawn late"), sourceRevision: "saved-before", sourceSavedAt: new Date(newer.getTime() - 60_000),
+      } });
+      kit.fake.setFailureMode("upstream");
+
+      const a = design(await kit.check(proposalUuid), links["doc/a"]);
+      expect(a).toMatchObject({ result: "changed", checked: false, failure: "upstream" });
+      expect(await kit.bytesOf(a.current!.snapshotUuid)).toBe("picture newer version");
+    });
+
     it("a copy that another approval made is never the current picture", async () => {
       const { proposalUuid, links } = await kit.pending("doc/a");
       await db.designSnapshot.create({ data: {

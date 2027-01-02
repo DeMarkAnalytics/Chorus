@@ -297,10 +297,12 @@ async function runDesignCheck(proposal: CheckedProposal, by: CredentialActor): P
     }
   }
 
-  // Without an answer, the current picture is the newest stored one. The submitted picture is the pinned one of
-  // this submission, and only if its design was not saved after the submission: it is drawn seconds later, so it
-  // can already hold a later edit. The design tool gives full seconds. The pictures are compared here, in the
-  // database, so their bytes are not loaded.
+  // Without an answer, the current picture is the newest stored one, by the time its design was saved: a drawing of
+  // an older version can be stored after one of a newer version. A picture without a save time counts as saved when
+  // it was stored, so that it does not lose against every older picture that has one.
+  // The submitted picture is the pinned one of this submission, and only if its design was not saved after the
+  // submission: it is drawn seconds later, so it can already hold a later edit. The design tool gives full seconds.
+  // The pictures are compared here, in the database, so their bytes are not loaded.
   const submittedAt = proposal.submittedAt?.getTime() ?? null;
   const drawableUuids = drawable.map((link) => link.uuid);
   const rows = drawableUuids.length ? await prisma.$queryRaw<PictureRow[]>`WITH plan AS (
@@ -315,7 +317,7 @@ async function runDesignCheck(proposal: CheckedProposal, by: CredentialActor): P
     LEFT JOIN LATERAL (
       SELECT d."uuid", d."imageMime", d."image", d."sourceSavedAt" FROM "DesignSnapshot" d
       WHERE d."linkUuid" = l.u AND d."error" IS NULL AND d."trigger" <> 'proposal_approve' AND (l.a = '' OR d."uuid" = l.a)
-      ORDER BY d."sourceSavedAt" DESC NULLS LAST, d."createdAt" DESC LIMIT 1
+      ORDER BY COALESCE(d."sourceSavedAt", d."createdAt") DESC, d."createdAt" DESC LIMIT 1
     ) c ON true
     LEFT JOIN LATERAL (
       SELECT n."uuid", n."imageMime", n."image", n."sourceSavedAt" FROM (
