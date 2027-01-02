@@ -1,0 +1,51 @@
+# Approve window: changed designs side by side
+
+Screenshots of the built approve window next to the approved design. This folder is evidence for the pull request "show changed designs in the approve window and ask for a confirmation". It is not for merge.
+
+## How the pictures were made
+
+- A local production build of the pull request, with a database that holds made-up data only: one project "Help center", one person, and proposals whose designs are simple wireframes drawn by a script.
+- Every state in Light, in Dark and in a window 390 px wide, on the proposal page and, where the two windows differ, on the Pending page.
+- Sheets whose title starts with "Row" show the approved frame first. Sheets that start with "Without a frame" show states of the table "States without a frame" of the Tech Design; they have no approved picture.
+
+## Sheets
+
+- [Row 1: two designs changed (proposal page)](01-changed-proposal-page.png)
+- [Row 1 on a phone](02-changed-phone.png)
+- [Row 4: the same on the Pending page](03-changed-pending-page.png)
+- [Row 2: after the confirmation, Approve works](04-confirmed.png)
+- [Checking the designs, and the second line after 5 seconds](05-checking.png)
+- [Row 6: the design tool didn't answer](06-no-answer.png)
+- [Row 3: a design was added and one was removed](07-added-removed.png)
+- [No picture from the submission](08-no-submitted-picture.png)
+- [Row 7: it changed again while the window was open](09-changed-again.png)
+- [Row 8: many changed designs (screen 1010 px high; the middle scrolls)](10-many.png)
+- [Rows 9 and 10: a picture opened large](11-large.png)
+- [Without a frame: the request for the check fails](12-t-request-failed.png)
+- [Without a frame: refused, and nothing is left to confirm](13-t-refused-same.png)
+- [Without a frame: a changed and an unchecked design together; a known change of a design without an answer](14-t-two-boxes.png)
+- [Without a frame: a design that is gone in the design tool](15-t-not-found.png)
+- [Without a frame: added without any picture; newest picture; no picture at all](16-t-no-preview.png)
+- [Without a frame: not checked for another reason than an outage](17-t-not-checked-other.png)
+- [Without a frame: large view of a design with one picture (Submitted is off)](18-t-large-one-side.png)
+- [Without a frame: Check again while it runs](19-t-check-again-running.png)
+- [Not in the table: the request failed, then the click on Approve is refused with a list](20-t-failed-then-refused.png)
+- [A plan without a design change: no new block](21-no-change.png)
+- [A plan without designs: as today](22-no-designs.png)
+
+## Differences from the approved pictures
+
+1. **Name of the design tool.** The approved frames say "OpenPencil". The pictures say "Fake design provider" or "sketchpad": the test build has only made-up design tools.
+2. **Font.** The app draws its text in the system font. The pictures were taken with Geist forced, the font of the design.
+3. **Colors of the app.** The Approve button and the amber title of a box have the colors that the app uses today for its Approve button and its review notice. The approved frames show the colors of the design file.
+4. **Review notice.** "No current PASS" comes from an edited reply: the made-up project has no review team.
+5. **Two states need an edited reply of the check**, because the made-up design tool can't produce them: "The design tool didn't answer" (row 6) and "Not found". One word, or one design, of the real reply was changed. All other states are real replies of the server.
+6. **Large view.** The hint for the arrow keys is at the bottom of the view. A picture is not drawn larger than its own size. On a phone the picture is in the middle of the view.
+7. **"Added" mark.** Its blue border is lighter than in the frame.
+8. **Phone.** A design with two or more marks shows them under its name. One mark stays beside the name, as in the frame.
+9. **Many designs (row 8).** The frame shows 25 changed designs in a browser window 900 px high. The picture shows 7 designs in a window 1010 px high. The behavior is the same: only the middle scrolls, the checkbox and the buttons stay at the bottom.
+10. **Request failed, then refused** (not in the table). On the proposal page the refusal text appears as a toast, which is outside the picture. On the Pending page it is the red line above the checkbox.
+
+## Contrast
+
+Every text of the new block has a contrast of 4.5 or more in both themes, with one exception: the amber title of a box in Light reads 3.9. It is the same color as the title of the review notice that the app has today (Dark: 8.1).
