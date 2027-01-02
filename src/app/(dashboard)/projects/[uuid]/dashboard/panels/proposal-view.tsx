@@ -545,9 +545,9 @@ function TaskDraftRow({
                       {ac.description}
                     </p>
                     {ac.required !== false && (
-                      <span className="shrink-0 text-[10px] font-medium text-foreground">
+                      <Badge variant="outline" className="shrink-0 text-[10px] font-medium">
                         {tAC("required")}
-                      </span>
+                      </Badge>
                     )}
                   </div>
                 ))}

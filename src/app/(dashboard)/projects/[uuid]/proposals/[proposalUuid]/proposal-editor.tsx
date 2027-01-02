@@ -802,7 +802,7 @@ export function ProposalEditor({
                 {dagError && (
                   <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 rounded-lg bg-error-surface border border-error-border px-4 py-2 text-xs text-error-text shadow-sm">
                     {dagError}
-                    <Button variant="ghost" size="icon" className="ml-2 h-5 w-5 font-medium hover:text-error-text" onClick={() => setDagError(null)}><X className="h-3 w-3" /></Button>
+                    <Button variant="ghost" size="icon" aria-label={t("common.close")} className="ml-2 h-5 w-5 font-medium hover:text-error-text" onClick={() => setDagError(null)}><X className="h-3 w-3" aria-hidden /></Button>
                   </div>
                 )}
                 <ReactFlow

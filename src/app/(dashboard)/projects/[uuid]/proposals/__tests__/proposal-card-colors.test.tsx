@@ -61,7 +61,7 @@ describe("proposal card", () => {
     const tags = screen.getAllByText(word);
     expect(tags).toHaveLength(4);
     for (const tag of tags) {
-      expect(tag).toHaveClass("rounded", "bg-secondary", "text-muted-foreground");
+      expect(tag).toHaveClass("rounded-sm", "bg-secondary", "text-muted-foreground");
       expect(tag).not.toHaveClass("rounded-full");
       expect(tag.className).not.toMatch(/\bborder/);
     }

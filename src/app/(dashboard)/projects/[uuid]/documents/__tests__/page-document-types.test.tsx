@@ -131,7 +131,7 @@ describe("Documents page: the nine types of document", () => {
     const tags = cards().map(tagOf);
     expect(tags).toHaveLength(DOCUMENTS.length);
     expect(new Set(tags.map((tag) => tag.className)).size).toBe(1);
-    expect(TYPE_TAG.split(" ")).toEqual(["rounded", "bg-secondary", "text-muted-foreground"]);
+    expect(TYPE_TAG.split(" ")).toEqual(["rounded-sm", "bg-secondary", "text-muted-foreground"]);
     for (const tag of tags) {
       expect(tag).toHaveClass(...TYPE_TAG.split(" "));
       // The pill of a state is round and has an outline; a type tag has neither.
