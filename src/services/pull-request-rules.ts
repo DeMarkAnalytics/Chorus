@@ -28,7 +28,7 @@ export type Told = Omit<PullRequestWatch, "branchUuid">;
 export type Marks = Partial<Told>;
 export const NOTHING_TOLD: Told = {
   startedAt: null, reviewToldAt: null, changesToldSha: null, conflictToldSha: null, checksToldSha: null, approvedToldSha: null, finishedTold: null,
-  readySha: null, readySince: null, readyToldSha: null, hiddenSha: null, hiddenByUuid: null,
+  readySha: null, readySince: null, readyToldSha: null, readyAssumed: false, hiddenSha: null, hiddenByUuid: null,
 };
 
 export const isFinishedStatus = (status: CountedStatus): status is "merged" | "closed" => status === "merged" || status === "closed";
@@ -104,20 +104,23 @@ export function marksAfter(facts: WatchedFacts, told: Told, news: PullRequestNew
 export function clearedMarks(facts: WatchedFacts, told: Told): Marks {
   // Also a request that came and went between two passes.
   const isRequested = facts.changesRequested || newReviews(facts, told).some(({ state }) => state === "changes_requested");
+  // The quiet start counts an approval as told before its commit can be read.
+  const isOfOlderCommit = !facts.approvalUnread && facts.approvedSha !== null && !isNewestApproved(facts);
   return {
-    ...(told.approvedToldSha !== null && isRequested && { approvedToldSha: null }),
+    ...(told.approvedToldSha !== null && (isRequested || (isOfOlderCommit && told.approvedToldSha === facts.headSha)) && { approvedToldSha: null }),
     ...(told.conflictToldSha !== null && facts.fromHost && facts.hasConflict === false && { conflictToldSha: null }),
     ...(told.finishedTold !== null && isOpen(facts.status) && { finishedTold: null }),
   };
 }
 
-/** For a record from before the workspace was connected: all facts of the first read count as told. */
-export function quietMarks(facts: WatchedFacts): Marks {
+/** For a record from before the workspace was connected: all facts of the first read count as told. `told`: what was told without a connection. */
+export function quietMarks(facts: WatchedFacts, told: Told): Marks {
   const { headSha, status, reviews: [newest] } = facts;
   // Also an approval whose commit isn't known. The status alone doesn't say so for a draft.
   const isApproved = isNewestApproved(facts) || facts.approvalUnread || (facts.approvedSha === null && status === "approved");
-  // Assumes that a merge the host doesn't know about yet is possible. `readyMarks` takes that back when it isn't.
+  // Assumes that a merge the host doesn't know about yet is possible. `assumptionMarks` takes that back when it isn't.
   const { ready } = readyState({ ...facts, approvedSha: isApproved ? headSha : null, canMerge: facts.canMerge ?? true });
+  const wasTold = told.readyToldSha === headSha;
   return {
     reviewToldAt: newest?.submittedAt ?? null,
     changesToldSha: facts.changesRequested ? headSha : null,
@@ -125,7 +128,8 @@ export function quietMarks(facts: WatchedFacts): Marks {
     conflictToldSha: facts.hasConflict === false ? null : headSha,
     checksToldSha: headSha,
     approvedToldSha: isApproved ? headSha : null,
-    readyToldSha: ready ? headSha : null,
+    readyToldSha: ready || wasTold ? headSha : null,
+    readyAssumed: ready && !wasTold && (facts.canMerge === null || facts.approvalUnread),
     finishedTold: isFinishedStatus(status) ? status : null,
   };
 }
@@ -154,16 +158,17 @@ export function readyState(facts: Pick<WatchedFacts, "status" | "headSha" | "app
   return { ready: !missing.length, missing };
 }
 
-/**
- * Since which commit it is ready. While only the host's word on the merge is missing, nothing changes: it often doesn't know for a moment.
- * `readySince` stays afterwards: while it is null, `readyToldSha` is only what `quietMarks` assumed.
- */
+/** Since which commit it is ready. While only the host's word on the merge is missing, nothing changes: it often doesn't know for a moment. */
 export function readyMarks({ ready, missing }: Readiness, headSha: string | null, told: Told, now: Date): Marks {
   if (ready && headSha !== null) return told.readySha === headSha ? {} : { readySha: headSha, readySince: now };
-  const isUnknown = told.readySha === headSha && missing.length === 1 && missing[0] === "merge_unknown";
-  const isRefused = missing.includes("merge_not_allowed") || missing.includes("changes_requested");
-  return {
-    ...(told.readySha !== null && !isUnknown && { readySha: null }),
-    ...(told.readyToldSha !== null && told.readySince === null && isRefused && { readyToldSha: null }),
-  };
+  if (told.readySha === null || (told.readySha === headSha && missing.length === 1 && missing[0] === "merge_unknown")) return {};
+  return { readySha: null, readySince: null };
+}
+
+/** Settles what the quiet start assumed: it was right when the pull request is ready, and wrong when the host says something else. */
+export function assumptionMarks({ canMerge }: Pick<WatchedFacts, "canMerge">, { ready, missing }: Readiness, told: Told): Marks {
+  if (!told.readyAssumed) return {};
+  if (ready) return { readyAssumed: false };
+  const isWrong = canMerge === false || missing.includes("changes_requested") || missing.includes("approval_of_newest_commit");
+  return isWrong ? { readyAssumed: false, readyToldSha: null } : {};
 }

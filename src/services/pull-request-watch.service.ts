@@ -13,7 +13,7 @@ import { personOf, plain, sendOnce, wantsPullRequests, type NoticeOutcome, type 
 import { forgetAssumedReady, isAboutToStart, markReadyAsTold, saveMarks, startWatches, watchedFacts } from "@/services/pull-request-watch-marks.service";
 import { loadReviewGroups, lockReviewState, openRecord, type PrState } from "@/services/pull-request-review.service";
 import {
-  approvalWithComments, changeRequests, clearedMarks, isFinishedStatus, marksAfter, missingMerge, newsOf, NOTHING_TOLD, otherReviews, readyMarks, readyState, standingRequests,
+  approvalWithComments, assumptionMarks, changeRequests, clearedMarks, isFinishedStatus, marksAfter, missingMerge, newsOf, NOTHING_TOLD, otherReviews, readyMarks, readyState, standingRequests,
   type Marks, type PullRequestNews, type Readiness, type Told, type WatchedFacts,
 } from "@/services/pull-request-rules";
 import type { ResearchDb } from "@/services/research-eligibility.service";
@@ -276,7 +276,7 @@ async function plan(db: ResearchDb, ideaUuid: string): Promise<Plan | null> {
     const { row, facts, isShared, workFinished, readiness, agents } = pullRequest;
     const { uuid: branchUuid, prNumber, prUrl, repository } = row;
     const details = { pullRequest: { repository: repository.repo, number: prNumber!, url: prUrl } };
-    const quietly: Marks = { ...clearedMarks(facts, pullRequest.told), ...readyMarks(readiness, facts.headSha, pullRequest.told, now) };
+    const quietly: Marks = { ...clearedMarks(facts, pullRequest.told), ...readyMarks(readiness, facts.headSha, pullRequest.told, now), ...assumptionMarks(facts, readiness, pullRequest.told) };
     const told: Told = { ...pullRequest.told, ...quietly };
     const current = { ...pullRequest, told };
 

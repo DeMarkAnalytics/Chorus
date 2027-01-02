@@ -10,7 +10,7 @@ import {
 } from "@/services/pull-request-review.service";
 import type { NotificationDetails } from "@/types/notification-details";
 import type { ResearchDb } from "@/services/research-eligibility.service";
-import { markReadyAsTold, startWatches } from "@/services/pull-request-watch-marks.service";
+import { isReadyTold, markReadyAsTold, startWatches } from "@/services/pull-request-watch-marks.service";
 import { refreshPullRequestWatch } from "@/services/pull-request-watch.service";
 import { resolveLiveAssignee } from "@/services/task.service";
 
@@ -145,7 +145,7 @@ function planPullRequest(
   }
 
   const reviewedAt = reviewedAtText ? new Date(reviewedAtText) : null;
-  const wasTold = row?.readyToldAt && !(reviewedAt && row.readyToldAt < reviewedAt);
+  const wasTold = isReadyTold(row?.readyToldAt, reviewedAt);
   if (!wasTold && groups.every((view) => view.pullRequest.state === "ready")) {
     // Never before the review it belongs to: the database's clock can be ahead of this one.
     const toldAt = reviewedAt && reviewedAt > now ? reviewedAt : now;

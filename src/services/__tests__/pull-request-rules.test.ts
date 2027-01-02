@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PullRequestReview } from "@/services/git-hosts/provider";
 import {
-  approvalWithComments, changeRequests, clearedMarks, marksAfter, newsOf, NOTHING_TOLD, otherReviews, quietMarks, readyMarks, readyState,
-  type MissingForMerge, type PullRequestNews, type Told, type WatchedFacts,
+  approvalWithComments, assumptionMarks, changeRequests, clearedMarks, marksAfter, newsOf, NOTHING_TOLD, otherReviews, quietMarks, readyMarks, readyState,
+  type PullRequestNews, type Told, type WatchedFacts,
 } from "../pull-request-rules";
 
 const [A, B] = ["a", "b"].map((digit) => digit.repeat(40));
@@ -153,7 +153,7 @@ describe("a second approval of the same commit", () => {
 });
 
 describe("the quiet start", () => {
-  const quiet = (over: Partial<WatchedFacts>) => ({ ...told(), ...quietMarks(facts(over)) });
+  const quiet = (over: Partial<WatchedFacts>) => ({ ...told(), ...quietMarks(facts(over), told()) });
   it.each(ROWS)("%s from before is not told", (_kind, now) => {
     expect(newsOf(facts(now), quiet(now), false)).toEqual([]);
   });
@@ -173,13 +173,24 @@ describe("the quiet start", () => {
     expect(newsOf(facts({ status: "draft", approvedSha: A }), marks, false)).toEqual(["approved"]);
   });
   it("readiness counts as told when the merge is allowed or not known yet", () => {
-    expect(quietMarks(facts({ approvedSha: A })).readyToldSha).toBe(A);
-    expect(quietMarks(facts({ approvedSha: A, canMerge: null })).readyToldSha).toBe(A);
-    expect(quietMarks(facts({ approvedSha: A, canMerge: false })).readyToldSha).toBeNull();
-    expect(quietMarks(facts({ approvedSha: B })).readyToldSha).toBeNull();
+    expect(quiet({ approvedSha: A })).toMatchObject({ readyToldSha: A, readyAssumed: false });
+    expect(quiet({ approvedSha: A, canMerge: null })).toMatchObject({ readyToldSha: A, readyAssumed: true });
+    expect(quiet({ approvalUnread: true })).toMatchObject({ readyToldSha: A, readyAssumed: true });
+    expect(quiet({ approvedSha: A, canMerge: false })).toMatchObject({ readyToldSha: null, readyAssumed: false });
+    expect(quiet({ approvedSha: B })).toMatchObject({ readyToldSha: null, readyAssumed: false });
+  });
+  it("what was told without a connection stays told and isn't assumed", () => {
+    for (const canMerge of [null, false]) expect(quietMarks(facts({ approvedSha: A, canMerge }), told({ readyToldSha: A }))).toMatchObject({ readyToldSha: A, readyAssumed: false });
+  });
+  it("an approval that turns out to be for an older commit takes back what was assumed", () => {
+    const marks = quiet({ approvalUnread: true });
+    const now = facts({ approvedSha: B });
+    const after = { ...marks, ...clearedMarks(now, marks), ...assumptionMarks(now, readyState(now), marks) };
+    expect(after).toMatchObject({ approvedToldSha: null, readyToldSha: null, readyAssumed: false });
+    expect(newsOf(facts({ approvedSha: A }), after, false)).toEqual(["approved"]);
   });
   it.each<[string, Partial<WatchedFacts>]>([["changes are requested", REQUESTED], ["it is a draft", { status: "draft" }]])("readiness doesn't count as told while %s", (_name, over) => {
-    for (const canMerge of [true, null]) expect(quietMarks(facts({ approvedSha: A, canMerge, ...over })).readyToldSha).toBeNull();
+    for (const canMerge of [true, null]) expect(quiet({ approvedSha: A, canMerge, ...over })).toMatchObject({ readyToldSha: null, readyAssumed: false });
   });
 });
 
@@ -204,18 +215,21 @@ describe("whether it can be merged", () => {
     expect(readyMarks(ready, A, since, at(9))).toEqual({});
     expect(readyMarks(ready, B, since, at(9))).toEqual({ readySha: B, readySince: at(9) });
     expect(readyMarks({ ready: false, missing: ["merge_unknown"] }, A, since, at(9))).toEqual({});
-    const gone = { readySha: null };
+    const gone = { readySha: null, readySince: null };
     expect(readyMarks({ ready: false, missing: ["merge_unknown"] }, B, since, at(9))).toEqual(gone);
     expect(readyMarks({ ready: false, missing: ["draft", "merge_unknown"] }, A, since, at(9))).toEqual(gone);
     expect(readyMarks({ ready: false, missing: [] }, A, since, at(9))).toEqual(gone);
     expect(readyMarks({ ready: false, missing: ["approval"] }, A, told(), at(9))).toEqual({});
   });
-  it("takes back what the quiet start assumed once the merge is refused, but never what was ready before", () => {
-    const assumed = told({ readyToldSha: A });
-    const after = (missing: MissingForMerge[], before = assumed) => readyMarks({ ready: false, missing }, A, before, at(9));
-    expect(after(["merge_not_allowed"])).toEqual({ readyToldSha: null });
-    expect(after(["changes_requested", "merge_unknown"])).toEqual({ readyToldSha: null });
-    for (const unclear of ["merge_unknown", "status_unknown", "approval"] as const) expect(after([unclear])).toEqual({});
-    expect(after(["merge_not_allowed"], told({ readyToldSha: A, readySince: at(1) }))).toEqual({});
+  it("what the quiet start assumed ends when it is ready, and is taken back when the host says something else", () => {
+    const after = (over: Partial<WatchedFacts>, before: Partial<Told> = { readyToldSha: A, readyAssumed: true }) => {
+      const now = facts({ approvedSha: A, ...over });
+      return assumptionMarks(now, readyState(now), told(before));
+    };
+    const wrong = { readyAssumed: false, readyToldSha: null };
+    expect(after({})).toEqual({ readyAssumed: false });
+    expect([after({ canMerge: false }), after({ canMerge: null, ...REQUESTED }), after({ approvedSha: B })]).toEqual([wrong, wrong, wrong]);
+    for (const unclear of [{ canMerge: null }, { canMerge: null, status: "unknown" }, { approvedSha: null, approvalUnread: true }] as const) expect(after(unclear)).toEqual({});
+    expect(after({ canMerge: false }, { readyToldSha: A })).toEqual({});
   });
 });

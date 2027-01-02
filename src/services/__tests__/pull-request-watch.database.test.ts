@@ -29,6 +29,7 @@ import { listIdeaBranches, listTaskBranches } from "@/services/idea-branches/vie
 import { parseMentions } from "@/services/mention.service";
 import { getPendingActions } from "@/services/pending-actions.service";
 import { hidePullRequest, showPullRequestAgain } from "@/services/pull-request-pending.service";
+import { refreshReviewState } from "@/services/pull-request-review-notice.service";
 import { startWatches } from "@/services/pull-request-watch-marks.service";
 import { refreshPullRequestWatch, refreshWatchedPullRequests, watchNote, withWatch } from "@/services/pull-request-watch.service";
 
@@ -787,16 +788,66 @@ describe.each(backends)("watching pull requests on $name", { timeout: 30_000 }, 
       expect(await pending()).toHaveLength(1);
     });
 
-    it("tells once that an earlier shared one can be merged when the host didn't know and then refused the merge", async () => {
-      await editIdea({ useFeatureBranch: true, featureBranchName: "idea/exports" });
-      await editTask({ status: "done", completedAt: minutes(-60) });
-      const uuid = await seed(1, { ...old, over: { branch: "idea/exports" } });
-      await db.pullRequestReviewState.create({ data: { branchUuid: uuid, reviewedSha: A, reviewedAt: minutes(-90) } });
-      await connect();
-      for (const canMerge of [null, false]) await says({ headBranch: "idea/exports", canMerge });
-      expect(await notices("pull_request_ready")).toEqual([]);
-      for (const canMerge of [true, false, false, true]) await says({ headBranch: "idea/exports", canMerge });
-      expect(await notices("pull_request_ready")).toHaveLength(1);
+    describe("a shared one", () => {
+      const shared = { headBranch: "idea/exports" };
+      let uuid: string;
+      const readyNotices = () => notices("pull_request_ready");
+      const reviewed = (reviewedSha: string, reviewedAt: Date, over: object = {}) => db.pullRequestReviewState.upsert({
+        where: { branchUuid: uuid }, create: { branchUuid: uuid, reviewedSha, reviewedAt, ...over }, update: { reviewedSha, reviewedAt, ...over },
+      });
+      const merges = async (...allowed: (boolean | null)[]) => { for (const canMerge of allowed) await says({ ...shared, ...answers.get(1), canMerge }); };
+      beforeEach(async () => {
+        await editIdea({ useFeatureBranch: true, featureBranchName: "idea/exports" });
+        await editTask({ status: "done", completedAt: minutes(-60) });
+        uuid = await seed(1, { ...old, over: { branch: "idea/exports" } });
+        await reviewed(A, minutes(-90));
+      });
+
+      it("is told once when the host didn't know and then refused the merge", async () => {
+        await connect();
+        await merges(null, false);
+        expect(await readyNotices()).toEqual([]);
+        await merges(true, false, false, true);
+        expect(await readyNotices()).toHaveLength(1);
+      });
+
+      it("is told too when the merge was refused while a task was open again", async () => {
+        await connect();
+        await merges(null);
+        await editTask({ status: "in_progress" });
+        await merges(false);
+        await editTask({ status: "done" });
+        await merges(true);
+        expect(await readyNotices()).toHaveLength(1);
+      });
+
+      it("stays quiet when it was ready, also after the host refused the merge for a while", async () => {
+        await connect();
+        await merges(null, true, false, false, true);
+        expect(await readyNotices()).toEqual([]);
+        expect(await pending()).toHaveLength(1);
+      });
+
+      it("isn't told again when it was told before this version kept a watch", async () => {
+        await reviewed(A, minutes(-90), { readyToldAt: minutes(-80) });
+        await connect();
+        await merges(null, false, true);
+        expect(await readyNotices()).toEqual([]);
+      });
+
+      it("is told for a newer commit than the one that was told without a connection", async () => {
+        const report = (sha: string, canMerge: boolean | null) =>
+          db.ideaBranch.update({ where: { uuid }, data: { reportedStatus: "open", reportedHeadSha: sha, reportedCanMerge: canMerge, reportedAt: minutes(-70) } });
+        await report(A, true);
+        await refreshReviewState(ideaUuid);
+        expect(await readyNotices()).toHaveLength(1);
+        await report(B, null);
+        await reviewed(B, new Date());
+        answers.set(1, { ...shared, headSha: B });
+        await connect();
+        await merges(null, false, true);
+        expect(await readyNotices()).toHaveLength(2);
+      });
     });
 
     it.each<[string, (uuid: string) => Promise<unknown>]>([

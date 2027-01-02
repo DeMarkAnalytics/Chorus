@@ -33,6 +33,7 @@ CREATE TABLE "PullRequestWatch" (
     "readySha" TEXT,
     "readySince" TIMESTAMP(3),
     "readyToldSha" TEXT,
+    "readyAssumed" BOOLEAN NOT NULL DEFAULT false,
     "hiddenSha" TEXT,
     "hiddenByUuid" TEXT,
 

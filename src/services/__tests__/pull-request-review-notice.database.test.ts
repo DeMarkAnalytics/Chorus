@@ -666,6 +666,24 @@ describe.each(backends)("telling what shared pull requests need on $name", { tim
       await tell();
       expect(await messages()).toEqual([READY(PR(1))]);
     });
+
+    it("an earlier one in two groups that is ready in only one of them at the first read is told when it is ready in both", async () => {
+      await inSets();
+      await reopen();
+      const uuid = await open({}, { name: "fix/both", taskUuid: tasks[0] });
+      await db.ideaBranchTask.create({ data: { branchUuid: uuid, taskUuid: tasks[1] } });
+      await reviewed(uuid);
+      await db.ideaBranch.update({ where: { uuid }, data: {
+        createdAt: minutes(-60), prRecordedAt: minutes(-60), hostReadAt: new Date(), hostStatus: "open", headSha: A, canMerge: true,
+      } });
+      await db.gitHostWatchStart.create({ data: { companyUuid: w.companyUuid, hostId: "github", watchedSince: minutes(-30) } });
+      await tell();
+      expect(await db.pullRequestWatch.findUnique({ where: { branchUuid: uuid } })).toMatchObject({ startedAt: expect.any(Date) });
+      expect(await notices()).toEqual([]);
+      await editTask(tasks[1], { status: "done", completedAt: minutes(-60) });
+      await tell();
+      expect(await messages()).toEqual([READY(PR(1))]);
+    });
   });
 
   describe("a pull request that is too large", () => {

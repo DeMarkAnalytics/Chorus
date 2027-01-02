@@ -41,26 +41,34 @@ export async function markReadyAsTold(
   tx: ResearchDb, { companyUuid, branchUuid, sha }: { companyUuid: string; branchUuid: string; sha: string }, person: Recipient | null, toldAt: Date,
 ): Promise<void> {
   const told = await tx.pullRequestWatch.findUnique({ where: { branchUuid } }) ?? NOTHING_TOLD;
-  await saveMarks(tx, branchUuid, { ...readyMarks({ ready: true, missing: [] }, sha, told, toldAt), readyToldSha: sha });
+  await saveMarks(tx, branchUuid, { ...readyMarks({ ready: true, missing: [] }, sha, told, toldAt), readyToldSha: sha, readyAssumed: false });
   await tx.pullRequestReviewState.upsert({ where: { branchUuid }, create: { branchUuid, readyToldAt: toldAt }, update: { readyToldAt: toldAt } });
   if (person) await enqueuePullRequestNotice(tx, { companyUuid, branchUuid, sha }, person.uuid);
 }
 
-/** The quiet start assumed that a shared pull request could be merged, and the host refuses it: it is told when that changes. */
+/** What the quiet start assumed was wrong, so it is told later. For a shared pull request, the review state remembers that. */
 export const forgetAssumedReady = (tx: ResearchDb, branchUuid: string) =>
   tx.pullRequestReviewState.updateMany({ where: { branchUuid }, data: { readyToldAt: null } });
 
+/** A newer review of a shared pull request makes it news again. */
+export const isReadyTold = (readyToldAt: Date | null | undefined, reviewedAt: Date | null): boolean =>
+  Boolean(readyToldAt && !(reviewedAt && readyToldAt < reviewedAt));
+
 /** Everything that the messages about shared pull requests would say now about these ones. The final review of a group stays due. */
 async function countSharedAsTold(tx: ResearchDb, companyUuid: string, ideaUuid: string, branchUuids: string[], now: Date): Promise<void> {
-  for (const { group, records } of await loadReviewGroups(tx, companyUuid, ideaUuid)) {
+  const loaded = await loadReviewGroups(tx, companyUuid, ideaUuid);
+  const states = await tx.pullRequestReviewState.findMany({ where: { branchUuid: { in: branchUuids } }, select: { branchUuid: true, readyToldAt: true } });
+  const isUnknown = (branchUuid: string) => loaded.some(({ records }) => records.some(({ uuid, facts }) => uuid === branchUuid && facts.canMerge === null));
+  // A replacement can be in two groups, and it is told when it is ready in both.
+  const canBeReady = (branchUuid: string) => loaded.every(({ group }) => group.pullRequests.every((pullRequest) =>
+    pullRequest.branchUuid !== branchUuid || pullRequest.state === "ready" || (pullRequest.state === "in_review" && isUnknown(branchUuid))));
+  for (const { group } of loaded) {
     const quiet = group.pullRequests.filter(({ branchUuid }) => branchUuids.includes(branchUuid));
-    for (const { branchUuid, state, headSha, reviewedSha, size } of quiet) {
-      const isMergeUnknown = records.find(({ uuid }) => uuid === branchUuid)?.facts.canMerge === null;
+    for (const { branchUuid, headSha, reviewedSha, reviewedAt, size } of quiet) {
       const isUncovered = headSha !== reviewedSha && group.pullRequests.some((other) => other.reviewedSha);
-      // The host often says only at the second question whether it allows the merge.
-      const isReady = state === "ready" || (state === "in_review" && isMergeUnknown);
-      // `forgetAssumedReady` needs it when the host then says no.
-      if (isReady) await saveMarks(tx, branchUuid, { readyToldSha: headSha });
+      const isReady = canBeReady(branchUuid);
+      const wasTold = isReadyTold(states.find((row) => row.branchUuid === branchUuid)?.readyToldAt, reviewedAt ? new Date(reviewedAt) : null);
+      await saveMarks(tx, branchUuid, { ...(isReady && { readyToldSha: headSha }), readyAssumed: isReady && !wasTold && isUnknown(branchUuid) });
       const marks = {
         ...(isReady && { readyToldAt: now }),
         ...(size?.tooLarge && { sizeToldAt: now }),
@@ -100,7 +108,7 @@ export const isAboutToStart = async (db: ResearchDb, row: IdeaBranch, hostId: st
 export async function startWatches(ideaUuid: string): Promise<void> {
   const unstarted = (db: ResearchDb) => db.ideaBranch.findMany({
     where: { repository: { ideaUuid }, prNumber: { not: null }, hostReadAt: { not: null }, watches: { none: { startedAt: { not: null } } } },
-    include: { repository: { select: { hostId: true } } },
+    include: { repository: { select: { hostId: true } }, watches: true },
   });
   const found = await unstarted(prisma);
   const [first] = found;
@@ -113,12 +121,12 @@ export async function startWatches(ideaUuid: string): Promise<void> {
     await lockReviewState(tx, ideaUuid);
     const now = new Date();
     const quiet: string[] = [];
-    for (const { repository, ...row } of await unstarted(tx)) {
+    for (const { repository, watches: [told = NOTHING_TOLD], ...row } of await unstarted(tx)) {
       const start = startOf(row, watchedSince.get(repository.hostId));
       if (start === "none") continue;
       if (start === "quiet") quiet.push(row.uuid);
       // `connected`: what counts here is what the host said.
-      await saveMarks(tx, row.uuid, { startedAt: now, ...(start === "quiet" && quietMarks(watchedFacts({ ...row, hostError: null }, { connected: true }))) });
+      await saveMarks(tx, row.uuid, { startedAt: now, ...(start === "quiet" && quietMarks(watchedFacts({ ...row, hostError: null }, { connected: true }), told)) });
     }
     if (!quiet.length) return;
     await countSharedAsTold(tx, companyUuid, ideaUuid, quiet, now);
