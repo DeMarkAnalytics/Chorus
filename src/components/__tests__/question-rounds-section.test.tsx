@@ -30,6 +30,10 @@ vi.mock("@/app/(dashboard)/projects/[uuid]/questions/question-round-actions", ()
 vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/elaboration-actions", () => ({
   submitElaborationAnswersAction: mocks.answerElaboration,
 }));
+const pendingList = vi.hoisted(() => ({ refreshAll: vi.fn() }));
+vi.mock("@/contexts/pending-count-context", () => ({
+  usePendingCount: () => ({ count: 0, generation: 0, refresh: vi.fn(), refreshAll: pendingList.refreshAll }),
+}));
 
 import { QuestionRoundsSection } from "@/components/question-rounds-section";
 import { ElaborationPanel } from "@/components/elaboration-panel";
@@ -284,5 +288,57 @@ describe("ElaborationPanel on an Idea", () => {
       { questionId: "q1", selectedOptionId: "a", customText: null },
     ]);
     expect(mocks.answer).not.toHaveBeenCalled();
+  });
+});
+
+describe("answers and the Pending page", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
+
+  const onTask = () => (
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <ProjectAccessProvider accessLevel="editor">
+        <QuestionRoundsSection targetType="task" targetUuid="task-1" onOpenRoundChange={vi.fn()} />
+      </ProjectAccessProvider>
+    </NextIntlClientProvider>
+  );
+  const onIdea = () => (
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <ProjectAccessProvider accessLevel="editor">
+        <ElaborationPanel
+          targetType="idea"
+          targetUuid="idea-1"
+          elaboration={{ summary: { totalQuestions: 1, answeredQuestions: 0 }, rounds: [round("pending_answers", { targetType: "idea", targetUuid: "idea-1" })] } as never}
+          viewerUuid={OPENER}
+        />
+      </ProjectAccessProvider>
+    </NextIntlClientProvider>
+  );
+  /** Answers the open round. The save stays open until the returned function is called. */
+  async function answerWithOpenSave(kind: "task" | "idea") {
+    let finish: (result: unknown) => void = () => {};
+    const save = kind === "task" ? mocks.answer : mocks.answerElaboration;
+    save.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    mocks.getRounds.mockResolvedValue(loaded([round("pending_answers")]));
+    const view = render(kind === "task" ? onTask() : onIdea());
+    await userEvent.click(await screen.findByText("Three"));
+    await userEvent.click(screen.getByRole("button", { name: messages.elaboration.submitAnswers }));
+    expect(save).toHaveBeenCalledTimes(1);
+    return { view, finish };
+  }
+
+  it.each(["task", "idea"] as const)("has the Pending page read its list again after the answers to a round of kind %s, also when the page was left during the save", async (kind) => {
+    const { view, finish } = await answerWithOpenSave(kind);
+    expect(pendingList.refreshAll).not.toHaveBeenCalled();
+    // The person goes to the Pending page while the answers are being saved.
+    view.unmount();
+    await act(async () => finish({ success: true, data: round("answered") }));
+    expect(pendingList.refreshAll).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["task", "idea"] as const)("leaves the Pending list alone when the answers to a round of kind %s are refused", async (kind) => {
+    const { finish } = await answerWithOpenSave(kind);
+    await act(async () => finish({ success: false, error: "refused" }));
+    expect(pendingList.refreshAll).not.toHaveBeenCalled();
   });
 });

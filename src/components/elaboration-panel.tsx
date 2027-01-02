@@ -35,6 +35,7 @@ import type {
 } from "@/types/elaboration";
 import type { QuestionRoundActionErrorCode, QuestionTargetType } from "@/types/question-round";
 import { useCanEditProject } from "@/contexts/project-access-context";
+import { usePendingCount } from "@/contexts/pending-count-context";
 import { submitElaborationAnswersAction } from "@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/elaboration-actions";
 import {
   answerQuestionRoundAction,
@@ -426,6 +427,7 @@ function PendingRoundContent({
       return false;
     });
 
+  const { refreshAll: refreshPending } = usePendingCount();
   const handleSubmit = async () => {
     setIsSubmitting(true);
     setError(null);
@@ -437,6 +439,8 @@ function PendingRoundContent({
         : await answerQuestionRoundAction(targetType, targetUuid, round.uuid, answerList);
 
     if (result.success) {
+      // First, and also after the person has left this page: the Pending page may show the round already.
+      refreshPending();
       await onAnswered();
       setIsSubmitting(false);
     } else {

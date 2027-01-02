@@ -28,21 +28,28 @@ vi.mock("@/app/(dashboard)/projects/review-notice", () => ({ loadReviewNotice })
 const requestActions = vi.hoisted(() => ({ answerApprovalRequestAction: vi.fn(), getApprovalRequestsAction: vi.fn() }));
 vi.mock("../approval-request-actions", () => requestActions);
 const pendingCount = vi.hoisted(() => ({ refresh: vi.fn(), generation: 0 }));
-vi.mock("@/contexts/pending-count-context", () => ({
-  usePendingCount: () => ({ count: 0, generation: pendingCount.generation, refresh: pendingCount.refresh }),
-}));
+vi.mock("@/contexts/pending-count-context", async () => {
+  const { refreshAfterOpen } = await import("./open-read");
+  const refresh = refreshAfterOpen(() => pendingCount.refresh());
+  return { usePendingCount: () => ({ count: 0, generation: pendingCount.generation, refresh }) };
+});
 // The Markdown renderer has its own tests.
 vi.mock("@/components/collapsible-markdown", () => ({
   CollapsibleMarkdown: ({ content }: { content: string }) => <div data-testid="request-background">{content}</div>,
 }));
 
 const mockAuthFetch = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/auth-client", () => ({ authFetch: mockAuthFetch }));
+// The read on open is answered by `opens` (see open-read.ts). `mockAuthFetch` gets the reloads after it.
+vi.mock("@/lib/auth-client", async () => {
+  const { authFetchAfterOpen } = await import("./open-read");
+  return { authFetch: authFetchAfterOpen(mockAuthFetch) };
+});
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), warning: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
 import { PendingList, filterPendingItems } from "../pending-list";
+import { forgetOpenRead, opens } from "./open-read";
 
 const NOW = new Date("2026-11-28T12:00:00.000Z").getTime();
 const base = { reasonParams: undefined, evidence: [], impact: {}, version: "2026-11-27T12:00:00.000Z" };
@@ -114,13 +121,14 @@ function renderList(items: PendingItem[], opts: { locale?: string; messages?: ob
   const onError = vi.fn();
   const utils = render(
     <NextIntlClientProvider locale={opts.locale ?? "en"} messages={opts.messages ?? en} onError={onError}>
-      <PendingList initialItems={items} initialProjectUuid={opts.project ?? null} />
+      <PendingList initialItems={opens(items)} initialProjectUuid={opts.project ?? null} />
     </NextIntlClientProvider>,
   );
   return { ...utils, onError };
 }
 
 beforeEach(() => {
+  forgetOpenRead();
   loadReviewNotice.mockReset().mockResolvedValue(null);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
@@ -620,11 +628,18 @@ describe("PendingList approval requests", () => {
     expect(within(row).getByRole("link", { name: /example\.com/ }).className).toContain("[overflow-wrap:anywhere]");
   });
   describe("when a live update drops a request whose confirmation is open", () => {
-    const tree = (items: PendingItem[]) => (
-      <NextIntlClientProvider locale="en" messages={en}>
-        <PendingList initialItems={items} />
-      </NextIntlClientProvider>
-    );
+    // One array for each list of a test: a new array is a new list from the server, which is read again.
+    const lists = new Map<string, PendingItem[]>();
+    beforeEach(() => lists.clear());
+    const tree = (items: PendingItem[]) => {
+      const id = items.map((i) => i.key).join();
+      if (!lists.has(id)) lists.set(id, opens(items));
+      return (
+        <NextIntlClientProvider locale="en" messages={en}>
+          <PendingList initialItems={lists.get(id)!} />
+        </NextIntlClientProvider>
+      );
+    };
     /** Opens the confirmation on the request, then delivers a live update whose list no longer has it. */
     async function openThenLoseTheRequest() {
       const view = render(tree([proposalItem, requestItem, taskItem]));
@@ -769,4 +784,106 @@ describe("PendingList approval requests", () => {
     });
   });
 
+});
+
+// ===== The list from the server =====
+// These tests are about the read on open, so they render without `opens` and answer that read themselves.
+
+describe("PendingList and the list from the server", () => {
+  const page = (items: PendingItem[]) => (
+    <NextIntlClientProvider locale="en" messages={en}>
+      <PendingList initialItems={items} />
+    </NextIntlClientProvider>
+  );
+  const types = () => screen.queryAllByTestId("pending-item").map((row) => row.getAttribute("data-type"));
+  const held = () => {
+    let finish: (value: unknown) => void = () => {};
+    const promise = new Promise((resolve) => { finish = resolve; });
+    return { promise, finish };
+  };
+
+  it("reads the list and the badge number once when it opens, and shows what the reply has", async () => {
+    // The browser kept this page (Back). The task in it was verified since.
+    mockAuthFetch.mockResolvedValue(listReply([proposalItem]));
+    render(page([proposalItem, taskItem]));
+    expect(types()).toEqual(["proposal_pending", "task_to_verify"]);
+    await waitFor(() => expect(types()).toEqual(["proposal_pending"]));
+    expect(mockAuthFetch).toHaveBeenCalledTimes(1);
+    expect(mockAuthFetch).toHaveBeenCalledWith("/api/pending");
+    expect(pendingCount.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads both again for each new list from the server, and shows the reply instead of that list", async () => {
+    const opened = [proposalItem, taskItem];
+    mockAuthFetch.mockResolvedValue(listReply(opened));
+    const view = render(page(opened));
+    await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+
+    // Pending is clicked while it is open. The list that comes was made before the proposal was approved.
+    const early = [taskItem, proposalItem];
+    mockAuthFetch.mockResolvedValue(listReply([taskItem]));
+    view.rerender(page(early));
+    // It has no order among the replies of reloads, so it is not shown in place of the current list.
+    expect(types()).toEqual(["proposal_pending", "task_to_verify"]);
+    await waitFor(() => expect(types()).toEqual(["task_to_verify"]));
+    expect(mockAuthFetch).toHaveBeenCalledTimes(2);
+    expect(pendingCount.refresh).toHaveBeenCalledTimes(2);
+
+    // Rendering again with the same list reads nothing.
+    view.rerender(page(early));
+    await act(async () => {});
+    expect(mockAuthFetch).toHaveBeenCalledTimes(2);
+    expect(pendingCount.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the list from the server when the read on open fails", async () => {
+    mockAuthFetch.mockResolvedValue({ ok: false });
+    render(page([proposalItem, taskItem]));
+    await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(types()).toEqual(["proposal_pending", "task_to_verify"]);
+  });
+
+  it("does not bring back a row that was settled while the read on open was still running", async () => {
+    const first = held();
+    mockAuthFetch.mockReturnValueOnce(first.promise);
+    render(page([requestItem, proposalItem]));
+    await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
+
+    // The person answers before that read is back. The reload after the answer no longer has the request.
+    requestActions.answerApprovalRequestAction.mockResolvedValue({ success: true, data: savedAnswer });
+    mockAuthFetch.mockResolvedValue(listReply([proposalItem]));
+    fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+    fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
+    await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(types()).toEqual(["proposal_pending"]));
+
+    await act(async () => first.finish(listReply([requestItem, proposalItem])));
+    expect(types()).toEqual(["proposal_pending"]);
+  });
+
+  it("keeps an open dialog, its typed note and the keyboard focus when a new list drops the row", async () => {
+    actions.getProposalScopeAction.mockResolvedValue({ success: false });
+    const opened = [proposalItem, taskItem];
+    mockAuthFetch.mockResolvedValue(listReply(opened));
+    const view = render(page(opened));
+    await waitFor(() => expect(mockAuthFetch).toHaveBeenCalledTimes(1));
+
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("pending-action-reject_proposal"));
+    const note = within(screen.getByRole("dialog")).getByRole("textbox") as HTMLTextAreaElement;
+    await user.click(note);
+    await user.keyboard("half-typed");
+    expect(document.activeElement).toBe(note);
+
+    // The proposal was rejected elsewhere. The server sends the page again, and the read it starts has one row.
+    mockAuthFetch.mockResolvedValue(listReply([taskItem]));
+    view.rerender(page([proposalItem, taskItem]));
+    await waitFor(() => expect(types()).toEqual(["task_to_verify"]));
+    expect(screen.getByTestId("pending-action-dialog")).toBeTruthy();
+    expect(note.isConnected).toBe(true);
+    expect(note.value).toBe("half-typed");
+    expect(document.activeElement).toBe(note);
+  });
 });

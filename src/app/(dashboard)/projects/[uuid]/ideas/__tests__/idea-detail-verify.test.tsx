@@ -9,7 +9,7 @@
 
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { expectResizedPanel, mockDesktopPanelViewport } from "@/__test-utils__/resizable-panel";
 import userEvent from "@testing-library/user-event";
 
@@ -62,6 +62,10 @@ vi.mock("@/contexts/realtime-context", () => ({
 }));
 
 // Stub heavy children — not under test here.
+const pendingList = vi.hoisted(() => ({ refreshAll: vi.fn() }));
+vi.mock("@/contexts/pending-count-context", () => ({
+  usePendingCount: () => ({ count: 0, generation: 0, refresh: vi.fn(), refreshAll: pendingList.refreshAll }),
+}));
 vi.mock("@/components/elaboration-panel", () => ({ ElaborationPanel: () => <div data-testid="elaboration-panel" /> }));
 vi.mock("@/components/unified-comments", () => ({ UnifiedComments: () => <div /> }));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => <div /> }));
@@ -281,5 +285,41 @@ describe("/ideas IdeaDetailPanel — shared resize", () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe("/ideas IdeaDetailPanel — skipping elaboration and the Pending page", () => {
+  const mine = {
+    assignee: { type: "user", uuid: USER_UUID, name: "Me", assignedAt: null, assignedBy: null },
+    elaborationStatus: "pending_answers",
+  };
+  /** Skips elaboration with a reason. The save stays open until the returned function is called. */
+  async function skipWithOpenSave() {
+    let finish: (result: unknown) => void = () => {};
+    skipElaborationActionMock.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    getElaborationActionMock.mockResolvedValue(elaborationResponse("pending_answers"));
+    const user = userEvent.setup();
+    const view = renderPanel(mine);
+    await user.click(await screen.findByRole("button", { name: "Skip Elaboration" }));
+    const dialog = within(screen.getByRole("alertdialog"));
+    await user.type(dialog.getByRole("textbox"), "Clear enough");
+    await user.click(dialog.getByRole("button", { name: "Skip Elaboration" }));
+    await waitFor(() => expect(skipElaborationActionMock).toHaveBeenCalledWith(IDEA_UUID, "Clear enough"));
+    return { view, finish };
+  }
+
+  it("has the Pending page read its list again after the skip, also when this page was left during the save", async () => {
+    const { view, finish } = await skipWithOpenSave();
+    expect(pendingList.refreshAll).not.toHaveBeenCalled();
+    // Skipping closes the idea's open question round, which the Pending page lists.
+    view.unmount();
+    await act(async () => finish({ success: true }));
+    expect(pendingList.refreshAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the Pending list alone when the skip is refused", async () => {
+    const { finish } = await skipWithOpenSave();
+    await act(async () => finish({ success: false, error: "refused" }));
+    expect(pendingList.refreshAll).not.toHaveBeenCalled();
   });
 });

@@ -6,7 +6,7 @@
 // path as the Pending inline verify).
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../../../../../messages/en.json";
@@ -19,6 +19,11 @@ const mocks = vi.hoisted(() => ({
   mark: vi.fn(),
   reset: vi.fn(),
   toastError: vi.fn(),
+  refreshPending: vi.fn(),
+}));
+
+vi.mock("@/contexts/pending-count-context", () => ({
+  usePendingCount: () => ({ count: 0, generation: 0, refresh: vi.fn(), refreshAll: mocks.refreshPending }),
 }));
 
 vi.mock("sonner", () => ({ toast: { error: mocks.toastError } }));
@@ -184,5 +189,60 @@ describe("TaskDetailPanel — a criterion change refused because the task moved"
     expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(en.tasks.statusChanged);
     expect(mocks.refresh).toHaveBeenCalledOnce();
     expect(onStatusRefused).toHaveBeenCalledOnce();
+  });
+});
+
+describe("TaskDetailPanel — a verification and the Pending page", () => {
+  const verifiable = { ...toVerifyTask, acceptanceCriteriaItems: [criterion("a", true, "passed")] };
+  /** Confirms the verification. The save stays open until the returned function is called. */
+  async function confirmWithOpenSave() {
+    let finish: (result: unknown) => void = () => {};
+    mocks.verify.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const user = userEvent.setup();
+    const view = renderPanel(verifiable);
+    await user.click(screen.getByTestId("task-mark-verified"));
+    await user.click(within(await screen.findByTestId("verify-task-dialog")).getByTestId("verify-task-confirm"));
+    await waitFor(() => expect(mocks.verify).toHaveBeenCalledTimes(1));
+    return { view, finish };
+  }
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("has the Pending page read its list again first, then closes the panel and refreshes", async () => {
+    const { finish } = await confirmWithOpenSave();
+    expect(mocks.refreshPending).not.toHaveBeenCalled();
+    await act(async () => finish({ success: true }));
+    expect(mocks.refreshPending).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    expect(mocks.refreshPending.mock.invocationCallOrder[0]).toBeLessThan(onClose.mock.invocationCallOrder[0]);
+  });
+
+  it("does not close a panel that has left the screen when the save ends, and still reads again", async () => {
+    const { view, finish } = await confirmWithOpenSave();
+    // The person closes the panel and goes to the Pending page. Closing it now would set the address of the task page.
+    view.unmount();
+    await act(async () => finish({ success: true }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(mocks.refreshPending).toHaveBeenCalledTimes(1);
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not close the panel when the browser is at another address by the end of the save", async () => {
+    const { finish } = await confirmWithOpenSave();
+    // The Back button: the address changes at once, and this page can stay on the screen until the save ends.
+    window.history.replaceState(null, "", "/pending");
+    await act(async () => finish({ success: true }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(mocks.refreshPending).toHaveBeenCalledTimes(1);
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the Pending list alone when the verification is refused", async () => {
+    const { finish } = await confirmWithOpenSave();
+    await act(async () => finish({ success: false, error: "Failed to verify task" }));
+    expect(mocks.refreshPending).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

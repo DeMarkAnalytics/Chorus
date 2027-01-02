@@ -44,6 +44,10 @@ vi.mock("../actions", () => ({ moveTaskToColumnAction: mocks.move, forceMoveTask
 vi.mock("../[taskUuid]/actions", () => ({ verifyTaskAction: mocks.verify }));
 vi.mock("../session-actions", () => ({ getBoardWorkerCountsAction: vi.fn(async () => ({ success: false })) }));
 vi.mock("../task-detail-panel", () => ({ TaskDetailPanel: () => null }));
+const pendingList = vi.hoisted(() => ({ refreshAll: vi.fn() }));
+vi.mock("@/contexts/pending-count-context", () => ({
+  usePendingCount: () => ({ count: 0, generation: 0, refresh: vi.fn(), refreshAll: pendingList.refreshAll }),
+}));
 
 import { KanbanBoard } from "../kanban-board";
 
@@ -290,5 +294,59 @@ describe("KanbanBoard — dropping a card on Done", () => {
     await drop("in_progress");
     expect(mocks.move).toHaveBeenCalledWith("t1", "in_progress", "p", "to_verify");
     expect(cardIn("in_progress")).toBe(true);
+  });
+});
+
+describe("KanbanBoard — a move and the Pending page", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.fetchBoard.mockResolvedValue({ success: false });
+  });
+  afterEach(cleanup);
+
+  /** Drops the card that waits for verification on In Progress. The save stays open until `save` is resolved. */
+  async function moveWithOpenSave() {
+    const save = Promise.withResolvers<{ success: boolean; error?: string }>();
+    mocks.move.mockReturnValue(save.promise);
+    renderBoard();
+    let dropped!: Promise<void>;
+    await act(async () => { dropped = end("t1", "in_progress"); });
+    expect(mocks.move).toHaveBeenCalledExactlyOnceWith("t1", "in_progress", "p", "to_verify");
+    return { save, dropped };
+  }
+
+  it("has the Pending page read its list again after a move, also after leaving the board during the save", async () => {
+    const { save, dropped } = await moveWithOpenSave();
+    expect(pendingList.refreshAll).not.toHaveBeenCalled();
+    cleanup();
+    await act(async () => {
+      save.resolve({ success: true });
+      await dropped;
+    });
+    expect(pendingList.refreshAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the Pending list alone when the move is refused", async () => {
+    const { save, dropped } = await moveWithOpenSave();
+    await act(async () => {
+      save.resolve({ success: false, error: "refused" });
+      await dropped;
+    });
+    expect(pendingList.refreshAll).not.toHaveBeenCalled();
+  });
+
+  it("has the Pending page read its list again after a verification on the board, also after leaving it during the save", async () => {
+    mocks.notice.mockResolvedValue("noPass");
+    const save = Promise.withResolvers<{ success: boolean }>();
+    mocks.verify.mockReturnValue(save.promise);
+    renderBoard();
+    await pickUp();
+    await drop();
+    fireEvent.click(within(screen.getByTestId("verify-task-dialog")).getByTestId("verify-task-confirm"));
+    await waitFor(() => expect(mocks.verify).toHaveBeenCalledTimes(1));
+    expect(pendingList.refreshAll).not.toHaveBeenCalled();
+    cleanup();
+    await act(async () => save.resolve({ success: true }));
+    expect(pendingList.refreshAll).toHaveBeenCalledTimes(1);
   });
 });

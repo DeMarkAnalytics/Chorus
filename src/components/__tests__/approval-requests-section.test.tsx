@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   getApprovalRequestsAction: vi.fn(),
   answerApprovalRequestAction: vi.fn(),
   refreshCount: vi.fn(),
+  refreshNumberOnly: vi.fn(),
   onEntityEvent: null as null | (() => void),
   subscribed: [] as string[],
 }));
@@ -26,7 +27,8 @@ vi.mock("@/contexts/realtime-context", () => ({
   },
 }));
 vi.mock("@/contexts/pending-count-context", () => ({
-  usePendingCount: () => ({ count: 0, generation: 0, refresh: mocks.refreshCount }),
+  // The section asks for the list and the number (`refreshAll`), never for the number alone.
+  usePendingCount: () => ({ count: 0, generation: 0, refresh: mocks.refreshNumberOnly, refreshAll: mocks.refreshCount }),
 }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), warning: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/components/collapsible-markdown", () => ({
@@ -251,6 +253,25 @@ describe("ApprovalRequestsSection", () => {
     expect(mocks.getApprovalRequestsAction).toHaveBeenCalledTimes(2);
     await act(async () => finishReload(loaded(saved)));
     expect(rows()).toHaveLength(1);
+  });
+
+  it("has the Pending page read its list again after an answer, also when the person left the item during the save", async () => {
+    const saved = { ...answered({ uuid: "req-open", question: "Merge it now?", selectedOptionId: "merge", note: null }) };
+    mocks.getApprovalRequestsAction.mockResolvedValue(loaded(request()));
+    let finishAnswer: (value: unknown) => void = () => {};
+    mocks.answerApprovalRequestAction.mockReturnValue(new Promise((resolve) => { finishAnswer = resolve; }));
+    const view = render(<Section />);
+    await section();
+    fireEvent.click(screen.getAllByTestId("approval-answer-button")[0]);
+    fireEvent.click(screen.getByTestId("approval-dialog-confirm"));
+    expect(mocks.refreshCount).not.toHaveBeenCalled();
+
+    // The person goes to the Pending page while the answer is being saved.
+    view.unmount();
+    await act(async () => finishAnswer({ success: true, data: saved }));
+    expect(mocks.refreshCount).toHaveBeenCalledTimes(1);
+    // The number alone would leave the answered request in the list there.
+    expect(mocks.refreshNumberOnly).not.toHaveBeenCalled();
   });
 
   it("reloads and shows the other person's answer when the request was already answered", async () => {

@@ -56,7 +56,8 @@ export function ApprovalRequestsSection({
   pastShown = PAST_SHOWN,
 }: ApprovalRequestsSectionProps) {
   const t = useTranslations("approvalRequests");
-  const { refresh: refreshPendingCount } = usePendingCount();
+  // The list too: the person may be on the Pending page by the time the answer is saved.
+  const { refreshAll: refreshPending } = usePendingCount();
   const target = `${targetType}:${targetUuid}`;
   // Tagged with its target, so a soft navigation never shows the previous item's requests.
   const [loaded, setLoaded] = useState<{ target: string; requests: ApprovalRequestForViewer[] } | null>(null);
@@ -110,7 +111,7 @@ export function ApprovalRequestsSection({
 
   const closeAndReload = () => {
     closeAnswering();
-    refreshPendingCount();
+    refreshPending();
     void load();
   };
 

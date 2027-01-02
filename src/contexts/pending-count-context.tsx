@@ -2,6 +2,7 @@
 
 // The count of pending actions for the sidebar badge (openspec add-pending-actions-view D10).
 // `generation` changes on every refresh event, so the Pending page reloads its list in step.
+// `refresh` reads the number only. `refreshAll` also raises `generation`.
 
 import {
   createContext,
@@ -14,11 +15,15 @@ import {
 } from "react";
 import { authFetch } from "@/lib/auth-client";
 import { STREAM_RESET_EVENT, useDashboardEventsOptional, type DashboardEvent } from "@/contexts/dashboard-event-context";
+import { useReplyOrder } from "@/hooks/use-reply-order";
 
 interface PendingCountValue {
   count: number;
   generation: number;
+  /** Reads the number again. For the Pending page, which reloads its own list next to it. */
   refresh: () => void;
+  /** Reads the number again and has the Pending page reload its list. For a save made anywhere else. */
+  refreshAll: () => void;
 }
 
 const PendingCountContext = createContext<PendingCountValue | null>(null);
@@ -59,26 +64,30 @@ export function PendingCountProvider({ children }: { children: ReactNode }) {
   const [count, setCount] = useState(0);
   const [generation, setGeneration] = useState(0);
 
+  // Several reads can run at once. An older reply that lands late must not bring an old number back.
+  const order = useReplyOrder("pending-count");
   const fetchCount = useCallback(async () => {
+    const mine = order.start();
     try {
       const res = await authFetch("/api/pending");
       if (!res.ok) return;
       const data = await res.json();
-      if (data?.success && typeof data.data?.counts?.total === "number") {
+      if (data?.success && typeof data.data?.counts?.total === "number" && order.accept(mine)) {
         setCount(data.data.counts.total);
       }
     } catch {
       // Best-effort: retried on the next notification event or visibility change.
     }
-  }, []);
+  }, [order]);
+
+  const refreshAll = useCallback(() => {
+    void fetchCount();
+    setGeneration((g) => g + 1);
+  }, [fetchCount]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let entityTimer: ReturnType<typeof setTimeout> | undefined;
-    const refreshAll = () => {
-      void fetchCount();
-      setGeneration((g) => g + 1);
-    };
     const bump = () => {
       clearTimeout(timer);
       timer = setTimeout(refreshAll, 500);
@@ -100,8 +109,9 @@ export function PendingCountProvider({ children }: { children: ReactNode }) {
       } else if (isNotificationEvent(data) || data.type === "swarm_run_changed") bump(); // A swarm plan sends no notification
       else if (isPendingEntityChange(data)) bumpForEntityChange();
     });
+    // No event reaches a hidden tab for sure, so the list is read again too.
     const onVisibility = () => {
-      if (document.visibilityState === "visible") void fetchCount();
+      if (document.visibilityState === "visible") refreshAll();
     };
     void fetchCount();
     document.addEventListener("visibilitychange", onVisibility);
@@ -111,16 +121,19 @@ export function PendingCountProvider({ children }: { children: ReactNode }) {
       clearTimeout(entityTimer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [subscribe, fetchCount]);
+  }, [subscribe, fetchCount, refreshAll]);
 
   const refresh = useCallback(() => {
     void fetchCount();
   }, [fetchCount]);
 
-  const value = useMemo(() => ({ count, generation, refresh }), [count, generation, refresh]);
+  const value = useMemo(() => ({ count, generation, refresh, refreshAll }), [count, generation, refresh, refreshAll]);
   return <PendingCountContext.Provider value={value}>{children}</PendingCountContext.Provider>;
 }
 
+// One object, so a component outside the provider gets the same functions on every render.
+const FALLBACK: PendingCountValue = { count: 0, generation: 0, refresh: () => {}, refreshAll: () => {} };
+
 export function usePendingCount(): PendingCountValue {
-  return useContext(PendingCountContext) ?? { count: 0, generation: 0, refresh: () => {} };
+  return useContext(PendingCountContext) ?? FALLBACK;
 }
