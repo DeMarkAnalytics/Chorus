@@ -471,6 +471,9 @@ model Task {
   blockedWaitingType      String?
   blockedWaitingUuid      String?
   blockedUntil            DateTime?
+  blockedPullRequestUuid  String? // The pull request whose merge clears the block
+  blockedPullRequest      AwaitedPullRequest?   @relation(fields: [blockedPullRequestUuid], references: [uuid], onDelete: SetNull)
+  blockedPullRequestToldAt DateTime? // Told that it was closed without a merge; null again once it is open
   priority                String                @default("medium") // low | medium | high
   storyPoints             Float? // Effort estimate (unit: Agent hours)
   isDeploy                Boolean               @default(false)
@@ -511,6 +514,7 @@ model Task {
   @@index([projectUuid])
   @@index([projectUuid, status, completedAt])
   @@index([blockedUntil])
+  @@index([blockedPullRequestUuid])
   @@index([proposalUuid])
   @@index([ideaUuid])
   @@index([taskSetUuid])
@@ -1277,6 +1281,8 @@ model Notification {
   approvalRequestUuid String?
   // Structured review requests stay read-only even when no daemon turn was queued.
   isReviewRequest Boolean?
+  // NotificationDetails: what the text for a person names, such as a pull request.
+  details         Json?
   wakeTurn DaemonSessionTurn?
   actorType       String // user | agent
   actorUuid       String
@@ -1457,8 +1463,8 @@ model ExternalUserNotice {
   provider      String
   companyUuid   String
   userUuid      String
-  kind          String // approval_request | pending_summary
-  refKey        String // request uuid, or the server-local date (YYYY-MM-DD)
+  kind          String // approval_request | pending_summary | pull_request_ready
+  refKey        String // request uuid, the server-local date (YYYY-MM-DD), or <branchUuid>:<commit>
   createdAt     DateTime  @default(now())
   nextAttemptAt DateTime? @default(now()) // null = finished
   attemptedAt   DateTime?
@@ -1693,12 +1699,24 @@ model IdeaBranch {
   changedFiles   Int?
   mergedAt       DateTime?
   canMerge       Boolean? // Would the host allow the merge; null = not known
+  hasConflict    Boolean? // With the base branch; null = not known
+  changesRequested Boolean?
+  approvedSha    String? // The newest commit that an approval covers
+  approvalUnread Boolean @default(false) // There is an approval, but the last read couldn't tell for which commit
+  reviews        Json? // PullRequestFacts.reviews, newest first
+  checksSha      String? // The commit that checksState and checksFailed are about: they count only while it is headSha
+  checksState    String? // none | running | passed | failed
+  checksFailed   Json? // [{ name, url }]
+  checksReadAt   DateTime? // Last attempt
+  checksError    String? // no_permission | auth | no_access | rate_limited | timeout | upstream; null = the last attempt succeeded
   closedNotifiedAt DateTime? // The idea's owner was told that the pull request was closed without merging
+  prRecordedAt   DateTime? // When a record that existed before got its pull request; null = together with the record
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   tasks          IdeaBranchTask[]
   // At most one. As a list, because Prisma can't cascade a one-to-one relation from several rows at once.
   reviewStates   PullRequestReviewState[]
+  watches        PullRequestWatch[] // At most one, a list for the same reason
 
   @@unique([repositoryUuid, prNumber])
   // At most one row of a branch has no pull request.
@@ -1746,6 +1764,44 @@ model PullRequestReviewState {
   sizeToldAt       DateTime?
 }
 
+// What was told about one pull request, and since when it is ready. A field for one commit doesn't count for a newer one.
+model PullRequestWatch {
+  branchUuid      String     @id
+  branch          IdeaBranch @relation(fields: [branchUuid], references: [uuid], onDelete: Cascade)
+  startedAt       DateTime? // The first successful read since watchedSince; null = not started, so nothing is told
+  reviewToldAt    DateTime? // submittedAt of the newest review that was told
+  changesToldSha  String?
+  conflictToldSha String?
+  checksToldSha   String?
+  approvedToldSha String?
+  finishedTold    String? // merged | closed
+  readySha        String? // Ready since this commit; null = not ready
+  readySince      DateTime?
+  readyToldSha    String?
+  readyAssumed    Boolean   @default(false) // Counted as told before the host said whether it can be merged
+  hiddenSha       String? // "Not now" was chosen for this commit
+  hiddenByUuid    String? // by this person, the last one who chose it
+}
+
+// A pull request that blocked tasks wait for. The timer reads it like a recorded one, and deletes it when no task waits any more.
+model AwaitedPullRequest {
+  uuid             String    @id @default(uuid())
+  companyUuid      String
+  hostId           String // A plugin in src/services/git-hosts/registry.ts
+  repo             String // "Owner/Name" as written in the link
+  repoKey          String // repo in lower case
+  number           Int
+  url              String
+  hostStatus       String? // draft | open | approved | merged | closed
+  hostReadAt       DateTime?
+  hostError        String? // as in IdeaBranch
+  changesRequested Boolean?
+  approved         Boolean? // The newest commit is approved
+  tasks            Task[]
+
+  @@unique([companyUuid, hostId, repoKey, number])
+}
+
 // What the assigned agent was told about one shared branch of an idea.
 model IdeaReviewGroup {
   ideaUuid         String
@@ -1768,8 +1824,18 @@ model GitHostConnection {
   lastOkAt       DateTime?
   lastError      String? // auth | rate_limited | timeout | upstream
   pausedUntil    DateTime? // Nothing is read until then: lastError is auth or rate_limited
+  missingPermissions String[] @default([]) // What the token lacks to read checks, as the provider's own IDs
   updatedByUuid  String
   updatedAt      DateTime  @updatedAt
+
+  @@id([companyUuid, hostId])
+}
+
+// Since when a workspace is watched on a Git host. Written once: it stays when the token is replaced or connected again.
+model GitHostWatchStart {
+  companyUuid  String
+  hostId       String
+  watchedSince DateTime @default(now())
 
   @@id([companyUuid, hostId])
 }
@@ -1785,6 +1851,7 @@ model GitHostEnvironmentState {
   lastOkAt       DateTime?
   lastError      String? // as in GitHostConnection
   pausedUntil    DateTime?
+  missingPermissions String[] @default([]) // as in GitHostConnection
   updatedAt      DateTime  @updatedAt
 
   @@id([companyUuid, hostId])

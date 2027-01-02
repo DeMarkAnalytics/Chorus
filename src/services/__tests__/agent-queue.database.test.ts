@@ -289,14 +289,14 @@ describe("getAgentQueue against an isolated database", () => {
     for (const taskUuid of [working, active]) await setTaskBlock(owner, taskUuid, { reason: "Paused" });
 
     const setBy = { type: "user", uuid: owner.actorUuid, name: "Owner", avatarSeed: expect.any(String) };
-    const paused = { kind: "manual_block", block: { reason: "Paused", waitingOn: null, since: expect.any(String), until: null, setBy } };
+    const paused = { kind: "manual_block", block: { reason: "Paused", waitingOn: null, since: expect.any(String), until: null, pullRequest: null, setBy } };
     const queue = await read();
     expect(queue.nextUp.map((e) => e.taskUuid)).toEqual(order);
     expect(queue.nextUp.map((e) => [e.title, e.ready, e.blockers])).toEqual([
       ["first", true, []],
       ["flagged", false, [{
         kind: "manual_block",
-        block: { reason: REASON, waitingOn: { type: "agent", uuid: otherAgentUuid, name: "Zed" }, since: expect.any(String), until, setBy },
+        block: { reason: REASON, waitingOn: { type: "agent", uuid: otherAgentUuid, name: "Zed" }, since: expect.any(String), until, pullRequest: null, setBy },
       }]],
       ["last", true, []],
     ]);
@@ -340,7 +340,7 @@ describe("getAgentQueue against an isolated database", () => {
       kind: "manual_block",
       block: {
         reason: REASON, waitingOn: { type: "agent", uuid: otherAgentUuid, name: "Zed" }, since: ago(5).toISOString(),
-        until: "2026-04-05T06:07:08.000Z", setBy: { type: "user", uuid: owner.actorUuid, name: "Owner", avatarSeed: expect.any(String) },
+        until: "2026-04-05T06:07:08.000Z", pullRequest: null, setBy: { type: "user", uuid: owner.actorUuid, name: "Owner", avatarSeed: expect.any(String) },
       },
     }]);
   });

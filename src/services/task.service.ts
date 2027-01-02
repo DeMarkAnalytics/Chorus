@@ -5,7 +5,8 @@
 import { insertActivities, insertActivity } from "@/lib/activity-write";
 import { confirmDescriptionVisible } from "./description-mention-revision";
 import { prisma, TransactionClient } from "@/lib/prisma";
-import { formatTaskBlock, taskBlockActors, taskBlockSelect, type TaskBlockFields } from "./task-block-fields";
+import { taskBlockSelect, type TaskBlockFields } from "./task-block-fields";
+import { loadTaskBlocks } from "./task-block-view.service";
 import type { TaskBlock } from "@/lib/task-block";
 import { completionPatch, FINISHED_TASK_STATUSES, TASK_STATUS_TRANSITIONS } from "./task-completion";
 import { lockProposalForLinkedWrite } from "./proposal-write-lock";
@@ -556,7 +557,7 @@ export async function formatTaskResponse(
   commentCount: number = 0,
   viewer: AuthContext | null = null,
 ): Promise<TaskResponse> {
-  const [assignee, instances, createdBy, linksOf, blockNames] = await Promise.all([
+  const [assignee, instances, createdBy, linksOf, blockOf] = await Promise.all([
     formatAssigneeComplete(
       task.assigneeType,
       task.assigneeUuid,
@@ -568,7 +569,7 @@ export async function formatTaskResponse(
     loadAssigneeInstances(task.companyUuid, viewer, [task]),
     formatCreatedBy(task.createdByUuid, undefined, task.companyUuid),
     linkFormatter(viewer, [task]),
-    task.blockedAt ? batchResolveActorIdentities(task.companyUuid, taskBlockActors(task), false, prisma, true) : new Map(),
+    loadTaskBlocks(prisma, task.companyUuid, [task]),
   ]);
 
   const { dependsOn, dependedBy } = linksOf(task);
@@ -580,7 +581,7 @@ export async function formatTaskResponse(
 
   return {
     uuid: task.uuid,
-    block: formatTaskBlock(task, blockNames),
+    block: blockOf(task),
     title: task.title,
     description: task.description,
     status: task.status,
@@ -616,7 +617,6 @@ async function formatTaskResponsesBatch(
   // Collect all unique actors for batch resolution
   const actors: Array<{ type: string; uuid: string }> = [];
   const createdByUuids: string[] = [];
-  const blockActors = tasks.flatMap(taskBlockActors);
 
   for (const task of tasks) {
     if (task.assigneeType && task.assigneeUuid) {
@@ -626,7 +626,7 @@ async function formatTaskResponsesBatch(
   }
 
   // Batch queries instead of N * (3-5) individual queries
-  const [actorNames, createdByMap, instances, assignedByActors, linksOf, blockNames] = await Promise.all([
+  const [actorNames, createdByMap, instances, assignedByActors, linksOf, blockOf] = await Promise.all([
     batchResolveActorIdentities(tasks[0].companyUuid, actors),
     batchFormatCreatedBy(createdByUuids, tasks[0].companyUuid),
     loadAssigneeInstances(tasks[0].companyUuid, viewer, tasks),
@@ -638,7 +638,7 @@ async function formatTaskResponsesBatch(
       })),
     ),
     linkFormatter(viewer, tasks),
-    batchResolveActorIdentities(tasks[0].companyUuid, blockActors, false, prisma, true),
+    loadTaskBlocks(prisma, tasks[0].companyUuid, tasks),
   ]);
 
   // Build responses synchronously from lookup maps
@@ -667,7 +667,7 @@ async function formatTaskResponsesBatch(
 
     return {
       uuid: task.uuid,
-      block: formatTaskBlock(task, blockNames),
+      block: blockOf(task),
       title: task.title,
       description: task.description,
       status: task.status,
@@ -1404,7 +1404,7 @@ async function applyTaskUpdate(
         const dependencies = await findUnresolvedDependencies(uuid, tx);
         const blocked = { companyUuid, projectUuid, dependencies };
         const block = current.blockedAt && ["open", "assigned"].includes(current.status)
-          ? formatTaskBlock(current, await batchResolveActorIdentities(companyUuid, taskBlockActors(current), false, tx, true))
+          ? (await loadTaskBlocks(tx, companyUuid, [current]))(current)
           : null;
         if (waiting || ((dependencies.length || block) && !force)) throw new StartBlocked(blocked, block, waiting);
         if (force) {

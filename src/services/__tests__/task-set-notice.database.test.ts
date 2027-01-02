@@ -78,7 +78,8 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       host.asked.push(refs.map(({ number }) => number).sort((a, b) => a - b));
       return refs.map(({ number }) => {
         const answer = host.answers.get(number) ?? {};
-        return "code" in answer ? answer : { ok: true as const, status: "open" as const, headBranch: branch, headSha: "abc", additions: 1, deletions: 2, changedFiles: 3, mergedAt: null, canMerge: true, ...answer };
+        return "code" in answer ? answer : { ok: true as const, status: "open" as const, headBranch: branch, headSha: "abc", additions: 1, deletions: 2, changedFiles: 3, mergedAt: null, canMerge: true,
+          hasConflict: false, changesRequested: false, approvedSha: null, reviews: [], ...answer };
       });
     },
   };
@@ -585,7 +586,11 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
   });
 
   describe("the pass on the timer of the pull request check", () => {
-    const connect = () => connections.setGitHostConnection({ ...w.person, workspaceAdmin: true } as AuthContext, "forge", { token: "secret-token" }, new AbortController().signal);
+    /** Connects the workspace, which watches its pull requests from now on: records from before that start without a message. */
+    const connect = async () => {
+      await connections.setGitHostConnection({ ...w.person, workspaceAdmin: true } as AuthContext, "forge", { token: "secret-token" }, new AbortController().signal);
+      await connections.noteWatchStart(w.companyUuid, "forge");
+    };
     const forgeRecord = (prNumber: number, over: Stored = {}, repo = WEB) => seed(prNumber, over, { repo, hostId: "forge" });
 
     it("runs for a company without a connection to a Git host, where the report of an agent counts", async () => {
@@ -620,7 +625,7 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       expect(await taskSetService.findUnfinishedSets(state.db as never, w.companyUuid)).toEqual([{ proposalUuid, heldBackBy: [closed] }]);
       host.asked = [];
       await refresh.runPullRequestRefresh();
-      expect(host.asked).toEqual([[3], [2]]);
+      expect(host.asked).toEqual([[2, 3]]);
       expect(await messages()).toEqual([CLOSED(PR(2, API), 2, "App")]);
     });
 
@@ -629,11 +634,13 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       await finishFirst();
       await forgeRecord(1, { ...read("open"), ...reported("merged") });
       await forgeRecord(2, read("closed"), API);
-      // A closed pull request of an idea without sets holds nothing back, so nobody reads it again.
-      await seed(9, read("closed"), { hostId: "forge", idea: await w.newIdea(), name: "other" });
+      // A closed pull request of a finished idea holds nothing back, so nobody reads it again.
+      const finished = await w.newIdea();
+      await db.idea.update({ where: { uuid: finished }, data: { status: "closed" } });
+      await seed(9, read("closed"), { hostId: "forge", idea: finished, name: "other" });
       host.answers.set(2, { status: "closed" });
       await refresh.runPullRequestRefresh();
-      expect(host.asked).toEqual([[1], [2]]);
+      expect(host.asked).toEqual([[1, 2]]);
       expect(await messages()).toEqual([CLOSED(PR(2, API), 2, "App")]);
       // The report doesn't count while the host can be read.
       expect(await states()).toEqual(["in_progress", "waiting", "waiting"]);
@@ -657,6 +664,18 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       await refresh.runPullRequestRefresh();
       expect(host.asked).toEqual([]);
       expect(await messages()).toHaveLength(2);
+    });
+
+    it("a close that an agent heard of because it created the idea is told to the idea's person as well", async () => {
+      await connect();
+      await db.agent.update({ where: { uuid: homer.actorUuid }, data: { ownerUuid: w.person.actorUuid } });
+      await db.idea.update({ where: { uuid: ideaUuid }, data: { assigneeType: null, assigneeUuid: null, createdByUuid: homer.actorUuid } });
+      await forgeRecord(2);
+      host.answers.set(2, { status: "closed" });
+      for (let pass = 0; pass < 2; pass++) await refresh.runPullRequestRefresh();
+      expect((await notices()).map(({ recipientUuid, message }) => [recipientUuid, message])).toEqual([
+        [homer.actorUuid, CLOSED(PR(2), 2, "App")], [w.person.actorUuid, expect.stringContaining("- Closed without a merge")],
+      ]);
     });
 
     it("a check that fails after an agent reported the merge keeps the set waiting until a check succeeds", async () => {
@@ -686,11 +705,11 @@ describe.each(backends)("telling the idea's owner about sets on $name", { timeou
       await finishFirst();
       await forgeRecord(1, read("open"));
       await forgeRecord(2, read("closed"), API);
-      host.answers.set(1, failed("rate_limited", minutes(20)));
+      for (const number of [1, 2]) host.answers.set(number, failed("rate_limited", minutes(20)));
       await refresh.runPullRequestRefresh();
-      expect(host.asked).toEqual([[1]]);
+      expect(host.asked).toEqual([[1, 2]]);
       await refresh.runPullRequestRefresh();
-      expect(host.asked).toEqual([[1]]);
+      expect(host.asked).toEqual([[1, 2]]);
       // What is known is still told: the pull request was closed at the last read.
       expect(await messages()).toEqual([CLOSED(PR(2, API), 2, "App")]);
     });

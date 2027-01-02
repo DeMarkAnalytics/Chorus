@@ -1,7 +1,7 @@
 // The lock, the activity and the page updates that every change of a branch record shares.
 import { ApiError } from "@/lib/api-handler";
 import { eventBus } from "@/lib/event-bus";
-import type { ExtendedTransactionClient } from "@/lib/prisma";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { createActivityInTx } from "@/services/activity.service";
 import { lockIdeasToFix } from "@/services/idea-feature-branch.service";
 import { ProjectNotFoundError } from "@/services/project-access.service";
@@ -34,6 +34,16 @@ export function pageUpdate(companyUuid: string, idea: Idea, tasks: LinkedTasks["
     eventBus.emitChange({ ...scope, entityType: "idea", entityUuid: idea.uuid, action: "updated" });
     for (const entityUuid of taskUuids) eventBus.emitChange({ ...scope, entityType: "task", entityUuid, action: "updated" });
   };
+}
+
+/** What updateRecordPages needs of a record. */
+export const inRepository = { repository: { select: { repo: true, hostId: true, idea: { select: { uuid: true, projectUuid: true } } } } } as const;
+
+export const linkedTasks = async (branchUuid: string) =>
+  (await prisma.ideaBranch.findUnique({ where: { uuid: branchUuid }, select: withTasks }))?.tasks ?? [];
+
+export async function updateRecordPages(row: { uuid: string; companyUuid: string; repository: { idea: Idea } }) {
+  pageUpdate(row.companyUuid, row.repository.idea, await linkedTasks(row.uuid))();
 }
 
 type RecordAction = "branch_recorded" | "branch_record_changed" | "branch_record_removed" | "repository_removed" | "pull_request_merged" | "pull_request_closed" | "final_review_recorded"

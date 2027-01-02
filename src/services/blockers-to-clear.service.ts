@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { isAgent } from "@/lib/auth";
 import { visibleTaskLinks } from "@/lib/task-links";
-import type { TaskBlock, TaskBlockActor } from "@/lib/task-block";
+import type { TaskBlock, TaskBlockActor, TaskBlockPullRequest } from "@/lib/task-block";
 import { compareTaskPriority } from "@/lib/task-pickup-order";
 import type { AuthContext } from "@/types/auth";
 import { findOwnerIdeaRunTasks, findTaskWorkers, type AgentQueue, type QueueEntry } from "./agent-queue.service";
@@ -36,6 +36,8 @@ export interface BlockerToClear {
   reason: string | null;
   until: string | null;
   setBy: Actor | null;
+  /** Of a `manual_block`: the pull request whose merge clears it. */
+  pullRequest: TaskBlockPullRequest | null;
   questionCount: number | null;
   since: string;
   holdsUp: HeldTask[];
@@ -133,7 +135,7 @@ export function groupBlockers(rows: BlockerToClear[], viewer: Pick<AuthContext, 
 export function collectBlockers(queue: AgentQueue, { targets, visible, dependencySince }: LoadedBlockers): BlockerToClear[] {
   const rows = new Map<string, { row: BlockerToClear; held: Map<string, HeldTask> }>();
   type Draft = Pick<BlockerToClear, "kind" | "item" | "since"> &
-    Partial<Pick<BlockerToClear, "reason" | "until" | "setBy" | "taskState" | "unassigned" | "questionCount" | "outsideChorus">>;
+    Partial<Pick<BlockerToClear, "reason" | "until" | "setBy" | "pullRequest" | "taskState" | "unassigned" | "questionCount" | "outsideChorus">>;
 
   function add(uuid: string, draft: Draft, actors: Actor[], holding?: HeldTask) {
     if (!visible.has(draft.item.projectUuid)) return;
@@ -145,7 +147,7 @@ export function collectBlockers(queue: AgentQueue, { targets, visible, dependenc
     let current = rows.get(key);
     if (!current) {
       current = { row: {
-        key, taskState: null, unassigned: false, reason: null, until: null, setBy: null, questionCount: null,
+        key, taskState: null, unassigned: false, reason: null, until: null, setBy: null, pullRequest: null, questionCount: null,
         ...draft, actors: [...new Map(actors.map(({ type, uuid, name }) => [
           actorKey({ type, uuid, name }), { type, uuid, name, note: null },
         ])).values()], holdsUp: [], highestPriority: null,
@@ -165,9 +167,9 @@ export function collectBlockers(queue: AgentQueue, { targets, visible, dependenc
     add(gate.uuid, { kind, item, since, questionCount }, resolved?.waitingFor ?? gate.waitingFor, holding);
   }
 
-  function addFlag(item: Item, { waitingOn, waitingOnUnavailable, reason, since, until, setBy }: TaskBlock, holding: HeldTask) {
+  function addFlag(item: Item, { waitingOn, waitingOnUnavailable, reason, since, until, setBy, pullRequest }: TaskBlock, holding: HeldTask) {
     add(item.uuid, {
-      kind: "manual_block", item, reason, since, until, setBy,
+      kind: "manual_block", item, reason, since, until, setBy, pullRequest,
       ...(!waitingOn && !waitingOnUnavailable && { outsideChorus: true }),
     }, waitingOn ? [waitingOn] : [], holding);
   }

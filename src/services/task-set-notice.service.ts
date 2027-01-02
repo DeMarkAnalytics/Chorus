@@ -2,6 +2,8 @@
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { ideaOwner, plain, sendOnce, type NoticeOutcome, type Recipient } from "./idea-notice.service";
+import { lockReviewState } from "./pull-request-review.service";
+import { countCloseAsTold } from "./pull-request-watch.service";
 import type { ResearchDb } from "./research-eligibility.service";
 import { loadNotifiedSets, lockSets, type NotifiedSet } from "./task-set.service";
 
@@ -103,18 +105,25 @@ async function forget(proposalUuid: string): Promise<void> {
 
 /** Sends one message. Under the lock it is worked out again, so two runs at the same moment send it once. */
 const send = (proposalUuid: string, { companyUuid, idea, projectName }: Plan, recipient: Recipient, { kind, uuid, text }: Notice): Promise<NoticeOutcome> => sendOnce(
-  { companyUuid, idea, projectName, recipient, action: SET_NOTICE_ACTIONS[kind], text, asComment: true },
+  {
+    companyUuid, projectUuid: idea.projectUuid, projectName, to: [{ recipient, target: { type: "idea", uuid: idea.uuid, title: idea.title } }],
+    action: SET_NOTICE_ACTIONS[kind], text, asComment: true,
+  },
   async (tx) => {
     await lockSets(tx, proposalUuid);
+    // Before the record and the agent's session, like the other messages about a pull request.
+    if (kind !== "can_start") await lockReviewState(tx, idea.uuid);
     const now = await plan(tx, proposalUuid);
     const due = now?.notices.find((notice) => notice.kind === kind && notice.uuid === uuid);
     if (!now || !due) return "stopped";
     const isSame = due.text === text && now.recipient?.type === recipient.type && now.recipient.uuid === recipient.uuid && now.idea.projectUuid === idea.projectUuid;
     return isSame ? "due" : "changed";
   },
-  (tx, sentAt) => (kind === "can_start"
-    ? tx.taskSet.update({ where: { uuid }, data: { openNotifiedAt: sentAt } })
-    : tx.ideaBranch.update({ where: { uuid }, data: { closedNotifiedAt: sentAt } })),
+  async (tx, sentAt) => {
+    if (kind === "can_start") return tx.taskSet.update({ where: { uuid }, data: { openNotifiedAt: sentAt } });
+    await tx.ideaBranch.update({ where: { uuid }, data: { closedNotifiedAt: sentAt } });
+    return countCloseAsTold(tx, idea.uuid, uuid, recipient);
+  },
 );
 
 const ATTEMPTS = 3;

@@ -2,13 +2,36 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Ban } from "lucide-react";
+import { Ban, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { clientLogger } from "@/lib/logger-client";
-import { BLOCKED_SURFACE, BLOCKED_TEXT, type TaskBlock } from "@/lib/task-block";
+import { BLOCKED_SURFACE, BLOCKED_TEXT, type PullRequestRefusal, type TaskBlock, type TaskBlockPullRequest, type TaskBlockRefusal } from "@/lib/task-block";
 import { setTaskBlockAction } from "./[taskUuid]/actions";
 import { TaskBlockFacts } from "./task-block-facts";
 import { TaskBlockForm, type TaskBlockInput } from "./task-block-form";
+
+const isPullRequestRefusal = (reason: TaskBlockRefusal): reason is PullRequestRefusal =>
+  reason === "not_a_pull_request" || reason === "not_watched" || reason === "no_access" || reason === "already_merged";
+
+/** What happens next with the pull request that the task waits for. */
+function PullRequestOutlook({ pullRequest: { status, problem, host, waitsForReport } }: { pullRequest: TaskBlockPullRequest }) {
+  const t = useTranslations("tasks.block");
+  const watch = useTranslations("branches.watch.reason");
+  // The other problems pass by themselves, and the next read says more.
+  const lasting = waitsForReport ? t("unblocksOnReport", { host })
+    : problem === "not_connected" || problem === "no_access" ? t(problem === "no_access" ? "no_access" : "not_watched", { host })
+    : problem === "auth" || problem === "token_unreadable" ? watch("token_refused", { host }) : null;
+  if (status !== "closed") return <p className="mt-2 text-xs leading-[18px] text-muted-foreground">{lasting ?? t("unblocksOnMerge")}</p>;
+  return (
+    <div className="mt-2.5 flex items-start gap-2 border-t border-[#B33C00] pt-2.5 text-xs leading-[18px] text-foreground dark:border-[#F0A050]">
+      <TriangleAlert className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${BLOCKED_TEXT}`} aria-hidden />
+      <div className="min-w-0">
+        <p className="font-semibold">{t("pullRequestClosed")}</p>
+        <p>{t("pullRequestClosedNext")}</p>
+      </div>
+    </div>
+  );
+}
 
 /** The manual block of a task in its panel: the flag, and the controls to set, change and clear it. */
 export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
@@ -22,9 +45,10 @@ export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
   const [formOpen, setFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ reason: PullRequestRefusal; host: string } | null>(null);
 
-  // Saving replaces the whole flag, so a form that started from an older one warns first.
-  const blockKey = JSON.stringify(block);
+  // Saving replaces the whole flag, so a form that started from an older one warns first. What a pull request shows changes by itself.
+  const blockKey = JSON.stringify(block && { ...block, pullRequest: block.pullRequest?.url });
   const [formKey, setFormKey] = useState(blockKey);
   // Closing the form or clearing the flag can remove the focused button. The one in its place then takes the focus.
   const actionRef = useRef<HTMLButtonElement>(null);
@@ -35,14 +59,18 @@ export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
     if (document.activeElement === document.body) actionRef.current?.focus();
   }, [formOpen, blockKey]);
 
-  const openForm = () => {
+  const clearErrors = () => {
     setError(null);
+    setRefused(null);
+  };
+  const openForm = () => {
+    clearErrors();
     setFormKey(blockKey);
     setFormOpen(true);
   };
   const closeForm = () => {
     moveFocus.current = true;
-    setError(null);
+    clearErrors();
     setFormOpen(false);
   };
 
@@ -53,11 +81,12 @@ export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
       return;
     }
     setSaving(true);
-    setError(null);
+    clearErrors();
     try {
       const result = await setTaskBlockAction(taskUuid, input);
       if (!result.success) {
-        setError(result.reason ? t(`tasks.block.${result.reason}`) : t("common.genericError"));
+        if (result.reason && isPullRequestRefusal(result.reason)) setRefused({ reason: result.reason, host: result.host ?? "" });
+        else setError(result.reason ? t(`tasks.block.${result.reason}`) : t("common.genericError"));
         return;
       }
       closeForm();
@@ -110,6 +139,8 @@ export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
           taskUuid={taskUuid}
           block={block}
           saving={saving}
+          refused={refused}
+          onPullRequestChange={() => setRefused(null)}
           onSave={save}
           onCancel={closeForm}
         />
@@ -120,6 +151,7 @@ export function TaskBlockSection({ taskUuid, block, canEdit, onChange }: {
             <p className="min-w-0 whitespace-pre-wrap break-words text-[13px] leading-5 text-foreground">{block.reason}</p>
           </div>
           <TaskBlockFacts block={block} showOrigin />
+          {block.pullRequest && <PullRequestOutlook pullRequest={block.pullRequest} />}
         </div>
       )}
     </section>

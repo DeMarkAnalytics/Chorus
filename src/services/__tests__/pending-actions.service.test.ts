@@ -78,7 +78,7 @@ function findIn(name: string, args: { where?: Row; orderBy?: Row }): Row[] {
 const MODELS = vi.hoisted(() => [
   "proposal", "task", "questionRound", "agent", "daemonExecution", "daemonSession", "daemonSessionTurn",
   "daemonConnection", "agentInstance", "idea", "document", "taskDependency", "activity",
-  "acceptanceCriterion", "user", "project", "approvalRequest", "pendingStopDecision", "swarmRun", "designLink",
+  "acceptanceCriterion", "user", "project", "approvalRequest", "pendingStopDecision", "ideaBranch", "swarmRun", "designLink",
 ]);
 
 const mockPrisma = vi.hoisted(() => {
@@ -1025,8 +1025,9 @@ describe("scoping, filtering and ordering", () => {
     expect(totalCalls()).toBe(smallCalls);
     expect(large.filter((i) => i.type === "approval_requested")).toHaveLength(25);
     for (const type of ["exec_interrupted", "exec_failed_turn"]) expect(large.filter((i) => i.type === type)).toHaveLength(25);
-    // 32 since the design links of the pending proposals are read, once for all of them.
-    expect(totalCalls()).toBeLessThanOrEqual(32);
+    // 33: one read more for the branches of the ideas, and one for the design links of the pending proposals, each
+    // once for all of them.
+    expect(totalCalls()).toBeLessThanOrEqual(33);
     // One access lookup per distinct project with mutating actions.
     expect(mockGetProjectAccess).toHaveBeenCalledTimes(1);
   });
@@ -1076,7 +1077,7 @@ describe("helpers", () => {
     expect(parsePendingTypes(undefined)).toBeUndefined();
     expect(parsePendingTypes("")).toBeUndefined();
     expect(parsePendingTypes("all")).toBeUndefined();
-    expect(parsePendingTypes("approvals")).toEqual(["proposal_pending", "task_to_verify", "approval_requested"]);
+    expect(parsePendingTypes("approvals")).toEqual(["proposal_pending", "task_to_verify", "approval_requested", "pull_request_ready"]);
     expect(parsePendingTypes("execution, elaboration_pending")).toEqual([
       "exec_interrupted", "exec_failed_turn", "agent_offline", "elaboration_pending",
     ]);

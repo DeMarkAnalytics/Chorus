@@ -8,6 +8,8 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { getPendingActions } from "@/services/pending-actions.service";
+import { startIdleRefresh } from "@/services/idea-branches/refresh";
+import { PULL_REQUEST_KEY } from "@/services/pull-request-pending.service";
 import { PendingList } from "./pending-list";
 
 interface PageProps {
@@ -21,6 +23,9 @@ export default async function PendingPage({ searchParams }: PageProps) {
   const { project } = await searchParams;
   const t = await getTranslations("pending");
   const { items } = await getPendingActions(auth);
+  // Someone can have merged one of them a moment ago.
+  const readyPullRequests = items.filter(({ type }) => type === "pull_request_ready").map(({ key }) => key.slice(PULL_REQUEST_KEY.length));
+  if (readyPullRequests.length) startIdleRefresh(auth.companyUuid, readyPullRequests);
 
   return (
     <div className="flex flex-col gap-6 p-4 md:p-8">

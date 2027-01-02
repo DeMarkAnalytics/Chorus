@@ -46,8 +46,8 @@ vi.mock("next-intl", async () => {
     return typeof node === "string" ? node : fullKey;
   }
   return {
-    useTranslations: (namespace = "") => (key: string) =>
-      resolve(locales[currentLocale], namespace, key),
+    useTranslations: (namespace = "") => (key: string, values: Record<string, string> = {}) =>
+      resolve(locales[currentLocale], namespace, key).replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole),
   };
 });
 
@@ -386,9 +386,20 @@ describe("NotificationPopup — approval requests", () => {
     await waitFor(() => expect(pushSpy).toHaveBeenCalledWith(`/projects/${PROJECT_UUID}/dashboard?panel=item-1&tab=overview#sets`));
   });
 
+  it("names the pull request that a notification is about", async () => {
+    const details = { pullRequest: { repository: "acme/web", number: 7, url: null }, news: ["conflict"] };
+    const about = (action: string) => requestNotification({ uuid: action, entityType: "idea", entityUuid: "item-1", action, actorName: "Chorus", stillPending: undefined, details });
+    const payload = { notifications: [about("pull_request_ready"), about("pull_request_needs_work")], unreadCount: 2 };
+    fixtureQueue.push(payload, payload);
+    render(<NotificationPopup onClose={vi.fn()} />);
+    expect(await screen.findByText("PR #7 in acme/web can be merged.")).toBeTruthy();
+    expect(screen.getByText("PR #7 in acme/web needs work: conflict with the base branch. No agent is assigned, so this comes to you.")).toBeTruthy();
+  });
+
   it.each([
     ["pull_request_ready", "A pull request can be merged", "text-green-600"],
     ["pull_request_too_large", "A pull request is very large", "text-amber-600"],
+    ["pull_request_needs_work", "A pull request needs work", "text-amber-600"],
   ])("opens the idea for %s", async (action, label, color) => {
     const payload = { notifications: [requestNotification({ entityType: "idea", entityUuid: "item-1", action, actorName: "Chorus", stillPending: undefined })], unreadCount: 1 };
     fixtureQueue.push(payload, payload);

@@ -2,15 +2,18 @@
 
 // The parts of one branch record that "Branches and PRs" and the sets of tasks both show.
 
+import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
-  Bot, CircleCheck, CircleDashed, Clock, ExternalLink, Eye, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, TriangleAlert,
+  Bot, Check, CircleCheck, CircleDashed, Clock, ExternalLink, Eye, FileDiff, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, TriangleAlert,
   User, type LucideIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { PullRequestStatus } from "@/services/git-hosts/provider";
 import type { BranchView } from "@/services/idea-branches/view.service";
+import type { TaskBlockPullRequest } from "@/lib/task-block";
+import { awaitedLabel, type PullRequestLabel } from "@/services/idea-branches/shown-pull-request";
 import type { PrState } from "@/services/pull-request-review.service";
 import { gitHost } from "./git-hosts";
 
@@ -32,6 +35,16 @@ const REVIEW_STATE: Record<PrState, { icon: LucideIcon; className: string }> = {
   new_commits: { icon: GitCommitHorizontal, className: "bg-[#FFF3E0] text-[#E65100] dark:bg-[#3a2a12] dark:text-[#F0A050]" },
   in_review: { icon: Eye, className: STATUS.open.className },
   ready: { icon: CircleCheck, className: STATUS.approved.className },
+  merged: STATUS.merged,
+  closed: STATUS.closed,
+};
+const LABEL: Record<PullRequestLabel, { icon: LucideIcon; className: string }> = {
+  draft: STATUS.draft,
+  waiting_for_review: STATUS.open,
+  changes_requested: { icon: FileDiff, className: REVIEW_STATE.not_finished.className },
+  // Not green: something still stops the merge.
+  approved: { icon: Check, className: STATUS.open.className },
+  ready: REVIEW_STATE.ready,
   merged: STATUS.merged,
   closed: STATUS.closed,
 };
@@ -61,6 +74,13 @@ export function PullRequestStatusBadge({ status }: { status: PullRequestStatus }
   return <Badge className={cn(badgeClass, "border-0", className)}><Icon aria-hidden="true" />{t(`status.${status}`)}</Badge>;
 }
 
+/** The label of a pull request of its own, from `shownPullRequest`. */
+export function PullRequestLabelBadge({ label }: { label: PullRequestLabel }) {
+  const t = useTranslations("branches.label");
+  const { icon: Icon, className } = LABEL[label];
+  return <Badge className={cn(badgeClass, "border-0", className)}><Icon aria-hidden="true" />{t(label)}</Badge>;
+}
+
 /** The review state of a pull request on a shared branch, as the server worked it out. */
 export function ReviewStateBadge({ state }: { state: PrState }) {
   const t = useTranslations("branches.review");
@@ -78,6 +98,41 @@ export function NotMergedYetBadge({ row = false }: { row?: boolean }) {
       : "bg-amber-100 text-amber-800 dark:bg-[#33290F] dark:text-[#F2C46D]"}>
       <GitPullRequest aria-hidden="true" className={row ? "size-2.5" : undefined} />{t("notMergedYet")}
     </Tag>
+  );
+}
+
+/** The pull request that a blocked task waits for. `as`: a link with its full name, or text without the owner where the whole card is a link. */
+export function AwaitedPullRequest({ pullRequest, as, className }: { pullRequest: TaskBlockPullRequest; as: "link" | "text"; className?: string }) {
+  const label = awaitedLabel(pullRequest);
+  const name = pullRequest.name.replace(/#(\d+)$/, " #$1");
+  return (
+    <span className={cn("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1", className)}>
+      {label && <PullRequestLabelBadge label={label} />}
+      {as === "text"
+        ? <span className="min-w-0 text-[11px] font-medium text-foreground wrap-anywhere">{name.slice(name.lastIndexOf("/") + 1)}</span>
+        : <TextLink href={pullRequest.url}>{name}</TextLink>}
+    </span>
+  );
+}
+
+/** A link in the text colour that leaves Chorus. On a phone it is high enough for a finger. */
+export function TextLink({ href, icon = true, children }: { href: string; icon?: boolean; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer"
+      className="min-w-0 font-medium text-foreground wrap-anywhere max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">
+      <span className="underline underline-offset-2">{children}</span>
+      {icon && <ExternalLink aria-hidden="true" className="ml-1 inline size-3 shrink-0" />}
+    </a>
+  );
+}
+
+/** One line of text with its icon, below a label. */
+export function Line({ icon: Icon, iconClass = "text-muted-foreground", muted, children }: { icon: LucideIcon; iconClass?: string; muted?: boolean; children: ReactNode }) {
+  return (
+    <div className={cn("flex items-start gap-1.5 text-xs leading-[18px]", muted ? "text-muted-foreground" : "text-foreground")}>
+      <Icon aria-hidden="true" className={cn("mt-[3px] size-3 shrink-0", iconClass)} />
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+    </div>
   );
 }
 

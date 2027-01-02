@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { CircleCheck, GitPullRequest } from "lucide-react";
+import { CircleCheck, EyeOff, GitPullRequest } from "lucide-react";
 import { authFetch } from "@/lib/auth-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -66,8 +66,13 @@ export function GitHostSettings({ hosts }: { hosts: GitHostEntry[] }) {
           <ul className="grid gap-4 md:grid-cols-3">
             {hosts.map(({ id, displayName }) => (
               <ProviderCard key={id} icon={GitPullRequest} name={displayName} description={t("gitHosts.description")} selected={id === selectedId}>
-                <StatusBadge view={load.views[id]} />
-                <a href="#git-host-config" className="text-primary hover:underline" onClick={() => setSelectedId(id)}>{t("configure")}</a>
+                <div className="flex flex-col items-start gap-1.5">
+                  <StatusBadge view={load.views[id]} />
+                  {load.views[id].missingPermissions.length > 0 && (
+                    <Badge className="bg-amber-50 text-[11px] text-amber-700 dark:bg-[#2E2310] dark:text-[#F2C26B]"><EyeOff aria-hidden="true" />{t("gitHosts.checksUnreadable")}</Badge>
+                  )}
+                </div>
+                <a href="#git-host-config" className="self-start pt-0.5 text-primary hover:underline" onClick={() => setSelectedId(id)}>{t("configure")}</a>
               </ProviderCard>
             ))}
           </ul>

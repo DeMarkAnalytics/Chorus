@@ -163,8 +163,8 @@ function wakerSessionGuidance(n) {
  * packages/chorus-hermes/chorus/chorus_hermes/prompts.py — KEEP THE THREE WORDINGS IN SYNC.
  */
 export const PUSH_RULE_EXCEPTION =
-  "One exception: when a task's `delivery` sends its work to the idea's branch, turning that option on is the approval " +
-  "to push to that branch and to the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.";
+  "One exception: when a task's `delivery` sends its work to the idea's branch, that option being on is the approval " +
+  "to push to that branch and to the task's temporary branch, and to open the draft PR, also when the project started with the option on. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.";
 
 /**
  * Where the work goes, appended to a wake body when the notification carries `delivery`: the work of the wake's task, or
@@ -217,8 +217,8 @@ function deliveryGuidance(n) {
       ? `Before you push, read \`delivery\` with chorus_get_task `
       : `Before you push for a task, read its \`delivery\` with chorus_get_task `) +
     `and follow "Deliver to the idea's branch" in the develop skill. ` +
-    `Turning this option on is the permission to push to that branch and to ${oneTask ? "this" : "each"} task's ` +
-    `temporary branch, and to open the draft PR. Never merge.`
+    `This option being on is the permission to push to that branch and to ${oneTask ? "this" : "each"} task's ` +
+    `temporary branch, and to open the draft PR, also when the project started with the option on. Never merge.`
   );
 }
 

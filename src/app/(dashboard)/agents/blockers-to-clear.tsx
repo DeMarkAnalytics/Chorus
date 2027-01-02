@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useId, useRef, useState, type Ref } from "react";
 import { Bot, CircleStop, Clock, Globe, UserRound, WifiOff } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { AwaitedPullRequest } from "@/components/branches/record-parts";
 import { Card, CardContent } from "@/components/ui/card";
 import { itemHrefs, taskHref } from "@/lib/item-hrefs";
 import { BLOCKED_TEXT } from "@/lib/task-block";
@@ -66,6 +67,7 @@ function BlockerRow({ row, asOf, viewerUuid, focusRef }: {
         <p>{action}</p>
         {row.unassigned && <p className="text-xs text-muted-foreground">{t("noOwner")}</p>}
         {others.length > 0 && <p className="text-xs text-muted-foreground">{t("or", { names: format.list(others.map((a) => a.name || common("unknown"))) })}</p>}
+        {row.pullRequest && <AwaitedPullRequest pullRequest={row.pullRequest} as="link" className="text-xs" />}
         {row.kind === "manual_block" && subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
         {row.kind === "manual_block" && !row.holdsUp.some((task) => task.uuid === item.uuid) &&
           <p className="text-xs"><QueueLink href={href}>{item.title}</QueueLink></p>}

@@ -29,6 +29,9 @@ export interface GitHostConnectionView {
   problem: GitHostConnectionProblem | null;
   /** The environment variable that supplies the token, or null for a saved one. */
   envVar: string | null;
+  /** IDs of the permissions that the token lacks to read checks. The plugin has a text for each. */
+  missingPermissions: string[];
+  permissionsHelpUrl: string | null;
 }
 
 // error.code of a refused PUT. Settings translates it.
@@ -53,7 +56,7 @@ function readToken(row: { companyUuid: string; hostId: string; secret: string })
   }
 }
 
-const UNKNOWN_STATE = { accountLogin: null, tokenExpiresAt: null, lastOkAt: null, lastError: null, pausedUntil: null };
+const UNKNOWN_STATE = { accountLogin: null, tokenExpiresAt: null, lastOkAt: null, lastError: null, pausedUntil: null, missingPermissions: [] as string[] };
 
 const hashToken = (companyUuid: string, hostId: string, token: string) => createHash("sha256").update(JSON.stringify([companyUuid, hostId, token])).digest("hex");
 
@@ -68,6 +71,7 @@ interface Connection {
   lastOkAt: Date | null;
   lastError: string | null;
   pausedUntil: Date | null;
+  missingPermissions: string[];
 }
 
 async function findConnection(companyUuid: string, provider: GitHostProvider): Promise<Connection | null> {
@@ -94,6 +98,8 @@ async function view(companyUuid: string, provider: GitHostProvider): Promise<Git
     lastOkAt: row?.lastOkAt?.toISOString() ?? null,
     problem: row && row.token === null ? "token_unreadable" : lastError,
     envVar: row?.envVar ?? null,
+    missingPermissions: row?.missingPermissions ?? [],
+    permissionsHelpUrl: provider.permissionsHelpUrl ?? null,
   };
 }
 
@@ -129,6 +135,7 @@ export async function setGitHostConnection(auth: AuthContext, hostId: string, in
     lastOkAt: new Date(),
     lastError: null,
     pausedUntil: null,
+    missingPermissions: [],
     updatedByUuid: auth.actorUuid,
   };
   await prisma.gitHostConnection.upsert({
@@ -159,18 +166,30 @@ export async function allConnections(): Promise<{ companyUuid: string; hostId: s
   return [...given, ...saved.filter(row => !given.some(({ companyUuid, hostId }) => companyUuid === row.companyUuid && hostId === row.hostId))];
 }
 
+/**
+ * Remembers since when the pull requests of this company are watched on a host. Written once, before the first read. What was recorded
+ * earlier starts without a message.
+ */
+export async function noteWatchStart(companyUuid: string, hostId: string): Promise<void> {
+  // One statement that waits for a deletion of the company that is running. The time is this server's, like that of the records and reads.
+  await prisma.$executeRaw`
+    INSERT INTO "GitHostWatchStart" ("companyUuid", "hostId", "watchedSince")
+    SELECT "uuid", ${hostId}, ${new Date()} FROM "Company" WHERE "uuid" = ${companyUuid} FOR KEY SHARE
+    ON CONFLICT DO NOTHING`;
+}
+
 // How long nothing is read after the host refused the token, and after a rate limit that names no time.
 const REFUSED_PAUSE_MS = 30 * 60_000;
 const DEFAULT_PAUSE_MS = 60_000;
 
-type ConnectionContext = { ok: true; provider: GitHostProvider; token: string; secret: string } | { ok: false; code: GitHostReadError };
+type ConnectionContext = { ok: true; provider: GitHostProvider; token: string; secret: string; missingPermissions: string[] } | { ok: false; code: GitHostReadError };
 
 function toContext(provider: GitHostProvider, row: Connection): ConnectionContext {
   const { token } = row;
   // Before the pause, so that idea pages and Settings name the same problem.
   if (token === null) return { ok: false, code: "token_unreadable" };
   if (row.pausedUntil && row.pausedUntil > new Date()) return { ok: false, code: row.lastError === "auth" ? "auth" : "rate_limited" };
-  return { ok: true, provider, token, secret: row.secret };
+  return { ok: true, provider, token, secret: row.secret, missingPermissions: row.missingPermissions };
 }
 
 /**
@@ -183,7 +202,7 @@ export async function getConnectionContext(companyUuid: string, hostId: string):
   return row ? toContext(provider, row) : null;
 }
 
-type StateChange = { lastOkAt?: Date; lastError?: string | null; pausedUntil?: Date | null; accountLogin?: string; tokenExpiresAt?: Date | null };
+type StateChange = { lastOkAt?: Date; lastError?: string | null; pausedUntil?: Date | null; accountLogin?: string; tokenExpiresAt?: Date | null; missingPermissions?: string[] };
 
 /** Changes the state of the connection unless its token was replaced since `secret` was read, or its pause is not in `pausedUntil`. */
 async function changeState(companyUuid: string, hostId: string, secret: string, data: StateChange, pausedUntil?: { lt: Date } | { lte: Date }): Promise<boolean> {
@@ -229,6 +248,11 @@ export async function noteReadResults(companyUuid: string, hostId: string, secre
   const lastError = worked || failures.some(({ code }) => code === "no_access") ? null : failures[0].code;
   // A read that started before a pause doesn't end it.
   await changeState(companyUuid, hostId, secret, { pausedUntil: null, lastError, ...(worked && { lastOkAt: now }) }, { lte: now });
+}
+
+/** Stores which permissions the token lacks to read checks. The state of the connection stays as it is: everything else still works. */
+export async function noteMissingPermissions(companyUuid: string, hostId: string, secret: string, missingPermissions: string[]): Promise<void> {
+  await changeState(companyUuid, hostId, secret, { missingPermissions });
 }
 
 /**

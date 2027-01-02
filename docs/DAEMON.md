@@ -585,9 +585,9 @@ The daemon then adds one block after the event text:
 > `https://github.com/acme/web/pull/12`; `acme/docs`: none yet; `acme/api`: already
 > merged, use a PR of your own there; the permission below does not cover it. Before
 > you push, read `delivery` with chorus_get_task and follow "Deliver to the idea's
-> branch" in the develop skill. Turning this option on is the permission to push to
-> that branch and to this task's temporary branch, and to open the draft PR. Never
-> merge.
+> branch" in the develop skill. This option being on is the permission to push to
+> that branch and to this task's temporary branch, and to open the draft PR, also
+> when the project started with the option on. Never merge.
 
 - **Each repository** of the Idea is listed with its pull request, with "none yet",
   or as already merged. Work for a merged repository goes into a pull request of its
@@ -625,8 +625,8 @@ sessions of its own and relies on the server for that rule.
 
 The Yolo wake still says not to merge or push a pull request without explicit human
 approval. It names one exception: when a task's `delivery` sends its work to the
-Idea's branch, turning that option on is the approval to push to that branch and to
-the task's temporary branch, and to open the draft PR. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.
+Idea's branch, that option being on is the approval to push to that branch and to
+the task's temporary branch, and to open the draft PR, also when the project started with the option on. The idea's assigned agent may take the shared PRs of its group out of draft when Chorus reports `canLeaveDraft: true`. A person merges the PRs.
 
 ---
 
