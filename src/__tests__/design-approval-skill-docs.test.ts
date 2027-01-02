@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DESIGN_RESULTS_TO_CONFIRM } from "@/lib/design-check-counts";
@@ -52,9 +52,18 @@ describe("approving a proposal whose design changed, in the skills of all nine c
     expect(pinLines(skill(surface, "proposal"))).toEqual(canonicalPins);
   });
 
-  it.each(surfaces)("$name: no skill tells an agent to wait for a picture taken after the approval", (surface) => {
-    for (const name of ["review", "proposal", "develop", "yolo", "orchestrate", "idea"]) {
-      expect(skill(surface, name), name).not.toMatch(/approval capture|capture is pending/i);
+  it.each(surfaces)("$name: yolo points to the review skill where it approves", (surface) => {
+    const text = skill(surface, "yolo");
+    const pointer = "If the approval is refused with `DESIGN_CHANGED`, follow step A4 of the review skill.";
+    expect(text.split(pointer)).toHaveLength(2);
+    expect(skill(surface, "review")).toContain("#### A4: Approve or Reject\n");
+  });
+
+  it.each(surfaces)("$name: no skill speaks of a capture or snapshot that an approval takes", (surface) => {
+    const files = readdirSync(path.join(root, surface.dir), { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".md"));
+    expect(files.length).toBeGreaterThan(5);
+    for (const file of files) {
+      expect(readFileSync(path.join(root, surface.dir, file), "utf8"), file).not.toMatch(/approval (capture|snapshot)|approval (takes|captures|draws)/i);
     }
   });
 

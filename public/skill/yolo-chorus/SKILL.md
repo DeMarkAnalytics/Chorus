@@ -394,7 +394,7 @@ loop:
   # 3. Act on the verdict (three outcomes).
 ```
 
-1. **`VERDICT: PASS`** or **`VERDICT: PASS WITH NOTES`** — approve. Tasks and documents materialize automatically; proceed to Phase 3.
+1. **`VERDICT: PASS`** or **`VERDICT: PASS WITH NOTES`** — approve. Tasks and documents materialize automatically; proceed to Phase 3. If the approval is refused with `DESIGN_CHANGED`, follow step A4 of the review skill.
 
    ```
    chorus_admin_approve_proposal({

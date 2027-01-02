@@ -198,10 +198,10 @@ When approved:
 - Document drafts become real Documents
 - Task drafts become real Tasks (status: `open`)
 
-**Refused with `DESIGN_CHANGED`:** a linked design is not as it was when the proposal was submitted. The proposal stays pending, and nothing was created. `error.details.designs` lists the designs, each with a `result`. These need your confirmation: `changed`, `added`, `removed`, `missing` (gone from the design file) and `no_submitted_picture` (nothing from the submission to compare with). `same` and `unchecked` (the design tool gave no answer) do not.
+**Refused with `DESIGN_CHANGED`:** a linked design is not as it was at submission. The proposal stays pending. `error.details.designs` lists the designs, each with a `result`. These need your confirmation: `changed`, `added`, `removed`, `missing` (gone from the design file) and `no_submitted_picture` (nothing from the submission to compare with). `same` and `unchecked` (the design tool gave no answer) do not.
 
-1. **Look at each design that needs a confirmation.** Fetch its new picture from `current.imageUrl` and the submitted one from `submitted.imageUrl`, where there is one. Call these REST paths with your Chorus API key. Compare the two pictures, and the new one with the plan. For a `missing` design, `current` is the last picture that Chorus stored. A `removed` design has no picture: check that the plan no longer needs it.
-2. **Approve again with `confirmedDesigns`.** Name every design that needs a confirmation. Copy its `linkUuid`, its `result`, and its `current.snapshotUuid` as `snapshotUuid` (`null` for a removed design, and for one whose `current` is null). You can leave out `same` and `unchecked` designs.
+1. **Look at each design that needs a confirmation.** Fetch its new picture from `current.imageUrl` and the submitted one from `submitted.imageUrl`, where there is one. Call these REST paths with your Chorus API key. Compare the two pictures, and the new one with the plan. When `checked` is false or the result is `missing`, `current` is the newest stored picture and can be out of date. A `removed` design has no picture: check that the plan no longer needs it.
+2. **Approve again with `confirmedDesigns`.** Name every design that needs a confirmation. Copy its `linkUuid`, its `result`, and its `current.snapshotUuid` as `snapshotUuid` (`null` for a removed design, and for one whose `current` is null). Leave out the others if you like.
 
    ```
    chorus_admin_approve_proposal({
@@ -214,13 +214,14 @@ When approved:
    })
    ```
 
-   The pictures you confirm become the approved ones, and builders follow them.
-3. **Refused again?** A design changed since, or your list was not complete. `changedSinceShown: true` marks those designs. Look at them again, and take the list from the new refusal.
+   Builders follow the pictures you confirm.
+3. **Refused again?** A design changed since, or your list was not complete. `changedSinceShown: true` marks those designs. Look again, and copy the list from the new refusal.
 
 Do not confirm in these cases:
 - **The new design does not fit the plan:** reject the proposal and say why.
-- **You cannot see a design that is still linked:** its picture does not open, it has none and you cannot open the design itself, or the refusal has no pictures because you lack `design:read`. Tell a person in a comment on the proposal that @mentions them, then end the turn.
-- **The Design gate above applies:** the person agreed to the design before this change. Show them what changed, and confirm only after they agree to it.
+- **You lack `design:read`** (the designs have no `current`): you cannot confirm any design, not even a removed one. Tell a person in a comment on the proposal that @mentions them, then end the turn.
+- **You cannot see a linked design:** its picture does not open, or it has none and you cannot open the design itself. Tell a person in the same way.
+- **The Design gate above applies:** the person agreed to the design before this change. Show them the change, and confirm only after they agree.
 
 **Reject:**
 

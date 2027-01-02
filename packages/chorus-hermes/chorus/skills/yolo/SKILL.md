@@ -391,7 +391,7 @@ delegate_task(
        reviewNote: "PASS from reviewer. <brief summary of notes if any>"
      })
      ```
-     Tasks and documents materialize automatically. Proceed to Phase 3.
+     Tasks and documents materialize automatically. Proceed to Phase 3. If the approval is refused with `DESIGN_CHANGED`, follow step A4 of the review skill.
 
    - **FAIL** --
      Read the BLOCKERs from the reviewer comment. Then:
