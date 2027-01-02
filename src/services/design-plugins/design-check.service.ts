@@ -67,17 +67,20 @@ export interface ShownDesigns {
 }
 
 const seenDesignSchema = z.object({
-  linkUuid: z.string().min(1).max(100),
-  snapshotUuid: z.string().min(1).max(100).nullable(),
+  linkUuid: z.string().uuid(),
+  snapshotUuid: z.string().uuid().nullable(),
   result: z.string().max(40),
 });
 /** `designs` of an approval. A proposal holds at most 50 links, and a check can list as many removed ones. */
 export const shownDesignsSchema = z.object({ seen: z.array(seenDesignSchema).max(200), confirmed: z.boolean() });
 
+const CHANGED_MESSAGE = "A linked design changed after this proposal was submitted, or after it was shown. Look at the designs in the details, then approve again and confirm them";
+const CANNOT_CONFIRM_MESSAGE = "A linked design changed after this proposal was submitted and needs a confirmation. Confirming a design needs the design:read permission, so this caller cannot approve the proposal: a person, or an agent with design:read, has to approve it";
+
 /** An approval refused because a design needs a confirmation, or differs from what the approver was shown. */
 export class DesignChangedError extends ApiError {
-  constructor(public readonly check: DesignCheck | DesignCheckSummary) {
-    super("DESIGN_CHANGED", "A linked design changed after this proposal was submitted, or after it was shown. Look at the designs in the details, then approve again and confirm them", 409, check);
+  constructor(public readonly check: DesignCheck | DesignCheckSummary, message = CHANGED_MESSAGE) {
+    super("DESIGN_CHANGED", message, 409, check);
     this.name = "DesignChangedError";
   }
 }
@@ -181,8 +184,10 @@ const shared = globalThis as typeof globalThis & { chorusDesignCheckDrawings?: M
 const drawings = shared.chorusDesignCheckDrawings ??= new Map();
 
 // Two checks at the same time share the drawing of the same links at the same saved version. A link belongs to one
-// proposal and has one creator, so the key never joins two proposals or two creators.
+// proposal and has one creator, so the key never joins two proposals or two creators. Without a saved version
+// nothing is shared: a drawing that is already running can be older than a save that this check has to see.
 function drawShared(links: LinkRow[], revision: string | null, by: CredentialActor): Promise<Map<string, Drawn>> {
+  if (revision === null) return drawGroup(links, by);
   const key = JSON.stringify([revision, links.map((link) => link.uuid).sort()]);
   let drawing = drawings.get(key);
   if (!drawing) {
@@ -420,14 +425,24 @@ async function judge(outcome: CheckOutcome, shown: ShownDesigns | undefined): Pr
   return { refuse: unknown || unconfirmed || [...changedSinceShown.values()].some(Boolean), changedSinceShown };
 }
 
+// Confirming means having looked at the pictures, and that needs design:read.
+const canConfirm = (auth: AuthContext | undefined) => !auth || hasDesignPermission(auth, "read");
+
+// A caller that cannot confirm is refused whatever it sent, as soon as one design needs a confirmation.
+const refuses = (outcome: CheckOutcome, verdict: Verdict, auth: AuthContext | undefined) =>
+  verdict.refuse || (outcome.check.needsConfirmation && !canConfirm(auth));
+
 function refusal(outcome: CheckOutcome, verdict: Verdict, auth: AuthContext | undefined): DesignChangedError {
-  const readable = !auth || hasDesignPermission(auth, "read");
+  const readable = canConfirm(auth);
   const designs = outcome.check.designs.map(({ submitted, current, ...design }) => ({
     ...design,
     ...(readable && { submitted, current }),
     ...(verdict.changedSinceShown && { changedSinceShown: verdict.changedSinceShown.get(design.linkUuid) ?? false }),
   }));
-  return new DesignChangedError({ needsConfirmation: outcome.check.needsConfirmation, designs } as DesignCheck | DesignCheckSummary);
+  return new DesignChangedError(
+    { needsConfirmation: outcome.check.needsConfirmation, designs } as DesignCheck | DesignCheckSummary,
+    !readable && outcome.check.needsConfirmation ? CANNOT_CONFIRM_MESSAGE : CHANGED_MESSAGE,
+  );
 }
 
 // A link was added or removed between the check and the commit.
@@ -459,7 +474,7 @@ export async function prepareDesignApproval(
   if (proposal.status !== "pending") return { pinInTx: async () => {}, fail: async (error) => error, recordMissingPictures: async () => {} };
   const outcome = await runDesignCheck(proposal, by);
   const verdict = await judge(outcome, shown);
-  if (verdict.refuse) throw refusal(outcome, verdict, auth);
+  if (refuses(outcome, verdict, auth)) throw refusal(outcome, verdict, auth);
 
   // Always the server's own current picture, never an ID that the caller sent.
   const sources = outcome.pictures.flatMap((picture) => picture.snapshotUuid ? [picture.snapshotUuid] : []);

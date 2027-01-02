@@ -179,6 +179,12 @@ describe("the design check before an approval, on a real database", () => {
       expect(a).toMatchObject({ result: "no_submitted_picture", checked: true, submitted: null });
       expect(await kit.bytesOf(a.current!.snapshotUuid)).toBe("picture edited after the submission");
       expect(found.needsConfirmation).toBe(true);
+
+      // An outage does not turn it into `unchecked`, which would need no confirmation.
+      kit.fake.setFailureMode("upstream");
+      const duringOutage = await kit.check(proposalUuid);
+      expect(design(duringOutage, links["doc/a"])).toMatchObject({ result: "no_submitted_picture", checked: false, failure: "upstream" });
+      expect(duringOutage.needsConfirmation).toBe(true);
     });
 
     it("an unknown save time needs a confirmation too, and a save before the submission does not", async () => {
@@ -353,6 +359,10 @@ describe("the design check before an approval, on a real database", () => {
       expect(design(await kit.check(proposalUuid), links["doc/a"])).toMatchObject(SAME);
       expect(provider.snapshot).toHaveBeenCalledTimes(2);
       expect(await kit.stored(proposalUuid, "approval_check")).toBe(2);
+
+      // Two checks at the same time share no drawing either: one that is already running can be older than a save.
+      await Promise.all([kit.check(proposalUuid), kit.check(proposalUuid)]);
+      expect(provider.snapshot).toHaveBeenCalledTimes(4);
     });
 
     it("snapshots without a picture compare as equal, and one that gains a picture as changed", async () => {

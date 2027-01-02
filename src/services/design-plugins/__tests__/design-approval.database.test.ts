@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../../../generated/prisma/client";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
@@ -385,7 +386,7 @@ describe("approving a proposal with linked designs, on a real database", () => {
 
       // The picture of the other link, which is a real snapshot that this caller can read.
       expect(await refusedFor(proposalUuid, [{ ...a, snapshotUuid: b.snapshotUuid }, b])).toEqual([true, false]);
-      expect(await refusedFor(proposalUuid, [{ ...a, snapshotUuid: "no-such-snapshot" }, b])).toEqual([true, false]);
+      expect(await refusedFor(proposalUuid, [{ ...a, snapshotUuid: randomUUID() }, b])).toEqual([true, false]);
       // The picture of the submission: a snapshot of this link, which no longer looks like the design.
       expect(await refusedFor(proposalUuid, [{ ...a, snapshotUuid: design(found, links["doc/a"]).submitted!.snapshotUuid }, b])).toEqual([true, false]);
       expect(await refusedFor(proposalUuid, [{ ...a, snapshotUuid: null }, b])).toEqual([true, false]);
@@ -433,7 +434,8 @@ describe("approving a proposal with linked designs, on a real database", () => {
 
     it("are refused when `designs` has another form", async () => {
       const { proposalUuid } = await kit.pending("doc/a");
-      for (const designs of [null, [], { seen: [] }, { seen: [{ linkUuid: "x", result: "same" }], confirmed: true }, { seen: "all", confirmed: true }, { seen: [], confirmed: "yes" }]) {
+      const notAnId = { seen: [{ linkUuid: randomUUID(), snapshotUuid: "\u0000", result: "same" }], confirmed: true };
+      for (const designs of [null, [], { seen: [] }, { seen: [{ linkUuid: "x", result: "same" }], confirmed: true }, notAnId, { seen: "all", confirmed: true }, { seen: [], confirmed: "yes" }]) {
         expect(await viaRest(proposalUuid, designs)).toMatchObject({ status: 400, body: { success: false } });
         expect(await approveProposalAction(proposalUuid, undefined, designs as never)).toMatchObject({ success: false });
       }
@@ -689,7 +691,7 @@ describe("approving a proposal with linked designs, on a real database", () => {
       expect((await viaMcp(agent, proposalUuid, JSON.stringify(kit.shown(again.body.error.details).seen) as never)).isError).toBe(false);
     });
 
-    it("without design:read gets a refusal without snapshot IDs or addresses, over MCP and REST", async () => {
+    it("without design:read gets a refusal without snapshot IDs or addresses, over MCP and REST, and cannot confirm any design", async () => {
       const { proposalUuid, links } = await kit.pending("doc/a", "doc/b");
       kit.save("doc", { "doc/a": picture("a, edited") });
       const blind = { ...agent, permissions: agent.permissions.filter((permission) => !permission.startsWith("design:")) };
@@ -699,7 +701,7 @@ describe("approving a proposal with linked designs, on a real database", () => {
       ] };
 
       const overMcp = await viaMcp(blind, proposalUuid);
-      expect(overMcp.body.error).toEqual({ code: "DESIGN_CHANGED", message: expect.any(String), details: expected });
+      expect(overMcp.body.error).toEqual({ code: "DESIGN_CHANGED", message: expect.stringContaining("needs the design:read permission"), details: expected });
       as(blind);
       const overRest = await viaRest(proposalUuid);
       expect(overRest.body.error.details).toEqual(expected);
@@ -707,13 +709,52 @@ describe("approving a proposal with linked designs, on a real database", () => {
         const text = JSON.stringify(reply);
         expect(text).not.toMatch(/snapshot|imageUrl|\/api\/design|fake-design/i);
       }
-      // It cannot name the pictures, so it cannot confirm them: a confirmation without them is refused.
+      // The same proposal tells an agent that can read designs to look and confirm.
+      expect((await viaMcp(agent, proposalUuid)).body.error.message).not.toContain("design:read");
+      // It cannot name the pictures, and the right ID from elsewhere does not help either.
       const unseen = expected.designs.map(({ linkUuid, result }) => ({ linkUuid, result, snapshotUuid: null }));
       expect((await viaMcp(blind, proposalUuid, unseen)).body.error.details.designs.map((one: CheckedDesign) => one.changedSinceShown)).toEqual([true, true]);
+      const seen = kit.shown((await viaMcp(agent, proposalUuid)).body.error.details).seen;
+      const known = await viaMcp(blind, proposalUuid, seen);
+      expect(known.body.error).toMatchObject({ code: "DESIGN_CHANGED", message: expect.stringContaining("needs the design:read permission") });
+      expect(known.body.error.details.designs.map((one: CheckedDesign) => one.changedSinceShown)).toEqual([false, false]);
       expect(await kit.status(proposalUuid)).toBe("pending");
-      // An unchanged proposal needs no pictures from it.
+      expect(await db.designSnapshot.count({ where: { trigger: "proposal_approve", linkUuid: { in: Object.values(links) } } })).toBe(0);
+      // An unchanged proposal needs no confirmation, so it is approved.
       kit.save("doc", { "doc/a": picture("doc/a") });
       expect((await viaMcp(blind, proposalUuid)).isError).toBe(false);
+      expect(await kit.status(proposalUuid)).toBe("approved");
+    });
+
+    it("without design:read cannot confirm a design without a picture either: a removed one, and an added one", async () => {
+      const blind = { ...agent, permissions: agent.permissions.filter((permission) => !permission.startsWith("design:")) };
+      // A removed design has no picture to name, so the entry below is the correct one.
+      const gone = await kit.pending("gone/a", "gone/b");
+      await kit.unlink(gone.links["gone/b"]);
+      const removed = [{ linkUuid: gone.links["gone/b"], result: "removed", snapshotUuid: null }];
+      const refused = await viaMcp(blind, gone.proposalUuid, removed);
+      expect(refused.body.error).toMatchObject({ code: "DESIGN_CHANGED", message: expect.stringContaining("needs the design:read permission") });
+      expect(kit.results(refused.body.error.details)).toEqual({ [gone.links["gone/a"]]: "same", [gone.links["gone/b"]]: "removed" });
+      expect(JSON.stringify(refused.body)).not.toMatch(/snapshot|imageUrl/i);
+      expect(await kit.status(gone.proposalUuid)).toBe("pending");
+      // With design:read the same entry is enough.
+      expect((await viaMcp(agent, gone.proposalUuid, removed)).isError).toBe(false);
+
+      // A design added while the tool is off has no picture either.
+      const more = await kit.pending("more/a");
+      kit.fake.setFailureMode("upstream");
+      const added = await db.designLink.create({ data: {
+        companyUuid: w.companyUuid, projectUuid: w.projectUuid, proposalUuid: more.proposalUuid, providerId: "fake", externalId: "more/new", kind: "frame", title: "New", createdByUuid: w.person.actorUuid,
+      } });
+      const entry = [{ linkUuid: added.uuid, result: "added", snapshotUuid: null }];
+      as(blind);
+      const overRest = await viaRest(more.proposalUuid, { seen: entry, confirmed: true });
+      expect(overRest.status).toBe(409);
+      expect(overRest.body.error).toMatchObject({ code: "DESIGN_CHANGED", message: expect.stringContaining("needs the design:read permission") });
+      expect((await viaMcp(blind, more.proposalUuid, entry)).isError).toBe(true);
+      expect(await kit.status(more.proposalUuid)).toBe("pending");
+      expect(await db.designSnapshot.count({ where: { trigger: "proposal_approve", link: { proposalUuid: more.proposalUuid } } })).toBe(0);
+      expect((await viaMcp(agent, more.proposalUuid, entry)).isError).toBe(false);
     });
 
     it("without the right to approve is refused before any design is checked", async () => {

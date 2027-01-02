@@ -102,10 +102,18 @@ because their pictures can differ although nobody edited them:
   before it has its fallback fonts stores a "no glyph" box for each of these characters, and the right
   shapes with its next save.
 
-A file that is not saved again is always drawn the same way. For Chorus this means: when another
-browser saves a design with such text between the submission and the approval, the check can report
-the design as changed, and the approver is asked to confirm it once more than needed. A real change
-is never hidden. There is no tolerance for small differences, because it could hide a real edit.
+A file that is not saved again is always drawn the same way. Another shape or boxes were seen in 1 of
+14 saves by a second browser; the trigger is not known. For Chorus this means:
+
+- Usual effect: when such a save comes between the submission and the approval, the check reports the
+  design as changed, and the approver is asked to confirm it once more than needed.
+- Rare effect: if the submitted version and the current version both store such text as boxes, an
+  edit inside that text gives the same picture, and the check reports the design as unchanged.
+- An approver who confirms while the text is stored as boxes approves a picture with boxes. Saving
+  the design again and checking again gives a new picture, if that save stores the real shapes.
+
+Chorus does not detect the boxes and has no tolerance for small differences: a tolerance could hide a
+real edit, and the cause is in the design editor.
 
 ## Known limits
 
